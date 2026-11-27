@@ -69,6 +69,12 @@ final class AppState {
         get { generalSettings.shareAnalyticsEnabled }
         set { updateGeneralSettings { $0.shareAnalyticsEnabled = newValue } }
     }
+    /// Lets the suniye command line tool read and change Suniye. Off by
+    /// default; only a person changes it, in Settings.
+    var commandLineAccessEnabled: Bool {
+        get { generalSettings.commandLineAccessEnabled }
+        set { updateGeneralSettings { $0.commandLineAccessEnabled = newValue } }
+    }
     var hideFloatingIndicatorWhenIdle: Bool {
         get { generalSettings.hideFloatingIndicatorWhenIdle }
         set { updateGeneralSettings { $0.hideFloatingIndicatorWhenIdle = newValue } }
@@ -552,11 +558,12 @@ final class AppState {
 
     /// The prompt of the active engine, for the instructions editor.
     var activeMagicFormatPrompt: String {
-        get { llmSettings[keyPath: activeMagicFormatEngine.promptKeyPath] }
-        set {
-            let keyPath = activeMagicFormatEngine.promptKeyPath
-            updateLLMSettings { $0[keyPath: keyPath] = newValue }
-        }
+        llmSettings[keyPath: activeMagicFormatEngine.promptKeyPath]
+    }
+
+    /// The prompt of one engine, also when another engine is active now.
+    func setMagicFormatPrompt(_ text: String, for engine: MagicFormatEngine) {
+        updateLLMSettings { $0[keyPath: engine.promptKeyPath] = text }
     }
 
     var magicFormatProviderDetailText: String {
@@ -1310,6 +1317,11 @@ final class AppState {
         ])
     }
 
+    /// One request of the suniye command line tool, named by fixed labels only.
+    func trackCommandLineRequest(method: SafeLabel, result: SafeLabel) {
+        analytics.track(.commandLineRequest(method: method, result: result))
+    }
+
     /// Force-send queued analytics (called on sleep). Best-effort, never blocks.
     func flushAnalytics() async {
         await analytics.flush()
@@ -2033,6 +2045,28 @@ final class AppState {
         llmAppPromptBindings.removeAll { $0.id == id }
     }
 
+    /// The prompt file wins at the next launch, so it is written first and
+    /// the settings change only after it worked. False when the file could
+    /// not be written; then nothing changed.
+    func setEnginePrompt(_ engine: MagicFormatEngine, text: String) -> Bool {
+        guard magicFormatPromptFileStore.saveProviderPrompt(engine, content: text) else {
+            return false
+        }
+        updateLLMSettings { $0[keyPath: engine.promptKeyPath] = text }
+        return true
+    }
+
+    /// Adds the app's binding when it has none, as Add in the app does.
+    /// False when the prompt file could not be written; then nothing changed.
+    func setAppPrompt(bundleID: String, appDisplayName: String, text: String) -> Bool {
+        guard magicFormatPromptFileStore.saveAppPrompt(bundleID: bundleID, content: text),
+              let binding = addAppPromptBinding(bundleID: bundleID, appDisplayName: appDisplayName) else {
+            return false
+        }
+        updateAppPromptBinding(id: binding.id, prompt: text)
+        return true
+    }
+
     var autoLearnedVocabularyTerms: [String] {
         llmSettings.autoLearnedKeywords
     }
@@ -2087,12 +2121,8 @@ final class AppState {
         ))
     }
 
-    func openCurrentMagicFormatPromptInEditor() {
-        _ = fileOpener(currentMagicFormatPromptURL)
-    }
-
-    var currentMagicFormatPromptURL: URL {
-        magicFormatPromptFileStore.providerPromptURL(activeMagicFormatEngine)
+    func openMagicFormatPromptInEditor(_ engine: MagicFormatEngine) {
+        _ = fileOpener(magicFormatPromptFileStore.providerPromptURL(engine))
     }
 
     func refreshLocalGemmaInstallState() {

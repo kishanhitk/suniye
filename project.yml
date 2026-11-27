@@ -10,6 +10,11 @@ packages:
   MarkdownEngine:
     url: https://github.com/kishanhitk/swift-markdown-engine
     revision: c80c69c58c313a39d1a9273878032c0cbf43ad0c
+  ArgumentParser:
+    url: https://github.com/apple/swift-argument-parser
+    exactVersion: 1.8.2
+  SuniyeControl:
+    path: SuniyeControl
 schemes:
   Suniye:
     build:
@@ -93,6 +98,15 @@ targets:
         product: SuniyeAnalytics
       - package: MarkdownEngine
         product: MarkdownEngine
+      - package: SuniyeControl
+        product: SuniyeControl
+      # The suniye command line tool ships inside the app, in Contents/Helpers.
+      - target: SuniyeCLI
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
       - framework: Suniye/Frameworks/libsherpa-onnx-c-api.dylib
       - framework: Suniye/Frameworks/libonnxruntime.dylib
     postBuildScripts:
@@ -125,6 +139,26 @@ targets:
           else
             echo "Skipping local LLM helper embed; helper not found at ${HELPER_SOURCE}."
           fi
+  SuniyeCLI:
+    type: tool
+    platform: macOS
+    sources:
+      - SuniyeCLI
+    dependencies:
+      - package: SuniyeControl
+        product: SuniyeControl
+      - package: ArgumentParser
+        product: ArgumentParser
+    settings:
+      base:
+        PRODUCT_NAME: suniye
+        # Not "suniye": on a case-insensitive disk it would share a folder with the app's module, Suniye.
+        PRODUCT_MODULE_NAME: SuniyeCLI
+        PRODUCT_BUNDLE_IDENTIFIER: $(SUNIYE_BUNDLE_IDENTIFIER).cli
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
   SuniyeTests:
     type: bundle.unit-test
     platform: macOS
@@ -132,6 +166,8 @@ targets:
       - SuniyeTests
     dependencies:
       - target: Suniye
+      - package: SuniyeControl
+        product: SuniyeControl
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.app.tests

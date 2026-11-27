@@ -12,7 +12,9 @@ struct MeetingSummaryTab: View {
 
     var body: some View {
         if record.status == .done, let summary {
-            MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, edited: edited)
+            MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable) { markdown, ended, _ in
+                edited(markdown, ended)
+            }
         } else {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16) {

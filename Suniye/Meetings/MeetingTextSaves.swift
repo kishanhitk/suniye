@@ -38,6 +38,12 @@ final class MeetingTextSaves {
         waiting.isEmpty && running.isEmpty
     }
 
+    /// A save of this part of the meeting waits or runs.
+    func hasWork(_ part: MeetingTextPart, of meetingID: UUID) -> Bool {
+        let key = Key(meetingID: meetingID, part: part)
+        return waiting[key] != nil || running[key] != nil
+    }
+
     /// Keeps the newest text of a part. It saves after the pause, unless more
     /// typing comes first.
     func stage(_ part: MeetingTextPart, of meetingID: UUID, save: @escaping () async -> Void) {

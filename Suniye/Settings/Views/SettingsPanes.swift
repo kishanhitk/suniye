@@ -204,7 +204,7 @@ struct ShortcutsPane: View {
                 }
             } footer: {
                 if let message = appState.hotkeyValidationMessage {
-                    SettingsProblemLine(message: message, tint: MainWindowPalette.errorText)
+                    SettingsNoticeLine(message: message, tint: MainWindowPalette.errorText)
                 }
             }
 
@@ -274,15 +274,19 @@ struct GeneralSettingsPane: View {
     @Bindable var appState: AppState
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var commandLineSetup: CommandLineSetup.Outcome?
+    @State private var settingUpCommandLine = false
 
     var body: some View {
         SettingsForm(title: SettingsPane.general.title) {
             appearanceSection
             startup
             privacy
+            commandLine
             about
         }
         .animation(SettingsMotion.curve(reduceMotion: reduceMotion), value: launchAtLoginNotice?.message)
+        .animation(SettingsMotion.curve(reduceMotion: reduceMotion), value: commandLineSetup)
     }
 
     /// A failure to change the login item is an error; a login item that
@@ -321,8 +325,49 @@ struct GeneralSettingsPane: View {
             )
         } footer: {
             if let notice = launchAtLoginNotice {
-                SettingsProblemLine(message: notice.message, tint: notice.tint)
+                SettingsNoticeLine(message: notice.message, tint: notice.tint)
             }
+        }
+    }
+
+    /// Set Up… puts the command on PATH and writes the agent skill; the
+    /// switch alone turns access on and off.
+    private var commandLine: some View {
+        SettingsSection("Command line") {
+            ControlSettingRow(.commandLineAccess, in: appState) {
+                HStack(spacing: 10) {
+                    Button("Set Up…") {
+                        setUpCommandLine()
+                    }
+                    .disabled(settingUpCommandLine)
+                    Toggle("", isOn: $appState.commandLineAccessEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .accessibilityLabel(SettingsRowID.commandLineAccess.title)
+                }
+            }
+        } footer: {
+            switch commandLineSetup {
+            case .done:
+                SettingsNoticeLine(
+                    message: "The \(CommandLineSetup.app.variant.commandName) command and the agent skill are set up.",
+                    tint: MainWindowPalette.successText,
+                    icon: "checkmark.circle.fill"
+                )
+            case let .failed(message):
+                SettingsNoticeLine(message: message, tint: MainWindowPalette.errorText)
+            case nil:
+                EmptyView()
+            }
+        }
+    }
+
+    private func setUpCommandLine() {
+        settingUpCommandLine = true
+        Task {
+            commandLineSetup = await CommandLineSetup.app.run(appState: appState)
+            settingUpCommandLine = false
         }
     }
 
@@ -435,15 +480,16 @@ private struct SettingsWarningRow<Action: View>: View {
 }
 
 /// A section footer that says what went wrong, in the color of how bad it is.
-private struct SettingsProblemLine: View {
+private struct SettingsNoticeLine: View {
     let message: String
     let tint: Color
+    var icon = "exclamationmark.triangle.fill"
 
     var body: some View {
         Label {
             Text(numbers: message)
         } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
+            Image(systemName: icon)
         }
         .font(AppTypography.subheadline)
         .foregroundStyle(tint)

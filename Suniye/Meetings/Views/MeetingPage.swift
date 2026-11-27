@@ -26,8 +26,8 @@ struct MeetingPage: View {
     @State private var actions = MeetingActions()
     @State private var segments: [MeetingSegment] = []
     @State private var summary: String?
-    /// Nil until the notes are read, so the editor never saves over them.
-    @State private var notes: String?
+    /// The page holds the notes draft from its first read until it goes away.
+    @State private var holdsNotes = false
     @State private var notesUnreadable = false
     /// The parts of the text that the user changed in this visit of the page.
     @State private var editedParts: Set<MeetingEditedText> = []
@@ -96,12 +96,16 @@ struct MeetingPage: View {
                 segments = await meetings.transcript(of: id)
             }
             .task(id: id) {
-                notes = await meetings.notes(of: id)
-                notesUnreadable = notes == nil
+                holdsNotes = true
+                notesUnreadable = await meetings.notesDrafts.open(id) == nil
             }
             .onAppear { meetings.pageOnScreen = id }
             .onDisappear {
                 meetings.textSaves.saveNow(id)
+                if holdsNotes {
+                    holdsNotes = false
+                    meetings.notesDrafts.close(id)
+                }
                 meetings.playback.close(id)
                 if meetings.pageOnScreen == id {
                     meetings.pageOnScreen = nil
@@ -132,6 +136,11 @@ struct MeetingPage: View {
     private var live: MeetingSession? {
         guard let live = meetings.live, live.id == id else { return nil }
         return live
+    }
+
+    /// Nil until the notes are read, so the editor never saves over them.
+    private var notes: String? {
+        meetings.notesDrafts.texts[id]
     }
 
     // MARK: - Header
@@ -271,8 +280,8 @@ struct MeetingPage: View {
             }
         case .notes:
             if let notes {
-                MarkdownTextEditor(markdown: notes, documentID: "\(id.uuidString)-notes", isEditable: true, focusesOnOpen: true) { markdown, ended in
-                    editNotes(markdown, ended: ended)
+                MarkdownTextEditor(markdown: notes, documentID: "\(id.uuidString)-notes", isEditable: true, focusesOnOpen: true) { markdown, ended, base in
+                    meetings.notesDrafts.edit(id, markdown: markdown, base: base, ended: ended)
                 }
             } else if notesUnreadable {
                 Text("Couldn’t read the notes.")
@@ -326,13 +335,6 @@ struct MeetingPage: View {
         summary = markdown
         meetings.textSaves.edited(.summary, of: id, ended: ended) { [meetings, id] in
             await meetings.editSummary(id, markdown: markdown)
-        }
-    }
-
-    private func editNotes(_ markdown: String, ended: Bool) {
-        notes = markdown
-        meetings.textSaves.edited(.notes, of: id, ended: ended) { [meetings, id] in
-            await meetings.saveNotes(markdown, for: id)
         }
     }
 

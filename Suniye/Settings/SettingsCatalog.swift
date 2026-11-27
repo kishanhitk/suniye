@@ -58,6 +58,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case launchAtLogin
     case shareAnonymousAnalytics
     case whatWeCollect
+    case commandLineAccess
     case version
     case updateChannel
     case checkAutomatically
@@ -134,6 +135,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Share anonymous analytics"
         case .whatWeCollect:
             return "What we collect"
+        case .commandLineAccess:
+            return "Command line access"
         case .version:
             return "Version"
         case .updateChannel:
@@ -191,6 +194,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Shorter frees memory sooner; the next dictation then waits for the model to load again."
         case .vocabulary:
             return "Words the formatter is told to spell your way."
+        case .commandLineAccess:
+            return "Lets coding agents and scripts read your meetings, transcripts, history and prompts, and change settings. An agent sends what it reads to its own service."
         case .inputDevice, .soundFeedback, .pressEnterAfterPasting, .liveTranscriptionPreview, .showMeetingTime,
              .speechModel, .modelLanguages, .modelSpeed, .modelOnDisk, .modelStatus, .revealModelInFinder,
              .neverAskFor, .defaultTemplate, .summaryTemplates, .meetingFiles, .theme,
@@ -266,6 +271,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return ["telemetry", "tracking", "privacy", "data"]
         case .whatWeCollect:
             return ["privacy", "data", "analytics", "telemetry"]
+        case .commandLineAccess:
+            return ["cli", "terminal", "command", "suniye command", "agent", "claude code", "codex", "skill", "automation", "scripts"]
         case .version:
             return ["update", "check for updates", "about", "release"]
         case .updateChannel:
@@ -314,8 +321,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .whenACallStarts, .neverAskFor, .transcriptModel, .summaryModel, .defaultTemplate, .summaryTemplates,
              .keepMeetingAudio, .meetingFiles:
             return .pane(.meetings)
-        case .theme, .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .version, .updateChannel,
-             .checkAutomatically, .reportAProblem:
+        case .theme, .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .commandLineAccess, .version,
+             .updateChannel, .checkAutomatically, .reportAProblem:
             return .pane(.general)
         case .magicFormat, .magicFormatEngine, .keepAlive, .baseInstructions, .appSpecificWritingStyle,
              .vocabulary, .keepLearning:

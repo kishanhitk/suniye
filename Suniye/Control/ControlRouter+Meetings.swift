@@ -1,0 +1,169 @@
+import Foundation
+import SuniyeControl
+
+extension ControlRouter {
+    func listMeetings(_ params: ListParams) throws -> MeetingsListResult {
+        var records = meetings.meetings
+        if let since = params.since {
+            records = records.filter { $0.startedAt >= since }
+        }
+        if params.all != true {
+            records = Array(records.prefix(try Self.limit(params.limit)))
+        }
+        return MeetingsListResult(meetings: records.map(Self.item))
+    }
+
+    /// The meeting page's text: what the page shows, with typed text saved first.
+    func showMeeting(_ params: MeetingShowParams) async throws -> MeetingShowResult {
+        let record = try meeting(params.id)
+        let id = record.id
+        var result = MeetingShowResult(
+            id: Self.idText(id),
+            title: record.title,
+            status: Self.kebabCase(record.status.rawValue),
+            part: params.part,
+            hasSummary: record.status == .done
+        )
+        switch params.part {
+        case .summary:
+            result.summary = await meetings.summary(of: id) ?? ""
+        case .notes:
+            await meetings.textSaves.finish(id)
+            guard let notes = await notesNow(of: id) else {
+                throw ControlError(.unreadable, "The notes of this meeting cannot be read.")
+            }
+            result.notes = notes
+        case .transcript:
+            let segments = await meetings.transcript(of: id)
+            result.lines = Self.lines(of: currentRecord(id) ?? record, segments: segments, fromMs: params.fromMs, toMs: params.toMs)
+        case .all:
+            await meetings.textSaves.finish(id)
+            let current = currentRecord(id) ?? record
+            result.markdown = MeetingExport.markdown(
+                record: current,
+                summary: await meetings.summary(of: id),
+                notes: await notesNow(of: id) ?? "",
+                segments: await meetings.transcript(of: id)
+            )
+        }
+        return result
+    }
+
+    /// The same match as the search field of the Meetings page: the title,
+    /// or a line of the summary, the notes or the transcript.
+    func searchMeetings(_ params: SearchParams) async throws -> MeetingsSearchResult {
+        let query = params.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
+            throw ControlError(.invalidValue, "Give the text to search for.")
+        }
+        let limit = try Self.limit(params.limit)
+        var matches: [MeetingMatch] = []
+        for record in meetings.meetings where matches.count < limit {
+            let line: String?
+            if record.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
+                line = record.title
+            } else {
+                line = await meetings.listText(for: record.id).line(matching: query)
+            }
+            if let line {
+                matches.append(MeetingMatch(id: Self.idText(record.id), title: record.title, startedAt: record.startedAt, line: line))
+            }
+        }
+        return MeetingsSearchResult(matches: matches)
+    }
+
+    func renameMeeting(_ params: MeetingRenameParams) async throws -> MeetingResult {
+        let record = try meeting(params.id)
+        let title = params.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else {
+            throw ControlError(.invalidValue, "Give a title.")
+        }
+        await meetings.textSaves.finish(record.id)
+        guard await meetings.rename(record.id, to: title) else {
+            throw ControlError(.saveFailed, "Suniye could not save the new title.")
+        }
+        return MeetingResult(meeting: Self.item(currentRecord(record.id) ?? record))
+    }
+
+    func appendNotes(_ params: NotesAppendParams) async throws -> NotesAppendResult {
+        let record = try meeting(params.id)
+        guard !params.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ControlError(.invalidValue, "Give the text to add.")
+        }
+        do {
+            let notes = try await meetings.notesDrafts.append(params.text, to: record.id)
+            return NotesAppendResult(id: Self.idText(record.id), notesCharacters: notes.count)
+        } catch MeetingNotesError.unreadable {
+            throw ControlError(.unreadable, "The notes of this meeting cannot be read, so Suniye did not write over them.")
+        } catch {
+            throw ControlError(.saveFailed, "Suniye could not save the notes.")
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func meeting(_ text: String) throws -> MeetingRecord {
+        try Self.resolve(text, in: meetings.meetings, newestWord: "latest", noun: "meeting", id: \.id)
+    }
+
+    /// The record of a meeting that records lives in its session.
+    private func currentRecord(_ id: UUID) -> MeetingRecord? {
+        if let live = meetings.live, live.id == id {
+            return live.record
+        }
+        return meetings.record(id)
+    }
+
+    /// The notes with the text typed on an open page: the draft when there
+    /// is one, else the file. nil when they cannot be read.
+    private func notesNow(of id: UUID) async -> String? {
+        if let draft = meetings.notesDrafts.texts[id] {
+            return draft
+        }
+        return await meetings.notes(of: id)
+    }
+
+    static func item(_ record: MeetingRecord) -> MeetingItem {
+        MeetingItem(
+            id: idText(record.id),
+            title: record.title,
+            startedAt: record.startedAt,
+            endedAt: record.endedAt,
+            durationSeconds: record.duration.map { Int($0.rounded()) },
+            status: kebabCase(record.status.rawValue),
+            callApp: record.callAppName,
+            hasSummary: record.status == .done
+        )
+    }
+
+    /// The lines as the meeting page shows them, with times on the page's
+    /// clock: from the meeting start, paused time included. `fromMs` and
+    /// `toMs` keep the lines that start in `fromMs..<toMs`.
+    static func lines(of record: MeetingRecord, segments: [MeetingSegment], fromMs: Int?, toMs: Int?) -> [TranscriptLine] {
+        let timeline = MeetingTimeline(pauses: record.pauses)
+        return segments.compactMap { segment in
+            let start = milliseconds(timeline.wallSeconds(forSample: segment.audioStart))
+            if let fromMs, start < fromMs { return nil }
+            if let toMs, start >= toMs { return nil }
+            return TranscriptLine(
+                time: MeetingTranscript.clock(Double(start) / 1000),
+                startMs: start,
+                endMs: milliseconds(timeline.wallSeconds(forSample: segment.audioEnd)),
+                speaker: record.hasCallTrack ? segment.track.speakerLabel : nil,
+                text: segment.text
+            )
+        }
+    }
+
+    static func limit(_ value: Int?) throws -> Int {
+        let limit = value ?? ListParams.defaultLimit
+        guard limit >= 1 else {
+            throw ControlError(.invalidValue, "The limit must be 1 or more.")
+        }
+        return limit
+    }
+
+    private static func milliseconds(_ seconds: Double) -> Int {
+        Int((seconds * 1000).rounded(.down))
+    }
+}

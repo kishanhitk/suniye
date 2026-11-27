@@ -220,7 +220,9 @@ struct InstructionsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
-    @State private var loaded = false
+    /// The engine whose prompt the sheet loaded. Save writes to it, also
+    /// when Automatic picks another engine while the sheet is open.
+    @State private var engine: MagicFormatEngine?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -265,7 +267,7 @@ struct InstructionsSheet: View {
                 }
 
                 Button {
-                    appState.openCurrentMagicFormatPromptInEditor()
+                    appState.openMagicFormatPromptInEditor(shownEngine)
                 } label: {
                     Image(systemName: "square.and.pencil")
                 }
@@ -280,7 +282,7 @@ struct InstructionsSheet: View {
                     .keyboardShortcut(.cancelAction)
 
                 Button("Save") {
-                    binding.wrappedValue = draft
+                    appState.setMagicFormatPrompt(draft, for: shownEngine)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
@@ -292,14 +294,19 @@ struct InstructionsSheet: View {
         .subtleScrollers()
         .background(MainWindowPalette.windowBackground)
         .onAppear {
-            guard !loaded else { return }
-            draft = binding.wrappedValue
-            loaded = true
+            guard engine == nil else { return }
+            let active = appState.activeMagicFormatEngine
+            engine = active
+            draft = appState.llmSettings[keyPath: active.promptKeyPath]
         }
     }
 
+    private var shownEngine: MagicFormatEngine {
+        engine ?? appState.activeMagicFormatEngine
+    }
+
     private var detail: String {
-        switch appState.activeMagicFormatEngine {
+        switch shownEngine {
         case .appleFoundationModels:
             return "Sent to Apple Intelligence with every dictation. The default is tested against a suite of real recordings."
         case .localGemma:
@@ -309,12 +316,8 @@ struct InstructionsSheet: View {
         }
     }
 
-    private var binding: Binding<String> {
-        $appState.activeMagicFormatPrompt
-    }
-
     private var defaultPrompt: String {
-        appState.activeMagicFormatEngine.defaultPrompt
+        shownEngine.defaultPrompt
     }
 }
 
