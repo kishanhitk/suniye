@@ -62,8 +62,9 @@ struct CommandLineSetup {
         } catch {
             return .failed("Couldn’t add the agent skill: \(error.localizedDescription)")
         }
-        if let foreign = locations.first(where: { $0.state == .foreign }) {
-            return .failed("Couldn’t add the agent skill: \(foreign.path) is another skill.")
+        let foreign = locations.filter { $0.state == .foreign }.map(\.path)
+        if !foreign.isEmpty {
+            return .failed("Couldn’t add the agent skill: \(foreign.joined(separator: " and ")) \(foreign.count == 1 ? "is another skill" : "are other skills").")
         }
         appState.commandLineAccessEnabled = true
         AppLogger.shared.log(.info, "command line set up link=\(linkURL.path)")
