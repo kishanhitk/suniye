@@ -10,11 +10,11 @@ public enum TranscriptClock {
         var fraction = 0
         if parts.count == 2 {
             let digits = parts[1]
-            guard (1...3).contains(digits.count), digits.allSatisfy(\.isASCII), let value = Int(digits) else { return nil }
+            guard (1...3).contains(digits.count), digits.allSatisfy(isDigit), let value = Int(digits) else { return nil }
             fraction = value * [100, 10, 1][digits.count - 1]
         }
         let fields = parts[0].split(separator: ":", omittingEmptySubsequences: false)
-        guard (2...3).contains(fields.count), fields.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) }) else {
+        guard (2...3).contains(fields.count), fields.allSatisfy({ !$0.isEmpty && $0.allSatisfy(isDigit) }) else {
             return nil
         }
         let numbers = fields.compactMap { Int($0) }
@@ -26,6 +26,15 @@ public enum TranscriptClock {
             guard numbers[0] >= 0, minutes < 60 else { return nil }
         }
         let hours = numbers.count == 3 ? numbers[0] : 0
-        return ((hours * 60 + minutes) * 60 + seconds) * 1000 + fraction
+        let (hourMinutes, overflow1) = hours.multipliedReportingOverflow(by: 60)
+        let (allMinutes, overflow2) = hourMinutes.addingReportingOverflow(minutes)
+        let (minuteMs, overflow3) = allMinutes.multipliedReportingOverflow(by: 60_000)
+        let (total, overflow4) = minuteMs.addingReportingOverflow(seconds * 1000 + fraction)
+        guard !(overflow1 || overflow2 || overflow3 || overflow4) else { return nil }
+        return total
+    }
+
+    private static func isDigit(_ character: Character) -> Bool {
+        ("0"..."9").contains(character)
     }
 }

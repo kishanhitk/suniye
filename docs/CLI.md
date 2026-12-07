@@ -28,7 +28,7 @@
 | `suniye version` | Versions of the tool, the app and the protocol |
 | `suniye open [page]` | Opens `dashboard`, `meetings`, `style`, `settings` or `settings/<pane>` |
 | `suniye meetings list [--since 7d] [--limit N] [--all]` | Meetings, newest first |
-| `suniye meetings show <id> [--part summary\|notes\|transcript\|all] [--from 10:00] [--to 25:00]` | The text that the meeting page shows; `all` is the Markdown export. Times are on the page's clock |
+| `suniye meetings show <id> [--part summary\|notes\|transcript\|all] [--from 10:00] [--to 25:00]` | The text that the meeting page shows; `all` is the Markdown export. `--from` and `--to` need `--part transcript`; times are on the page's clock |
 | `suniye meetings search <text>` | Meetings whose title, summary, notes or transcript has the text |
 | `suniye meetings export <id> --out <file> [--force]` | Writes the Markdown export |
 | `suniye meetings rename <id> <title>` | Sets the title |
@@ -51,7 +51,7 @@
 
 ## Output and exit status
 
-- Text for people by default. `--json` prints one JSON object: the result, or `{"error": {"code", "message", ...}}`. Errors can carry `matches` (IDs that an ID start fits) and `allowed` (values a setting takes).
+- Text for people by default. `--json` (every command except `skill show`, which prints the guide as text) prints one JSON object: the result, or `{"error": {"code", "message", ...}}`. Errors can carry `matches` (IDs that an ID start fits) and `allowed` (values a setting takes).
 - Exit status: 0 success, 1 failure, 2 wrong usage.
 - Error codes: `usage`, `not_in_app`, `path_too_long`, `app_not_running`, `timeout`, `invalid_request`, `unknown_method`, `version_mismatch`, `access_off`, `starting`, `not_found`, `ambiguous_id`, `invalid_value`, `needs_approval`, `read_only`, `unreadable`, `save_failed`, `file_exists`, `internal`.
 

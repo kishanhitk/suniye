@@ -19,10 +19,10 @@ enum Guide {
 
         \(product) is a dictation and meeting notes app on this Mac. The \(name) command reads and changes its data through the running app, and starts the app when it does not run.
 
-        Command: "\(app.toolPath)". When `\(name)` is on PATH, it is the same command.
+        Command: \(SkillStub.shellQuoted(app.toolPath)). When `\(name)` is on PATH, it is the same command.
 
         Rules
-        - Add --json to each command. Take IDs from the output. Do not guess them.
+        - Add --json to each command except skill show, which prints this guide as text. Take IDs from the output. Do not guess them.
         - Start with: \(name) status --json
         - Error "access_off": tell the user to turn on Command line access in \(product): Settings, General. Do not look for another way in.
         - Error "needs_approval": that change needs the user, in \(product) Settings. Tell them which setting.
@@ -36,7 +36,7 @@ enum Guide {
         \(commands.joined(separator: "\n"))
 
         Recipes
-        - Summarize this week's meetings: \(name) meetings list --since 7d --json, then \(name) meetings show <id> --part summary --json for each.
+        - Summarize this week's meetings: \(name) meetings list --since 7d --all --json, then \(name) meetings show <id> --part summary --json for each.
         - Find what someone said about a topic: \(name) meetings search "<topic>" --json, then \(name) meetings show <id> --part transcript --from <mm:ss> --to <mm:ss> --json around it.
         - Add action items to a meeting: \(name) meetings notes append <id> --stdin, with the text on standard input.
         - Change the Magic Format style for one app: \(name) prompts show app:<bundle id> --json, then \(name) prompts set app:<bundle id> --stdin. prompts reset app:<bundle id> removes the app's style, as Remove does in \(product).

@@ -131,7 +131,11 @@ struct Meetings: ParsableCommand {
             let data = try AppConnection.locate().call(.meetingsShow, MeetingShowParams(id: id, part: .all), launch: !options.noLaunch)
             let result = try Output.decode(MeetingShowResult.self, data)
             do {
-                try Data((result.markdown ?? "").utf8).write(to: url, options: .atomic)
+                // .withoutOverwriting also refuses a file made while the app answered.
+                // Foundation stops the process when it comes with .atomic.
+                try Data((result.markdown ?? "").utf8).write(to: url, options: force ? .atomic : .withoutOverwriting)
+            } catch CocoaError.fileWriteFileExists {
+                throw ControlError(.fileExists, "\(url.path) exists. Add --force to write over it.")
             } catch {
                 throw ControlError(.saveFailed, "Cannot write \(url.path): \(error.localizedDescription)")
             }

@@ -61,9 +61,15 @@ public struct SkillStub: Equatable, Sendable {
         ---
         <!-- Installed by \(product). Remove it with "\(variant.commandName) skill remove". -->
 
-        Run `"\(toolPath)" skill show` and follow the guide it prints. The guide comes from the installed \(product), so it matches that version. When `\(variant.commandName)` is on PATH, it is the same command.
+        Run `\(Self.shellQuoted(toolPath)) skill show` and follow the guide it prints. The guide comes from the installed \(product), so it matches that version. When `\(variant.commandName)` is on PATH, it is the same command.
 
         """
+    }
+
+    /// The path as one literal shell word: no `$`, backtick or space in it
+    /// changes the command.
+    public static func shellQuoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     public func state(of file: URL) -> State {
