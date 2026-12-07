@@ -7,9 +7,9 @@
 # The app (default ~/Applications/Suniye.app) loads the model, and downloads
 # it when it is missing. It records 8 s while the clip plays on the speakers,
 # so the clip must be shorter than 7 s. Then it logs the transcript before
-# Magic Format and quits. The stored model choice does not change. Like any
-# dictation, the run adds an item to the history. The text on the clipboard is
-# put back at the end.
+# Magic Format and quits. It stores the previous model choice again before it
+# records. Like any dictation, the run adds an item to the history. The text on
+# the clipboard is put back at the end.
 set -euo pipefail
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then

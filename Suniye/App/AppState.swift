@@ -2931,9 +2931,10 @@ final class AppState {
         }
     }
 
-    /// `--e2e-dictation=<model>` (scripts/e2e_dictation.sh): loads the model, which
-    /// downloads it when it is missing, records 8 s from the microphone, logs the
-    /// transcript before Magic Format and quits. The stored model choice does not change.
+    /// `--e2e-dictation=<model>` (scripts/e2e_dictation.sh): selects the model as a
+    /// user does, which downloads it when it is missing, stores the previous choice
+    /// again, records 8 s from the microphone, logs the transcript before Magic Format
+    /// and quits.
     func runDictationE2E(model: String) {
         Task { @MainActor in
             func finish(_ level: AppLogger.Level, _ message: String) {
@@ -2949,7 +2950,8 @@ final class AppState {
             let selection = selectedASRModelID
             selectASRModel(modelID)
             await waitUntilASRModelIdle()
-            // Restored before the recording, so a killed run leaves the user's choice.
+            // The load stored the test model as the choice. From here on, a killed run
+            // leaves the user's choice.
             selectedASRModelID = selection
             guard loadedASRModelID == modelID else {
                 finish(.error, "failed model=\(modelID.rawValue) error=\(lastFailedASRModelError ?? "the model did not load")")
