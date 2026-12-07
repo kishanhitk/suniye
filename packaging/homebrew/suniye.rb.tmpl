@@ -23,6 +23,7 @@ cask "suniye" do
   depends_on macos: :sonoma
 
   app "Suniye.app"
+  binary "#{appdir}/Suniye.app/Contents/Helpers/suniye"
 
   zap trash: [
     "~/Library/Application Support/Suniye",

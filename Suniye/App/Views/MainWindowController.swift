@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import SuniyeAnalytics
+import SuniyeControl
 import SwiftUI
 
 @MainActor
@@ -93,6 +94,9 @@ struct MainWindowRootView: View {
 final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var workspaceObservers: [NSObjectProtocol] = []
+    /// Serves the suniye command line tool; nil when another copy of this
+    /// variant serves it, or it could not start.
+    private var controlServer: ControlServer?
 
     deinit {
         for observer in workspaceObservers {
@@ -112,11 +116,15 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
         observeWorkspaceLifecycle()
         if ProcessInfo.processInfo.shouldStartRuntimeServices {
             KeychainService.removePlainTextKeyFiles()
+            startControlServer()
         }
         if !ProcessInfo.processInfo.isRunningUnderXCTest {
             sharedAppState.applyAppearance()
             statusItemController = StatusItemController(appState: sharedAppState)
-            MainWindowController.shared.show(appState: sharedAppState)
+            // The command line tool starts the app in the background.
+            if !CommandLine.arguments.contains(ControlProtocol.launchedByToolArgument) {
+                MainWindowController.shared.show(appState: sharedAppState)
+            }
         }
         if ProcessInfo.processInfo.shouldStartUpdateController {
             sharedAppState.startUpdateController()
@@ -170,9 +178,38 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
         sharedAppState.flushDictationStats()
         // The helpers would otherwise outlive the app, models loaded.
         LlamaServerChildren.terminateAll()
+        controlServer?.stop()
         // Log lines are written on the logger's queue, and the process exits
         // when this returns: the last ones, such as an E2E result, would be lost.
         AppLogger.shared.flush()
+    }
+
+    /// Off under XCTest: a flow test serves its own socket in a temporary folder.
+    private func startControlServer() {
+        guard let runDirectory = ControlVariant.runDirectory() else {
+            AppLogger.shared.log(.error, "command line server not started: no Application Support folder")
+            return
+        }
+        let setup = CommandLineSetup.app
+        let router = ControlRouter(appState: sharedAppState, toolPath: setup.toolURL.path)
+        let server = ControlServer(
+            socketURL: setup.variant.socketURL(in: runDirectory),
+            lockURL: setup.variant.lockURL(in: runDirectory)
+        ) { line in
+            await router.handle(line)
+        }
+        do {
+            switch try server.start() {
+            case .serving:
+                controlServer = server
+                AppLogger.shared.log(.info, "command line server serving")
+                setup.refreshStubs()
+            case .notOwner:
+                AppLogger.shared.log(.warning, "command line server not started: another copy of this app serves it")
+            }
+        } catch {
+            AppLogger.shared.log(.error, "command line server not started: \(error)")
+        }
     }
 
     private func observeWorkspaceLifecycle() {

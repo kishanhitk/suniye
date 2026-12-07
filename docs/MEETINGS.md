@@ -5,7 +5,8 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 ## Privacy
 
 - No audio leaves the Mac.
-- No transcript, notes or summary leaves the Mac while **Summary model** is Automatic, the default.
+- No transcript, notes or summary leaves the Mac while **Summary model** is Automatic and **Command line access** is off, the defaults.
+- With **Command line access** on, a coding agent or a script that runs the `suniye` command can read meeting text, and an agent sends what it reads to its own service. See [CLI.md](CLI.md).
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
 - Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), and the first play of its audio in a visit. The [privacy page](https://suniye.app/privacy) lists them.

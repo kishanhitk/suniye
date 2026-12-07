@@ -263,6 +263,8 @@ final class MeetingCoordinator {
     @ObservationIgnored let store: MeetingStore
     /// The text that the meeting page saves; a quit waits for it.
     @ObservationIgnored let textSaves = MeetingTextSaves()
+    /// The notes that a page edits or the command line adds to.
+    let notesDrafts: MeetingNotesDrafts
     @ObservationIgnored let playback: MeetingPlayback
     @ObservationIgnored let templates: MeetingTemplateStore
 
@@ -294,6 +296,8 @@ final class MeetingCoordinator {
     }
     @ObservationIgnored private var loadedModel: ASRModelID?
     @ObservationIgnored private var listTexts: [UUID: MeetingListText] = [:]
+    /// Requests that wait for `start()` to load the meetings.
+    @ObservationIgnored private var startWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     @ObservationIgnored private var liveCheck: Task<Void, Never>?
     @ObservationIgnored private var changedInputReset: Task<Void, Never>?
 
@@ -316,6 +320,7 @@ final class MeetingCoordinator {
         self.environment = environment
         self.analytics = analytics
         settings = settingsStore.load()
+        notesDrafts = MeetingNotesDrafts(store: store, textSaves: textSaves)
         playback = MeetingPlayback(store: store, makePlayer: environment.makePlayer)
         detector = MeetingCallDetector(reader: environment.makeMicrophoneUsers(), uptime: environment.uptime)
         summaries = MeetingSummaries(
@@ -334,6 +339,9 @@ final class MeetingCoordinator {
         summaries.onModelIdle = { [weak self] in self?.host?.meetingSummaryModelIsIdle() }
         summaries.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
         detector.onEvent = { [weak self] in self?.handle($0) }
+        // The cached list text goes after each write, so no read that ran
+        // during it keeps the old notes.
+        notesDrafts.onWrite = { [weak self] id in self?.dropListText(id) }
     }
 
     var canRecordCallAudio: Bool {
@@ -351,8 +359,32 @@ final class MeetingCoordinator {
             summaries.enqueue(record.id)
         }
         launched = true
+        for id in Array(startWaiters.keys) {
+            resumeStartWaiter(id, started: true)
+        }
         updateCallDetection()
         await deleteExpiredAudio()
+    }
+
+    /// True once `start()` has loaded the meetings; false when that takes
+    /// longer than `timeout`. Each waiter resumes once, from whichever comes
+    /// first.
+    func waitUntilStarted(timeout: Duration) async -> Bool {
+        if launched {
+            return true
+        }
+        let id = UUID()
+        return await withCheckedContinuation { continuation in
+            startWaiters[id] = continuation
+            Task { [weak self] in
+                try? await Task.sleep(for: timeout)
+                self?.resumeStartWaiter(id, started: false)
+            }
+        }
+    }
+
+    private func resumeStartWaiter(_ id: UUID, started: Bool) {
+        startWaiters.removeValue(forKey: id)?.resume(returning: started)
     }
 
     /// The summary, notes and transcript of a meeting, read from disk once.
@@ -462,16 +494,17 @@ final class MeetingCoordinator {
     /// Saves the list that the template editor shows. When the Default
     /// template is not in it any more, General is the default again.
     /// Names are trimmed, and a template with no name is refused.
-    func saveTemplates(_ list: [MeetingTemplate]) async throws {
-        let list = list.map { template in
+    /// `baseline` is the list the editor opened with: only its changes are saved.
+    func saveTemplates(_ drafts: [MeetingTemplate], since baseline: [MeetingTemplate]) async throws {
+        let drafts = drafts.map { template in
             var template = template
             template.name = template.name.trimmingCharacters(in: .whitespacesAndNewlines)
             return template
         }
-        if let unnamed = list.first(where: { $0.name.isEmpty }) {
+        if let unnamed = drafts.first(where: { $0.name.isEmpty }) {
             throw MeetingTemplateError.emptyName(templateID: unnamed.id)
         }
-        try await templates.replace(with: list)
+        let list = try await templates.save(drafts, since: baseline)
         if !list.contains(where: { $0.id == settings.templateID }) {
             updateSettings { $0.templateID = MeetingTemplate.general.id }
         }
@@ -848,10 +881,12 @@ final class MeetingCoordinator {
 
     // MARK: - The finished meeting
 
-    func rename(_ id: UUID, to title: String) async {
+    /// False when the title is empty or could not be saved.
+    @discardableResult
+    func rename(_ id: UUID, to title: String) async -> Bool {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        await update(id) {
+        guard !trimmed.isEmpty else { return false }
+        return await update(id) {
             $0.title = trimmed
             $0.titleSource = .user
         }
@@ -907,17 +942,6 @@ final class MeetingCoordinator {
         if record(id)?.summaryEditedAt == nil {
             let now = environment.now()
             await update(id) { $0.summaryEditedAt = now }
-        }
-        dropListText(id)
-    }
-
-    /// The cached list text goes after the write, so no read that ran
-    /// during it keeps the old notes.
-    func saveNotes(_ notes: String, for id: UUID) async {
-        do {
-            try await store.saveNotes(notes, for: id)
-        } catch {
-            AppLogger.shared.log(.error, "meeting notes not saved id=\(id.uuidString) error=\(error.localizedDescription)")
         }
         dropListText(id)
     }
@@ -1345,15 +1369,19 @@ final class MeetingCoordinator {
     /// Memory holds the change at once, so the next action sees it, and also
     /// when the write fails. The store's copy does not replace it: an update
     /// that started later may not be on disk yet.
-    private func update(_ id: UUID, _ change: @escaping (inout MeetingRecord) -> Void) async {
+    /// False when the store could not write the change.
+    @discardableResult
+    private func update(_ id: UUID, _ change: @escaping (inout MeetingRecord) -> Void) async -> Bool {
         if var record = live?.id == id ? live?.record : record(id) {
             change(&record)
             apply(record)
         }
         do {
             _ = try await store.update(id, change)
+            return true
         } catch {
             AppLogger.shared.log(.error, "meeting not saved id=\(id.uuidString) error=\(error.localizedDescription)")
+            return false
         }
     }
 

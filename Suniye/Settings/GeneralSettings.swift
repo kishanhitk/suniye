@@ -45,6 +45,9 @@ struct GeneralSettings: Codable, Equatable {
     /// onboarding and controllable in Settings. When false, nothing is emitted.
     var shareAnalyticsEnabled: Bool = true
     var appearance: AppAppearance = .system
+    /// Lets the suniye command line tool, and the coding agents that run it,
+    /// read and change Suniye. Only a person turns it on, in Settings.
+    var commandLineAccessEnabled: Bool = false
 }
 
 extension GeneralSettings {
@@ -83,6 +86,7 @@ extension GeneralSettings {
         shareAnalyticsEnabled = try container.decodeIfPresent(Bool.self, forKey: .shareAnalyticsEnabled) ?? true
         let storedAppearance = try container.decodeIfPresent(String.self, forKey: .appearance)
         appearance = storedAppearance.flatMap(AppAppearance.init(rawValue:)) ?? .system
+        commandLineAccessEnabled = try container.decodeIfPresent(Bool.self, forKey: .commandLineAccessEnabled) ?? false
     }
 }
 
