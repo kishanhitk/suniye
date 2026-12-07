@@ -306,11 +306,11 @@ final class MeetingFlowTests: XCTestCase {
     func testAFailedTranscribeAgainKeepsTheTranscript() async throws {
         let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 1)
         try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
-        transcriptEngineError = MeetingTranscriptModelError.notDownloaded("Cohere Transcribe")
+        transcriptEngineError = MeetingTranscriptModelError.notDownloaded("Cohere Transcribe 2")
         let coordinator = makeCoordinator()
         coordinator.updateSettings {
             $0.audioRetention = .sevenDays
-            $0.transcriptModel = .cohereTranscribe
+            $0.transcriptModel = .cohereTranscribe2
         }
         var notices: [MeetingNotice] = []
         coordinator.onNotice = { notices.append($0) }

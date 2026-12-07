@@ -33,11 +33,11 @@ final class ModelDownloadFlowTests: XCTestCase {
             return (response, body)
         }
 
-        app.appState.downloadASRModel(.cohereTranscribe, autoSelect: true)
+        app.appState.downloadASRModel(.cohereTranscribe2, autoSelect: true)
         await waitUntil(timeout: 10) { app.appState.activeASRModelOperationID == nil }
 
-        XCTAssertFalse(app.appState.isASRModelDownloaded(.cohereTranscribe))
-        XCTAssertEqual(app.appState.lastFailedASRModelID, .cohereTranscribe)
+        XCTAssertFalse(app.appState.isASRModelDownloaded(.cohereTranscribe2))
+        XCTAssertEqual(app.appState.lastFailedASRModelID, .cohereTranscribe2)
         XCTAssertEqual(app.appState.selectedASRModelID, .parakeetV3)
         XCTAssertEqual(app.appState.phase, .ready)
         await app.dictate(saying: "Still works.")

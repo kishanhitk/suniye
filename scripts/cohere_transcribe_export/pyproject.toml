@@ -1,0 +1,17 @@
+[project]
+name = "cohere-transcribe-export"
+version = "0"
+description = "Converts Cohere Transcribe 2 to the ONNX files Suniye downloads, and checks them against the reference."
+requires-python = "==3.12.*"
+dependencies = [
+    "torch==2.15.0",
+    "transformers[audio] @ git+https://github.com/huggingface/transformers@581cb5576f975c0d36a1d05a23ea41d0b5b7cc16",
+    "onnx==1.23.2",
+    "onnxruntime==1.28.0",
+    "safetensors==0.8.0",
+    "soundfile",
+    "numpy",
+]
+
+[tool.uv]
+package = false

@@ -78,6 +78,9 @@ xcodebuild \
 ## Targeted E2E scripts
 - LLM forced success/fallback smoke tests run via launch args:
   - `--e2e-llm-success`, `--e2e-llm-fallback`
+- A real dictation with one speech model, through the microphone:
+  - `scripts/e2e_dictation.sh <model ID> <clip> [app]` (launch arg `--e2e-dictation=<model ID>`)
+  - The third argument picks the app, for example `~/Applications/Suniye Preview.app`.
 - Scripts under `scripts/e2e_*.sh` expect app installed at:
   - `~/Applications/Suniye.app`
 

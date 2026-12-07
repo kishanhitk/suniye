@@ -135,6 +135,10 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--e2e-llm-success") || CommandLine.arguments.contains("--e2e-llm-fallback") {
             sharedAppState.runLLME2ESmoke()
         }
+        let dictation = "--e2e-dictation="
+        if let argument = CommandLine.arguments.first(where: { $0.hasPrefix(dictation) }) {
+            sharedAppState.runDictationE2E(model: String(argument.dropFirst(dictation.count)))
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -171,6 +175,9 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
         // The helpers would otherwise outlive the app, models loaded.
         LlamaServerChildren.terminateAll()
         controlServer?.stop()
+        // Log lines are written on the logger's queue, and the process exits
+        // when this returns: the last ones, such as an E2E result, would be lost.
+        AppLogger.shared.flush()
     }
 
     /// Off under XCTest: a flow test serves its own socket in a temporary folder.

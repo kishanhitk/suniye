@@ -36,11 +36,13 @@ Suniye depends on third-party software and model artifacts.
 - Download source: sherpa-onnx releases
   - https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
 - Installed by: `scripts/setup_model.sh` and in-app downloader
-- Model: `cohere-transcribe-03-2026-onnx-int8` (Cohere Transcribe, Apache-2.0)
-- Download source: Hugging Face, community INT8 ONNX export of `CohereLabs/cohere-transcribe-03-2026`
-  - https://huggingface.co/tristanripke/cohere-transcribe-onnx-int8 (pinned to commit `9ecc3a5e`)
+- Model: `cohere-transcribe-2.0-onnx-int8` (Cohere Transcribe 2, Apache-2.0) and `cohere-transcribe-2.0-nano-onnx-int8` (Cohere Transcribe 2 Nano, Apache-2.0)
+- Download source: GitHub releases of kishanhitk/suniye-models, Suniye's int8 ONNX conversion of `CohereLabs/cohere-transcribe-2.0` (commit `48365bd7`) and `CohereLabs/cohere-transcribe-2.0-nano` (commit `5c711e69`)
+  - https://github.com/kishanhitk/suniye-models/releases/tag/cohere-transcribe-2.0-int8-48365bd7-r1
+  - https://github.com/kishanhitk/suniye-models/releases/tag/cohere-transcribe-2.0-nano-int8-5c711e69-r1
+  - Converted by: `scripts/cohere_transcribe_export`. Each release holds the Apache-2.0 LICENSE and a NOTICE that lists the changes.
 - Installed by: in-app downloader (opt-in)
-- Expected SHA-256: see `ASRModelCatalog.swift` (`cohereFile`), one per file
+- Expected SHA-256: see `ASRModelCatalog.swift` (`suniyeModelsFile`), one per file
 - Model: `qwen3-asr-1.7b-q8_0-gguf` (Qwen3-ASR 1.7B, Apache-2.0)
 - Download source: Hugging Face, ggml-org's Q8_0 GGUF conversion of `Qwen/Qwen3-ASR-1.7B`
   - https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF (pinned to commit `36a67868`)

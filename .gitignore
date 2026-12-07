@@ -11,3 +11,4 @@ website/.wrangler/
 Suniye/LocalLLM/
 Suniye.xcodeproj/project.xcworkspace/xcuserdata/
 Suniye.xcodeproj/xcuserdata/
+__pycache__/
