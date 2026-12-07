@@ -4,10 +4,12 @@ import SuniyeAnalytics
 /// Builds the production `Analytics` client for the app: resolves the ingest
 /// endpoint from Info.plist, wires the durable queue + settings store, and
 /// assembles the anonymous identity. Returns a `NoopAnalytics` if no endpoint is
-/// configured, so the app is unaffected when analytics is not set up.
+/// configured, so the app is unaffected when analytics is not set up, and for an
+/// end-to-end script run, which is a test.
 enum AppAnalytics {
     static func makeDefault() -> Analytics {
         guard
+            !ProcessInfo.processInfo.isRunningEndToEndScript,
             let raw = Bundle.main.object(forInfoDictionaryKey: "SuniyeAnalyticsEndpointURL") as? String,
             case let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines),
             !trimmed.isEmpty,

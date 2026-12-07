@@ -55,12 +55,17 @@ extension ProcessInfo {
         environment["XCTestConfigurationFilePath"] != nil
     }
 
+    /// Started by one of the `scripts/e2e_*.sh` scripts.
+    var isRunningEndToEndScript: Bool {
+        CommandLine.arguments.contains { $0.hasPrefix("--e2e-") }
+    }
+
     var shouldStartUpdateController: Bool {
         if isRunningUnderXCTest {
             return false
         }
 
-        return !CommandLine.arguments.contains { $0.hasPrefix("--e2e-") }
+        return !isRunningEndToEndScript
     }
 
     var shouldStartRuntimeServices: Bool {
