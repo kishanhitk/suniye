@@ -25,6 +25,12 @@ Core flow: hold hotkey -> capture audio -> transcribe with sherpa-onnx -> paste 
   - Model download/extract/validation and recognizer config paths.
 - `Suniye/<Feature>/Views/*`
   - SwiftUI UI only; keep business logic in state/services.
+- `Suniye/Control/*`
+  - The socket server and router of the `suniye` command line tool. The app does every read and write.
+- `SuniyeCLI/`
+  - The `suniye` tool (swift-argument-parser), copied into `Contents/Helpers`. See `docs/CLI.md`.
+- `SuniyeControl/`
+  - Local package that the app and the tool share: wire protocol, socket client, agent skill files.
 
 ## Hard constraints
 - Keep audio/transcription local. Do not add remote audio processing.

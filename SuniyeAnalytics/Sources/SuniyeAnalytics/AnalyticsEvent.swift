@@ -105,6 +105,9 @@ public enum AnalyticsEvent: Sendable {
     case meetingEdited(part: MeetingEditedText)
     /// The first start of a meeting's audio in one visit of its page.
     case meetingPlayed
+    /// One request from the suniye command line tool: the method name and
+    /// the result, both from fixed lists. No text of the request or answer.
+    case commandLineRequest(method: SafeLabel, result: SafeLabel)
 
     /// Self-observability of the analytics pipeline itself.
     case analyticsHealth(queueDepth: Int, uploadFailures: Int, evictedByTTL: Int, evictedBySize: Int)
@@ -147,6 +150,7 @@ public enum AnalyticsEvent: Sendable {
         case .meetingCallCard: return "meeting_call_card"
         case .meetingEdited: return "meeting_edited"
         case .meetingPlayed: return "meeting_played"
+        case .commandLineRequest: return "cli_request"
         case .analyticsHealth: return "analytics_health"
         }
     }
@@ -267,6 +271,8 @@ public enum AnalyticsEvent: Sendable {
             return ["kind": .label(part)]
         case .meetingPlayed:
             return [:]
+        case let .commandLineRequest(method, result):
+            return ["kind": .label(method), "outcome": .label(result)]
         case let .analyticsHealth(queueDepth, uploadFailures, evictedByTTL, evictedBySize):
             return [
                 "queue_depth": .int(queueDepth),

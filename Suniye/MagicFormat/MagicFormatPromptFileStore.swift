@@ -29,23 +29,28 @@ final class MagicFormatPromptFileStore {
         return readOrCreateAppPrompt(bundleID: bundleID, fallback: fallback)
     }
 
-    func saveProviderPrompt(_ prompt: MagicFormatEngine, content: String) {
+    /// False when the file could not be written.
+    @discardableResult
+    func saveProviderPrompt(_ prompt: MagicFormatEngine, content: String) -> Bool {
         write(content, to: providerPromptURL(prompt))
     }
 
-    func saveAppPrompt(bundleID: String, content: String) {
+    /// False when the bundle ID is empty or the file could not be written.
+    @discardableResult
+    func saveAppPrompt(bundleID: String, content: String) -> Bool {
         guard let url = appPromptURL(bundleID: bundleID) else {
-            return
+            return false
         }
-        write(content, to: url)
+        return write(content, to: url)
     }
 
     func providerPromptURL(_ prompt: MagicFormatEngine) -> URL {
         promptsDirectoryURL.appendingPathComponent(prompt.promptFilename, isDirectory: false)
     }
 
+    /// nil for a bundle ID that could name a file outside the apps folder.
     func appPromptURL(bundleID: String) -> URL? {
-        guard let normalized = AppPromptResolver.normalizedBundleID(bundleID) else {
+        guard let normalized = AppPromptResolver.normalizedBundleID(bundleID), AppPromptResolver.isFileSafe(normalized) else {
             return nil
         }
         return appsDirectoryURL.appendingPathComponent("\(normalized).md", isDirectory: false)
@@ -74,12 +79,20 @@ final class MagicFormatPromptFileStore {
         return fallback
     }
 
-    private func write(_ content: String, to url: URL) {
+    /// False when the write failed. A file that already holds `content` is
+    /// not written again.
+    @discardableResult
+    private func write(_ content: String, to url: URL) -> Bool {
+        if (try? String(contentsOf: url, encoding: .utf8)) == content {
+            return true
+        }
         do {
             try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try content.write(to: url, atomically: true, encoding: .utf8)
+            return true
         } catch {
             AppLogger.shared.log(.warning, "magic format prompt file write failed: \(error.localizedDescription)")
+            return false
         }
     }
 

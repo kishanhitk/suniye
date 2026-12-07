@@ -7,13 +7,18 @@ import SwiftUI
 /// Each change reports it, and the end of an edit reports it once more when
 /// the edit changed the text. ⌘F opens the find bar.
 struct MarkdownTextEditor: NSViewRepresentable {
+    /// What a change reports: the new text, whether the edit ended, and the
+    /// editor's text before the change. The page compares `base` with its own
+    /// text to keep text it added while the editor had not shown it yet.
+    typealias Edited = (_ markdown: String, _ ended: Bool, _ base: String) -> Void
+
     let markdown: String
     /// Keeps the undo history of one document apart from another.
     let documentID: String
     var isEditable = false
     /// Puts the caret in the text when the editor opens.
     var focusesOnOpen = false
-    var edited: (_ markdown: String, _ ended: Bool) -> Void = { _, _ in }
+    var edited: Edited = { _, _, _ in }
 
     func makeNSView(context: Context) -> Host {
         let model = Model(markdown: markdown, documentID: documentID)
@@ -40,7 +45,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
             didSet { focusChanged() }
         }
         var documentID: String
-        @ObservationIgnored var edited: (_ markdown: String, _ ended: Bool) -> Void = { _, _ in }
+        @ObservationIgnored var edited: Edited = { _, _, _ in }
         /// The Markdown that the page gave last; an edit that comes back from
         /// the page is no new text.
         @ObservationIgnored private var source: String
@@ -65,15 +70,16 @@ struct MarkdownTextEditor: NSViewRepresentable {
         /// Text from the engine, as the user changed it.
         func typed(_ markdown: String) {
             guard markdown != text else { return }
+            let base = text
             text = markdown
             changed = true
-            edited(markdown, false)
+            edited(markdown, false, base)
         }
 
         private func focusChanged() {
             guard !isFocused, changed else { return }
             changed = false
-            edited(text, true)
+            edited(text, true, text)
         }
     }
 

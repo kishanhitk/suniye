@@ -118,13 +118,46 @@ actor MeetingTemplateStore {
         return all.first { $0.id == id } ?? all.first { $0.id == MeetingTemplate.general.id } ?? .general
     }
 
-    /// Saves the list that the template editor shows, in one write. A
-    /// built-in template is stored only while its name or text differs from
-    /// the shipped one; one that is not in the list goes back to the shipped
-    /// one.
-    func replace(with templates: [MeetingTemplate]) throws {
+    /// Saves the changes of the template editor, which opened with
+    /// `baseline`, in one write, and returns the list. Only the fields the
+    /// editor changed are written over what the store holds now, so a change
+    /// from the command line while the editor was open stays. A built-in
+    /// template is stored only while its name or text differs from the
+    /// shipped one.
+    func save(_ drafts: [MeetingTemplate], since baseline: [MeetingTemplate]) throws -> [MeetingTemplate] {
         guard load() != nil else { throw StoreError.unreadable }
-        try write(templates.filter { $0 != $0.shipped })
+        let removed = Set(baseline.map(\.id)).subtracting(drafts.map(\.id))
+        var list = templates().filter { !removed.contains($0.id) }
+        for draft in drafts where !baseline.contains(draft) {
+            guard let index = list.firstIndex(where: { $0.id == draft.id }) else {
+                list.append(draft)
+                continue
+            }
+            guard let base = baseline.first(where: { $0.id == draft.id }) else {
+                list[index] = draft
+                continue
+            }
+            if draft.name != base.name {
+                list[index].name = draft.name
+            }
+            if draft.sections != base.sections {
+                list[index].sections = draft.sections
+            }
+        }
+        try write(list.filter { $0 != $0.shipped })
+        return list
+    }
+
+    /// Changes the sections of one template with one read and one write in
+    /// the actor, so two changes at once cannot lose each other. nil when no
+    /// template has `id`.
+    func setSections(_ sections: String, of id: String) throws -> MeetingTemplate? {
+        guard load() != nil else { throw StoreError.unreadable }
+        var all = templates()
+        guard let index = all.firstIndex(where: { $0.id == id }) else { return nil }
+        all[index].sections = sections
+        try write(all.filter { $0 != $0.shipped })
+        return all[index]
     }
 
     /// The stored templates; nil when the file is there but cannot be read.

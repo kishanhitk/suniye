@@ -24,6 +24,13 @@ enum AppPromptResolver {
         return trimmed
     }
 
+    /// A bundle ID names a file in the prompts folder, so it may hold only
+    /// letters, digits, hyphens, underscores and periods, and no `..`.
+    static func isFileSafe(_ bundleID: String) -> Bool {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
+        return !bundleID.isEmpty && !bundleID.hasPrefix(".") && !bundleID.contains("..") && bundleID.allSatisfy(allowed.contains)
+    }
+
     /// Single matching rule for bundle IDs everywhere: trimmed, case-insensitive.
     static func matches(_ lhs: String?, _ rhs: String?) -> Bool {
         guard let lhs = normalizedBundleID(lhs), let rhs = normalizedBundleID(rhs) else {

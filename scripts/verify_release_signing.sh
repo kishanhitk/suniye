@@ -52,6 +52,11 @@ if [[ ! -x "${LLAMA_SERVER_PATH}" ]]; then
   fail "Release app is missing executable local LLM helper: ${LLAMA_SERVER_PATH}"
 fi
 
+CLI_PATH="${APP_PATH}/Contents/Helpers/suniye"
+if [[ ! -x "${CLI_PATH}" ]]; then
+  fail "Release app is missing the suniye command line tool: ${CLI_PATH}"
+fi
+
 LLAMA_SERVER_LINKS="$(/usr/bin/otool -L "${LLAMA_SERVER_PATH}" 2>&1 || true)"
 if grep -E '/opt/homebrew|/usr/local' <<<"${LLAMA_SERVER_LINKS}" >/dev/null; then
   fail "llama-server must not depend on Homebrew/local dylibs in release artifacts." "${LLAMA_SERVER_LINKS}"

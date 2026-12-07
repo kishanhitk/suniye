@@ -288,9 +288,8 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.startMeeting(source: .manual)
         let id = try XCTUnwrap(coordinator.live?.id)
         you.push(silence(3))
-        coordinator.textSaves.stage(.notes, of: id) {
-            await coordinator.saveNotes("Ask legal about the pricing copy.", for: id)
-        }
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "Ask legal about the pricing copy.", base: "", ended: false)
         await summaryModel.close()
 
         await coordinator.stop()

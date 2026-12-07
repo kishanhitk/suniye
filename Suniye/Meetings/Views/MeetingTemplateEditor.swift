@@ -142,7 +142,7 @@ struct MeetingTemplateEditor: View {
         }
         Task {
             do {
-                try await meetings.saveTemplates(drafts)
+                try await meetings.saveTemplates(drafts, since: saved)
                 dismiss()
             } catch {
                 // Shows the template with no name, so its empty field is in view.
