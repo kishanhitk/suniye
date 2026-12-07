@@ -23,7 +23,7 @@ the process had its peak before the load. A run with a load error or a failed
 decode is not scored.
 
 agree: how many clips have the same text in both runs, then each pair that
-differs.
+differs. Both runs must cover the same clips.
 """
 
 import argparse
@@ -129,7 +129,10 @@ def wer(arguments):
 
 def agree(arguments):
     first, second = Run(arguments.runs[0]), Run(arguments.runs[1])
-    clips = sorted(set(first.texts) & set(second.texts))
+    only_one = sorted(set(first.texts) ^ set(second.texts))
+    if only_one:
+        raise SystemExit(f"{len(only_one)} clips are in only one run, first {only_one[0]}")
+    clips = sorted(first.texts)
     differing = [clip for clip in clips if first.texts[clip] != second.texts[clip]]
     print(f"{first.label} | {second.label}: {len(clips) - len(differing)}/{len(clips)} identical")
     for clip in differing:
