@@ -38,24 +38,32 @@ struct CommandLineSetup {
         linkFolder.appendingPathComponent(variant.commandName, isDirectory: false)
     }
 
+    /// A translocated copy runs from a random read-only path that changes at
+    /// the next launch, so a link or a skill that names it would break.
+    var isTranslocated: Bool {
+        appURL.path.contains("/AppTranslocation/")
+    }
+
     var stub: SkillStub {
         SkillStub(variant: variant, bundleIdentifier: bundleIdentifier, toolPath: toolURL.path)
     }
 
     /// The three steps in order; the first that fails stops the rest.
     func run(appState: AppState) async -> Outcome {
-        // A translocated copy runs from a random read-only path that changes
-        // at the next launch, so a link to it would break.
-        guard !appURL.path.contains("/AppTranslocation/") else {
+        guard !isTranslocated else {
             return .failed("Move \(AppIdentity.current.displayName) to Applications first.")
         }
         if case let .failed(message) = await link() {
             return .failed(message)
         }
+        let locations: [SkillStub.Location]
         do {
-            try stub.install(home: home, force: false)
+            locations = try stub.install(home: home, force: false)
         } catch {
             return .failed("Couldn’t add the agent skill: \(error.localizedDescription)")
+        }
+        if let foreign = locations.first(where: { $0.state == .foreign }) {
+            return .failed("Couldn’t add the agent skill: \(foreign.path) is another skill.")
         }
         appState.commandLineAccessEnabled = true
         AppLogger.shared.log(.info, "command line set up link=\(linkURL.path)")
@@ -65,6 +73,7 @@ struct CommandLineSetup {
     /// Rewrites this app's own skill stubs when they differ from what install
     /// writes now, for example after the app moved. Creates none.
     func refreshStubs() {
+        guard !isTranslocated else { return }
         do {
             let rewritten = try stub.refresh(home: home)
             if !rewritten.isEmpty {

@@ -341,6 +341,7 @@ struct GeneralSettingsPane: View {
                     }
                     .disabled(settingUpCommandLine)
                     Toggle("", isOn: $appState.commandLineAccessEnabled)
+                        .disabled(settingUpCommandLine)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)

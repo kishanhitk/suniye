@@ -14,6 +14,12 @@ struct ControlSetting {
     let write: ((AppState, String) async throws -> Void)?
     /// For `settings list`: which values a set takes now.
     let policy: (AppState) -> (change: SettingChange, values: [String]?)
+    /// nil: the setting is there when its row shows in Settings.
+    var availability: ((AppState) -> Bool)?
+
+    func isAvailable(in appState: AppState) -> Bool {
+        availability?(appState) ?? row.isAvailable(in: appState)
+    }
 
     static var all: [ControlSetting] {
         [
@@ -54,19 +60,7 @@ struct ControlSetting {
             ),
             neverAskFor,
             magicFormat,
-            choice(
-                "magic-format-engine", .magicFormatEngine,
-                [
-                    (name: "automatic", value: MagicFormatProvider.automatic),
-                    (name: "apple-intelligence", value: .appleFoundationModels),
-                    (name: "local-model", value: .localGemma),
-                    (name: "api-endpoint", value: .openAICompatible),
-                ],
-                read: { $0.llmProvider },
-                write: { $0.llmProvider = $1 },
-                // Automatic falls back to the API endpoint when no model on the Mac can run.
-                needsApproval: ["automatic", "api-endpoint"]
-            ),
+            magicFormatEngine,
             choice(
                 "summary-model", .summaryModel,
                 [
@@ -189,6 +183,26 @@ struct ControlSetting {
 
     // MARK: - Settings with their own rules
 
+    /// Settings hides the engine while Magic Format is off, but the command
+    /// must pick an engine on the Mac before it can turn Magic Format on.
+    private static var magicFormatEngine: ControlSetting {
+        var setting = choice(
+            "magic-format-engine", .magicFormatEngine,
+            [
+                (name: "automatic", value: MagicFormatProvider.automatic),
+                (name: "apple-intelligence", value: .appleFoundationModels),
+                (name: "local-model", value: .localGemma),
+                (name: "api-endpoint", value: .openAICompatible),
+            ],
+            read: { $0.llmProvider },
+            write: { $0.llmProvider = $1 },
+            // Automatic falls back to the API endpoint when no model on the Mac can run.
+            needsApproval: ["automatic", "api-endpoint"]
+        )
+        setting.availability = { _ in true }
+        return setting
+    }
+
     private static var inputDevice: ControlSetting {
         ControlSetting(
             key: "input-device",
@@ -291,7 +305,7 @@ struct ControlSetting {
 
 extension ControlRouter {
     func listSettings() -> SettingsListResult {
-        SettingsListResult(settings: ControlSetting.all.filter { $0.row.isAvailable(in: appState) }.map { setting in
+        SettingsListResult(settings: ControlSetting.all.filter { $0.isAvailable(in: appState) }.map { setting in
             let policy = setting.row.isEnabled(in: appState) ? setting.policy(appState) : (change: SettingChange.no, values: nil)
             return SettingItem(
                 key: setting.key,
@@ -335,7 +349,7 @@ extension ControlRouter {
         guard let setting = ControlSetting.named(key) else {
             throw ControlError(.notFound, "No setting named \(key). settings list shows them.")
         }
-        guard setting.row.isAvailable(in: appState) else {
+        guard setting.isAvailable(in: appState) else {
             throw ControlError(.readOnly, "\(setting.row.title) is not available in this build or setup.")
         }
         return setting

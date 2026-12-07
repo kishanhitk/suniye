@@ -15,8 +15,11 @@ extension ControlRouter {
 
     /// The meeting page's text: what the page shows, with typed text saved first.
     func showMeeting(_ params: MeetingShowParams) async throws -> MeetingShowResult {
-        let record = try meeting(params.id)
-        let id = record.id
+        let id = try meeting(params.id).id
+        await meetings.textSaves.finish(id)
+        guard let record = currentRecord(id) else {
+            throw ControlError(.notFound, "The meeting was deleted.")
+        }
         var result = MeetingShowResult(
             id: Self.idText(id),
             title: record.title,
@@ -28,19 +31,16 @@ extension ControlRouter {
         case .summary:
             result.summary = await meetings.summary(of: id) ?? ""
         case .notes:
-            await meetings.textSaves.finish(id)
             guard let notes = await notesNow(of: id) else {
                 throw ControlError(.unreadable, "The notes of this meeting cannot be read.")
             }
             result.notes = notes
         case .transcript:
             let segments = await meetings.transcript(of: id)
-            result.lines = Self.lines(of: currentRecord(id) ?? record, segments: segments, fromMs: params.fromMs, toMs: params.toMs)
+            result.lines = Self.lines(of: record, segments: segments, fromMs: params.fromMs, toMs: params.toMs)
         case .all:
-            await meetings.textSaves.finish(id)
-            let current = currentRecord(id) ?? record
             result.markdown = MeetingExport.markdown(
-                record: current,
+                record: record,
                 summary: await meetings.summary(of: id),
                 notes: await notesNow(of: id) ?? "",
                 segments: await meetings.transcript(of: id)

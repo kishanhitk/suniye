@@ -80,7 +80,8 @@ final class MeetingNotesDrafts {
         guard let loaded = await draft(id) else {
             throw MeetingNotesError.unreadable
         }
-        let notes = MeetingNotes.appending(text, to: texts[id] ?? loaded)
+        let before = texts[id] ?? loaded
+        let notes = MeetingNotes.appending(text, to: before)
         texts[id] = notes
         let result = SaveResult()
         textSaves.save(.notes, of: id) { [weak self] in
@@ -88,6 +89,12 @@ final class MeetingNotesDrafts {
         }
         await textSaves.finish(id)
         guard result.saved else {
+            // The caller hears that the text is not saved, so the open page
+            // must not keep it and save it later. Text typed meanwhile stays.
+            let added = notes.dropFirst(before.count)
+            if let draft = texts[id], draft.hasSuffix(added) {
+                texts[id] = String(draft.dropLast(added.count))
+            }
             throw MeetingNotesError.saveFailed
         }
         return notes
