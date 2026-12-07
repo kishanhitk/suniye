@@ -42,13 +42,15 @@ touch "${LOG_FILE}"
 start_marker="E2E_DICTATION_START_$(date +%s)_$$"
 echo "${start_marker}" >> "${LOG_FILE}"
 
-saved_clipboard="$(pbpaste)"
+saved_clipboard="$(mktemp)"
+pbpaste > "${saved_clipboard}"
 app_pid=""
 cleanup() {
   if [[ -n "${app_pid}" ]] && kill -0 "${app_pid}" 2>/dev/null; then
     kill "${app_pid}" 2>/dev/null || true
   fi
-  printf '%s' "${saved_clipboard}" | pbcopy
+  pbcopy < "${saved_clipboard}"
+  rm -f "${saved_clipboard}"
 }
 trap cleanup EXIT
 
