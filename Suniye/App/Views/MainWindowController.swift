@@ -166,6 +166,9 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
         sharedAppState.flushDictationStats()
         // The helpers would otherwise outlive the app, models loaded.
         LlamaServerChildren.terminateAll()
+        // Log lines are written on the logger's queue, and the process exits
+        // when this returns: the last ones, such as an E2E result, would be lost.
+        AppLogger.shared.flush()
     }
 
     private func observeWorkspaceLifecycle() {
