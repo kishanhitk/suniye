@@ -259,6 +259,13 @@ final class CommandLineFlowTests: XCTestCase {
         XCTAssertEqual(magic.code, .needsApproval, "Automatic can fall back to the API endpoint")
         XCTAssertFalse(app.appState.llmEnabled)
 
+        let apiEngine = try await failure(.settingsSet, SettingSetParams(key: "magic-format-engine", value: "api-endpoint"), socket)
+        XCTAssertEqual(apiEngine.code, .needsApproval)
+        _ = try await call(.settingsSet, SettingSetParams(key: "magic-format-engine", value: "local-model"), as: SettingValueResult.self, socket)
+        _ = try await call(.settingsSet, SettingSetParams(key: "magic-format", value: "on"), as: SettingValueResult.self, socket)
+        XCTAssertTrue(app.appState.llmEnabled, "an engine on the Mac can be chosen while Magic Format is off")
+        XCTAssertEqual(app.appState.llmProvider, .localGemma)
+
         let access = try await failure(.settingsSet, SettingSetParams(key: "command-line-access", value: "off"), socket)
         XCTAssertEqual(access.code, .readOnly)
         XCTAssertTrue(app.appState.commandLineAccessEnabled)
