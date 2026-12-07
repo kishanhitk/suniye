@@ -2967,8 +2967,9 @@ final class AppState {
             try? await Task.sleep(for: .seconds(8))
             await stopRecordingAndTranscribe(trigger: .manual)
             let result = recentResults.first.flatMap { $0.id == newestBefore ? nil : $0 }
-            // `transcript=` comes last: issue reports redact the rest of the line after it.
-            finish(.info, "result model=\(loadedASRModelID?.rawValue ?? "none") transcript=\(result.map { $0.rawText ?? $0.text } ?? "")")
+            let transcript = (result.map { $0.rawText ?? $0.text } ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
+            // `transcript=` comes last, on one line: issue reports redact the rest of the line after it.
+            finish(.info, "result model=\(loadedASRModelID?.rawValue ?? "none") transcript=\(transcript)")
         }
     }
 
