@@ -224,14 +224,24 @@ final class ASRModelComparisonTests: XCTestCase {
             mayDecode: { true },
             onProgress: { _ in }
         )
+        // A helper process, such as Qwen3-ASR's, keeps running after a failed pass unless it is unloaded.
+        func unloadEngines() async {
+            if engine !== dictation {
+                await engine.unloadModel()
+            }
+            await dictation.unloadModel()
+        }
         let passStarted = DispatchTime.now()
-        let segments = try await transcriber.transcribe()
+        let segments: [MeetingSegment]
+        do {
+            segments = try await transcriber.transcribe()
+        } catch {
+            await unloadEngines()
+            throw error
+        }
         let passMs = Self.elapsedMs(since: passStarted)
         let memory = Memory(beforeLoadBytes: beforeLoad.current, peakBeforeLoadBytes: beforeLoad.peak, peakBytes: Self.footprint().peak)
-        if engine !== dictation {
-            await engine.unloadModel()
-        }
-        await dictation.unloadModel()
+        await unloadEngines()
 
         let report = MeetingReport(
             generatedAt: ISO8601DateFormatter().string(from: Date()),
