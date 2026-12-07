@@ -86,6 +86,8 @@ final class ASRModelComparisonTests: XCTestCase {
         let passSeconds: Double
         /// `beforeLoadBytes` is with the dictation model loaded.
         let memory: Memory
+        /// Every transcribed track. A track that the model wrote nothing for has no segment.
+        let tracks: [String]
         let segments: [MeetingLine]
     }
 
@@ -240,6 +242,7 @@ final class ASRModelComparisonTests: XCTestCase {
             audioSeconds: Double(audioSamples) / Double(MeetingAudioFormat.sampleRate),
             passSeconds: Double(passMs) / 1000,
             memory: memory,
+            tracks: meeting.tracks.map(\.rawValue),
             segments: segments.map { MeetingLine(track: $0.track.rawValue, start: $0.audioStart, end: $0.audioEnd, text: $0.text) }
         )
         try Self.write(report, to: directoryURL.appendingPathComponent("meeting-\(model.rawValue).json"))

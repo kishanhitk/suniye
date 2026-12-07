@@ -51,9 +51,9 @@ class Run:
         self.stats = {}
         if "segments" in data:
             self.label = data["name"]
-            tracks = {}
+            tracks = {track: [] for track in data["tracks"]}
             for segment in sorted(data["segments"], key=lambda segment: segment["start"]):
-                tracks.setdefault(segment["track"], []).append(segment["text"])
+                tracks[segment["track"]].append(segment["text"])
             self.texts = {track: " ".join(texts) for track, texts in tracks.items()}
             load_ms = data.get("loadMs")
             self.stats = {
