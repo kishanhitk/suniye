@@ -52,6 +52,17 @@ enum OnnxRuntime {
         let message = api.pointee.GetErrorMessage(status).map { String(cString: $0) } ?? "unknown error"
         throw RuntimeError(message: message)
     }
+
+    /// The dimensions of an `OrtTensorTypeAndShapeInfo`; -1 marks a dynamic one.
+    static func dimensions(of info: OpaquePointer?) throws -> [Int64] {
+        var count = 0
+        try check(api.pointee.GetDimensionsCount(info, &count))
+        var dimensions = [Int64](repeating: 0, count: count)
+        try dimensions.withUnsafeMutableBufferPointer { buffer in
+            try check(api.pointee.GetDimensions(info, buffer.baseAddress, count))
+        }
+        return dimensions
+    }
 }
 
 /// An `OrtValue` tensor owned by ONNX Runtime's default CPU allocator.
@@ -119,13 +130,7 @@ final class OrtTensor {
             defer {
                 OnnxRuntime.api.pointee.ReleaseTensorTypeAndShapeInfo(info)
             }
-            var count = 0
-            try OnnxRuntime.check(OnnxRuntime.api.pointee.GetDimensionsCount(info, &count))
-            var dims = [Int64](repeating: 0, count: count)
-            try dims.withUnsafeMutableBufferPointer { buffer in
-                try OnnxRuntime.check(OnnxRuntime.api.pointee.GetDimensions(info, buffer.baseAddress, count))
-            }
-            return dims
+            return try OnnxRuntime.dimensions(of: info)
         }
     }
 

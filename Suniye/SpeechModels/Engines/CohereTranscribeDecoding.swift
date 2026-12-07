@@ -2,7 +2,7 @@ import Foundation
 
 /// Model-free half of the Cohere Transcribe engine: vocabulary, decoder prompt,
 /// long-audio chunking, greedy token selection, and text assembly. Mirrors the
-/// `transformers` `cohere_asr` processor so output matches the reference pipeline.
+/// `transformers` `cohere_asr_v2` processor so output matches the reference pipeline.
 enum CohereTranscribe {
     static let sampleRate = 16_000
     /// The encoder takes at most 35 s per call.
@@ -13,7 +13,8 @@ enum CohereTranscribe {
     private static let noSpaceLanguages: Set<String> = ["ja", "zh"]
 
     /// Picks the prompt language: an explicit supported hint wins, then the
-    /// system language, then English. The model has no language detection.
+    /// system language, then English. The model's own language detection is
+    /// not used: it is less accurate on clips shorter than 4 s.
     static func resolveLanguage(hint: String) -> String {
         let trimmed = hint.trimmingCharacters(in: .whitespaces)
         if supportedLanguages.contains(trimmed) {
@@ -87,19 +88,16 @@ struct CohereVocabulary {
         self.endOfTextID = endOfTextID
     }
 
-    /// Decoder prompt for plain punctuated transcription (no ITN, timestamps,
-    /// or diarization); the language token appears twice: source, then target.
+    /// Decoder prompt for a punctuated clean transcript, which leaves out
+    /// fillers and repeated words. The decoder start token `▁` comes first.
     func promptIDs(language: String) throws -> [Int64] {
         let tokens = [
+            String(Self.wordBoundary),
             "<|startofcontext|>",
             "<|startoftranscript|>",
-            "<|emo:undefined|>",
-            "<|\(language)|>",
-            "<|\(language)|>",
             "<|pnc|>",
-            "<|noitn|>",
-            "<|notimestamp|>",
-            "<|nodiarize|>"
+            "<|clean|>",
+            "<|\(language)|>"
         ]
         return try tokens.map { token in
             guard let id = ids[token] else {

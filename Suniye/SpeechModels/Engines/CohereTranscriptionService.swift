@@ -13,6 +13,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         case emptyAudio
         case invalidConfiguration
         case missingModelFile(String)
+        case unsupportedCacheShape([Int64])
         case unexpectedTensorShape(String)
 
         var errorDescription: String? {
@@ -25,17 +26,13 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
                 return "The selected model files are incomplete"
             case let .missingModelFile(path):
                 return "Required model file is missing: \(path)"
+            case let .unsupportedCacheShape(shape):
+                return "The Cohere Transcribe decoder declares an unsupported cache shape \(shape)"
             case let .unexpectedTensorShape(detail):
                 return "Cohere Transcribe returned an unexpected tensor: \(detail)"
             }
         }
     }
-
-    /// Decoder geometry fixed by the export (8 layers × 8 heads × 128 dims,
-    /// 1024-position self-attention cache).
-    private static let selfCacheShape: [Int64] = [8, 1, 8, 1024, 128]
-    private static let maxContextTokens = 1024
-    private static let maxNewTokens = 512
 
     private var model: LoadedModel?
 
@@ -54,9 +51,18 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         let speechDetector = try SpeechDetector.bundled()
 
         let started = DispatchTime.now()
+        let decoder = try OrtSession(modelPath: decoderPath, intraOpThreads: config.numThreads)
+        // [layers, 1, heads, slots, head size]. The export sizes the slots to the
+        // reference's max_length, which counts the prompt and the output.
+        let selfCacheShape = try decoder.inputShape(named: "in_n_layer_self_k_cache")
+        guard selfCacheShape.count == 5, selfCacheShape.allSatisfy({ $0 > 0 }), selfCacheShape[3] > Int64(promptIDs.count) else {
+            throw ServiceError.unsupportedCacheShape(selfCacheShape)
+        }
         let model = LoadedModel(
             encoder: try OrtSession(modelPath: encoderPath, intraOpThreads: config.numThreads),
-            decoder: try OrtSession(modelPath: decoderPath, intraOpThreads: config.numThreads),
+            decoder: decoder,
+            selfCacheShape: selfCacheShape,
+            tokenBudget: Int(selfCacheShape[3]) - promptIDs.count,
             vocabulary: vocabulary,
             promptIDs: promptIDs,
             language: language,
@@ -152,6 +158,9 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
     private struct LoadedModel {
         let encoder: OrtSession
         let decoder: OrtSession
+        let selfCacheShape: [Int64]
+        /// The cache slots the prompt leaves: the most tokens one chunk can generate.
+        let tokenBudget: Int
         let vocabulary: CohereVocabulary
         let promptIDs: [Int64]
         let language: String
@@ -178,15 +187,14 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         let crossK = encoded[0]
         let crossV = encoded[1]
 
-        var selfK = try OrtTensor.zeros(shape: selfCacheShape)
-        var selfV = try OrtTensor.zeros(shape: selfCacheShape)
+        var selfK = try OrtTensor.zeros(shape: model.selfCacheShape)
+        var selfV = try OrtTensor.zeros(shape: model.selfCacheShape)
         var picker = CohereGreedyDecoder(endOfTextID: model.vocabulary.endOfTextID)
         var generated: [Int64] = []
         var step = model.promptIDs
         var offset: Int64 = 0
-        let tokenBudget = min(maxNewTokens, maxContextTokens - model.promptIDs.count)
 
-        while generated.count < tokenBudget {
+        while generated.count < model.tokenBudget {
             let outputs = try model.decoder.run(
                 inputs: [
                     ("tokens", try OrtTensor.int64(shape: [1, Int64(step.count)], values: step)),
