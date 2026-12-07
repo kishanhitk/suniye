@@ -65,6 +65,10 @@ if [[ "${finished}" != "1" ]]; then
   echo "The meeting did not finish." >&2
   exit 1
 fi
+if log_since_start | grep "meeting recorder could not start" >/dev/null; then
+  echo "A track did not record. Check Microphone and System Audio Recording access." >&2
+  exit 1
+fi
 if ! log_since_start | grep -E "e2e meeting live lines=[1-9]" >/dev/null; then
   echo "No line showed during the meeting." >&2
   exit 1
