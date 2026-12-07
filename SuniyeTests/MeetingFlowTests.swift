@@ -253,7 +253,7 @@ final class MeetingFlowTests: XCTestCase {
         transcriptEngineError = MeetingTranscriptModelError.notDownloaded("Cohere Transcribe")
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
-        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe }
+        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe2 }
         try await coordinator.startMeeting(source: .manual)
         let session = try XCTUnwrap(coordinator.live)
         let failed = await waitUntil { session.transcriptFailure != nil }
@@ -297,7 +297,7 @@ final class MeetingFlowTests: XCTestCase {
     func testADictationWarmsTheDictationEngineWhileAChosenTranscriptModelIsLoaded() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
-        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe }
+        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe2 }
         try await coordinator.startMeeting(source: .manual)
         them.push(tone(2.5, level: 0.5) + silence(0.5))
         you.push(silence(3))
@@ -497,11 +497,11 @@ final class MeetingFlowTests: XCTestCase {
     func testAFailedTranscribeAgainKeepsTheTranscript() async throws {
         let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 1)
         try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
-        transcriptEngineError = MeetingTranscriptModelError.notDownloaded("Cohere Transcribe")
+        transcriptEngineError = MeetingTranscriptModelError.notDownloaded("Cohere Transcribe 2")
         let coordinator = makeCoordinator()
         coordinator.updateSettings {
             $0.audioRetention = .sevenDays
-            $0.transcriptModel = .cohereTranscribe
+            $0.transcriptModel = .cohereTranscribe2
         }
         var notices: [MeetingNotice] = []
         coordinator.onNotice = { notices.append($0) }

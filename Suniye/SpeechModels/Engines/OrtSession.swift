@@ -28,6 +28,35 @@ final class OrtSession: @unchecked Sendable {
         OnnxRuntime.api.pointee.ReleaseSession(handle)
     }
 
+    /// The shape the model declares for the input `name`; -1 marks a dynamic dimension.
+    func inputShape(named name: String) throws -> [Int64] {
+        let api = OnnxRuntime.api.pointee
+        let allocator = try OnnxRuntime.defaultAllocator()
+        var count = 0
+        try OnnxRuntime.check(api.SessionGetInputCount(handle, &count))
+        for index in 0 ..< count {
+            var rawName: UnsafeMutablePointer<CChar>?
+            try OnnxRuntime.check(api.SessionGetInputName(handle, index, allocator, &rawName))
+            let inputName = rawName.map { String(cString: $0) }
+            try OnnxRuntime.check(api.AllocatorFree(allocator, rawName))
+            guard inputName == name else {
+                continue
+            }
+            var typeInfo: OpaquePointer?
+            try OnnxRuntime.check(api.SessionGetInputTypeInfo(handle, index, &typeInfo))
+            defer {
+                api.ReleaseTypeInfo(typeInfo)
+            }
+            var tensorInfo: OpaquePointer?
+            try OnnxRuntime.check(api.CastTypeInfoToTensorInfo(typeInfo, &tensorInfo))
+            guard let tensorInfo else {
+                throw OnnxRuntime.RuntimeError(message: "input \(name) is not a tensor")
+            }
+            return try OnnxRuntime.dimensions(of: tensorInfo)
+        }
+        throw OnnxRuntime.RuntimeError(message: "the model has no input \(name)")
+    }
+
     func run(inputs: [(name: String, tensor: OrtTensor)], outputNames: [String], cancellation: OrtRunCancellation? = nil) throws -> [OrtTensor] {
         let inputNames = inputs.map { strdup($0.name) }
         let outputCNames = outputNames.map { strdup($0) }

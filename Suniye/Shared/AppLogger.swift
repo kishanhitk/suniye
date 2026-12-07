@@ -48,6 +48,11 @@ final class AppLogger {
         }
     }
 
+    /// Returns when every line logged before the call is in the file.
+    func flush() {
+        queue.sync {}
+    }
+
     var rotatedLogFileURL: URL {
         logFileURL.deletingLastPathComponent().appendingPathComponent("app.log.1")
     }

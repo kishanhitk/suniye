@@ -131,6 +131,10 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
         if let argument = CommandLine.arguments.first(where: { $0.hasPrefix(meetingLive) }), let seconds = Int(argument.dropFirst(meetingLive.count)) {
             sharedAppState.runMeetingLiveE2E(seconds: seconds)
         }
+        let dictation = "--e2e-dictation="
+        if let argument = CommandLine.arguments.first(where: { $0.hasPrefix(dictation) }) {
+            sharedAppState.runDictationE2E(model: String(argument.dropFirst(dictation.count)))
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -166,6 +170,9 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
         sharedAppState.flushDictationStats()
         // The helpers would otherwise outlive the app, models loaded.
         LlamaServerChildren.terminateAll()
+        // Log lines are written on the logger's queue, and the process exits
+        // when this returns: the last ones, such as an E2E result, would be lost.
+        AppLogger.shared.flush()
     }
 
     private func observeWorkspaceLifecycle() {

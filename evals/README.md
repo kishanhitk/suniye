@@ -294,8 +294,9 @@ python3 evals/asr-compare/server.py     # http://127.0.0.1:8765
 1. **Record** — captures at the mic's native rate (48 kHz on current Macs), i.e.
    exactly what the app's capture path hands the engines. Allow the mic once.
 2. **Run** — drives `SuniyeTests/ASRModelComparisonTests` (~10 s with a built
-   test host, 1–3 min the first time) and writes `clips/results.json`. Each model
-   gets one discarded warm-up decode, so numbers are steady-state.
+   test host, 1–3 min the first time) and writes `clips/results.json`. The first
+   decode after each load is recorded as `coldMs`, so the pass after it is
+   steady-state.
 3. **Review** — type what you said for WER; ratings/notes autosave to
    `clips/reviews.json`; Export bundles results + reviews.
 
@@ -307,3 +308,31 @@ xcodebuild test -project Suniye.xcodeproj -scheme Suniye \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath .derivedData \
   -only-testing:SuniyeTests/ASRModelComparisonTests ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
 ```
+
+### Public sets, one model per process
+
+`prepare_public_sets.py` builds two sets:
+
+- LibriSpeech: 100 test-clean and 100 test-other utterances (seed 306, at most 35 s), at 48 kHz as the microphone gives them, and at the original 16 kHz.
+- AMI meeting IN1016 (60 min, CC BY 4.0) as two 16 kHz tracks: `you.wav` is headset 0, `them.wav` the other headsets added.
+
+With `SUNIYE_ASR_COMPARE_MODEL` set, a run loads only that model and writes `results-<model ID>.json` with the load time, the first decode after the load and the process memory. Run each model in its own process. `testMeetingPass` writes the AMI tracks to a meeting in a temporary store as 16-bit audio, as the app records them, and runs the app's transcript pass over it, with Parakeet TDT 0.6B v3 loaded as the dictation model. It writes `meeting-<model ID>.json`. The 16-bit file clips the 0.02% of `them.wav` samples above full scale, as the app would. `SUNIYE_ASR_COMPARE_APP_SUPPORT` reads the models from another Application Support folder.
+
+```bash
+uv run evals/asr-compare/prepare_public_sets.py librispeech --source <LibriSpeech> --output <sets>/librispeech
+uv run evals/asr-compare/prepare_public_sets.py ami --audio <AMI audio> --annotations <ami_public_manual> --output <sets>/ami-in1016
+
+TEST_RUNNER_SUNIYE_ASR_COMPARE_DIR=<sets>/librispeech/48k TEST_RUNNER_SUNIYE_ASR_COMPARE_MODEL=cohereTranscribe2 \
+xcodebuild test -project Suniye.xcodeproj -scheme Suniye \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath .derivedData \
+  -only-testing:SuniyeTests/ASRModelComparisonTests/testCompareInstalledModelsOverClips ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+TEST_RUNNER_SUNIYE_ASR_COMPARE_MEETING_DIR=<sets>/ami-in1016 TEST_RUNNER_SUNIYE_ASR_COMPARE_MODEL=cohereTranscribe2 \
+xcodebuild test -project Suniye.xcodeproj -scheme Suniye \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath .derivedData \
+  -only-testing:SuniyeTests/ASRModelComparisonTests/testMeetingPass ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+
+uv run evals/asr-compare/score.py wer --references <sets>/librispeech/references.json <sets>/librispeech/48k/results-*.json
+uv run evals/asr-compare/score.py wer --references <sets>/ami-in1016/references.json <sets>/ami-in1016/meeting-*.json
+```
+
+`score.py` normalizes both sides with the Whisper English normalizer, as the Open ASR Leaderboard does, and drops a word that repeats the word before it, because clean transcripts leave such repeats out.

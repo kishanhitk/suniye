@@ -96,15 +96,24 @@ Limits of this measurement: one meeting, in English, with four speakers; each tr
 | Transcript model | Pass for 60.1 min | Load | Peak memory of the app | One 6 s dictation: alone → during the pass | Word error rate |
 |---|---|---|---|---|---|
 | Parakeet TDT 0.6B v3 (Same as dictation) | 5.4 min (9% of the meeting length) | none: already loaded | 1.85 GB | 488 ms → 406 ms | 33.1% |
-| Cohere Transcribe | 11.7 min (19% of the meeting length) | 10.3 s | 4.43 GB | 409 ms → 455 ms (at most 611) | 25.4% |
 | Qwen3-ASR 1.7B | 12.6 min (21% of the meeting length) | 17.8 s | 1.64 GB app + 2.85 GB helper | 361 ms → 358 ms (at most 368) | 18.8% |
 | Apple Speech | 2.8 min (5% of the meeting length) | 0.2 s | 1.85 GB | 367 ms → 329 ms (at most 489) | 22.6% |
 
 - Peak memory is the whole app with the dictation model loaded (about 1.8 GB). Apple Speech runs in a macOS service, so its model is not in the app's number. Qwen3-ASR runs in its llama-server helper; the helper's number includes its mapped model file (measured on 5 minutes of the same audio).
-- After the pass, the app with Cohere Transcribe stays 0.57 GB above its level with only the dictation model.
-- The dictation column for a model other than the dictation model is the median of 4 dictations during the pass, with the hold from the key-down (measured on 15 minutes of the same meeting for Cohere Transcribe and Qwen3-ASR). Before the hold, a 6 s dictation took 961 to 1,178 ms beside Cohere Transcribe and 546 to 761 ms beside Qwen3-ASR.
-- The longest piece of audio decodes in 1.91 s on Cohere Transcribe, 2.55 s on Qwen3-ASR and 0.52 s on Apple Speech, so the piece in flight at the key-down ends while you speak.
+- The dictation column for a model other than the dictation model is the median of 4 dictations during the pass, with the hold from the key-down (measured on 15 minutes of the same meeting for Qwen3-ASR). Before the hold, a 6 s dictation took 546 to 761 ms beside Qwen3-ASR.
+- The longest piece of audio decodes in 2.55 s on Qwen3-ASR and 0.52 s on Apple Speech, so the piece in flight at the key-down ends while you speak.
 - Word error rate: each track against the AMI reference words, lowercase, with no punctuation, no filler words and digits as words. Overlapping talk in the Them track counts as errors.
+
+Measured on 8 Dec 2026 with the same meeting by `testMeetingPass` in `SuniyeTests/ASRModelComparisonTests.swift`. It writes the tracks to a temporary meeting as the app records them and runs the app's transcript pass (see `evals/README.md`). Its word error rate comes from `evals/asr-compare/score.py`, so compare it only inside this table.
+
+| Transcript model | Pass for 60.1 min | Load | Memory the model adds | Word error rate |
+|---|---|---|---|---|
+| Parakeet TDT 0.6B v3 (Same as dictation) | 2.6 min (4% of the meeting length) | none: already loaded | not measured | 33.6% |
+| Cohere Transcribe 2 | 5.8 min (10% of the meeting length) | 5.3 s | 3.38 GB | 21.7% |
+| Cohere Transcribe 2 Nano | 2.5 min (4% of the meeting length) | 0.9 s | 0.75 GB | 24.2% |
+
+- Memory the model adds: the peak footprint of the test process minus its footprint with the dictation model loaded. With Parakeet, the pass stays below the peak of the dictation model's load, so its memory is not measured.
+- On one 6.5 s piece of the Them track, Nano writes "it's a" 77 times and then stops at its token limit. That piece adds 207 word errors. With the text that a run on 32-bit float audio gives for that piece, Nano's word error rate is 22.3%.
 
 ## Meeting audio
 

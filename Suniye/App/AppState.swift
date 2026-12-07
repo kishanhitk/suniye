@@ -2978,6 +2978,57 @@ final class AppState {
         AppLogger.shared.log(.info, "e2e meeting live dictation \(label) releaseToTextMs=\(Int((ContinuousClock.now - released) / .milliseconds(1)))")
     }
 
+    /// `--e2e-dictation=<model>` (scripts/e2e_dictation.sh): selects the model as a
+    /// user does, which downloads it when it is missing, stores the previous choice
+    /// again, records 8 s from the microphone, logs the transcript before Magic Format
+    /// and quits.
+    func runDictationE2E(model: String) {
+        Task { @MainActor in
+            func finish(_ level: AppLogger.Level, _ message: String) {
+                AppLogger.shared.log(level, "e2e dictation \(message)")
+                NSApp.terminate(nil)
+            }
+            AppLogger.shared.log(.info, "e2e dictation start model=\(model)")
+            guard let modelID = ASRModelID(rawValue: model) else {
+                finish(.error, "failed model=\(model) error=unknown model")
+                return
+            }
+            await waitUntilASRModelIdle()
+            let selection = selectedASRModelID
+            selectASRModel(modelID)
+            await waitUntilASRModelIdle()
+            // The load stored the test model as the choice. From here on, a killed run
+            // leaves the user's choice.
+            selectedASRModelID = selection
+            guard loadedASRModelID == modelID else {
+                finish(.error, "failed model=\(modelID.rawValue) error=\(lastFailedASRModelError ?? "the model did not load")")
+                return
+            }
+            let newestBefore = recentResults.first?.id
+            // A copy-only dictation asks for Accessibility once per launch; a test run must not.
+            hasPromptedAccessibilityForClipboardDictation = true
+            await beginRecordingFlow(trigger: .manual, destination: .clipboardOnly)
+            guard phase == .recording else {
+                finish(.error, "failed model=\(modelID.rawValue) error=no recording in phase \(phase.rawValue)")
+                return
+            }
+            AppLogger.shared.log(.info, "e2e dictation recording model=\(modelID.rawValue)")
+            try? await Task.sleep(for: .seconds(8))
+            await stopRecordingAndTranscribe(trigger: .manual)
+            let result = recentResults.first.flatMap { $0.id == newestBefore ? nil : $0 }
+            let transcript = (result.map { $0.rawText ?? $0.text } ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
+            // `transcript=` comes last, on one line: issue reports redact the rest of the line after it.
+            finish(.info, "result model=\(loadedASRModelID?.rawValue ?? "none") transcript=\(transcript)")
+        }
+    }
+
+    /// Waits until no speech model loads, downloads or switches.
+    private func waitUntilASRModelIdle() async {
+        while phase == .loading || activeASRModelOperationID != nil {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
     private func wireHotkey() {
         hotkeyService.onHotkeyDown = { [weak self] in
             AppLogger.shared.log(.debug, "hotkey callback: down")
