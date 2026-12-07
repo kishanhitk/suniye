@@ -392,7 +392,6 @@ final class MeetingCoordinator {
     /// The lines that start at `from` or later, in wall-clock seconds from
     /// the meeting start.
     func transcript(of id: UUID, from: TimeInterval) async -> MeetingTranscriptRead {
-        let lines = await transcript(of: id)
         let record = record(id)
         let timeline = MeetingTimeline(pauses: record?.pauses ?? [])
         let state: MeetingTranscriptRead.State
@@ -403,6 +402,9 @@ final class MeetingCoordinator {
         } else {
             state = .finishing
         }
+        // The state comes first: the final pass stores its last lines before it
+        // sets the final status, so a `.final` read always gets them.
+        let lines = await transcript(of: id)
         return MeetingTranscriptRead(lines: lines.filter { timeline.wallSeconds(forSample: $0.audioStart) >= from }, state: state)
     }
 
