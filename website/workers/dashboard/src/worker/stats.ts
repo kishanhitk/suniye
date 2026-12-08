@@ -667,6 +667,8 @@ export async function buildStats(
   const recorded = aeRows.meetingRecorded[0] ?? {};
   const liveTotals = aeRows.liveTotals[0] ?? {};
   const liveRecordings = num(liveTotals.total);
+  // A failed count query returns no row: its share is unknown, not 0%.
+  const liveShare = (rows: Array<Record<string, unknown>>) => (rows.length > 0 ? ratio(num(rows[0].value), liveRecordings) : null);
   const meetings: MeetingStats = {
     sources: toBreakdown(aeRows.meetingSources),
     stopReasons: toBreakdown(aeRows.meetingStops),
@@ -684,9 +686,9 @@ export async function buildStats(
     liveTranscript: {
       outcomes: toBreakdown(aeRows.liveOutcomes),
       live: liveRecordings,
-      withLinesPct: ratio(num(aeRows.liveWithLines[0]?.value), liveRecordings),
+      withLinesPct: liveShare(aeRows.liveWithLines),
       viewedPct: ratio(num(liveTotals.viewed), liveRecordings),
-      interruptedPct: ratio(num(aeRows.liveInterrupted[0]?.value), liveRecordings),
+      interruptedPct: liveShare(aeRows.liveInterrupted),
       interrupts: num(liveTotals.interrupts),
     },
   };

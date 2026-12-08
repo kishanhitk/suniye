@@ -18,6 +18,7 @@ import { WebView } from "./WebView";
 const RANGES = [7, 30, 90];
 
 /** "Not recorded under {dim}" copy — the server decides WHICH panels are blocked. */
+const sharePct = (pct: number | null) => (pct === null ? "—" : formatPct(pct));
 const notRecorded = (dim: FilterDim) => `Not recorded under the ${dim.replace("_", " ")} filter.`;
 
 const clampRange = (n: number) => (RANGES.includes(n) ? n : 30);
@@ -558,9 +559,9 @@ export default function App() {
                   <Panel title="Live transcript" blockedBy={blocked.meetingLiveTranscript}>
                     {stats.meetings.liveTranscript.live > 0 && (
                       <p className="mb-3 font-mono text-[11px] text-muted">
-                        of {formatCount(stats.meetings.liveTranscript.live)} live: {formatPct(stats.meetings.liveTranscript.withLinesPct ?? 0)} showed lines,{" "}
-                        {formatPct(stats.meetings.liveTranscript.viewedPct ?? 0)} opened the tab,{" "}
-                        {formatPct(stats.meetings.liveTranscript.interruptedPct ?? 0)} had a dictation stop a chunk ({formatCount(stats.meetings.liveTranscript.interrupts)} chunks)
+                        of {formatCount(stats.meetings.liveTranscript.live)} live: {sharePct(stats.meetings.liveTranscript.withLinesPct)} showed lines,{" "}
+                        {sharePct(stats.meetings.liveTranscript.viewedPct)} opened the tab,{" "}
+                        {sharePct(stats.meetings.liveTranscript.interruptedPct)} had a dictation stop a chunk ({formatCount(stats.meetings.liveTranscript.interrupts)} chunks)
                       </p>
                     )}
                     <BreakdownList items={stats.meetings.liveTranscript.outcomes} emptyMessage="No live transcripts in this window." />

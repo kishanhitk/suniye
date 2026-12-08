@@ -536,6 +536,19 @@ describe("buildStats", () => {
     expect(shares.every((q) => q.includes("blob15 = 'live'"))).toBe(true);
   });
 
+  test("a failed live transcript count gives an unknown share, not 0%", async () => {
+    const failing: AeRunner = async (q) => {
+      if (!q.includes("'meeting_live_transcript'")) return [];
+      if (q.includes("AS interrupts")) return [{ total: 8, viewed: 6, interrupts: 0 }];
+      if (q.includes("double15 > 0")) throw new Error("boom: bad AE query");
+      if (q.includes("double18 > 0")) return [{ value: 0 }];
+      return [];
+    };
+    const stats = await buildStats(failing, async () => [], { rangeDays: 30, nowMs: 1_700_000_000_000 });
+    expect(stats.meetings.liveTranscript.withLinesPct).toBeNull();
+    expect(stats.meetings.liveTranscript.interruptedPct).toBe(0);
+  });
+
   test("the live transcript panel keeps the speech model filter and blocks the cpu cores filter", async () => {
     const queries: string[] = [];
     const byModel = await buildStats(async (q) => { queries.push(q); return []; }, async () => [], {

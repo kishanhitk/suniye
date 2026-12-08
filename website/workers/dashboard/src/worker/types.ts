@@ -188,7 +188,7 @@ export interface LiveTranscriptStats {
   outcomes: Breakdown[];
   /** Recordings whose transcript decoded while they recorded: the base of the shares. */
   live: number;
-  /** Shares of `live` recordings; null when there is none. */
+  /** Shares of `live` recordings; null when there is none or the count query failed. */
   withLinesPct: number | null;
   viewedPct: number | null;
   interruptedPct: number | null;
