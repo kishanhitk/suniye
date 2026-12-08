@@ -6,10 +6,11 @@ interface Props {
 }
 const { current } = Astro.props;
 
+const isExternal = (href: string) => href.startsWith("https://");
+
 interface FooterLink {
   href: string;
   label: string;
-  external?: boolean;
   track?: string;
 }
 
@@ -27,14 +28,14 @@ const columns: { heading: string; links: FooterLink[] }[] = [
     links: [
       { href: "/about", label: "About" },
       { href: "/blogs", label: "Blog" },
-      { href: GITHUB_URL, label: "GitHub", external: true, track: "outbound_click:github" },
+      { href: GITHUB_URL, label: "GitHub", track: "outbound_click:github" },
     ],
   },
   {
     heading: "Support",
     links: [
       { href: "/contact", label: "Contact" },
-      { href: GITHUB_ISSUES_URL, label: "Issues", external: true },
+      { href: GITHUB_ISSUES_URL, label: "Issues" },
     ],
   },
 ];
@@ -59,8 +60,8 @@ const columns: { heading: string; links: FooterLink[] }[] = [
                 <li>
                   <a
                     href={l.href}
-                    target={l.external ? "_blank" : undefined}
-                    rel={l.external ? "noopener" : undefined}
+                    target={isExternal(l.href) ? "_blank" : undefined}
+                    rel={isExternal(l.href) ? "noopener" : undefined}
                     data-track={l.track}
                     aria-current={l.href === current ? "page" : undefined}
                     class="text-ink/75 transition-colors hover:text-ink aria-[current=page]:text-ink"
