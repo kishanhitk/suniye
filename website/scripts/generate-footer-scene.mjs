@@ -3,14 +3,17 @@
  * lines carry bursts of sound, under a sun drawn as rings.
  * Run: bun scripts/generate-footer-scene.mjs
  *
- * Writes public/footer-scene.svg. The output is deterministic (seeded), so a
- * re-run without changes gives the same file.
+ * Writes public/footer-scene.svg. The drawing is seeded, so a re-run gives
+ * the same file on the same runtime. Node and bun differ in the last bits of
+ * Math.sin, which moves a few points, so regenerate with bun.
  */
 import { writeFileSync } from "fs";
 
-const OUT = "public/footer-scene.svg";
+const OUT = new URL("../public/footer-scene.svg", import.meta.url);
 const W = 1600;
 const H = 440;
+// A point lower than this is off the frame, with room for the stroke width.
+const BOTTOM = H + 2;
 // Coordinates are written as integers in a viewBox SCALE times larger, which
 // keeps half-unit precision without decimals in the path data.
 const SCALE = 2;
@@ -134,7 +137,7 @@ function visibleRuns(samples, isHidden) {
   let run = [];
   for (const sample of samples) {
     const [x, y] = sample;
-    if (y > H + 2 || isHidden(sample)) {
+    if (y > BOTTOM || isHidden(sample)) {
       if (run.length > 1) runs.push(run);
       run = [];
     } else {
@@ -165,6 +168,7 @@ const curve = (f) => xs.map((x) => [x, f(x)]);
 const layers = [];
 
 const rings = [];
+const behindHills = behindNearer(-1);
 for (let radius = SUN.firstRing, i = 0; radius < SUN.lastRing; radius += 8 + i * 0.9, i++) {
   // Rings break where the envelope is loud, so they read as sound spreading out.
   const gaps = speechEnvelope(random, 6, 0, 360);
@@ -173,7 +177,6 @@ for (let radius = SUN.firstRing, i = 0; radius < SUN.lastRing; radius += 8 + i *
     const angle = (degree * Math.PI) / 180;
     samples.push([SUN.x + radius * Math.cos(angle), SUN.y + radius * Math.sin(angle), degree]);
   }
-  const behindHills = behindNearer(-1);
   rings.push(...visibleRuns(samples, (sample) => gaps(sample[2]) > 0.55 || behindHills(sample)));
 }
 layers.push({ polylines: rings, color: ACCENT, opacity: 0.45, width: 0.9 });
@@ -190,7 +193,7 @@ ranges.forEach((range, k) => {
     const amplitude = j % 3 === 1 ? range.loudness * 1.9 : range.loudness * 0.25;
     const line = (x) =>
       ridge(k, x) + offset + amplitude * range.envelope(x + shift) * Math.sin((x / wavelength) * Math.PI * 2 + phase);
-    if (xs.every((x, i) => i % 40 !== 0 || line(x) > H)) break;
+    if (xs.every((x) => line(x) > BOTTOM)) break;
     polylines.push(...visibleRuns(curve(line), hidden));
   }
   layers.push({ polylines, color: range.color, opacity: range.opacity, width: k === ranges.length - 1 ? 1 : 0.9 });
@@ -202,6 +205,6 @@ const paths = layers
       `<path vector-effect="non-scaling-stroke" stroke="${color}"${opacity < 1 ? ` stroke-opacity="${opacity}"` : ""} stroke-width="${width}" d="${pathData(polylines)}"/>`,
   )
   .join("");
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W * SCALE} ${H * SCALE}" preserveAspectRatio="xMidYMax slice" fill="none" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>\n`;
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W * SCALE} ${H * SCALE}" fill="none" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>\n`;
 writeFileSync(OUT, svg);
-console.log(`${OUT}: ${svg.length} bytes`);
+console.log(`${OUT.pathname}: ${svg.length} bytes`);
