@@ -440,6 +440,16 @@ describe("buildDataPoint slot registry", () => {
     expect(card.blobs[15]).toBe("offer");   // blob16 = kind
     expect(card.blobs[14]).toBe("not_now"); // blob15 = action
   });
+
+  test("cli_request maps the method to blob16 and the result to blob15", () => {
+    const ok = buildDataPoint(event("cli_request", { kind: "meetings.list", outcome: "ok" }), b({ device }), "");
+    expect(ok.blobs[15]).toBe("meetings.list"); // blob16 = method (wins over device chip)
+    expect(ok.blobs[14]).toBe("ok");            // blob15 = result
+
+    const refused = buildDataPoint(event("cli_request", { kind: "unknown", outcome: "version_mismatch" }), b({ device }), "");
+    expect(refused.blobs[15]).toBe("unknown");
+    expect(refused.blobs[14]).toBe("version_mismatch");
+  });
 });
 
 describe("ingestConfigFromEnv", () => {
