@@ -75,6 +75,17 @@ export interface BlockedPanels {
   rawTranscript?: FilterDim;
   /** app_launch settings snapshot (double-tap availability). */
   launchSettings?: FilterDim;
+  commandLine?: FilterDim;
+  meetingStarted?: FilterDim;
+  meetingEnded?: FilterDim;
+  meetingTranscribed?: FilterDim;
+  meetingSummarized?: FilterDim;
+  chatgptSignIn?: FilterDim;
+  callCards?: FilterDim;
+  meetingEdits?: FilterDim;
+  meetingPlays?: FilterDim;
+  modelDownloads?: FilterDim;
+  modelChoices?: FilterDim;
 }
 
 /** One onboarding step: installs that reached it, and that as a share of Welcome. */
@@ -124,6 +135,69 @@ export interface FeatureUseStats {
   doubleTapAvailability: Breakdown[];
 }
 
+/** p50/p95 of one duration for each value of a label, with the event count. */
+export interface QuantilesBy {
+  label: string;
+  p50: number;
+  p95: number;
+  count: number;
+}
+
+/** Requests from the suniye command line tool (cli_request). */
+export interface CommandLineStats {
+  requests: number;
+  /** Installs that sent at least one request. */
+  installs: number;
+  methods: Breakdown[];
+  /** `ok` or the error code of the answer. */
+  results: Breakdown[];
+  /** "method · error code" for answers that were not `ok`. */
+  failures: Breakdown[];
+}
+
+export interface MeetingStats {
+  /** manual, offer, automatic. */
+  sources: Breakdown[];
+  stopReasons: Breakdown[];
+  /** Which audio tracks the recording kept: you, them, you_them, none. */
+  tracks: Breakdown[];
+  /** Recorded time without pauses (p50/p95). The app sends whole minutes. */
+  recordedMs: LatencySummary;
+  transcriptOutcomes: Breakdown[];
+  /** Time from Stop to the final transcript, per speech model (done transcripts only). */
+  transcriptMsByModel: QuantilesBy[];
+  /** "provider · outcome". */
+  summaries: Breakdown[];
+  /** "provider · reason" for failed summaries. */
+  summaryFailures: Breakdown[];
+  /** Summary time per provider (done summaries only). */
+  summaryMsByProvider: QuantilesBy[];
+  chatgptSignIns: Breakdown[];
+  /** "card · action". */
+  callCards: Breakdown[];
+  /** Which part of a meeting people changed: title, transcript, summary. */
+  edits: Breakdown[];
+  plays: number;
+}
+
+/** model_download counts for one speech model, by outcome. */
+export interface SpeechModelDownloads {
+  model: string;
+  started: number;
+  completed: number;
+  failed: number;
+  canceled: number;
+  /** Download time of completed downloads (p50/p95). */
+  completedMs: LatencySummary;
+}
+
+export interface SpeechModelStats {
+  /** Most started first. */
+  downloads: SpeechModelDownloads[];
+  /** The speech model people switched to (model_changed). */
+  choices: Breakdown[];
+}
+
 export interface StatsResponse {
   rangeDays: number;
   /** The filters actually applied (post-sanitization) — the FE's source of truth. */
@@ -171,6 +245,9 @@ export interface StatsResponse {
   featureUse: FeatureUseStats;
   /** Why dictation starts were refused (wrong_phase, mic_denied, released_during_prompt, …). */
   dictationBlockedReasons: Breakdown[];
+  commandLine: CommandLineStats;
+  meetings: MeetingStats;
+  speechModels: SpeechModelStats;
   /**
    * Selectable values per dimension, each with a contextual facet count
    * (dictations under the other active filters). Ordered by count, so the most

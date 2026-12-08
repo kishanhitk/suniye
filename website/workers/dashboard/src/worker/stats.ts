@@ -27,7 +27,7 @@
 // structural/range values (cutoff dates) still go through bind params.
 
 import { FILTER_DIMS } from "./types";
-import type { BlockedPanels, Breakdown, FeatureUseStats, FilterDim, FilterOption, Filters, LatencySummary, OnboardingStats, StatsResponse, TimePoint } from "./types";
+import type { BlockedPanels, Breakdown, CommandLineStats, FeatureUseStats, MeetingStats, QuantilesBy, SpeechModelDownloads, SpeechModelStats, FilterDim, FilterOption, Filters, LatencySummary, OnboardingStats, StatsResponse, TimePoint } from "./types";
 
 const DAY_MS = 86_400_000;
 
@@ -57,8 +57,9 @@ export function safeNum(value: unknown): number | null {
  * Where each filter dimension lives, and where it does NOT apply:
  * - `unavailableOn`: events whose native field occupies the shared slot — the
  *   device dim only survives in blob20 JSON there, so it can't be filtered.
- * - `dictationOnly`: the dim is a dictation_completed prop; it has no meaning on
- *   any other event.
+ * - `onlyOn`: the dim is a prop of these events only; it has no meaning on any
+ *   other event.
+ * - `aeOn`: events that carry the dim on another slot than `ae`.
  * - `eventUnscopedSafe`: the dim sits on a DEDICATED AE slot, so it can be applied
  *   to the event-unscoped active-installs query without a slot collision. Dims on
  *   shared slots omit this and block that query instead (honest empty).
@@ -67,8 +68,9 @@ const DIM_SPECS: Record<FilterDim, {
   ae: string;
   numeric?: boolean;
   d1?: string;
+  aeOn?: Record<string, string>;
   unavailableOn?: string[];
-  dictationOnly?: boolean;
+  onlyOn?: string[];
   eventUnscopedSafe?: boolean;
 }> = {
   version:   { ae: "blob3",  d1: "app_version", eventUnscopedSafe: true },
@@ -81,7 +83,8 @@ const DIM_SPECS: Record<FilterDim, {
   // the slot for its other meaning → silent undercount. Omitting the flag makes
   // active-installs block under these filters (honest empty) instead.
   chip:      { ae: "blob16", d1: "chip",
-               unavailableOn: ["permission_transition", "permission_request", "model_changed", "model_download", "feature_toggled", "update_action"] },
+               unavailableOn: ["permission_transition", "permission_request", "model_changed", "model_download", "feature_toggled", "update_action",
+                               "cli_request", "meeting_summarized", "meeting_call_card", "meeting_edited"] },
   os:        { ae: "blob18", d1: "os_version", unavailableOn: ["update_action"] },
   // system_default_model carries `model` only when adopted, so blob17 is mixed
   // there — filtering it by mac_model would keep only the non-adopted rows.
@@ -89,12 +92,17 @@ const DIM_SPECS: Record<FilterDim, {
   // system_default_model carries `reason` only when not adopted (same mixed-slot
   // problem as mac_model above), and onboarding_window_closed always carries `step`.
   arch:      { ae: "blob14", // not in D1 (installs has no arch column)
-               unavailableOn: ["error", "audio_backend_used", "dictation_blocked", "dictation_cancelled", "onboarding_step", "audio_capture_interrupted", "system_default_model", "onboarding_window_closed"] },
+               unavailableOn: ["error", "audio_backend_used", "dictation_blocked", "dictation_cancelled", "onboarding_step", "audio_capture_interrupted", "system_default_model", "onboarding_window_closed",
+                               "meeting_ended", "meeting_summarized"] },
   cpu_cores: { ae: "double18", numeric: true, d1: "cpu_cores", unavailableOn: ["audio_backend_used"] },
-  asr_model:     { ae: "blob5",  dictationOnly: true },
-  cleanup_model: { ae: "blob9",  dictationOnly: true },
-  language:      { ae: "blob7",  dictationOnly: true },
-  target:        { ae: "blob11", dictationOnly: true },
+  // The speech model ID is the same label on every event that names it;
+  // model_download and model_changed put it on blob17 (`model`).
+  asr_model:     { ae: "blob5",
+                   onlyOn: ["dictation_completed", "meeting_transcribed", "model_download", "model_changed"],
+                   aeOn: { model_download: "blob17", model_changed: "blob17" } },
+  cleanup_model: { ae: "blob9",  onlyOn: ["dictation_completed"] },
+  language:      { ae: "blob7",  onlyOn: ["dictation_completed"] },
+  target:        { ae: "blob11", onlyOn: ["dictation_completed"] },
 };
 
 /**
@@ -153,7 +161,7 @@ function inClause(col: string, numeric: boolean | undefined, values: Array<strin
 export function blockedDim(filters: Filters | undefined, event: string): FilterDim | null {
   for (const [dim, spec] of sanitizedEntries(filters)) {
     const unavailable =
-      (spec.dictationOnly && event !== "dictation_completed") ||
+      (spec.onlyOn !== undefined && !spec.onlyOn.includes(event)) ||
       (event === "*" ? !spec.eventUnscopedSafe : (spec.unavailableOn?.includes(event) ?? false));
     if (unavailable) return dim;
   }
@@ -177,7 +185,7 @@ export function whereFiltersAE(filters: Filters | undefined, event: string): str
   if (blockedDim(filters, event)) return AE_NEVER;
   let out = "";
   for (const [, spec, values] of sanitizedEntries(filters)) {
-    out += inClause(spec.ae, spec.numeric, values);
+    out += inClause(spec.aeOn?.[event] ?? spec.ae, spec.numeric, values);
   }
   return out;
 }
@@ -341,6 +349,22 @@ export const sql = {
   permissionAsks: (ds: string, cutoffMs: number, where = "") =>
     `SELECT blob16 AS kind, blob15 AS outcome, SUM(_sample_interval) AS value FROM ${ds} ` +
     `WHERE blob1 = 'permission_request' AND double1 >= ${cutoffMs}${where} GROUP BY kind, outcome ORDER BY value DESC LIMIT 20`,
+
+  // Counts by two slots of one event. `event`, `first`, `second` and `extra` are
+  // server-side constants, never user input.
+  pairBreakdown: (ds: string, event: string, first: string, second: string, cutoffMs: number, where = "", extra = "") =>
+    `SELECT ${first} AS first, ${second} AS second, SUM(_sample_interval) AS value FROM ${ds} ` +
+    `WHERE blob1 = '${event}'${extra} AND double1 >= ${cutoffMs}${where} GROUP BY first, second ORDER BY value DESC LIMIT 40`,
+
+  // p50/p95 of value_ms (double14) per value of one slot, most frequent first.
+  valueMsQuantilesBy: (ds: string, event: string, col: string, cutoffMs: number, where = "", extra = "") =>
+    `SELECT ${col} AS label, quantileWeighted(0.5, double14, _sample_interval) AS p50, quantileWeighted(0.95, double14, _sample_interval) AS p95, ` +
+    `SUM(_sample_interval) AS value FROM ${ds} ` +
+    `WHERE blob1 = '${event}'${extra} AND double14 > 0 AND double1 >= ${cutoffMs}${where} GROUP BY label ORDER BY value DESC LIMIT 20`,
+
+  // Installs that sent the event at least once. Same sampling caveat as activeInstallsPerDay.
+  eventInstalls: (ds: string, event: string, cutoffMs: number, where = "") =>
+    `SELECT COUNT(DISTINCT index1) AS installs FROM ${ds} WHERE blob1 = '${event}' AND double1 >= ${cutoffMs}${where}`,
 };
 
 /** Onboarding funnel order; `completed` is emitted by finishOnboarding(). */
@@ -369,6 +393,18 @@ function toTimePoints(rows: Array<Record<string, unknown>>): TimePoint[] {
 
 function toBreakdown(rows: Array<Record<string, unknown>>): Breakdown[] {
   return rows.map((r) => ({ label: String(r.label ?? "unknown") || "unknown", value: num(r.value) }));
+}
+
+/** "first · second" rows from pairBreakdown. */
+function toPairBreakdown(rows: Array<Record<string, unknown>>): Breakdown[] {
+  return rows.map((r) => ({
+    label: `${String(r.first ?? "") || "unknown"} · ${String(r.second ?? "") || "unknown"}`,
+    value: num(r.value),
+  }));
+}
+
+function toQuantilesBy(rows: Array<Record<string, unknown>>): QuantilesBy[] {
+  return rows.map((r) => ({ label: String(r.label ?? "") || "unknown", p50: num(r.p50), p95: num(r.p95), count: num(r.value) }));
 }
 
 /** Await a record of promises into a record of results — named, not positional. */
@@ -457,6 +493,27 @@ export async function buildStats(
       updateActions: safeAe(sql.breakdown(ds, "blob16", "blob1 = 'update_action'", cutoffMs, w("update_action"))),
       rawTranscript: safeAe(sql.breakdown(ds, "blob15", "blob1 = 'raw_transcript'", cutoffMs, w("raw_transcript"))),
       doubleTap: safeAe(sql.doubleTapAvailability(ds, cutoffMs, w("app_launch"))),
+      cliRequests: safeAe(sql.eventCount(ds, "cli_request", cutoffMs, w("cli_request"))),
+      cliInstalls: safeAe(sql.eventInstalls(ds, "cli_request", cutoffMs, w("cli_request"))),
+      cliMethods: safeAe(sql.breakdown(ds, "blob16", "blob1 = 'cli_request'", cutoffMs, w("cli_request"))),
+      cliResults: safeAe(sql.breakdown(ds, "blob15", "blob1 = 'cli_request'", cutoffMs, w("cli_request"))),
+      cliFailures: safeAe(sql.pairBreakdown(ds, "cli_request", "blob16", "blob15", cutoffMs, w("cli_request"), " AND blob15 != 'ok'")),
+      meetingSources: safeAe(sql.breakdown(ds, "blob13", "blob1 = 'meeting_started'", cutoffMs, w("meeting_started"))),
+      meetingStops: safeAe(sql.breakdown(ds, "blob14", "blob1 = 'meeting_ended'", cutoffMs, w("meeting_ended"))),
+      meetingTracks: safeAe(sql.breakdown(ds, "blob15", "blob1 = 'meeting_ended'", cutoffMs, w("meeting_ended"))),
+      meetingRecorded: safeAe(sql.valueMsQuantiles(ds, "meeting_ended", cutoffMs, w("meeting_ended"))),
+      transcriptOutcomes: safeAe(sql.breakdown(ds, "blob15", "blob1 = 'meeting_transcribed'", cutoffMs, w("meeting_transcribed"))),
+      transcriptByModel: safeAe(sql.valueMsQuantilesBy(ds, "meeting_transcribed", "blob5", cutoffMs, w("meeting_transcribed"), " AND blob15 = 'done'")),
+      summaries: safeAe(sql.pairBreakdown(ds, "meeting_summarized", "blob16", "blob15", cutoffMs, w("meeting_summarized"))),
+      summaryFailures: safeAe(sql.pairBreakdown(ds, "meeting_summarized", "blob16", "blob14", cutoffMs, w("meeting_summarized"), " AND blob15 = 'failed'")),
+      summaryMs: safeAe(sql.valueMsQuantilesBy(ds, "meeting_summarized", "blob16", cutoffMs, w("meeting_summarized"), " AND blob15 = 'done'")),
+      chatgptSignIns: safeAe(sql.breakdown(ds, "blob15", "blob1 = 'chatgpt_sign_in'", cutoffMs, w("chatgpt_sign_in"))),
+      callCards: safeAe(sql.pairBreakdown(ds, "meeting_call_card", "blob16", "blob15", cutoffMs, w("meeting_call_card"))),
+      meetingEdits: safeAe(sql.breakdown(ds, "blob16", "blob1 = 'meeting_edited'", cutoffMs, w("meeting_edited"))),
+      meetingPlays: safeAe(sql.eventCount(ds, "meeting_played", cutoffMs, w("meeting_played"))),
+      speechDownloads: safeAe(sql.pairBreakdown(ds, "model_download", "blob17", "blob15", cutoffMs, w("model_download"), " AND blob16 = 'asr'")),
+      speechDownloadMs: safeAe(sql.valueMsQuantilesBy(ds, "model_download", "blob17", cutoffMs, w("model_download"), " AND blob16 = 'asr' AND blob15 = 'completed'")),
+      speechModelChoices: safeAe(sql.breakdown(ds, "blob17", "blob1 = 'model_changed' AND blob16 = 'asr'", cutoffMs, w("model_changed"))),
     }),
     // totalInstalls is all-time by definition; the breakdowns honor the selected
     // range (installs active in the window) so the range toggle affects every
@@ -537,6 +594,17 @@ export async function buildStats(
   block("updateActions", blockedDim(filters, "update_action"));
   block("rawTranscript", blockedDim(filters, "raw_transcript"));
   block("launchSettings", blockedDim(filters, "app_launch"));
+  block("commandLine", blockedDim(filters, "cli_request"));
+  block("meetingStarted", blockedDim(filters, "meeting_started"));
+  block("meetingEnded", blockedDim(filters, "meeting_ended"));
+  block("meetingTranscribed", blockedDim(filters, "meeting_transcribed"));
+  block("meetingSummarized", blockedDim(filters, "meeting_summarized"));
+  block("chatgptSignIn", blockedDim(filters, "chatgpt_sign_in"));
+  block("callCards", blockedDim(filters, "meeting_call_card"));
+  block("meetingEdits", blockedDim(filters, "meeting_edited"));
+  block("meetingPlays", blockedDim(filters, "meeting_played"));
+  block("modelDownloads", blockedDim(filters, "model_download"));
+  block("modelChoices", blockedDim(filters, "model_changed"));
 
   const funnelCounts = new Map(aeRows.onbFunnel.map((r) => [String(r.step ?? ""), num(r.installs)]));
   const welcomeInstalls = funnelCounts.get("welcome") ?? 0;
@@ -574,6 +642,50 @@ export async function buildStats(
     doubleTapAvailability: toBreakdown(aeRows.doubleTap),
   };
 
+  const commandLine: CommandLineStats = {
+    requests: num(aeRows.cliRequests[0]?.value),
+    installs: num(aeRows.cliInstalls[0]?.installs),
+    methods: toBreakdown(aeRows.cliMethods),
+    results: toBreakdown(aeRows.cliResults),
+    failures: toPairBreakdown(aeRows.cliFailures),
+  };
+
+  const recorded = aeRows.meetingRecorded[0] ?? {};
+  const meetings: MeetingStats = {
+    sources: toBreakdown(aeRows.meetingSources),
+    stopReasons: toBreakdown(aeRows.meetingStops),
+    tracks: toBreakdown(aeRows.meetingTracks),
+    recordedMs: { stage: "meeting_recorded", p50: num(recorded.p50), p95: num(recorded.p95) },
+    transcriptOutcomes: toBreakdown(aeRows.transcriptOutcomes),
+    transcriptMsByModel: toQuantilesBy(aeRows.transcriptByModel),
+    summaries: toPairBreakdown(aeRows.summaries),
+    summaryFailures: toPairBreakdown(aeRows.summaryFailures),
+    summaryMsByProvider: toQuantilesBy(aeRows.summaryMs),
+    chatgptSignIns: toBreakdown(aeRows.chatgptSignIns),
+    callCards: toPairBreakdown(aeRows.callCards),
+    edits: toBreakdown(aeRows.meetingEdits),
+    plays: num(aeRows.meetingPlays[0]?.value),
+  };
+
+  const downloadMs = new Map(toQuantilesBy(aeRows.speechDownloadMs).map((q) => [q.label, q]));
+  const downloads = new Map<string, SpeechModelDownloads>();
+  for (const r of aeRows.speechDownloads) {
+    const model = String(r.first ?? "") || "unknown";
+    const row = downloads.get(model) ?? {
+      model, started: 0, completed: 0, failed: 0, canceled: 0,
+      completedMs: { stage: model, p50: downloadMs.get(model)?.p50 ?? 0, p95: downloadMs.get(model)?.p95 ?? 0 },
+    };
+    const outcome = String(r.second ?? "");
+    if (outcome === "started" || outcome === "completed" || outcome === "failed" || outcome === "canceled") {
+      row[outcome] += num(r.value);
+    }
+    downloads.set(model, row);
+  }
+  const speechModels: SpeechModelStats = {
+    downloads: [...downloads.values()].sort((a, b) => b.started - a.started),
+    choices: toBreakdown(aeRows.speechModelChoices),
+  };
+
   return {
     rangeDays: opts.rangeDays,
     appliedFilters: sanitizeFilters(filters),
@@ -601,6 +713,9 @@ export async function buildStats(
     onboarding,
     featureUse,
     dictationBlockedReasons: toBreakdown(aeRows.blockedReasons),
+    commandLine,
+    meetings,
+    speechModels,
     filterOptions,
   };
 }

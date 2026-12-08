@@ -166,6 +166,14 @@ describe("whereFiltersAE (event-aware)", () => {
     expect(whereFiltersAE({ asr_model: ["parakeet-v3"] }, "*")).toBe(" AND blob1 = ''");
   });
 
+  test("the speech model filter follows the model slot of each event that names it", () => {
+    expect(whereFiltersAE({ asr_model: ["cohereTranscribe2"] }, "meeting_transcribed")).toBe(" AND blob5 = 'cohereTranscribe2'");
+    expect(whereFiltersAE({ asr_model: ["cohereTranscribe2"] }, "model_download")).toBe(" AND blob17 = 'cohereTranscribe2'");
+    expect(whereFiltersAE({ asr_model: ["cohereTranscribe2"] }, "model_changed")).toBe(" AND blob17 = 'cohereTranscribe2'");
+    expect(whereFiltersAE({ asr_model: ["cohereTranscribe2"] }, "cli_request")).toBe(" AND blob1 = ''");
+    expect(whereFiltersAE({ cleanup_model: ["gemma-3-4b"] }, "meeting_transcribed")).toBe(" AND blob1 = ''");
+  });
+
   test("the event-unscoped query only accepts dedicated-slot dims", () => {
     // version lives on a dedicated slot → safe on the active-installs query.
     expect(whereFiltersAE({ version: ["0.0.51"] }, "*")).toBe(" AND blob3 = '0.0.51'");
@@ -385,7 +393,11 @@ describe("buildStats", () => {
     // query; every other panel (incl. dictation) applies it.
     // permission_request and update_action put `kind` on blob16, so chip can't
     // filter those panels either.
-    expect(stats.blocked).toEqual({ activeInstalls: "chip", permissions: "chip", updateActions: "chip" });
+    expect(stats.blocked).toEqual({
+      activeInstalls: "chip", permissions: "chip", updateActions: "chip",
+      commandLine: "chip", meetingSummarized: "chip", callCards: "chip", meetingEdits: "chip",
+      modelDownloads: "chip", modelChoices: "chip",
+    });
     const words = aeQueries.find((q) => q.includes("SUM(double2"))!;
     expect(words).toContain("AND blob16 = 'apple-m3-pro'");
     expect(words).toContain("AND blob3 = '0.0.51'");
@@ -441,6 +453,73 @@ describe("buildStats", () => {
     // …while every OTHER dim's facet reflects it, so the counts track the slice.
     const chipFacet = aeQueries.find((q) => q.includes("blob16 AS label") && q.includes("LIMIT 100"))!;
     expect(chipFacet).toContain("blob5 = 'parakeet-v3'");
+  });
+
+  test("assembles the command line, meetings and speech model sections", async () => {
+    const queries: string[] = [];
+    const meetingAe: AeRunner = async (q) => {
+      queries.push(q);
+      if (q.includes("'cli_request'") && q.includes("AS first")) return [{ first: "meetings.show", second: "not_found", value: 2 }];
+      if (q.includes("'cli_request'") && q.includes("COUNT(DISTINCT index1) AS installs")) return [{ installs: 3 }];
+      if (q.includes("'cli_request'") && q.includes("blob16 AS label")) return [{ label: "meetings.list", value: 9 }, { label: "meetings.show", value: 5 }];
+      if (q.includes("'cli_request'") && q.includes("blob15 AS label")) return [{ label: "ok", value: 12 }, { label: "not_found", value: 2 }];
+      if (q.includes("'cli_request'")) return [{ value: 14 }];
+      if (q.includes("'meeting_transcribed'") && q.includes("AS p50")) {
+        return [{ label: "cohereTranscribe2", p50: 21_000, p95: 64_000, value: 6 }, { label: "parakeetV3", p50: 9_000, p95: 30_000, value: 4 }];
+      }
+      if (q.includes("'meeting_ended'") && q.includes("AS p50")) return [{ p50: 1_800_000, p95: 3_600_000 }];
+      if (q.includes("'meeting_summarized'") && q.includes("blob15 = 'failed'")) return [{ first: "chatgpt", second: "plan_limit", value: 1 }];
+      if (q.includes("'meeting_summarized'") && q.includes("AS first")) return [{ first: "local_model", second: "done", value: 5 }];
+      if (q.includes("'meeting_played'")) return [{ value: 7 }];
+      if (q.includes("'model_download'") && q.includes("AS p50")) return [{ label: "cohereTranscribe2", p50: 90_000, p95: 240_000, value: 3 }];
+      if (q.includes("'model_download'") && q.includes("AS first")) {
+        return [
+          { first: "cohereTranscribe2", second: "started", value: 5 },
+          { first: "cohereTranscribe2", second: "completed", value: 3 },
+          { first: "cohereTranscribe2", second: "failed", value: 2 },
+          { first: "cohereTranscribe2Nano", second: "started", value: 1 },
+        ];
+      }
+      return [];
+    };
+    const stats = await buildStats(meetingAe, async () => [], { rangeDays: 30, nowMs: 1_700_000_000_000 });
+
+    expect(stats.commandLine).toEqual({
+      requests: 14,
+      installs: 3,
+      methods: [{ label: "meetings.list", value: 9 }, { label: "meetings.show", value: 5 }],
+      results: [{ label: "ok", value: 12 }, { label: "not_found", value: 2 }],
+      failures: [{ label: "meetings.show · not_found", value: 2 }],
+    });
+    expect(queries.find((q) => q.includes("'cli_request'") && q.includes("AS first"))).toContain("blob15 != 'ok'");
+
+    expect(stats.meetings.transcriptMsByModel[0]).toEqual({ label: "cohereTranscribe2", p50: 21_000, p95: 64_000, count: 6 });
+    // Stop to final transcript counts finished transcripts only.
+    expect(queries.find((q) => q.includes("'meeting_transcribed'") && q.includes("AS p50"))).toContain("blob15 = 'done'");
+    expect(stats.meetings.recordedMs).toEqual({ stage: "meeting_recorded", p50: 1_800_000, p95: 3_600_000 });
+    expect(stats.meetings.summaries).toEqual([{ label: "local_model · done", value: 5 }]);
+    expect(stats.meetings.summaryFailures).toEqual([{ label: "chatgpt · plan_limit", value: 1 }]);
+    expect(stats.meetings.plays).toBe(7);
+
+    // One row per speech model; cleanup model downloads stay out.
+    expect(stats.speechModels.downloads).toEqual([
+      { model: "cohereTranscribe2", started: 5, completed: 3, failed: 2, canceled: 0, completedMs: { stage: "cohereTranscribe2", p50: 90_000, p95: 240_000 } },
+      { model: "cohereTranscribe2Nano", started: 1, completed: 0, failed: 0, canceled: 0, completedMs: { stage: "cohereTranscribe2Nano", p50: 0, p95: 0 } },
+    ]);
+    expect(queries.filter((q) => q.includes("'model_download'")).every((q) => q.includes("blob16 = 'asr'"))).toBe(true);
+  });
+
+  test("the speech model filter keeps the meeting and download panels, and blocks the command line panel", async () => {
+    const queries: string[] = [];
+    const stats = await buildStats(async (q) => { queries.push(q); return []; }, async () => [], {
+      rangeDays: 30, nowMs: 1_700_000_000_000, filters: { asr_model: ["parakeetV3"] },
+    });
+    expect(stats.blocked.meetingTranscribed).toBeUndefined();
+    expect(stats.blocked.modelDownloads).toBeUndefined();
+    expect(stats.blocked.modelChoices).toBeUndefined();
+    expect(stats.blocked.commandLine).toBe("asr_model");
+    expect(stats.blocked.meetingSummarized).toBe("asr_model");
+    expect(queries.find((q) => q.includes("'model_download'") && q.includes("AS first"))).toContain("blob17 = 'parakeetV3'");
   });
 
   test("handles empty data without dividing by zero", async () => {

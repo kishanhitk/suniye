@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AreaTrend } from "./components/AreaTrend";
 import { BreakdownList } from "./components/BreakdownList";
 import { EmptyState } from "./components/EmptyState";
 import { FilterBar } from "./components/FilterBar";
 import { LatencyBars } from "./components/LatencyBars";
 import { MiniBars } from "./components/MiniBars";
+import { QuantileList } from "./components/QuantileList";
 import { Section } from "./components/Section";
 import { Skeleton } from "./components/Skeleton";
 import { KeyFigure, TotalsStrip } from "./components/TotalsStrip";
@@ -37,6 +38,16 @@ const SOURCE_LABELS: Record<string, string> = {
   hotkey_lock: "double-tap lock",
   manual: "pill",
 };
+
+/** A titled panel that shows the "not recorded" state when a filter blocks its event. */
+function Panel({ title, blockedBy, children }: { title: string; blockedBy?: FilterDim; children: ReactNode }) {
+  return (
+    <div>
+      <h3 className="mb-2 text-sm text-ink">{title}</h3>
+      {blockedBy ? <EmptyState message={notRecorded(blockedBy)} /> : children}
+    </div>
+  );
+}
 
 /** "p50 / p95" for a duration pair, or an em dash when the window has none. */
 const quantilePair = (p50: number, p95: number) =>
@@ -494,6 +505,123 @@ export default function App() {
                       <BreakdownList items={stats.featureUse.rawTranscriptActions} emptyMessage="Nobody opened an original in this window." />
                     )}
                   </div>
+                </div>
+              </Section>
+            )}
+
+            {stats.commandLine && (
+              <Section eyebrow="Command line" note="requests from the suniye tool · sampling-corrected">
+                {blocked.commandLine ? (
+                  <EmptyState message={notRecorded(blocked.commandLine)} />
+                ) : (
+                  <>
+                    <p className="mb-4 font-mono text-[11px] text-muted">
+                      {formatCount(stats.commandLine.requests)} requests from {formatCount(stats.commandLine.installs)} installs
+                    </p>
+                    <div className="grid gap-8 md:grid-cols-3">
+                      <Panel title="Methods">
+                        <BreakdownList items={stats.commandLine.methods} emptyMessage="No requests in this window." />
+                      </Panel>
+                      <Panel title="Results">
+                        <BreakdownList items={stats.commandLine.results} emptyMessage="No requests in this window." />
+                      </Panel>
+                      <Panel title="Failed requests">
+                        <BreakdownList items={stats.commandLine.failures} emptyMessage="No failed requests in this window." />
+                      </Panel>
+                    </div>
+                  </>
+                )}
+              </Section>
+            )}
+
+            {stats.meetings && (
+              <Section eyebrow="Meetings" note="event counts · times p50 / p95 · count">
+                <div className="grid gap-8 md:grid-cols-3">
+                  <Panel title="How recordings start" blockedBy={blocked.meetingStarted}>
+                    <BreakdownList items={stats.meetings.sources} emptyMessage="No recordings in this window." />
+                  </Panel>
+                  <Panel title="Why recordings stop" blockedBy={blocked.meetingEnded}>
+                    <p className="mb-3 font-mono text-[11px] text-muted">
+                      recorded {quantilePair(stats.meetings.recordedMs.p50, stats.meetings.recordedMs.p95)} (p50 / p95)
+                    </p>
+                    <BreakdownList items={stats.meetings.stopReasons} emptyMessage="No finished recordings in this window." />
+                  </Panel>
+                  <Panel title="Audio tracks" blockedBy={blocked.meetingEnded}>
+                    <BreakdownList items={stats.meetings.tracks} emptyMessage="No finished recordings in this window." />
+                  </Panel>
+                  <Panel title="Stop to final transcript, per model" blockedBy={blocked.meetingTranscribed}>
+                    <QuantileList items={stats.meetings.transcriptMsByModel} emptyMessage="No finished transcripts in this window." />
+                  </Panel>
+                  <Panel title="Transcript outcomes" blockedBy={blocked.meetingTranscribed}>
+                    <BreakdownList items={stats.meetings.transcriptOutcomes} emptyMessage="No transcripts in this window." />
+                  </Panel>
+                  <Panel title="Summaries" blockedBy={blocked.meetingSummarized}>
+                    <BreakdownList items={stats.meetings.summaries} emptyMessage="No summaries in this window." />
+                  </Panel>
+                  <Panel title="Summary time, per provider" blockedBy={blocked.meetingSummarized}>
+                    <QuantileList items={stats.meetings.summaryMsByProvider} emptyMessage="No finished summaries in this window." />
+                  </Panel>
+                  <Panel title="Failed summaries" blockedBy={blocked.meetingSummarized}>
+                    <BreakdownList items={stats.meetings.summaryFailures} emptyMessage="No failed summaries in this window." />
+                  </Panel>
+                  <Panel title="ChatGPT sign-in" blockedBy={blocked.chatgptSignIn}>
+                    <BreakdownList items={stats.meetings.chatgptSignIns} emptyMessage="No sign-ins in this window." />
+                  </Panel>
+                  <Panel title="Call cards" blockedBy={blocked.callCards}>
+                    <BreakdownList items={stats.meetings.callCards} emptyMessage="No call cards closed in this window." />
+                  </Panel>
+                  <div>
+                    <Panel title="Meeting edits" blockedBy={blocked.meetingEdits}>
+                      <BreakdownList items={stats.meetings.edits} emptyMessage="No edits in this window." />
+                    </Panel>
+                    <p className="mt-2 font-mono text-[11px] text-muted">
+                      {blocked.meetingPlays
+                        ? `Audio plays: ${notRecorded(blocked.meetingPlays).toLowerCase()}`
+                        : `${formatCount(stats.meetings.plays)} audio plays`}
+                    </p>
+                  </div>
+                </div>
+              </Section>
+            )}
+
+            {stats.speechModels && (
+              <Section eyebrow="Speech models" note="download events · completed download time p50 / p95">
+                <div className="grid gap-8 md:grid-cols-3">
+                  <div className="md:col-span-2">
+                    <Panel title="Downloads" blockedBy={blocked.modelDownloads}>
+                      {stats.speechModels.downloads.length === 0 ? (
+                        <EmptyState message="No speech model downloads in this window." />
+                      ) : (
+                        <table className="w-full font-mono text-xs tabular-nums">
+                          <thead>
+                            <tr className="text-left text-muted">
+                              <th className="pb-2 font-normal">Model</th>
+                              <th className="pb-2 text-right font-normal">Started</th>
+                              <th className="pb-2 text-right font-normal">Completed</th>
+                              <th className="pb-2 text-right font-normal">Failed</th>
+                              <th className="pb-2 text-right font-normal">Canceled</th>
+                              <th className="pb-2 text-right font-normal">Time</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {stats.speechModels.downloads.map((d) => (
+                              <tr key={d.model} className="border-t border-line">
+                                <td className="max-w-[14rem] truncate py-1.5 text-ink" title={d.model}>{d.model}</td>
+                                <td className="py-1.5 text-right text-ink">{formatCount(d.started)}</td>
+                                <td className="py-1.5 text-right text-ink">{formatCount(d.completed)}</td>
+                                <td className={d.failed > 0 ? "py-1.5 text-right text-accent" : "py-1.5 text-right text-muted"}>{formatCount(d.failed)}</td>
+                                <td className="py-1.5 text-right text-muted">{formatCount(d.canceled)}</td>
+                                <td className="py-1.5 text-right text-muted">{quantilePair(d.completedMs.p50, d.completedMs.p95)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </Panel>
+                  </div>
+                  <Panel title="Switched to" blockedBy={blocked.modelChoices}>
+                    <BreakdownList items={stats.speechModels.choices} emptyMessage="No model changes in this window." />
+                  </Panel>
                 </div>
               </Section>
             )}
