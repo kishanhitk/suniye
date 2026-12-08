@@ -145,6 +145,10 @@ final class MeetingSession {
     @ObservationIgnored fileprivate var passStarted = false
     /// The transcriber has its engine.
     @ObservationIgnored fileprivate var isConnected = false
+    /// The model that the pass decodes with; nil for the dictation engine.
+    @ObservationIgnored fileprivate var transcriptModel: ASRModelID?
+    /// The Transcript tab showed while the meeting recorded.
+    @ObservationIgnored fileprivate var transcriptViewed = false
     /// The engine of a chosen transcript model; the pass unloads it.
     @ObservationIgnored fileprivate var ownEngine: TranscriptionServiceProtocol?
     /// Set by the first stop, so that a second one does nothing.
@@ -649,6 +653,7 @@ final class MeetingCoordinator {
         live = nil
         AppLogger.shared.log(.info, "meeting stopped id=\(session.id.uuidString) reason=\(reason.rawValue)")
         trackEnd(of: session, atWallSeconds: end, reason: reason)
+        await trackLiveTranscript(of: session)
         switch reason {
         case .timeLimit:
             onNotice?(.stoppedAtTimeLimit(session.id, after: Self.recordingLimit))
@@ -693,6 +698,7 @@ final class MeetingCoordinator {
         session.finish(.abandon)
         AppLogger.shared.log(.info, "meeting stopped for quit id=\(session.id.uuidString)")
         trackEnd(of: session, atWallSeconds: end, reason: .quit)
+        await trackLiveTranscript(of: session)
     }
 
     /// Finishes the transcript of a meeting from its audio files: after a
@@ -924,6 +930,11 @@ final class MeetingCoordinator {
         analytics.track(.meetingEdited(part: part))
     }
 
+    /// The Transcript tab of the meeting that records shows.
+    func liveTranscriptShown() {
+        live?.transcriptViewed = true
+    }
+
     /// The audio of a meeting started to play, for the first time in this
     /// visit of its page.
     func playbackStarted() {
@@ -1067,6 +1078,26 @@ final class MeetingCoordinator {
         ))
     }
 
+    private func trackLiveTranscript(of session: MeetingSession) async {
+        let outcome: MeetingLiveTranscriptOutcome
+        if session.isConnected {
+            outcome = .live
+        } else if session.transcriptFailure != nil {
+            outcome = .failed
+        } else {
+            outcome = session.passStarted ? .loading : .waited
+        }
+        let lines = session.transcript.lines.count
+        let interrupts = await session.transcriber.interruptedChunks
+        analytics.track(.meetingLiveTranscript(
+            outcome: outcome,
+            model: SafeLabel((session.transcriptModel ?? loadedModel)?.rawValue ?? ""),
+            lines: lines,
+            viewed: session.transcriptViewed,
+            interrupts: interrupts
+        ))
+    }
+
     /// Queues the transcript pass of `id` behind the passes asked before it,
     /// with the transcript model set now, and returns it; nil when a pass of
     /// `id` already waits or runs. One pass at a time: two passes with a
@@ -1112,6 +1143,7 @@ final class MeetingCoordinator {
     private func startPass(of session: MeetingSession) {
         let id = session.id
         let model = settings.transcriptModel
+        session.transcriptModel = model
         let previous = lastPass
         let transcriber = session.transcriber
         transcribers[id] = transcriber

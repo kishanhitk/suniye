@@ -124,7 +124,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(host.idleCount, 1, "Magic Format can warm its prompt after the summary")
         XCTAssertEqual(
             analytics.trackedEvents.map(\.name),
-            ["meeting_started", "meeting_ended", "meeting_transcribed", "meeting_summarized"]
+            ["meeting_started", "meeting_ended", "meeting_live_transcript", "meeting_transcribed", "meeting_summarized"]
         )
         XCTAssertEqual(event("meeting_ended")?["tracks"], .label("you_them"))
         XCTAssertEqual(event("meeting_transcribed")?["outcome"], .label("done"))
@@ -183,6 +183,7 @@ final class MeetingFlowTests: XCTestCase {
         let fromStart = await coordinator.transcript(of: session.id, from: 0)
         let fromOneSecond = await coordinator.transcript(of: session.id, from: 1)
         let decodesDuringTheCall = await engine.calls
+        coordinator.liveTranscriptShown()
         await coordinator.stop()
         let decodesAfterStop = await engine.calls
         let final = await coordinator.transcript(of: session.id, from: 0)
@@ -199,6 +200,13 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(decodesAfterStop, 2, "the lines of the call are stored; the rest of the audio is silence")
         XCTAssertEqual(final.lines.map(\.text), [longSentence, "Them speaks here."])
         XCTAssertEqual(final.state, .final, "a reader reads the final transcript again")
+        XCTAssertEqual(event("meeting_live_transcript"), [
+            "outcome": .label("live"),
+            "asr_model": .label("parakeetv3"),
+            "segments": .int(2),
+            "viewed": .bool(true),
+            "interrupts": .int(0),
+        ])
     }
 
     func testOnSpeakersAnEchoOfTheCallNeverShowsDuringTheCall() async throws {
@@ -235,6 +243,7 @@ final class MeetingFlowTests: XCTestCase {
         let shown = await waitUntil { session.transcript.lines.count == 1 }
 
         await first.stopForQuit()
+        let sentAtQuit = event("meeting_live_transcript")
         let next = makeCoordinator()
         next.speechModelChanged(.parakeetV3)
         await next.start()
@@ -247,6 +256,8 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
         XCTAssertEqual(segments.map(\.text), [longSentence])
         XCTAssertEqual(decodes, 1, "Finish Transcript starts after the stored line")
+        XCTAssertEqual(sentAtQuit?["outcome"], .label("live"))
+        XCTAssertEqual(sentAtQuit?["segments"], .int(1))
     }
 
     func testATranscriptModelThatDoesNotLoadSaysWhyAndStopTriesItAgain() async throws {
@@ -267,6 +278,9 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertTrue(failed)
         XCTAssertEqual(session.transcriptFailure, "Cohere Transcribe is not downloaded. Download it in Settings, or choose another transcript model.")
+        XCTAssertEqual(event("meeting_live_transcript")?["outcome"], .label("failed"))
+        XCTAssertEqual(event("meeting_live_transcript")?["asr_model"], .label("coheretranscribe2"))
+        XCTAssertEqual(event("meeting_live_transcript")?["viewed"], .bool(false))
         XCTAssertEqual(segments.map(\.text), [longSentence], "the stop loads the transcript model again")
         XCTAssertEqual(dictationEngineDecodes, 0)
     }
@@ -290,6 +304,7 @@ final class MeetingFlowTests: XCTestCase {
         let earlierDone = await waitUntil { coordinator.record(earlier.id)?.status == .done }
 
         XCTAssertTrue(waits, "the stopped meeting waits for the earlier transcript")
+        XCTAssertEqual(event("meeting_live_transcript")?["outcome"], .label("waited"))
         XCTAssertTrue(earlierDone)
         XCTAssertEqual(segments.map(\.text), ["Them speaks here."])
     }
@@ -343,6 +358,8 @@ final class MeetingFlowTests: XCTestCase {
         let final = await coordinator.transcript(of: session.id)
 
         XCTAssertTrue(shown, "an interrupt is not one of the chunk's attempts")
+        XCTAssertEqual(event("meeting_live_transcript")?["interrupts"], .int(dictations))
+        XCTAssertEqual(event("meeting_live_transcript")?["segments"], .int(1))
         XCTAssertEqual(decodes, dictations + 1, "the chunk decodes once after the dictations, and Stop decodes only the rest")
         XCTAssertEqual(final.map(\.text), ["Them speaks here."])
     }

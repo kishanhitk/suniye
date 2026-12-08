@@ -275,6 +275,7 @@ struct MeetingPage: View {
     private func content(_ record: MeetingRecord) -> some View {
         if let live, tab == .transcript {
             MeetingLiveTranscriptPane(session: live)
+                .onAppear { meetings.liveTranscriptShown() }
         } else {
             finishedContent(record)
         }

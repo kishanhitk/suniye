@@ -184,6 +184,11 @@ actor MeetingTranscriber {
         engineCall?.cancel()
     }
 
+    /// The chunks that `interruptDecode()` stopped in flight.
+    var interruptedChunks: Int {
+        stats.interrupted
+    }
+
     // MARK: - Live phase
 
     /// Starts cutting the audio that `enqueue` hands over. `onChange` gets
