@@ -105,10 +105,10 @@ Measured on 8 Dec 2026 with the same meeting by `testMeetingPass` in `SuniyeTest
 |---|---|---|---|---|
 | Parakeet TDT 0.6B v3 (Same as dictation) | 2.6 min (4% of the meeting length) | none: already loaded | not measured | 33.6% |
 | Cohere Transcribe 2 | 5.8 min (10% of the meeting length) | 5.3 s | 3.38 GB | 21.7% |
-| Cohere Transcribe 2 Nano | 2.5 min (4% of the meeting length) | 0.9 s | 0.75 GB | 24.2% |
+| Cohere Transcribe 2 Nano | 2.5 min (4% of the meeting length) | 0.9 s | 0.75 GB | 22.2% |
 
 - Memory the model adds: the peak footprint of the test process minus its footprint with the dictation model loaded. With Parakeet, the pass stays below the peak of the dictation model's load, so its memory is not measured.
-- On one 6.5 s piece of the Them track, Nano writes "it's a" 77 times and then stops at its token limit. That piece adds 207 word errors. With the text that a run on 32-bit float audio gives for that piece, Nano's word error rate is 22.3%.
+- Cohere decodes each piece greedily. A piece whose text reaches 2 tokens per 80 ms of audio before it ends is decoded again with a 4-beam search. If no beam text ends within that limit, the piece gives no text. In this meeting, that happens once: Nano on a 6.5 s piece of overlapping talk in the Them track.
 
 ## Meeting audio
 

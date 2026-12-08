@@ -126,15 +126,27 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         for (index, chunk) in chunks.enumerated() {
             onProgress(TranscriptionProgress(chunk: index + 1, totalChunks: chunks.count))
             let started = DispatchTime.now()
-            let tokens = try await Self.decode(Array(audio[chunk]), model: model)
-            texts.append(model.vocabulary.text(for: tokens))
+            let seconds = Double(chunk.count) / Double(CohereTranscribe.sampleRate)
+            let decoded = try await Self.decode(Array(audio[chunk]), model: model)
+            if decoded.search != .greedy {
+                AppLogger.shared.log(
+                    .warning,
+                    String(
+                        format: "cohere chunk seconds=%.2f search=%@ tokens=%d: greedy text reached the token limit",
+                        seconds,
+                        decoded.search.rawValue,
+                        decoded.tokens.count
+                    )
+                )
+            }
+            texts.append(model.vocabulary.text(for: decoded.tokens))
             if purpose.writesDecodeLog {
                 AppLogger.shared.log(
                     .info,
                     String(
                         format: "cohere chunk done seconds=%.2f tokens=%d in %.2fs",
-                        Double(chunk.count) / Double(CohereTranscribe.sampleRate),
-                        tokens.count,
+                        seconds,
+                        decoded.tokens.count,
                         Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e9
                     )
                 )
@@ -170,8 +182,30 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
     private static let inferenceQueue = DispatchQueue(label: "dev.suniye.cohere-inference", qos: .userInitiated)
     private static let warmupAudio = [Float](repeating: 0, count: CohereTranscribe.sampleRate)
 
-    /// Runs one chunk on the inference queue and hands back its token ids.
-    private static func decode(_ audio: [Float], model: LoadedModel) async throws -> [Int64] {
+    private struct DecodedChunk {
+        /// Greedy decoding, or a beam search after the greedy text reached the
+        /// token limit. When no beam text ends within the limit either, the
+        /// chunk's text is dropped.
+        enum Search: String {
+            case greedy
+            case beams
+            case dropped
+        }
+
+        let tokens: [Int64]
+        let search: Search
+    }
+
+    /// The decoder's self-attention keys and values. `filled` is the number of
+    /// slots that hold tokens, which is also the slot of the next token.
+    private struct SelfAttentionCache {
+        let keys: OrtTensor
+        let values: OrtTensor
+        let filled: Int
+    }
+
+    /// Runs one chunk on the inference queue.
+    private static func decode(_ audio: [Float], model: LoadedModel) async throws -> DecodedChunk {
         try await withCheckedThrowingContinuation { continuation in
             inferenceQueue.async {
                 continuation.resume(with: Result { try decodeChunk(audio, model: model) })
@@ -179,54 +213,72 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         }
     }
 
-    private static func decodeChunk(_ audio: [Float], model: LoadedModel) throws -> [Int64] {
+    private static func decodeChunk(_ audio: [Float], model: LoadedModel) throws -> DecodedChunk {
         let encoded = try model.encoder.run(
             inputs: [("audio", try OrtTensor.float(shape: [1, Int64(audio.count)], values: audio))],
             outputNames: ["n_layer_cross_k", "n_layer_cross_v"]
         )
-        let crossK = encoded[0]
-        let crossV = encoded[1]
-
-        var selfK = try OrtTensor.zeros(shape: model.selfCacheShape)
-        var selfV = try OrtTensor.zeros(shape: model.selfCacheShape)
-        var picker = CohereGreedyDecoder(endOfTextID: model.vocabulary.endOfTextID)
-        var generated: [Int64] = []
-        var step = model.promptIDs
-        var offset: Int64 = 0
-
-        while generated.count < model.tokenBudget {
-            let outputs = try model.decoder.run(
-                inputs: [
-                    ("tokens", try OrtTensor.int64(shape: [1, Int64(step.count)], values: step)),
-                    ("in_n_layer_self_k_cache", selfK),
-                    ("in_n_layer_self_v_cache", selfV),
-                    ("n_layer_cross_k", crossK),
-                    ("n_layer_cross_v", crossV),
-                    ("offset", try OrtTensor.int64(shape: [], values: [offset]))
-                ],
-                outputNames: ["logits", "out_n_layer_self_k_cache", "out_n_layer_self_v_cache"]
-            )
-            let logits = outputs[0]
-            // The returned caches become next step's inputs: no copy, ORT owns both.
-            selfK = outputs[1]
-            selfV = outputs[2]
-
-            let shape = try logits.shape
-            guard shape.count == 3, shape[0] == 1, shape[1] == Int64(step.count), shape[2] > 0 else {
-                throw ServiceError.unexpectedTensorShape("logits \(shape)")
-            }
-            let vocabularySize = Int(shape[2])
-            let lastPosition = (step.count - 1) * vocabularySize ..< step.count * vocabularySize
-            let next = try logits.withData(as: Float.self) { all in
-                picker.next(logits: UnsafeBufferPointer(rebasing: all[lastPosition]))
-            }
-            guard let next else {
-                break
-            }
-            generated.append(next)
-            offset += Int64(step.count)
-            step = [next]
+        let cross = (keys: encoded[0], values: encoded[1])
+        let crossShape = try cross.keys.shape
+        guard crossShape.count == 5, crossShape[3] > 0 else {
+            throw ServiceError.unexpectedTensorShape("n_layer_cross_k \(crossShape)")
         }
-        return generated
+        let tokenLimit = min(model.tokenBudget, CohereTranscribe.maxTokensPerEncoderFrame * Int(crossShape[3]))
+        let emptyCache = SelfAttentionCache(
+            keys: try OrtTensor.zeros(shape: model.selfCacheShape),
+            values: try OrtTensor.zeros(shape: model.selfCacheShape),
+            filled: 0
+        )
+        // ORT never writes an input and gives each run new output tensors, so
+        // both searches start from the prompt's cache, and beams with the same
+        // parent share its cache.
+        let prompt = try runDecoder(model.promptIDs, cache: emptyCache, cross: cross, model: model)
+        let decode = { (token: Int64, cache: SelfAttentionCache) in
+            try runDecoder([token], cache: cache, cross: cross, model: model)
+        }
+        let endOfTextID = model.vocabulary.endOfTextID
+        // Where two next tokens are almost equally likely, as in overlapping
+        // speech, greedy decoding can repeat a phrase and not end. A text that
+        // reaches the limit is not a transcript, so the chunk is decoded again.
+        if let tokens = try CohereGreedySearch(endOfTextID: endOfTextID, tokenLimit: tokenLimit).run(prompt: prompt, decode: decode) {
+            return DecodedChunk(tokens: tokens, search: .greedy)
+        }
+        if let tokens = try CohereBeamSearch(width: CohereTranscribe.beamWidth, endOfTextID: endOfTextID, tokenLimit: tokenLimit)
+            .run(prompt: prompt, decode: decode) {
+            return DecodedChunk(tokens: tokens, search: .beams)
+        }
+        return DecodedChunk(tokens: [], search: .dropped)
+    }
+
+    /// Runs `tokens` through the decoder on top of `cache`. Returns the logits
+    /// after the last one, and the new cache.
+    private static func runDecoder(
+        _ tokens: [Int64],
+        cache: SelfAttentionCache,
+        cross: (keys: OrtTensor, values: OrtTensor),
+        model: LoadedModel
+    ) throws -> (logits: [Float], cache: SelfAttentionCache) {
+        let outputs = try model.decoder.run(
+            inputs: [
+                ("tokens", try OrtTensor.int64(shape: [1, Int64(tokens.count)], values: tokens)),
+                ("in_n_layer_self_k_cache", cache.keys),
+                ("in_n_layer_self_v_cache", cache.values),
+                ("n_layer_cross_k", cross.keys),
+                ("n_layer_cross_v", cross.values),
+                ("offset", try OrtTensor.int64(shape: [], values: [Int64(cache.filled)]))
+            ],
+            outputNames: ["logits", "out_n_layer_self_k_cache", "out_n_layer_self_v_cache"]
+        )
+        let logits = outputs[0]
+        let shape = try logits.shape
+        guard shape.count == 3, shape[0] == 1, shape[1] == Int64(tokens.count), shape[2] > 0 else {
+            throw ServiceError.unexpectedTensorShape("logits \(shape)")
+        }
+        let vocabularySize = Int(shape[2])
+        let lastPosition = (tokens.count - 1) * vocabularySize ..< tokens.count * vocabularySize
+        return (
+            logits: try logits.withData(as: Float.self) { Array($0[lastPosition]) },
+            cache: SelfAttentionCache(keys: outputs[1], values: outputs[2], filled: cache.filled + tokens.count)
+        )
     }
 }

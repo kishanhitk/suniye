@@ -1,12 +1,17 @@
+import Accelerate
 import Foundation
 
 /// Model-free half of the Cohere Transcribe engine: vocabulary, decoder prompt,
-/// long-audio chunking, greedy token selection, and text assembly. Mirrors the
-/// `transformers` `cohere_asr_v2` processor so output matches the reference pipeline.
+/// long-audio chunking, token search, and text assembly. Mirrors the
+/// `transformers` `cohere_asr_v2` processor and `generate()`, except where a
+/// text reaches the token limit.
 enum CohereTranscribe {
     static let sampleRate = 16_000
     /// The encoder takes at most 35 s per call.
     static let chunker = AudioChunker(maxChunkSamples: 35 * sampleRate)
+    /// A transcript has fewer tokens than this per encoder frame (80 ms).
+    static let maxTokensPerEncoderFrame = 2
+    static let beamWidth = 4
     static let supportedLanguages: Set<String> = [
         "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"
     ]
@@ -143,40 +148,149 @@ struct CohereVocabulary {
     }
 }
 
-/// Argmax token selection with the two stop conditions: end-of-text, or the
-/// same token repeating past `maxConsecutiveRepeats` (a degenerate loop the
-/// model can fall into on noise; cheaper to cut than to run to the cap).
-struct CohereGreedyDecoder {
+struct CohereGreedySearch {
     let endOfTextID: Int64
-    let maxConsecutiveRepeats = 8
-    private var lastToken: Int64 = -1
-    private var consecutive = 0
+    /// The most tokens that a text can have, end of text included.
+    let tokenLimit: Int
 
-    init(endOfTextID: Int64) {
+    init(endOfTextID: Int64, tokenLimit: Int) {
+        precondition(tokenLimit > 0, "a search needs a token limit")
         self.endOfTextID = endOfTextID
+        self.tokenLimit = tokenLimit
     }
 
-    /// Returns the next token, or `nil` when decoding should stop.
-    mutating func next(logits: UnsafeBufferPointer<Float>) -> Int64? {
-        var best = 0
-        var bestValue = -Float.infinity
-        for (index, value) in logits.enumerated() where value > bestValue {
-            best = index
-            bestValue = value
-        }
-        let token = Int64(best)
-        if token == endOfTextID {
-            return nil
-        }
-        if token == lastToken {
-            consecutive += 1
-            if consecutive > maxConsecutiveRepeats {
-                return nil
+    /// Returns the text without end of text, or nil when the text does not end
+    /// within `tokenLimit` tokens. `prompt` and `decode` are as in
+    /// `CohereBeamSearch.run`.
+    func run<Cache>(
+        prompt: (logits: [Float], cache: Cache),
+        decode: (_ token: Int64, _ cache: Cache) throws -> (logits: [Float], cache: Cache)
+    ) rethrows -> [Int64]? {
+        var tokens: [Int64] = []
+        var step = prompt
+        for length in 1 ... tokenLimit {
+            let token = Int64(vDSP.indexOfMaximum(step.logits).0)
+            if token == endOfTextID {
+                return tokens
             }
-        } else {
-            consecutive = 1
-            lastToken = token
+            guard length < tokenLimit else {
+                break
+            }
+            tokens.append(token)
+            step = try decode(token, step.cache)
         }
-        return token
+        return nil
+    }
+}
+
+/// Beam search over the decoder's next-token logits, as `generate()` of
+/// transformers runs it with `num_beams` = `width` and the default length
+/// penalty, except at the token limit: transformers keeps a text that reaches
+/// its `max_length` as a result, and this search drops it.
+///
+/// A beam is a text that has not ended. It scores the sum of its tokens'
+/// log-probabilities. A result is a text that has ended. It scores the mean,
+/// end of text included, so that a text does not win only because it stops
+/// early. Each step:
+/// - takes the `2 × width` best continuations of all beams;
+/// - keeps a continuation that ends the text as a result only when it is among
+///   the `width` best;
+/// - makes the `width` best other continuations the beams of the next step,
+///   when they are shorter than `tokenLimit`;
+/// - stops when there are `width` results and the mean of the best beam is not
+///   above the mean of the worst result.
+struct CohereBeamSearch {
+    private struct Beam<Cache> {
+        let tokens: [Int64]
+        /// The sum of the tokens' log-probabilities.
+        let score: Double
+        /// The decoder's logits for the next token.
+        let logits: [Float]
+        /// The decoder's self-attention cache, which holds `tokens`.
+        let cache: Cache
+    }
+
+    let width: Int
+    let endOfTextID: Int64
+    /// The most tokens that a text can have, end of text included.
+    let tokenLimit: Int
+
+    init(width: Int, endOfTextID: Int64, tokenLimit: Int) {
+        precondition(width > 0 && tokenLimit > 0, "a beam search needs a beam and a token limit")
+        self.width = width
+        self.endOfTextID = endOfTextID
+        self.tokenLimit = tokenLimit
+    }
+
+    /// Returns the best text without end of text, or nil when no text ends
+    /// within `tokenLimit` tokens. `prompt` is the decoder's output after the
+    /// prompt. `decode` runs `token` through the decoder on top of `cache`, the
+    /// cache of the tokens before it.
+    func run<Cache>(
+        prompt: (logits: [Float], cache: Cache),
+        decode: (_ token: Int64, _ cache: Cache) throws -> (logits: [Float], cache: Cache)
+    ) rethrows -> [Int64]? {
+        var beams = [Beam(tokens: [], score: 0, logits: prompt.logits, cache: prompt.cache)]
+        // The results with the best means, best first; at most `width`.
+        var results: [(tokens: [Int64], mean: Double)] = []
+        for length in 1 ... tokenLimit {
+            let continuations = beams.indices.flatMap { parent in
+                candidates(logits: beams[parent].logits).map { candidate in
+                    (parent: parent, token: candidate.token, score: beams[parent].score + candidate.logProbability)
+                }
+            }.sorted { $0.score > $1.score }
+
+            var next: [(parent: Int, token: Int64, score: Double)] = []
+            for (rank, continuation) in continuations.prefix(2 * width).enumerated() {
+                if continuation.token == endOfTextID {
+                    if rank < width {
+                        let mean = continuation.score / Double(length)
+                        results.insert(
+                            (tokens: beams[continuation.parent].tokens, mean: mean),
+                            at: results.firstIndex { mean > $0.mean } ?? results.count
+                        )
+                        if results.count > width {
+                            results.removeLast()
+                        }
+                    }
+                } else if next.count < width, length < tokenLimit {
+                    next.append(continuation)
+                }
+            }
+
+            guard let leader = next.first else {
+                break
+            }
+            guard results.count < width || leader.score / Double(length) > results[width - 1].mean else {
+                break
+            }
+            beams = try next.map { continuation in
+                let parent = beams[continuation.parent]
+                let decoded = try decode(continuation.token, parent.cache)
+                return Beam(
+                    tokens: parent.tokens + [continuation.token],
+                    score: continuation.score,
+                    logits: decoded.logits,
+                    cache: decoded.cache
+                )
+            }
+        }
+        return results.first?.tokens
+    }
+
+    /// The `2 × width` most likely next tokens: the most that one beam can add
+    /// to the best continuations of a step.
+    private func candidates(logits: [Float]) -> [(token: Int64, logProbability: Double)] {
+        precondition(!logits.isEmpty, "the decoder returned no logits")
+        var remaining = logits
+        var top: [(token: Int64, logit: Double)] = []
+        for _ in 0 ..< min(2 * width, logits.count) {
+            let (index, logit) = vDSP.indexOfMaximum(remaining)
+            top.append((token: Int64(index), logit: Double(logit)))
+            remaining[Int(index)] = -.infinity
+        }
+        let maximum = top[0].logit
+        let logSum = log(vDSP.sum(vForce.exp(vDSP.add(-maximum, vDSP.floatToDouble(logits)))))
+        return top.map { (token: $0.token, logProbability: $0.logit - maximum - logSum) }
     }
 }
