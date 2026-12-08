@@ -43,6 +43,10 @@
 //                       reason→blob14 (the failure kind of a failed summary)
 //   chatgpt_sign_in     outcome→blob15
 //   meeting_transcribed segments→double15
+//
+// COMMAND LINE (no new alias; the app sends the existing keys):
+//   cli_request  kind→blob16 (the method, before the device chip),
+//                outcome→blob15 (`ok` or the ControlErrorCode)
 
 import type { PropValue, WireBatch, WireEvent } from "./types";
 
