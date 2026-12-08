@@ -81,14 +81,14 @@ const columns: { heading: string; links: FooterLink[] }[] = [
 </footer>
 
 <style>
-  /* The scene is 1600:440. Below 800 px wide it keeps a 220 px height and
-     object-fit crops the sides; above 1745 px it stops growing and crops the
-     sides too. The bottom edge is never cropped, and the crop leans right so a
-     390 px phone still shows the whole sun (centered at 72% of the width). */
+  /* The scene is 1600:440. From 800 px wide the box has that ratio, so the
+     whole scene shows. Narrower, the box stays 220 px tall and object-fit
+     crops only the sides, leaning right so a 390 px phone still shows the
+     whole sun. The top is never cropped. */
   .footer-scene {
     display: block;
     width: 100%;
-    height: clamp(220px, 27.5vw, 480px);
+    height: max(220px, 27.5vw);
     margin-top: 2rem;
     object-fit: cover;
     object-position: 75% 100%;
