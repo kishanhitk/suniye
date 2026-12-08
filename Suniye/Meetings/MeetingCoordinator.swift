@@ -653,7 +653,6 @@ final class MeetingCoordinator {
         live = nil
         AppLogger.shared.log(.info, "meeting stopped id=\(session.id.uuidString) reason=\(reason.rawValue)")
         trackEnd(of: session, atWallSeconds: end, reason: reason)
-        await trackLiveTranscript(of: session)
         switch reason {
         case .timeLimit:
             onNotice?(.stoppedAtTimeLimit(session.id, after: Self.recordingLimit))
@@ -667,6 +666,7 @@ final class MeetingCoordinator {
             break
         }
         transcriptPasses[session.id] = MeetingTranscriptPass(kind: .first, waiting: !session.passStarted)
+        await trackLiveTranscript(of: session)
         await session.transcriber.endLive()
         if let callEnd = record(session.id)?.transcriptEnd {
             // A line decoded during the call can hold talk after its end.
