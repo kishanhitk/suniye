@@ -246,7 +246,8 @@ public enum MeetingOutcome: String, Sendable, CaseIterable {
 
 /// How the live transcript of a recording went, at its stop.
 public enum MeetingLiveTranscriptOutcome: String, Sendable, CaseIterable {
-    /// The transcript decoded while the meeting recorded.
+    /// The transcript had its speech engine while the meeting recorded. A
+    /// dictation can still hold every chunk; `segments` counts the lines.
     case live
     /// The transcript model did not load.
     case failed
