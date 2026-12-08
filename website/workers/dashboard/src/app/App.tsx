@@ -555,6 +555,16 @@ export default function App() {
                   <Panel title="Transcript outcomes" blockedBy={blocked.meetingTranscribed}>
                     <BreakdownList items={stats.meetings.transcriptOutcomes} emptyMessage="No transcripts in this window." />
                   </Panel>
+                  <Panel title="Live transcript" blockedBy={blocked.meetingLiveTranscript}>
+                    {stats.meetings.liveTranscript.live > 0 && (
+                      <p className="mb-3 font-mono text-[11px] text-muted">
+                        of {formatCount(stats.meetings.liveTranscript.live)} live: {formatPct(stats.meetings.liveTranscript.withLinesPct ?? 0)} showed lines,{" "}
+                        {formatPct(stats.meetings.liveTranscript.viewedPct ?? 0)} opened the tab,{" "}
+                        {formatPct(stats.meetings.liveTranscript.interruptedPct ?? 0)} had a dictation stop a chunk ({formatCount(stats.meetings.liveTranscript.interrupts)} chunks)
+                      </p>
+                    )}
+                    <BreakdownList items={stats.meetings.liveTranscript.outcomes} emptyMessage="No live transcripts in this window." />
+                  </Panel>
                   <Panel title="Summaries" blockedBy={blocked.meetingSummarized}>
                     <BreakdownList items={stats.meetings.summaries} emptyMessage="No summaries in this window." />
                   </Panel>

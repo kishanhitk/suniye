@@ -509,6 +509,48 @@ describe("buildStats", () => {
     expect(queries.filter((q) => q.includes("'model_download'")).every((q) => q.includes("blob16 = 'asr'"))).toBe(true);
   });
 
+  test("assembles the live transcript panel from live recordings only", async () => {
+    const queries: string[] = [];
+    const liveAe: AeRunner = async (q) => {
+      queries.push(q);
+      if (!q.includes("'meeting_live_transcript'")) return [];
+      if (q.includes("blob15 AS label")) return [{ label: "live", value: 8 }, { label: "failed", value: 2 }];
+      if (q.includes("AS interrupts")) return [{ total: 8, viewed: 6, interrupts: 5 }];
+      if (q.includes("double15 > 0")) return [{ value: 7 }];
+      if (q.includes("double18 > 0")) return [{ value: 2 }];
+      return [];
+    };
+    const stats = await buildStats(liveAe, async () => [], { rangeDays: 30, nowMs: 1_700_000_000_000 });
+
+    expect(stats.meetings.liveTranscript).toEqual({
+      outcomes: [{ label: "live", value: 8 }, { label: "failed", value: 2 }],
+      live: 8,
+      withLinesPct: 87.5,
+      viewedPct: 75,
+      interruptedPct: 25,
+      interrupts: 5,
+    });
+    // The shares count live recordings only: a failed one never shows a line.
+    const shares = queries.filter((q) => q.includes("'meeting_live_transcript'") && !q.includes("blob15 AS label"));
+    expect(shares).toHaveLength(3);
+    expect(shares.every((q) => q.includes("blob15 = 'live'"))).toBe(true);
+  });
+
+  test("the live transcript panel keeps the speech model filter and blocks the cpu cores filter", async () => {
+    const queries: string[] = [];
+    const byModel = await buildStats(async (q) => { queries.push(q); return []; }, async () => [], {
+      rangeDays: 30, nowMs: 1_700_000_000_000, filters: { asr_model: ["parakeetV3"] },
+    });
+    expect(byModel.blocked.meetingLiveTranscript).toBeUndefined();
+    expect(queries.find((q) => q.includes("'meeting_live_transcript'"))).toContain("blob5 = 'parakeetV3'");
+
+    // double18 holds `interrupts` on this event, not the device cpu_cores.
+    const byCores = await buildStats(async () => [], async () => [], {
+      rangeDays: 30, nowMs: 1_700_000_000_000, filters: { cpu_cores: ["12"] },
+    });
+    expect(byCores.blocked.meetingLiveTranscript).toBe("cpu_cores");
+  });
+
   test("the speech model filter keeps the meeting and download panels, and blocks the command line panel", async () => {
     const queries: string[] = [];
     const stats = await buildStats(async (q) => { queries.push(q); return []; }, async () => [], {
@@ -535,5 +577,9 @@ describe("buildStats", () => {
     expect(stats.onboarding.systemModelAdoptionPct).toBeNull(); // no checks → "—", not "0%"
     expect(stats.onboarding.funnel.every((s) => s.installs === 0 && s.pctOfWelcome === null)).toBe(true);
     expect(stats.onboarding.durationMs).toEqual({ stage: "onboarding", p50: 0, p95: 0 });
+    // No live recording → "—" shares, not "0%".
+    expect(stats.meetings.liveTranscript).toEqual({
+      outcomes: [], live: 0, withLinesPct: null, viewedPct: null, interruptedPct: null, interrupts: 0,
+    });
   });
 });
