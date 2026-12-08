@@ -3001,10 +3001,19 @@ final class AppState {
     }
 
     private func runE2EDictation(label: String) async {
+        let newestBefore = recentResults.first?.id
         await beginRecordingFlow(trigger: .manual, destination: .clipboardOnly)
+        guard phase == .recording else {
+            AppLogger.shared.log(.error, "e2e meeting live dictation \(label) failed error=no recording in phase \(phase.rawValue)")
+            return
+        }
         try? await Task.sleep(for: .seconds(6))
         let released = ContinuousClock.now
         await stopRecordingAndTranscribe(trigger: .manual)
+        guard let newest = recentResults.first?.id, newest != newestBefore else {
+            AppLogger.shared.log(.error, "e2e meeting live dictation \(label) failed error=no transcript")
+            return
+        }
         AppLogger.shared.log(.info, "e2e meeting live dictation \(label) releaseToTextMs=\(Int((ContinuousClock.now - released) / .milliseconds(1)))")
     }
 
