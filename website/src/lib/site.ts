@@ -4,8 +4,8 @@
 
 export const SITE_URL = "https://suniye.app";
 export const SITE_NAME = "Suniye";
-export const SITE_DESCRIPTION =
-  "Open-source, local-first dictation for macOS. Hold a key, speak, and your words appear at your cursor. No audio leaves your machine.";
+export const SITE_TAGLINE = "Open-source, local-first dictation for macOS.";
+export const SITE_DESCRIPTION = `${SITE_TAGLINE} Hold a key, speak, and your words appear at your cursor. No audio leaves your machine.`;
 
 export const GITHUB_URL = "https://github.com/kishanhitk/suniye";
 export const GITHUB_ISSUES_URL = `${GITHUB_URL}/issues`;
