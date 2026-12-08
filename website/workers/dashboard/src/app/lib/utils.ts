@@ -24,8 +24,9 @@ export function formatNumber(value: number): string {
   return `${Math.round(value)}`;
 }
 
-/** Milliseconds, promoted to seconds past 10s so long values stay readable. */
+/** Milliseconds, promoted to seconds past 10s and to minutes past 2 min so long values stay readable. */
 export function formatMs(value: number): string {
+  if (value >= 120_000) return `${(value / 60_000).toFixed(1)}min`;
   if (value >= 10_000) return `${(value / 1000).toFixed(1)}s`;
   return `${Math.round(value)}ms`;
 }

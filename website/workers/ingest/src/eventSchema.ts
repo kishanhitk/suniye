@@ -49,6 +49,10 @@
 //                       tab showed while it recorded), interrupts→double18
 //                       (the chunks a dictation stopped; before the device
 //                       cpu_cores)
+//
+// COMMAND LINE (no new alias; the app sends the existing keys):
+//   cli_request  kind→blob16 (the method, before the device chip),
+//                outcome→blob15 (`ok` or the ControlErrorCode)
 
 import type { PropValue, WireBatch, WireEvent } from "./types";
 
