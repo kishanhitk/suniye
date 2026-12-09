@@ -3656,6 +3656,10 @@ final class AppState {
             break
         }
 
+        if let timing = activeDictationSession?.timing, timing.inserted != nil {
+            AppLogger.shared.log(.info, "dictation timing \(timing.logDescription)")
+        }
+
         // A clipboard-only session did its job, but the user held the hotkey to
         // paste; a success chime and an idle pill would hide that nothing landed.
         if case .inserted = delivery {

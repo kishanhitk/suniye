@@ -176,6 +176,16 @@ struct DictationTiming {
         )
     }
 
+    /// Key up to text and its steps in milliseconds; "-" marks a step that did not run.
+    var logDescription: String {
+        func milliseconds(_ start: DispatchTime?, _ end: DispatchTime?) -> String {
+            delta(start, end).map(String.init) ?? "-"
+        }
+        return "keyUpToText=\(milliseconds(stopped, inserted)) capture=\(milliseconds(stopped, asrStart)) "
+            + "asr=\(milliseconds(asrStart, asrEnd)) llm=\(milliseconds(llmStart, llmEnd)) "
+            + "insert=\(milliseconds(llmEnd ?? asrEnd, inserted))"
+    }
+
     private func delta(_ start: DispatchTime?, _ end: DispatchTime?) -> Int? {
         guard let start, let end, end.uptimeNanoseconds >= start.uptimeNanoseconds else { return nil }
         return Int((end.uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000)
