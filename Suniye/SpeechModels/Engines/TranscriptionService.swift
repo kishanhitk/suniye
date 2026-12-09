@@ -64,8 +64,12 @@ enum TranscriptionPurpose: String {
     /// One chunk of a meeting transcript: decoded like `.final`, but a chunk
     /// with no speech gives empty text.
     case meeting
+    /// The audio of a dictation up to a pause, while the shortcut is still
+    /// held. The dictation can use it as its final text, so it is decoded like
+    /// `.final`, but it writes no log line and a clip with no speech gives empty text.
+    case pause
 
-    /// Partial and meeting decodes run hundreds of times in one session, and
+    /// Partial, meeting and pause decodes run many times in one session, and
     /// AppLogger keeps every level, so they write no per-decode log line.
     /// Their callers log the failures.
     var writesDecodeLog: Bool {
@@ -84,7 +88,7 @@ enum TranscriptionPurpose: String {
 
     /// A partial has more audio coming, so it gets no trailing silence.
     var padsTrailingSilence: Bool {
-        self == .final || self == .meeting
+        self == .final || self == .meeting || self == .pause
     }
 }
 
@@ -110,9 +114,14 @@ protocol TranscriptionServiceProtocol {
         onProgress: @escaping @Sendable (TranscriptionProgress) -> Void
     ) async throws -> String
     func unloadModel() async
+    /// Touches the loaded model's memory, so that the next decode does not
+    /// wait for the pages that macOS took back while the app was idle.
+    func warmUp() async
 }
 
 extension TranscriptionServiceProtocol {
+    func warmUp() async {}
+
     func transcribe(samples: [Float], sampleRate: Int, purpose: TranscriptionPurpose = .final) async throws -> String {
         try await transcribe(samples: samples, sampleRate: sampleRate, purpose: purpose) { _ in }
     }

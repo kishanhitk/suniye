@@ -35,6 +35,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
     }
 
     private var model: LoadedModel?
+    /// When a decode last touched the model's memory.
+    private var lastDecodeEnd: ContinuousClock.Instant?
 
     func loadModel(config: RecognizerConfig) async throws {
         guard let encoderPath = config.encoderPath, let decoderPath = config.decoderPath else {
@@ -76,6 +78,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         _ = try await Self.decode(Self.warmupAudio, model: model)
 
         self.model = model
+        lastDecodeEnd = .now
         AppLogger.shared.log(
             .info,
             String(
@@ -88,7 +91,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         )
     }
 
-    // `purpose` is `.final` or `.meeting`: this family opts out of the live preview.
+    // `purpose` is `.final`, `.meeting` or `.pause`: this family opts out of the live preview.
     func transcribe(
         samples: [Float],
         sampleRate: Int,
@@ -153,6 +156,9 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
             }
         }
 
+        if !chunks.isEmpty {
+            lastDecodeEnd = .now
+        }
         let text = CohereTranscribe.joinChunkTexts(texts, language: model.language)
         if purpose.writesDecodeLog {
             AppLogger.shared.log(.info, "cohere transcribe done chars=\(text.count)")
@@ -162,6 +168,25 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
 
     func unloadModel() async {
         model = nil
+        lastDecodeEnd = nil
+    }
+
+    /// macOS compresses or swaps out the weights that no decode has read for a
+    /// while, and the next decode waits until they are back. A dictation calls
+    /// this at key down, so that they come back while the user speaks.
+    func warmUp() async {
+        guard let model, lastDecodeEnd.map({ $0.duration(to: .now) >= Self.warmUpAfterIdle }) ?? true else {
+            return
+        }
+        let started = ContinuousClock.now
+        lastDecodeEnd = started
+        do {
+            _ = try await Self.decode(Self.warmupAudio, model: model)
+            lastDecodeEnd = .now
+            AppLogger.shared.log(.info, "cohere warm up in \(started.duration(to: .now))")
+        } catch {
+            AppLogger.shared.log(.warning, "cohere warm up failed: \(error.localizedDescription)")
+        }
     }
 
     // MARK: - Inference
@@ -181,6 +206,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
 
     private static let inferenceQueue = DispatchQueue(label: "dev.suniye.cohere-inference", qos: .userInitiated)
     private static let warmupAudio = [Float](repeating: 0, count: CohereTranscribe.sampleRate)
+    private static let warmUpAfterIdle: Duration = .seconds(30)
 
     private struct DecodedChunk {
         /// Greedy decoding, or a beam search after the greedy text reached the
@@ -204,19 +230,35 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         let filled: Int
     }
 
-    /// Runs one chunk on the inference queue.
+    /// Runs one chunk on the inference queue. A cancel of the calling task ends
+    /// the chunk and throws `CancellationError`.
     private static func decode(_ audio: [Float], model: LoadedModel) async throws -> DecodedChunk {
-        try await withCheckedThrowingContinuation { continuation in
-            inferenceQueue.async {
-                continuation.resume(with: Result { try decodeChunk(audio, model: model) })
+        let cancellation = try OrtRunCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                inferenceQueue.async {
+                    continuation.resume(with: Result {
+                        do {
+                            return try decodeChunk(audio, model: model, cancellation: cancellation)
+                        } catch _ where cancellation.isCancelled {
+                            throw CancellationError()
+                        }
+                    })
+                }
             }
+        } onCancel: {
+            cancellation.cancel()
         }
     }
 
-    private static func decodeChunk(_ audio: [Float], model: LoadedModel) throws -> DecodedChunk {
+    private static func decodeChunk(_ audio: [Float], model: LoadedModel, cancellation: OrtRunCancellation) throws -> DecodedChunk {
+        guard !cancellation.isCancelled else {
+            throw CancellationError()
+        }
         let encoded = try model.encoder.run(
             inputs: [("audio", try OrtTensor.float(shape: [1, Int64(audio.count)], values: audio))],
-            outputNames: ["n_layer_cross_k", "n_layer_cross_v"]
+            outputNames: ["n_layer_cross_k", "n_layer_cross_v"],
+            cancellation: cancellation
         )
         let cross = (keys: encoded[0], values: encoded[1])
         let crossShape = try cross.keys.shape
@@ -232,9 +274,9 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         // ORT never writes an input and gives each run new output tensors, so
         // both searches start from the prompt's cache, and beams with the same
         // parent share its cache.
-        let prompt = try runDecoder(model.promptIDs, cache: emptyCache, cross: cross, model: model)
+        let prompt = try runDecoder(model.promptIDs, cache: emptyCache, cross: cross, model: model, cancellation: cancellation)
         let decode = { (token: Int64, cache: SelfAttentionCache) in
-            try runDecoder([token], cache: cache, cross: cross, model: model)
+            try runDecoder([token], cache: cache, cross: cross, model: model, cancellation: cancellation)
         }
         let endOfTextID = model.vocabulary.endOfTextID
         // Where two next tokens are almost equally likely, as in overlapping
@@ -256,7 +298,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         _ tokens: [Int64],
         cache: SelfAttentionCache,
         cross: (keys: OrtTensor, values: OrtTensor),
-        model: LoadedModel
+        model: LoadedModel,
+        cancellation: OrtRunCancellation
     ) throws -> (logits: [Float], cache: SelfAttentionCache) {
         let outputs = try model.decoder.run(
             inputs: [
@@ -267,7 +310,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
                 ("n_layer_cross_v", cross.values),
                 ("offset", try OrtTensor.int64(shape: [], values: [Int64(cache.filled)]))
             ],
-            outputNames: ["logits", "out_n_layer_self_k_cache", "out_n_layer_self_v_cache"]
+            outputNames: ["logits", "out_n_layer_self_k_cache", "out_n_layer_self_v_cache"],
+            cancellation: cancellation
         )
         let logits = outputs[0]
         let shape = try logits.shape

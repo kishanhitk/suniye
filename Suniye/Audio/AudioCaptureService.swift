@@ -56,8 +56,11 @@ protocol AudioCaptureServiceProtocol: AnyObject {
         preferredInputDeviceID: String?,
         echoCancellationEnabled: Bool
     ) async throws -> AudioCaptureSession
-    func stopCapture(sessionID: UUID) async -> CapturedAudio
+    func stopCapture(sessionID: UUID, keepsReleaseTail: Bool) async -> CapturedAudio
     func snapshotSamples(sessionID: UUID, maxDurationSeconds: Double) async -> AudioSampleSnapshot?
+    /// The samples recorded from `offset` on, at the capture's rate. Nil when
+    /// the capture is not running.
+    func samples(sessionID: UUID, from offset: Int) async -> AudioSampleSnapshot?
     func cancelCapture(sessionID: UUID, reason: AudioCaptureInterruption?) async
     func availableInputDevices() -> [AudioInputDevice]
     func routeSnapshot(preferredInputDeviceID: String?, echoCancellationEnabled: Bool) throws -> AudioRouteSnapshot
@@ -170,9 +173,10 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
         }
     }
 
-    /// Keeps recording for the release tail before it returns the audio: a
-    /// shortcut often goes up while the last word is still being said.
-    func stopCapture(sessionID: UUID) async -> CapturedAudio {
+    /// With `keepsReleaseTail`, keeps recording for the release tail before it
+    /// returns the audio: a shortcut often goes up while the last word is still
+    /// being said.
+    func stopCapture(sessionID: UUID, keepsReleaseTail: Bool) async -> CapturedAudio {
         await withCheckedContinuation { continuation in
             controlQueue.async {
                 guard let active = self.activeCapture, active.id == sessionID, active.pendingStop == nil else {
@@ -182,7 +186,7 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
                     ))
                     return
                 }
-                guard active.interruption == nil else {
+                guard active.interruption == nil, keepsReleaseTail else {
                     continuation.resume(returning: self.finalize(active: active, discard: false))
                     return
                 }
@@ -213,6 +217,21 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
                 continuation.resume(returning: AudioSampleSnapshot(
                     samples: Array(active.samples.suffix(maxCount)),
                     sampleRate: sampleRate
+                ))
+            }
+        }
+    }
+
+    func samples(sessionID: UUID, from offset: Int) async -> AudioSampleSnapshot? {
+        await withCheckedContinuation { continuation in
+            controlQueue.async {
+                guard let active = self.activeCapture, active.id == sessionID, active.interruption == nil else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: AudioSampleSnapshot(
+                    samples: offset < active.samples.count ? Array(active.samples[max(0, offset)...]) : [],
+                    sampleRate: active.route.inputSampleRate
                 ))
             }
         }

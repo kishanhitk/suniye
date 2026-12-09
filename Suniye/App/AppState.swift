@@ -962,6 +962,7 @@ final class AppState {
     private let hotkeyService: HotkeyServiceProtocol
     private let soundFeedbackService: SoundFeedbackServiceProtocol
     private let partialTranscriptionScheduler = PartialTranscriptionScheduler()
+    private var pauseDecoder: DictationPauseDecoder?
     private let floatingIndicatorController = FloatingIndicatorController()
     private let llmPostProcessor: OpenRouterPostProcessor
     private let appleMagicFormatPostProcessor: AppleFoundationModelsPostProcessor
@@ -3405,6 +3406,10 @@ final class AppState {
         // critical path. Fire-and-forget; idempotent and self-evicting. Edit Mode
         // sessions pass through here too, so the rewrite also starts warm.
         prewarmLocalLLMIfEligible()
+        let transcriptionService = transcriptionService
+        Task {
+            await transcriptionService.warmUp()
+        }
         await startRecording(trigger: trigger, destination: resolvedDestination)
     }
 
@@ -3466,6 +3471,7 @@ final class AppState {
             emitAudioBackendUsed(capture.route)
             activeDictationSession?.timing.captureStarted = .now()
             startLivePreview(sessionID: sessionID)
+            startPauseDecoding(sessionID: sessionID, sampleRate: capture.route.inputSampleRate)
             AppLogger.shared.log(.info, "recording started session=\(sessionID.uuidString) \(capture.route.privacySafeLogValue)")
         } catch {
             guard activeAudioCaptureSessionID == sessionID else {
@@ -3498,7 +3504,9 @@ final class AppState {
         let duration = Date().timeIntervalSince(context.startedAt)
         activeDictationSession?.timing.stopped = .now()
 
-        let captured = await audioCaptureService.stopCapture(sessionID: sessionID)
+        let pauseDecoder = self.pauseDecoder
+        let keepsReleaseTail = await pauseDecoder?.needsReleaseTail() ?? true
+        let captured = await audioCaptureService.stopCapture(sessionID: sessionID, keepsReleaseTail: keepsReleaseTail)
         guard let context = activeDictationSession, context.id == sessionID else {
             return
         }
@@ -3517,11 +3525,16 @@ final class AppState {
             activeDictationSession?.timing.asrStart = .now()
             let text: String
             var emptyReason = DictationEmptyReason.emptyTranscript
+            let onProgress: @Sendable (TranscriptionProgress) -> Void = { [weak self] progress in
+                Task { @MainActor in
+                    self?.showTranscriptionProgress(progress, sessionID: sessionID)
+                }
+            }
             do {
-                text = try await transcriptionService.transcribe(samples: samples, sampleRate: sampleRate) { [weak self] progress in
-                    Task { @MainActor in
-                        self?.showTranscriptionProgress(progress, sessionID: sessionID)
-                    }
+                if let pauseDecoder {
+                    text = try await pauseDecoder.finish(samples: samples, sampleRate: sampleRate, onProgress: onProgress)
+                } else {
+                    text = try await transcriptionService.transcribe(samples: samples, sampleRate: sampleRate, onProgress: onProgress)
                 }
             } catch is NoSpeechDetected {
                 text = ""
@@ -3650,6 +3663,10 @@ final class AppState {
             )
         case .insertionFailed:
             break
+        }
+
+        if let timing = activeDictationSession?.timing, timing.inserted != nil {
+            AppLogger.shared.log(.info, "dictation timing \(timing.logDescription)")
         }
 
         // A clipboard-only session did its job, but the user held the hotkey to
@@ -4376,7 +4393,33 @@ final class AppState {
         }
         activeDictationSession = nil
         stopLivePreview()
+        stopPauseDecoding()
         microphone.refreshAudioRouteSnapshot()
+    }
+
+    private func startPauseDecoding(sessionID: UUID, sampleRate: Int) {
+        guard let pauseDecoding = (loadedASRModelID ?? selectedASRModelID).pauseDecoding,
+              phase == .recording, activeAudioCaptureSessionID == sessionID else {
+            return
+        }
+        let decoder = DictationPauseDecoder(transcriber: transcriptionService, sampleRate: sampleRate, decoding: pauseDecoding)
+        pauseDecoder = decoder
+        let audioCaptureService = audioCaptureService
+        Task {
+            await decoder.start { offset in
+                await audioCaptureService.samples(sessionID: sessionID, from: offset)
+            }
+        }
+    }
+
+    private func stopPauseDecoding() {
+        guard let decoder = pauseDecoder else {
+            return
+        }
+        pauseDecoder = nil
+        Task {
+            await decoder.cancel()
+        }
     }
 
     private func startLivePreview(sessionID: UUID) {

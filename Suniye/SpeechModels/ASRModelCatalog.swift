@@ -35,6 +35,14 @@ enum ASRModelFamily: String, Codable {
     }
 }
 
+/// How a dictation decodes at its pauses while the shortcut is held (`DictationPauseDecoder`).
+enum PauseDecoding {
+    /// Keeps each finished sentence, so that a decode covers only the sentence in progress.
+    case keepingSentences
+    /// Decodes the whole dictation at each pause.
+    case wholeDictation
+}
+
 enum ASRModelID: String, Codable, CaseIterable, Identifiable {
     case parakeetV3
     case parakeetV2English
@@ -50,6 +58,20 @@ enum ASRModelID: String, Codable, CaseIterable, Identifiable {
     case cohereTranscribe2
     case cohereTranscribe2Nano
     case qwen3ASR17B
+
+    /// Nil when a dictation decodes only at key up. Nano writes other words
+    /// when a window starts without the audio before it, so it keeps no sentences.
+    var pauseDecoding: PauseDecoding? {
+        switch self {
+        case .cohereTranscribe2:
+            return .keepingSentences
+        case .cohereTranscribe2Nano:
+            return .wholeDictation
+        case .parakeetV3, .parakeetV2English, .moonshineBase, .senseVoice, .whisperTinyEnglish, .whisperBaseEnglish,
+             .whisperSmallEnglish, .whisperLargeV3Turbo, .whisperDistilLargeV3, .whisperLargeV3, .appleSpeech, .qwen3ASR17B:
+            return nil
+        }
+    }
 
     var id: String {
         rawValue
