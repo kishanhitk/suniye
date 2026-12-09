@@ -35,6 +35,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
     }
 
     private var model: LoadedModel?
+    /// When a decode last touched the model's memory.
+    private var lastDecodeEnd: ContinuousClock.Instant?
 
     func loadModel(config: RecognizerConfig) async throws {
         guard let encoderPath = config.encoderPath, let decoderPath = config.decoderPath else {
@@ -76,6 +78,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         _ = try await Self.decode(Self.warmupAudio, model: model)
 
         self.model = model
+        lastDecodeEnd = .now
         AppLogger.shared.log(
             .info,
             String(
@@ -153,6 +156,9 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
             }
         }
 
+        if !chunks.isEmpty {
+            lastDecodeEnd = .now
+        }
         let text = CohereTranscribe.joinChunkTexts(texts, language: model.language)
         if purpose.writesDecodeLog {
             AppLogger.shared.log(.info, "cohere transcribe done chars=\(text.count)")
@@ -162,6 +168,25 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
 
     func unloadModel() async {
         model = nil
+        lastDecodeEnd = nil
+    }
+
+    /// macOS compresses or swaps out the weights that no decode has read for a
+    /// while, and the next decode waits until they are back. A dictation calls
+    /// this at key down, so that they come back while the user speaks.
+    func warmUp() async {
+        guard let model, lastDecodeEnd.map({ $0.duration(to: .now) >= Self.warmUpAfterIdle }) ?? true else {
+            return
+        }
+        let started = ContinuousClock.now
+        lastDecodeEnd = started
+        do {
+            _ = try await Self.decode(Self.warmupAudio, model: model)
+            lastDecodeEnd = .now
+            AppLogger.shared.log(.info, "cohere warm up in \(started.duration(to: .now))")
+        } catch {
+            AppLogger.shared.log(.warning, "cohere warm up failed: \(error.localizedDescription)")
+        }
     }
 
     // MARK: - Inference
@@ -181,6 +206,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
 
     private static let inferenceQueue = DispatchQueue(label: "dev.suniye.cohere-inference", qos: .userInitiated)
     private static let warmupAudio = [Float](repeating: 0, count: CohereTranscribe.sampleRate)
+    private static let warmUpAfterIdle: Duration = .seconds(30)
 
     private struct DecodedChunk {
         /// Greedy decoding, or a beam search after the greedy text reached the

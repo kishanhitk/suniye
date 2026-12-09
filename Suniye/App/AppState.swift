@@ -3405,6 +3405,10 @@ final class AppState {
         // critical path. Fire-and-forget; idempotent and self-evicting. Edit Mode
         // sessions pass through here too, so the rewrite also starts warm.
         prewarmLocalLLMIfEligible()
+        let transcriptionService = transcriptionService
+        Task {
+            await transcriptionService.warmUp()
+        }
         await startRecording(trigger: trigger, destination: resolvedDestination)
     }
 

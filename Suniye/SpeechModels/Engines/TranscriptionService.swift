@@ -110,9 +110,14 @@ protocol TranscriptionServiceProtocol {
         onProgress: @escaping @Sendable (TranscriptionProgress) -> Void
     ) async throws -> String
     func unloadModel() async
+    /// Touches the loaded model's memory, so that the next decode does not
+    /// wait for the pages that macOS took back while the app was idle.
+    func warmUp() async
 }
 
 extension TranscriptionServiceProtocol {
+    func warmUp() async {}
+
     func transcribe(samples: [Float], sampleRate: Int, purpose: TranscriptionPurpose = .final) async throws -> String {
         try await transcribe(samples: samples, sampleRate: sampleRate, purpose: purpose) { _ in }
     }
