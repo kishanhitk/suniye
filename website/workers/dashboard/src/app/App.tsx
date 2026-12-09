@@ -622,6 +622,9 @@ export default function App() {
                   <Panel title="Switched to" blockedBy={blocked.modelChoices}>
                     <BreakdownList items={stats.speechModels.choices} emptyMessage="No model changes in this window." />
                   </Panel>
+                  <Panel title="Key up after pause decodes">
+                    <BreakdownList items={stats.speechModels.pauseDecodes} emptyMessage="No dictations with pause decodes in this window." />
+                  </Panel>
                 </div>
               </Section>
             )}

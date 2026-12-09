@@ -6,7 +6,7 @@
 //   blob1 = event name, blob3 = app_version, blob4 = channel, blob5 = asr_model,
 //   blob7 = language, blob10 = cleanup_fallback_reason, blob11 = target_category,
 //   blob13 = source, blob14 = reason/type/backend/step (+device arch),
-//   blob15 = code/outcome/advanced_by/ended_by/input_stand_in/empty_reason/action/setting_double_tap,
+//   blob15 = code/outcome/advanced_by/ended_by/input_stand_in/empty_reason/action/setting_double_tap/pause_decode,
 //   blob16 = kind/feature (+chip),
 //   blob17 = model (+mac_model), blob18 = from/to_version (+os_version),
 //   blob19 = country;  double1 = event_ts (ms), double2 = word_count,
@@ -514,6 +514,8 @@ export async function buildStats(
       speechDownloads: safeAe(sql.pairBreakdown(ds, "model_download", "blob17", "blob15", cutoffMs, w("model_download"), " AND blob16 = 'asr'")),
       speechDownloadMs: safeAe(sql.valueMsQuantilesBy(ds, "model_download", "blob17", cutoffMs, w("model_download"), " AND blob16 = 'asr' AND blob15 = 'completed'")),
       speechModelChoices: safeAe(sql.breakdown(ds, "blob17", "blob1 = 'model_changed' AND blob16 = 'asr'", cutoffMs, w("model_changed"))),
+      // Only models that decode at pauses send pause_decode (blob15); older app versions leave it empty.
+      pauseDecodes: safeAe(sql.breakdown(ds, "blob15", "blob1 = 'dictation_completed' AND blob15 != ''", cutoffMs, w("dictation_completed"))),
     }),
     // totalInstalls is all-time by definition; the breakdowns honor the selected
     // range (installs active in the window) so the range toggle affects every
@@ -684,6 +686,7 @@ export async function buildStats(
   const speechModels: SpeechModelStats = {
     downloads: [...downloads.values()].sort((a, b) => b.started - a.started),
     choices: toBreakdown(aeRows.speechModelChoices),
+    pauseDecodes: toBreakdown(aeRows.pauseDecodes),
   };
 
   return {
