@@ -1017,6 +1017,8 @@ final class AppState {
         let frontmostAppBundleID: String?
         var timing = DictationTiming()
         var lockedByDoubleTap = false
+        /// Nil when the speech model decodes only at key up.
+        var pauseDecode: DictationPauseDecoder.Outcome?
     }
 
     /// How a session ends. Every end goes through `endSession`.
@@ -3532,7 +3534,9 @@ final class AppState {
             }
             do {
                 if let pauseDecoder {
-                    text = try await pauseDecoder.finish(samples: samples, sampleRate: sampleRate, onProgress: onProgress)
+                    let outcome = try await pauseDecoder.finish(samples: samples, sampleRate: sampleRate, onProgress: onProgress)
+                    activeDictationSession?.pauseDecode = outcome
+                    text = outcome.text
                 } else {
                     text = try await transcriptionService.transcribe(samples: samples, sampleRate: sampleRate, onProgress: onProgress)
                 }
@@ -3807,7 +3811,8 @@ final class AppState {
                     echoCancellationRequested: route.requestedEchoCancellation,
                     echoCancellationEffective: route.effectiveEchoCancellation
                 )
-            } ?? DictationMetrics.AudioQuality()
+            } ?? DictationMetrics.AudioQuality(),
+            pauseDecode: activeDictationSession?.pauseDecode.map(AnalyticsMapping.pauseDecode)
         )
         analytics.track(.dictationCompleted(metrics))
     }
