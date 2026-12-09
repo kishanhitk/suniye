@@ -52,34 +52,47 @@ enum AudioResampler {
         guard let converter = AVAudioConverter(from: source.format, to: targetFormat) else {
             throw ResampleError()
         }
+        return try convert(source, with: converter, then: .endOfStream)
+    }
 
-        // Capacity = resampled length + a ~100 ms margin covering the resampler's
-        // filter delay, so the whole input converts in one pass without dropping
-        // tail frames.
-        let ratio = targetFormat.sampleRate / source.format.sampleRate
+    /// Gives `converter` the whole `source`, then `then`: `.endOfStream`
+    /// flushes the converter, and `.noDataNow` keeps its state for the next
+    /// piece of a stream.
+    static func convert(
+        _ source: AVAudioPCMBuffer,
+        with converter: AVAudioConverter,
+        then: AVAudioConverterInputStatus
+    ) throws -> AVAudioPCMBuffer {
+        // A ~100 ms margin covers the resampler's filter delay, so one pass
+        // gives all the output without dropping tail frames.
+        let ratio = converter.outputFormat.sampleRate / source.format.sampleRate
         let capacity = AVAudioFrameCount((Double(source.frameLength) * ratio).rounded(.up))
-            + AVAudioFrameCount(targetFormat.sampleRate / 10) + 1
-        guard let output = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else {
+            + AVAudioFrameCount(converter.outputFormat.sampleRate / 10) + 1
+        guard let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else {
             throw ResampleError()
         }
-
         var providedInput = false
         var conversionError: NSError?
         let status = converter.convert(to: output, error: &conversionError) { _, inputStatus in
             if providedInput {
-                inputStatus.pointee = .endOfStream
+                inputStatus.pointee = then
                 return nil
             }
             providedInput = true
             inputStatus.pointee = .haveData
             return source
         }
-        // The margin above guarantees one pass reaches .endOfStream; only a hard
-        // converter error is a real failure.
         guard status != .error, conversionError == nil else {
             throw ResampleError()
         }
         return output
+    }
+
+    static func monoSamples(of buffer: AVAudioPCMBuffer) throws -> [Float] {
+        guard let channel = buffer.floatChannelData?[0] else {
+            throw ResampleError()
+        }
+        return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
     }
 
     static func resample(_ samples: [Float], from sourceRate: Int, to targetRate: Int) throws -> [Float] {
@@ -90,10 +103,38 @@ enum AudioResampler {
               let targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(targetRate), channels: 1, interleaved: false) else {
             throw ResampleError()
         }
-        let output = try convert(source, to: targetFormat)
-        guard let channel = output.floatChannelData?[0] else {
-            throw ResampleError()
+        return try monoSamples(of: convert(source, to: targetFormat))
+    }
+}
+
+/// Converts a live mono stream to another rate piece by piece. The converter
+/// keeps its filter state from one piece to the next, so the pieces join
+/// without a seam. Not thread-safe.
+final class StreamingResampler {
+    private let converter: AVAudioConverter?
+    private let sourceRate: Int
+
+    init(from sourceRate: Int, to targetRate: Int) throws {
+        self.sourceRate = sourceRate
+        guard sourceRate != targetRate else {
+            converter = nil
+            return
         }
-        return Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+        guard let source = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(sourceRate), channels: 1, interleaved: false),
+              let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(targetRate), channels: 1, interleaved: false),
+              let converter = AVAudioConverter(from: source, to: target) else {
+            throw AudioResampler.ResampleError()
+        }
+        self.converter = converter
+    }
+
+    func convert(_ samples: [Float]) throws -> [Float] {
+        guard let converter, !samples.isEmpty else {
+            return samples
+        }
+        guard let input = AudioResampler.monoBuffer(samples, sampleRate: sourceRate) else {
+            throw AudioResampler.ResampleError()
+        }
+        return try AudioResampler.monoSamples(of: AudioResampler.convert(input, with: converter, then: .noDataNow))
     }
 }

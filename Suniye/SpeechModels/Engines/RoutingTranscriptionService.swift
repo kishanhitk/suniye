@@ -10,8 +10,8 @@ import Foundation
 /// localized here rather than spreading through the app.
 ///
 /// A clip without speech never reaches an engine: engines write text for noise.
-/// A final clip then throws `NoSpeechDetected`; a partial or meeting one gives
-/// no text.
+/// A final clip then throws `NoSpeechDetected`; a clip of any other purpose
+/// gives no text.
 /// Only a `.probe` skips that check.
 actor RoutingTranscriptionService: TranscriptionServiceProtocol {
     enum RoutingError: LocalizedError {

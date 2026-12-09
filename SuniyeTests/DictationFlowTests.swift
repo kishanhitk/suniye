@@ -114,6 +114,94 @@ final class DictationFlowTests: XCTestCase {
         await app.dictate(saying: "Now it works.")
         XCTAssertEqual(app.focusedApp.text, "Now it works.")
     }
+
+    func testWhenTheSpeechEndsInAPauseKeyUpTypesTheTextDecodedAtThePause() async throws {
+        let app = try await Self.cohereApp(self, model: .cohereTranscribe2Nano)
+        app.stubEngine.answers = ["Book the room for Friday."]
+        app.microphone.stopCaptureResult = CapturedAudio(
+            samples: try await SpokenAudio.sentence("Book the room for Friday."),
+            sampleRate: 48_000
+        )
+
+        await app.pressShortcut()
+        await waitUntil(timeout: 10) { app.stubEngine.decodes == [.pause] }
+        await app.releaseShortcut()
+
+        XCTAssertEqual(app.focusedApp.text, "Book the room for Friday.")
+        XCTAssertEqual(app.stubEngine.decodes, [.pause], "key up waits for no decode")
+        XCTAssertEqual(app.microphone.releaseTails, [false], "the speech ended before key up, so no release tail")
+    }
+
+    func testAWordStartedJustBeforeKeyUpIsDecodedAtKeyUp() async throws {
+        let app = try await Self.cohereApp(self, model: .cohereTranscribe2Nano)
+        app.stubEngine.answers = ["Book the room.", "Book the room. Okay"]
+        let wordStart = try await SpokenAudio.start(of: "Okay", seconds: 0.15)
+        app.microphone.stopCaptureResult = CapturedAudio(
+            samples: try await SpokenAudio.sentence("Book the room.") + wordStart,
+            sampleRate: 48_000
+        )
+
+        await app.pressShortcut()
+        await waitUntil(timeout: 10) { app.stubEngine.decodes == [.pause] }
+        await app.releaseShortcut()
+
+        XCTAssertEqual(app.focusedApp.text, "Book the room. Okay")
+        XCTAssertEqual(app.stubEngine.decodes, [.pause, .final])
+        XCTAssertEqual(app.microphone.releaseTails, [true])
+    }
+
+    func testASentenceKeptAtAPauseIsNotDecodedAgain() async throws {
+        let app = try await Self.cohereApp(self, model: .cohereTranscribe2)
+        app.stubEngine.answers = ["Book the room.", "Book the room. For Friday.", "For Friday."]
+        let first = try await SpokenAudio.sentence("Book the room.")
+        let second = try await SpokenAudio.sentence("For Friday.")
+        app.microphone.stopCaptureResult = CapturedAudio(samples: first, sampleRate: 48_000)
+
+        await app.pressShortcut()
+        await waitUntil(timeout: 10) { app.stubEngine.decodes.count == 1 }
+        app.microphone.stopCaptureResult = CapturedAudio(samples: first + second, sampleRate: 48_000)
+        await waitUntil(timeout: 10) { app.stubEngine.decodes.count == 3 }
+        await app.releaseShortcut()
+
+        XCTAssertEqual(app.focusedApp.text, "Book the room. For Friday.")
+        XCTAssertEqual(app.stubEngine.decodes, [.pause, .pause, .pause], "key up reuses the decode of the second sentence")
+        XCTAssertLessThan(
+            app.stubEngine.decodedSeconds[2],
+            app.stubEngine.decodedSeconds[1] - 1,
+            "after the first sentence is kept, the decode leaves it out"
+        )
+    }
+
+    func testNanoDecodesTheWholeDictationAtEachPause() async throws {
+        let app = try await Self.cohereApp(self, model: .cohereTranscribe2Nano)
+        app.stubEngine.answers = ["Book the room.", "Book the room. For Friday."]
+        let first = try await SpokenAudio.sentence("Book the room.")
+        let second = try await SpokenAudio.sentence("For Friday.")
+        app.microphone.stopCaptureResult = CapturedAudio(samples: first, sampleRate: 48_000)
+
+        await app.pressShortcut()
+        await waitUntil(timeout: 10) { app.stubEngine.decodes.count == 1 }
+        app.microphone.stopCaptureResult = CapturedAudio(samples: first + second, sampleRate: 48_000)
+        await waitUntil(timeout: 10) { app.stubEngine.decodes.count == 2 }
+        await app.releaseShortcut()
+
+        XCTAssertEqual(app.focusedApp.text, "Book the room. For Friday.")
+        XCTAssertEqual(app.stubEngine.decodes, [.pause, .pause], "key up reuses the decode of the whole dictation")
+        XCTAssertGreaterThan(
+            app.stubEngine.decodedSeconds[1],
+            app.stubEngine.decodedSeconds[0] + 1,
+            "the second decode starts at the start of the dictation"
+        )
+    }
+
+    /// Cohere Transcribe decodes at the pauses of a dictation; the scripted engine stands in for it.
+    private static func cohereApp(_ testCase: XCTestCase, model: ASRModelID) async throws -> FlowApp {
+        var general = GeneralSettings(onboardingProgress: .finished)
+        general.selectedASRModelID = model
+        let app = try FlowApp(testCase, general: general)
+        await app.launch()
+        return app
+    }
 }
 
 /// Hands-free dictation from the keyboard: double-tap to lock, Esc to discard.

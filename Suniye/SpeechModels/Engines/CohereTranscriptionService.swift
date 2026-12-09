@@ -91,7 +91,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         )
     }
 
-    // `purpose` is `.final` or `.meeting`: this family opts out of the live preview.
+    // `purpose` is `.final`, `.meeting` or `.pause`: this family opts out of the live preview.
     func transcribe(
         samples: [Float],
         sampleRate: Int,
@@ -230,19 +230,35 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         let filled: Int
     }
 
-    /// Runs one chunk on the inference queue.
+    /// Runs one chunk on the inference queue. A cancel of the calling task ends
+    /// the chunk and throws `CancellationError`.
     private static func decode(_ audio: [Float], model: LoadedModel) async throws -> DecodedChunk {
-        try await withCheckedThrowingContinuation { continuation in
-            inferenceQueue.async {
-                continuation.resume(with: Result { try decodeChunk(audio, model: model) })
+        let cancellation = try OrtRunCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                inferenceQueue.async {
+                    continuation.resume(with: Result {
+                        do {
+                            return try decodeChunk(audio, model: model, cancellation: cancellation)
+                        } catch _ where cancellation.isCancelled {
+                            throw CancellationError()
+                        }
+                    })
+                }
             }
+        } onCancel: {
+            cancellation.cancel()
         }
     }
 
-    private static func decodeChunk(_ audio: [Float], model: LoadedModel) throws -> DecodedChunk {
+    private static func decodeChunk(_ audio: [Float], model: LoadedModel, cancellation: OrtRunCancellation) throws -> DecodedChunk {
+        guard !cancellation.isCancelled else {
+            throw CancellationError()
+        }
         let encoded = try model.encoder.run(
             inputs: [("audio", try OrtTensor.float(shape: [1, Int64(audio.count)], values: audio))],
-            outputNames: ["n_layer_cross_k", "n_layer_cross_v"]
+            outputNames: ["n_layer_cross_k", "n_layer_cross_v"],
+            cancellation: cancellation
         )
         let cross = (keys: encoded[0], values: encoded[1])
         let crossShape = try cross.keys.shape
@@ -258,9 +274,9 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         // ORT never writes an input and gives each run new output tensors, so
         // both searches start from the prompt's cache, and beams with the same
         // parent share its cache.
-        let prompt = try runDecoder(model.promptIDs, cache: emptyCache, cross: cross, model: model)
+        let prompt = try runDecoder(model.promptIDs, cache: emptyCache, cross: cross, model: model, cancellation: cancellation)
         let decode = { (token: Int64, cache: SelfAttentionCache) in
-            try runDecoder([token], cache: cache, cross: cross, model: model)
+            try runDecoder([token], cache: cache, cross: cross, model: model, cancellation: cancellation)
         }
         let endOfTextID = model.vocabulary.endOfTextID
         // Where two next tokens are almost equally likely, as in overlapping
@@ -282,7 +298,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         _ tokens: [Int64],
         cache: SelfAttentionCache,
         cross: (keys: OrtTensor, values: OrtTensor),
-        model: LoadedModel
+        model: LoadedModel,
+        cancellation: OrtRunCancellation
     ) throws -> (logits: [Float], cache: SelfAttentionCache) {
         let outputs = try model.decoder.run(
             inputs: [
@@ -293,7 +310,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
                 ("n_layer_cross_v", cross.values),
                 ("offset", try OrtTensor.int64(shape: [], values: [Int64(cache.filled)]))
             ],
-            outputNames: ["logits", "out_n_layer_self_k_cache", "out_n_layer_self_v_cache"]
+            outputNames: ["logits", "out_n_layer_self_k_cache", "out_n_layer_self_v_cache"],
+            cancellation: cancellation
         )
         let logits = outputs[0]
         let shape = try logits.shape
