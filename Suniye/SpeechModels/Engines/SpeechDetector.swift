@@ -47,7 +47,12 @@ final class SpeechDetector: SpeechDetecting {
 
     /// `minimumSpeech` is the shortest sound, in seconds, that counts as speech.
     init(modelPath: String, minimumSpeech: Float = shortestWord) throws {
-        detector = try Self.makeVoiceActivityDetector(modelPath: modelPath, minimumSpeech: minimumSpeech, minimumSilence: 0.25)
+        detector = try Self.makeVoiceActivityDetector(
+            modelPath: modelPath,
+            minimumSpeech: minimumSpeech,
+            minimumSilence: 0.25,
+            maximumSpeech: 20
+        )
     }
 
     static func bundledModelPath() throws -> String {
@@ -57,12 +62,14 @@ final class SpeechDetector: SpeechDetecting {
         return path
     }
 
-    /// A segment ends after `minimumSilence` seconds without speech, or at the
-    /// next short dip in speech once it is longer than 20 s.
+    /// A segment ends after `minimumSilence` seconds without speech. Past
+    /// `maximumSpeech` seconds, sherpa ends a segment at the next short dip in
+    /// speech.
     fileprivate static func makeVoiceActivityDetector(
         modelPath: String,
         minimumSpeech: Float,
-        minimumSilence: Float
+        minimumSilence: Float,
+        maximumSpeech: Float
     ) throws -> OpaquePointer {
         guard FileManager.default.fileExists(atPath: modelPath) else {
             throw DetectorError.modelMissing(modelPath)
@@ -77,9 +84,7 @@ final class SpeechDetector: SpeechDetecting {
                 config.silero_vad.threshold = 0.5
                 config.silero_vad.min_speech_duration = minimumSpeech
                 config.silero_vad.min_silence_duration = minimumSilence
-                // sherpa copies the whole open segment on each call, so a
-                // segment without a limit costs copies that grow with its square.
-                config.silero_vad.max_speech_duration = 20
+                config.silero_vad.max_speech_duration = maximumSpeech
                 config.silero_vad.window_size = Int32(windowSamples)
                 config.sample_rate = Int32(sampleRate)
                 config.num_threads = 1
@@ -129,20 +134,28 @@ final class SpeechDetector: SpeechDetecting {
 }
 
 /// Silero VAD over a live 16 kHz stream: reports the end of each speech
-/// segment that a pause of `minimumPause` seconds ended. Sample indices count
-/// from the first sample the detector accepted. Not thread-safe.
+/// segment when a pause of `minimumPause` seconds follows it. Sample indices
+/// count from the first sample the detector accepted. Not thread-safe.
 final class PauseDetector {
     private let detector: OpaquePointer
-    private let pauseSamples: Int
+    private let longestSpeech: Int
     private var accepted = 0
+    private var speechStart: Int?
+    private var stopped = false
 
-    init(modelPath: String, minimumPause: Double) throws {
+    /// After `longestSpeech` seconds in speech, the detector stops: it reports
+    /// no more ends, and `isInSpeech` stays true. sherpa copies the whole open
+    /// segment on each call, so the stop bounds that work.
+    init(modelPath: String, minimumPause: Double, longestSpeech: Double) throws {
+        // Past its limit, sherpa ends a segment at a short dip, which is not a
+        // pause. Its segment starts before `isInSpeech`, so its limit is later.
         detector = try SpeechDetector.makeVoiceActivityDetector(
             modelPath: modelPath,
             minimumSpeech: SpeechDetector.shortestWord,
-            minimumSilence: Float(minimumPause)
+            minimumSilence: Float(minimumPause),
+            maximumSpeech: Float(longestSpeech) + 1
         )
-        pauseSamples = Int((minimumPause * Double(SpeechDetector.sampleRate)).rounded())
+        self.longestSpeech = Int(longestSpeech * Double(SpeechDetector.sampleRate))
     }
 
     deinit {
@@ -154,12 +167,14 @@ final class PauseDetector {
         SherpaOnnxVoiceActivityDetectorDetected(detector) == 1
     }
 
-    /// The ends of the segments that a pause ended in `samples`, oldest first.
+    /// The ends of the segments that `samples` ended, oldest first.
     func accept(_ samples: [Float]) -> [Int] {
+        guard !stopped else {
+            return []
+        }
         // sherpa counts a whole call as speech when one window in it is speech,
         // and ends a segment only in a call without speech. One window per call
         // puts each end at its window, however the audio arrives.
-        var ends: [Int] = []
         samples.withUnsafeBufferPointer { all in
             guard let base = all.baseAddress else {
                 return
@@ -169,22 +184,17 @@ final class PauseDetector {
                 let count = min(window, all.count - start)
                 SherpaOnnxVoiceActivityDetectorAcceptWaveform(detector, base + start, Int32(count))
                 accepted += count
-                ends += takeEndsAtPauses()
+                speechStart = isInSpeech ? (speechStart ?? accepted) : nil
+                if let speechStart, accepted - speechStart > longestSpeech {
+                    stopped = true
+                    return
+                }
             }
         }
-        return ends
-    }
-
-    /// sherpa reports a segment end a whole silence before the newest sample.
-    /// A segment longer than 20 s ends at a 0.1 s dip, which is not a pause.
-    private func takeEndsAtPauses() -> [Int] {
         var ends: [Int] = []
         while SherpaOnnxVoiceActivityDetectorEmpty(detector) == 0 {
             if let segment = SherpaOnnxVoiceActivityDetectorFront(detector) {
-                let end = Int(segment.pointee.start) + Int(segment.pointee.n)
-                if accepted - end >= pauseSamples {
-                    ends.append(end)
-                }
+                ends.append(Int(segment.pointee.start) + Int(segment.pointee.n))
                 SherpaOnnxDestroySpeechSegment(segment)
             }
             SherpaOnnxVoiceActivityDetectorPop(detector)

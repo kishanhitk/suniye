@@ -28,6 +28,10 @@ actor DictationPauseDecoder {
     /// longer window on, the dictation gets no more pause decodes, and key up
     /// decodes the open window.
     private static let longestWindow = 60.0
+    /// The pause detector stops after this many seconds in speech. Up to
+    /// `minimumPause` of that can be silence, so the speech does not fit in a
+    /// window that a pause decode can cover.
+    private static let longestSpeech = longestWindow + minimumPause
 
     private struct Window: Equatable {
         let start: Int
@@ -77,7 +81,7 @@ actor DictationPauseDecoder {
         do {
             let modelPath = try SpeechDetector.bundledModelPath()
             detectors = Detectors(
-                pauses: try PauseDetector(modelPath: modelPath, minimumPause: Self.minimumPause),
+                pauses: try PauseDetector(modelPath: modelPath, minimumPause: Self.minimumPause, longestSpeech: Self.longestSpeech),
                 resampler: try StreamingResampler(from: sampleRate, to: SpeechDetector.sampleRate),
                 speech: try SpeechDetector(modelPath: modelPath, minimumSpeech: Self.shortestSpeechAfterPause)
             )
