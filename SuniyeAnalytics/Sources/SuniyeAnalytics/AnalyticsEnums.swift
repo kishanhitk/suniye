@@ -14,6 +14,16 @@ public enum DictationDestination: String, Sendable, CaseIterable {
     case systemInsertion, clipboard, onboardingPractice, unknown
 }
 
+/// What key up did with the pause decodes of a dictation.
+public enum PauseDecodeOutcome: String, Sendable, CaseIterable {
+    /// Key up typed the text of the last pause decode.
+    case reused
+    /// Key up decoded the audio after the last kept sentence.
+    case decoded
+    /// The pause decoder stopped, and key up decoded the whole recording.
+    case off
+}
+
 public enum InsertionMethod: String, Sendable, CaseIterable {
     case directAX = "direct_ax"
     case clipboard

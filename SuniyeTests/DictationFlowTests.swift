@@ -1,3 +1,4 @@
+import SuniyeAnalytics
 import XCTest
 @testable import Suniye
 
@@ -130,6 +131,7 @@ final class DictationFlowTests: XCTestCase {
         XCTAssertEqual(app.focusedApp.text, "Book the room for Friday.")
         XCTAssertEqual(app.stubEngine.decodes, [.pause], "key up waits for no decode")
         XCTAssertEqual(app.microphone.releaseTails, [false], "the speech ended before key up, so no release tail")
+        XCTAssertEqual(Self.pauseDecodeAnalytics(app), Self.pauseDecode("reused", decodes: 1, kept: 0))
     }
 
     func testAWordStartedJustBeforeKeyUpIsDecodedAtKeyUp() async throws {
@@ -148,6 +150,7 @@ final class DictationFlowTests: XCTestCase {
         XCTAssertEqual(app.focusedApp.text, "Book the room. Okay")
         XCTAssertEqual(app.stubEngine.decodes, [.pause, .final])
         XCTAssertEqual(app.microphone.releaseTails, [true])
+        XCTAssertEqual(Self.pauseDecodeAnalytics(app), Self.pauseDecode("decoded", decodes: 1, kept: 0))
     }
 
     func testASentenceKeptAtAPauseIsNotDecodedAgain() async throws {
@@ -170,6 +173,7 @@ final class DictationFlowTests: XCTestCase {
             app.stubEngine.decodedSeconds[1] - 1,
             "after the first sentence is kept, the decode leaves it out"
         )
+        XCTAssertEqual(Self.pauseDecodeAnalytics(app), Self.pauseDecode("reused", decodes: 3, kept: 1))
     }
 
     func testNanoDecodesTheWholeDictationAtEachPause() async throws {
@@ -192,6 +196,15 @@ final class DictationFlowTests: XCTestCase {
             app.stubEngine.decodedSeconds[0] + 1,
             "the second decode starts at the start of the dictation"
         )
+    }
+
+    /// The pause decode fields of the last dictation_completed event.
+    private static func pauseDecodeAnalytics(_ app: FlowApp) -> [String: AnalyticsValue]? {
+        app.analytics.trackedEvents.last { $0.name == "dictation_completed" }?.props.filter { $0.key.hasPrefix("pause_decode") || $0.key == "kept_sentences" }
+    }
+
+    private static func pauseDecode(_ outcome: String, decodes: Int, kept: Int) -> [String: AnalyticsValue] {
+        ["pause_decode": .label(outcome), "pause_decodes": .int(decodes), "kept_sentences": .int(kept)]
     }
 
     /// Cohere Transcribe decodes at the pauses of a dictation; the scripted engine stands in for it.

@@ -28,6 +28,26 @@ public struct DictationMetrics: Sendable, Equatable {
     /// Coarse audio-capture characteristics (no audio, just settings/quality).
     public var audio: AudioQuality
 
+    /// Nil for a speech model that decodes only at key up.
+    public var pauseDecode: PauseDecode?
+
+    /// The decodes that ran at the pauses of the dictation, while the shortcut was held.
+    public struct PauseDecode: Sendable, Equatable {
+        public var outcome: PauseDecodeOutcome
+        public var decodes: Int
+        public var keptSentences: Int
+
+        public init(outcome: PauseDecodeOutcome, decodes: Int, keptSentences: Int) {
+            self.outcome = outcome
+            self.decodes = decodes
+            self.keptSentences = keptSentences
+        }
+
+        var props: [String: AnalyticsValue] {
+            ["pause_decode": .label(outcome), "pause_decodes": .int(decodes), "kept_sentences": .int(keptSentences)]
+        }
+    }
+
     public struct AudioQuality: Sendable, Equatable {
         public var backend: SafeLabel?
         public var fallbackReason: SafeLabel?
@@ -118,7 +138,8 @@ public struct DictationMetrics: Sendable, Equatable {
         cleanupProvider: CleanupProvider? = nil, cleanupModel: SafeLabel? = nil,
         cleanupFallbackReason: CleanupFallbackReason? = nil,
         insertionMethod: InsertionMethod, targetCategory: TargetCategory,
-        latency: Latency, audio: AudioQuality = AudioQuality()
+        latency: Latency, audio: AudioQuality = AudioQuality(),
+        pauseDecode: PauseDecode? = nil
     ) {
         self.wordCount = wordCount
         self.charCount = charCount
@@ -136,6 +157,7 @@ public struct DictationMetrics: Sendable, Equatable {
         self.targetCategory = targetCategory
         self.latency = latency
         self.audio = audio
+        self.pauseDecode = pauseDecode
     }
 
     var props: [String: AnalyticsValue] {
@@ -157,6 +179,7 @@ public struct DictationMetrics: Sendable, Equatable {
         if let cleanupFallbackReason { out["cleanup_fallback_reason"] = .label(cleanupFallbackReason) }
         out.merge(latency.props) { current, _ in current }
         out.merge(audio.props) { current, _ in current }
+        if let pauseDecode { out.merge(pauseDecode.props) { current, _ in current } }
         return out
     }
 }

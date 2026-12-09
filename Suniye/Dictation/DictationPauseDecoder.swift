@@ -33,6 +33,23 @@ actor DictationPauseDecoder {
     /// window that a pause decode can cover.
     private static let longestSpeech = longestWindow + minimumPause
 
+    /// The text of a dictation and what key up did to get it.
+    struct Outcome: Equatable {
+        enum KeyUp {
+            /// Key up used the text of the last pause decode.
+            case reused
+            /// Key up decoded the open window.
+            case decoded
+            /// The decoder stopped, and key up decoded the whole recording.
+            case off
+        }
+
+        let text: String
+        let keyUp: KeyUp
+        let pauseDecodes: Int
+        let keptSentences: Int
+    }
+
     private struct Window: Equatable {
         let start: Int
         let end: Int
@@ -114,7 +131,7 @@ actor DictationPauseDecoder {
         samples: [Float],
         sampleRate: Int,
         onProgress: @escaping @Sendable (TranscriptionProgress) -> Void
-    ) async throws -> String {
+    ) async throws -> Outcome {
         finishing = true
         readTask?.cancel()
         if detectors != nil {
@@ -125,14 +142,14 @@ actor DictationPauseDecoder {
             }
         }
         guard detectors != nil else {
-            log(reused: false, keptSentences: 0, seconds: Double(samples.count) / Double(sampleRate))
-            return try await transcriber.transcribe(samples: samples, sampleRate: sampleRate, purpose: .final, onProgress: onProgress)
+            let text = try await transcriber.transcribe(samples: samples, sampleRate: sampleRate, purpose: .final, onProgress: onProgress)
+            return outcome(Outcome(text: text, keyUp: .off, pauseDecodes: pauseDecodes, keptSentences: 0), seconds: Double(samples.count) / Double(sampleRate))
         }
 
         let window = finalWindow()
         if let reused = await reusableText(for: window) {
             inFlight?.task.cancel()
-            return dictationText(last: reused, reused: true, window: window)
+            return dictationOutcome(last: reused, keyUp: .reused, window: window)
         }
         inFlight?.task.cancel()
         let decoded: String
@@ -146,7 +163,7 @@ actor DictationPauseDecoder {
         } catch is NoSpeechDetected where !kept.isEmpty {
             decoded = ""
         }
-        return dictationText(last: decoded, reused: false, window: window)
+        return dictationOutcome(last: decoded, keyUp: .decoded, window: window)
     }
 
     /// Ends a dictation that has no text: stops the reads and the decodes.
@@ -317,22 +334,27 @@ actor DictationPauseDecoder {
     }
 
     /// The model wrote a space after each kept sentence, so a space joins them.
-    private func dictationText(last: String, reused: Bool, window: Window) -> String {
-        log(reused: reused, keptSentences: kept.count, seconds: Double(window.end - window.start) / Double(sampleRate))
-        return (last.isEmpty ? kept : kept + [last]).joined(separator: " ")
+    private func dictationOutcome(last: String, keyUp: Outcome.KeyUp, window: Window) -> Outcome {
+        let text = (last.isEmpty ? kept : kept + [last]).joined(separator: " ")
+        return outcome(
+            Outcome(text: text, keyUp: keyUp, pauseDecodes: pauseDecodes, keptSentences: kept.count),
+            seconds: Double(window.end - window.start) / Double(sampleRate)
+        )
     }
 
-    private func log(reused: Bool, keptSentences: Int, seconds: Double) {
+    /// `seconds` is the length of the audio that key up decoded or reused.
+    private func outcome(_ outcome: Outcome, seconds: Double) -> Outcome {
         AppLogger.shared.log(
             .info,
             String(
-                format: "dictation pause decoder reused=%@ kept=%d decodes=%d window=%.2fs",
-                String(reused),
-                keptSentences,
-                pauseDecodes,
+                format: "dictation pause decoder keyUp=%@ kept=%d decodes=%d window=%.2fs",
+                String(describing: outcome.keyUp),
+                outcome.keptSentences,
+                outcome.pauseDecodes,
                 seconds
             )
         )
+        return outcome
     }
 
     private static func endsSentence(_ text: String) -> Bool {
