@@ -187,6 +187,7 @@ final class PauseDetector {
                 speechStart = isInSpeech ? (speechStart ?? accepted) : nil
                 if let speechStart, accepted - speechStart > longestSpeech {
                     stopped = true
+                    AppLogger.shared.log(.warning, String(format: "pause detector stopped after %.2f s in speech", Double(longestSpeech) / Double(SpeechDetector.sampleRate)))
                     return
                 }
             }
