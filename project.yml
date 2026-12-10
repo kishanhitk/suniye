@@ -18,7 +18,7 @@ packages:
   # Suniye's fork. THIRD_PARTY_NOTICES.md lists its changes.
   CohereMetal:
     url: https://github.com/kishanhitk/cohere-metal
-    revision: d3da2e6c5b2132117c9df2559ef014d940784d18
+    revision: 5f97cd2e65839dbbebe52ef099fb23c096d7fcfb
 schemes:
   Suniye:
     build:

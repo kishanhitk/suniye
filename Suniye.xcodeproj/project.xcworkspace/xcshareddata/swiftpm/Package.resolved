@@ -5,7 +5,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/kishanhitk/cohere-metal",
       "state" : {
-        "revision" : "d3da2e6c5b2132117c9df2559ef014d940784d18"
+        "revision" : "5f97cd2e65839dbbebe52ef099fb23c096d7fcfb"
       }
     },
     {

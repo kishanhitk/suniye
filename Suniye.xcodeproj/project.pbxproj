@@ -1887,7 +1887,7 @@
 			repositoryURL = "https://github.com/kishanhitk/cohere-metal";
 			requirement = {
 				kind = revision;
-				revision = d3da2e6c5b2132117c9df2559ef014d940784d18;
+				revision = 5f97cd2e65839dbbebe52ef099fb23c096d7fcfb;
 			};
 		};
 		DEC785C3ECCEB4040A7E9F42 /* XCRemoteSwiftPackageReference "swift-argument-parser" */ = {
