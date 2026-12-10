@@ -111,8 +111,8 @@ Suniye ships a curated catalog instead of a single fixed recognizer — from App
 | **Moonshine Base** | Fastest lightweight English |
 | **Whisper Large v3 Turbo · Distil · v3** | Broad multilingual coverage |
 | **Whisper Tiny · Base · Small (English)** | Small, fast English downloads |
-| **Cohere Transcribe 2** | Among the most accurate, 14 languages: 2B parameters, ~2.2 GB download, ~2× slower than Parakeet |
-| **Cohere Transcribe 2 Nano** | 14 languages, as fast as Parakeet and more accurate in English: ~0.5 GB download |
+| **Cohere Transcribe 2** | Among the most accurate, 14 languages: 2B parameters, ~2.2 GB download. On an M3 or later with macOS 26 it runs on the GPU (~2× faster than Parakeet on an M5); on other Macs ~2× slower than Parakeet |
+| **Cohere Transcribe 2 Nano** | 14 languages, more accurate than Parakeet in English: ~0.5 GB download. On an M3 or later with macOS 26 it runs on the GPU (~5× faster than Parakeet on an M5); on other Macs as fast as Parakeet |
 | **Qwen3-ASR 1.7B** | Cohere-class accuracy in 30 languages and 22 Chinese dialects, detected automatically, and the best Hindi here — ~2.5 GB download, Apple Silicon only |
 
 ## Privacy
@@ -132,7 +132,7 @@ Suniye is a native macOS app. The technical bits, for the curious and for contri
 |---|---|
 | **Platform** | macOS 14+ (Apple Silicon and Intel) |
 | **UI** | SwiftUI |
-| **Speech engine** | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with a curated local model catalog (Parakeet, Moonshine, SenseVoice, and Whisper variants), ONNX Runtime for Cohere Transcribe 2, and a bundled [llama.cpp](https://github.com/ggml-org/llama.cpp) helper for Qwen3-ASR |
+| **Speech engine** | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) with a curated local model catalog (Parakeet, Moonshine, SenseVoice, and Whisper variants), [cohere-metal](https://github.com/BradleyFarquharson/cohere-metal) on the GPU (M3 or later, macOS 26) or ONNX Runtime for Cohere Transcribe 2, and a bundled [llama.cpp](https://github.com/ggml-org/llama.cpp) helper for Qwen3-ASR |
 | **Text insertion** | macOS Accessibility APIs |
 | **Updates** | [Sparkle](https://sparkle-project.org) — Stable and Tip channels |
 | **License** | [MIT](LICENSE) |
