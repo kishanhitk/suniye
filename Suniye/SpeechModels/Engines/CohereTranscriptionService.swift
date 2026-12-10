@@ -172,9 +172,10 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
     }
 
     /// macOS compresses or swaps out the weights that no decode has read for a
-    /// while, and the next decode waits until they are back. A dictation calls
-    /// this at key down, so that they come back while the user speaks.
-    func warmUp() async {
+    /// while, and the next decode waits until they are back. After 30 s without
+    /// a decode, the first call decodes a second of silence, so that the weights
+    /// come back while the user speaks; the calls after it do nothing.
+    func keepWarm() async {
         guard let model, lastDecodeEnd.map({ $0.duration(to: .now) >= Self.warmUpAfterIdle }) ?? true else {
             return
         }
@@ -184,6 +185,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
             _ = try await Self.decode(Self.warmupAudio, model: model)
             lastDecodeEnd = .now
             AppLogger.shared.log(.info, "cohere warm up in \(started.duration(to: .now))")
+        } catch is CancellationError {
+            // The recording ended before the warm-up decode finished.
         } catch {
             AppLogger.shared.log(.warning, "cohere warm up failed: \(error.localizedDescription)")
         }

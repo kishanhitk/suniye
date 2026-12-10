@@ -97,9 +97,9 @@ actor RoutingTranscriptionService: TranscriptionServiceProtocol {
         active = nil
     }
 
-    func warmUp() async {
+    func keepWarm() async {
         if let engine = active?.engine, let service = service(for: engine) {
-            await service.warmUp()
+            await service.keepWarm()
         }
     }
 

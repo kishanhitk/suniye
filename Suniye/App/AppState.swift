@@ -1039,6 +1039,9 @@ final class AppState {
     private var activeAudioCaptureSessionID: UUID? { activeDictationSession?.id }
     private var activeRecordingSource: RecordingSource? { activeDictationSession?.source }
     private var overlayErrorResetTask: Task<Void, Never>?
+    @ObservationIgnored private var keepWarmTask: Task<Void, Never>?
+    /// How often the speech engine gets a `keepWarm` call while a dictation records.
+    private static let keepWarmInterval: Duration = .milliseconds(200)
     private var isShowingInsertionRecoveryWarning = false
     /// A dictation without Accessibility still runs, to the clipboard only. The
     /// system Accessibility dialog is raised for the first such dictation per
@@ -3408,11 +3411,25 @@ final class AppState {
         // critical path. Fire-and-forget; idempotent and self-evicting. Edit Mode
         // sessions pass through here too, so the rewrite also starts warm.
         prewarmLocalLLMIfEligible()
-        let transcriptionService = transcriptionService
-        Task {
-            await transcriptionService.warmUp()
-        }
         await startRecording(trigger: trigger, destination: resolvedDestination)
+    }
+
+    /// Calls the speech engine's `keepWarm` while a dictation records: from key
+    /// down until key up, or until the session ends without a key up.
+    private func startKeepingModelWarm() {
+        keepWarmTask?.cancel()
+        let transcriptionService = transcriptionService
+        keepWarmTask = Task {
+            while !Task.isCancelled {
+                await transcriptionService.keepWarm()
+                try? await Task.sleep(for: Self.keepWarmInterval)
+            }
+        }
+    }
+
+    private func stopKeepingModelWarm() {
+        keepWarmTask?.cancel()
+        keepWarmTask = nil
     }
 
     /// Warm the local Gemma runtime iff Magic Format is enabled and will actually
@@ -3451,6 +3468,7 @@ final class AppState {
         session.timing.recordStart = recordStart
         activeDictationSession = session
         phase = .recording
+        startKeepingModelWarm()
         overlayErrorResetTask?.cancel()
         overlayErrorResetTask = nil
         if destination == .onboardingPractice {
@@ -3501,6 +3519,7 @@ final class AppState {
         let sessionID = context.id
 
         stopLivePreview()
+        stopKeepingModelWarm()
         phase = .transcribing
         setFloatingIndicatorState(Self.transcribingIndicatorState)
         let duration = Date().timeIntervalSince(context.startedAt)
@@ -4398,6 +4417,7 @@ final class AppState {
         }
         activeDictationSession = nil
         stopLivePreview()
+        stopKeepingModelWarm()
         stopPauseDecoding()
         microphone.refreshAudioRouteSnapshot()
     }
