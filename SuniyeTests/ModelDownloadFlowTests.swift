@@ -1,9 +1,24 @@
 import XCTest
 @testable import Suniye
 
-/// Speech model downloads from Settings, with the download server stubbed.
+/// Speech model downloads from Settings, with the download server stubbed,
+/// and the model a launch starts with.
 @MainActor
 final class ModelDownloadFlowTests: XCTestCase {
+    func testALaunchWithoutTheChosenModelsFilesStartsWithAnInstalledModel() async throws {
+        var general = GeneralSettings(onboardingProgress: .finished)
+        general.selectedASRModelID = .cohereTranscribe2
+        let app = try FlowApp(self, general: general, chosenModelInstalled: false)
+
+        await app.launch()
+
+        XCTAssertEqual(app.appState.selectedASRModelID, .parakeetV3)
+        XCTAssertEqual(app.stubEngine.loadedConfigs.last?.modelID, .parakeetV3)
+        XCTAssertEqual(GeneralSettingsStore(userDefaults: app.defaults).load().selectedASRModelID, .parakeetV3)
+        await app.dictate(saying: "Still works.")
+        XCTAssertEqual(app.focusedApp.text, "Still works.")
+    }
+
     func testADownloadedModelIsInstalledChosenAndUsedForDictation() async throws {
         let app = try FlowApp(self)
         await app.launch()

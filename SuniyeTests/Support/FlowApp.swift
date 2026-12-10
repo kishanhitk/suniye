@@ -48,6 +48,7 @@ final class FlowApp {
         _ testCase: XCTestCase,
         speech: Speech = .stub,
         general: GeneralSettings = GeneralSettings(onboardingProgress: .finished),
+        chosenModelInstalled: Bool = true,
         llm: LLMSettings = LLMSettings()
     ) throws {
         let suiteName = "suniye-flow-\(UUID().uuidString)"
@@ -61,7 +62,7 @@ final class FlowApp {
         }
 
         try installParakeet(linkingTheRealModel: speech == .parakeet)
-        if general.selectedASRModelID != .parakeetV3 {
+        if general.selectedASRModelID != .parakeetV3, chosenModelInstalled {
             try installEmptyFiles(of: ASRModelCatalog.entry(for: general.selectedASRModelID))
         }
         GeneralSettingsStore(userDefaults: defaults).save(general)
