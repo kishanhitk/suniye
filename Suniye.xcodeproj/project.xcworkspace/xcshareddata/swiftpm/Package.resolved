@@ -1,6 +1,14 @@
 {
   "pins" : [
     {
+      "identity" : "cohere-metal",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kishanhitk/cohere-metal",
+      "state" : {
+        "revision" : "d3da2e6c5b2132117c9df2559ef014d940784d18"
+      }
+    },
+    {
       "identity" : "sparkle",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sparkle-project/Sparkle",
