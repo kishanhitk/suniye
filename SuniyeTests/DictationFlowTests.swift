@@ -116,6 +116,27 @@ final class DictationFlowTests: XCTestCase {
         XCTAssertEqual(app.focusedApp.text, "Now it works.")
     }
 
+    func testKeyUpStopsTheEngineWarmUpBeforeTheTextIsDecoded() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        let decode = AsyncGate()
+        app.stubEngine.finalDecodeGate = decode
+        app.stubEngine.transcribeResult = .success("Hello world.")
+        await app.pressShortcut()
+        await waitUntil { app.stubEngine.keepWarmCount >= 2 }
+
+        app.now += 1
+        app.hotkeys.onHotkeyUp?()
+        await waitUntil { app.stubEngine.decodes.last == .final }
+        let callsAtKeyUp = app.stubEngine.keepWarmCount
+        try await Task.sleep(for: .milliseconds(600))
+        decode.open()
+        await waitUntil { app.appState.phase == .ready }
+
+        XCTAssertEqual(app.stubEngine.keepWarmCount, callsAtKeyUp, "no warm-up runs while the text is decoded")
+        XCTAssertEqual(app.focusedApp.text, "Hello world.")
+    }
+
     func testWhenTheSpeechEndsInAPauseKeyUpTypesTheTextDecodedAtThePause() async throws {
         let app = try await Self.cohereApp(self, model: .cohereTranscribe2Nano)
         app.stubEngine.answers = ["Book the room for Friday."]

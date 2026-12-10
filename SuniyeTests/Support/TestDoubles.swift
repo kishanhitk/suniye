@@ -83,6 +83,8 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
     /// The seconds of audio of each decode, oldest first.
     private(set) var decodedSeconds: [Double] = []
     private(set) var keepWarmCount = 0
+    /// When set, each `.final` decode waits until the gate opens.
+    var finalDecodeGate: AsyncGate?
 
     nonisolated init() {}
 
@@ -98,6 +100,9 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
     ) async throws -> String {
         decodes.append(purpose)
         decodedSeconds.append(Double(samples.count) / Double(sampleRate))
+        if purpose == .final, let finalDecodeGate {
+            await finalDecodeGate.wait()
+        }
         guard answers.isEmpty else {
             return answers.removeFirst()
         }
