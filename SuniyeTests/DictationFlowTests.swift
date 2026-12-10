@@ -266,6 +266,18 @@ final class HandsFreeFlowTests: XCTestCase {
         XCTAssertFalse(app.hotkeys.isCancelShortcutEnabled, "Esc goes back to the apps")
     }
 
+    func testALockedRecordingKeepsTheEngineWarmUntilEscDiscardsIt() async throws {
+        await doubleTap()
+        await waitUntil { self.app.stubEngine.keepWarmCount >= 3 }
+
+        app.hotkeys.onCancel?()
+        await waitUntil { self.app.appState.phase == .ready }
+        let callsAtDiscard = app.stubEngine.keepWarmCount
+        try await Task.sleep(for: .milliseconds(600))
+
+        XCTAssertEqual(app.stubEngine.keepWarmCount, callsAtDiscard, "no warm-up runs after the recording ends")
+    }
+
     func testEscDiscardsALockedRecordingAndTypesNothing() async throws {
         await doubleTap()
 

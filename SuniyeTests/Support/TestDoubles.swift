@@ -82,6 +82,7 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
     private(set) var decodes: [TranscriptionPurpose] = []
     /// The seconds of audio of each decode, oldest first.
     private(set) var decodedSeconds: [Double] = []
+    private(set) var keepWarmCount = 0
 
     nonisolated init() {}
 
@@ -104,6 +105,10 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
     }
 
     func unloadModel() async {}
+
+    func keepWarm() async {
+        keepWarmCount += 1
+    }
 }
 
 /// The microphone: it records what the test puts in `stopCaptureResult`,
