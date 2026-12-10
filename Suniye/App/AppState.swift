@@ -2969,9 +2969,9 @@ final class AppState {
 
     /// `--e2e-dictation=<model>` (scripts/e2e_dictation.sh): selects the model as a
     /// user does, which downloads it when it is missing, stores the previous choice
-    /// again, records 8 s from the microphone, logs the transcript before Magic Format
-    /// and quits.
-    func runDictationE2E(model: String) {
+    /// again, waits `idleSeconds` (`--e2e-dictation-idle=<seconds>`), records 8 s
+    /// from the microphone, logs the transcript before Magic Format and quits.
+    func runDictationE2E(model: String, idleSeconds: Int) {
         Task { @MainActor in
             func finish(_ level: AppLogger.Level, _ message: String) {
                 AppLogger.shared.log(level, "e2e dictation \(message)")
@@ -2992,6 +2992,10 @@ final class AppState {
             guard loadedASRModelID == modelID else {
                 finish(.error, "failed model=\(modelID.rawValue) error=\(lastFailedASRModelError ?? "the model did not load")")
                 return
+            }
+            if idleSeconds > 0 {
+                AppLogger.shared.log(.info, "e2e dictation idle seconds=\(idleSeconds)")
+                try? await Task.sleep(for: .seconds(idleSeconds))
             }
             let newestBefore = recentResults.first?.id
             // A copy-only dictation asks for Accessibility once per launch; a test run must not.

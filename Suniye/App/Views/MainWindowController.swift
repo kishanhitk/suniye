@@ -137,7 +137,9 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
         }
         let dictation = "--e2e-dictation="
         if let argument = CommandLine.arguments.first(where: { $0.hasPrefix(dictation) }) {
-            sharedAppState.runDictationE2E(model: String(argument.dropFirst(dictation.count)))
+            let idle = "--e2e-dictation-idle="
+            let idleSeconds = CommandLine.arguments.first(where: { $0.hasPrefix(idle) }).flatMap { Int($0.dropFirst(idle.count)) }
+            sharedAppState.runDictationE2E(model: String(argument.dropFirst(dictation.count)), idleSeconds: idleSeconds ?? 0)
         }
     }
 
