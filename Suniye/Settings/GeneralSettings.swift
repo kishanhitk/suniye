@@ -4,6 +4,8 @@ struct GeneralSettings: Codable, Equatable {
     var preferredInputDeviceID: String?
     var preferredInputDeviceName: String?
     var autoSubmitEnabled: Bool = false
+    var hidesDictationsFromClipboardHistory: Bool = true
+    var restoresClipboardAfterPaste: Bool = true
     var hotkeyConfiguration: HotkeyConfiguration = .globe
     var pasteLastTranscriptHotkeyConfiguration: HotkeyConfiguration = .pasteLastTranscriptDefault
     /// Edit Mode shortcut; nil means Edit Mode is disabled.
@@ -56,6 +58,11 @@ extension GeneralSettings {
         preferredInputDeviceID = try container.decodeIfPresent(String.self, forKey: .preferredInputDeviceID)
         preferredInputDeviceName = try container.decodeIfPresent(String.self, forKey: .preferredInputDeviceName)
         autoSubmitEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoSubmitEnabled) ?? false
+        hidesDictationsFromClipboardHistory = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .hidesDictationsFromClipboardHistory
+        ) ?? true
+        restoresClipboardAfterPaste = try container.decodeIfPresent(Bool.self, forKey: .restoresClipboardAfterPaste) ?? true
         hotkeyConfiguration = try container.decodeIfPresent(HotkeyConfiguration.self, forKey: .hotkeyConfiguration) ?? .globe
         pasteLastTranscriptHotkeyConfiguration = try container.decodeIfPresent(
             HotkeyConfiguration.self,

@@ -26,6 +26,8 @@ struct ControlSetting {
             toggle("echo-cancellation", .echoCancellation, \.echoCancellationEnabled),
             toggle("sound-feedback", .soundFeedback, \.soundFeedbackEnabled),
             toggle("press-enter-after-pasting", .pressEnterAfterPasting, \.autoSubmitEnabled),
+            toggle("hide-from-clipboard-history", .hideFromClipboardHistory, \.hidesDictationsFromClipboardHistory),
+            toggle("restore-clipboard-after-paste", .restoreClipboardAfterPaste, \.restoresClipboardAfterPaste),
             toggle("live-transcription-preview", .liveTranscriptionPreview, \.liveTranscriptionPreviewEnabled),
             toggle("hide-while-idle", .hideWhileIdle, \.hideFloatingIndicatorWhenIdle),
             toggle("show-meeting-time", .showMeetingTime, \.showsMeetingTime),

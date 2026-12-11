@@ -56,6 +56,16 @@ final class AppState {
         get { generalSettings.autoSubmitEnabled }
         set { updateGeneralSettings { $0.autoSubmitEnabled = newValue } }
     }
+    var hidesDictationsFromClipboardHistory: Bool {
+        get { generalSettings.hidesDictationsFromClipboardHistory }
+        set { updateGeneralSettings { $0.hidesDictationsFromClipboardHistory = newValue } }
+    }
+
+    var restoresClipboardAfterPaste: Bool {
+        get { generalSettings.restoresClipboardAfterPaste }
+        set { updateGeneralSettings { $0.restoresClipboardAfterPaste = newValue } }
+    }
+
     var echoCancellationEnabled: Bool {
         get { generalSettings.echoCancellationEnabled }
         set { updateGeneralSettings { $0.echoCancellationEnabled = newValue } }
@@ -4043,6 +4053,7 @@ final class AppState {
         let (settings, needsSave) = stored.normalized(legacyUserShowsUsage: legacyUserShowsUsage(settings: stored))
         generalSettings = settings
         applyUpdateChannelToController()
+        applyClipboardPasteBehavior()
         if needsSave {
             generalSettingsStore.save(settings)
         }
@@ -4105,6 +4116,10 @@ final class AppState {
         }
         if new.updateChannel != old.updateChannel {
             applyUpdateChannelToController()
+        }
+        if new.hidesDictationsFromClipboardHistory != old.hidesDictationsFromClipboardHistory
+            || new.restoresClipboardAfterPaste != old.restoresClipboardAfterPaste {
+            applyClipboardPasteBehavior()
         }
         if new.appearance != old.appearance, runtimeServicesEnabled {
             applyAppearance()
@@ -4311,6 +4326,13 @@ final class AppState {
     private func playSoundFeedback(_ event: SoundFeedbackEvent) {
         guard soundFeedbackEnabled else { return }
         soundFeedbackService.play(event)
+    }
+
+    private func applyClipboardPasteBehavior() {
+        textInsertionService.transcriptClipboard.behavior = .init(
+            hidesFromHistory: hidesDictationsFromClipboardHistory,
+            restoresClipboard: restoresClipboardAfterPaste
+        )
     }
 
     private func syncFloatingIndicatorPreferences() {

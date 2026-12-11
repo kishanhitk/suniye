@@ -140,6 +140,38 @@ final class DictationFlowTests: XCTestCase {
         XCTAssertEqual(app.focusedApp.blindPastes, ["First one.", "Second one."])
     }
 
+    func testWithHidingOffClipboardHistoryAppsSeeTheDictation() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        app.appState.hidesDictationsFromClipboardHistory = false
+        app.focusedApp.setClipboard("what the user copied")
+        app.focusedApp.focus = .coldBrowser
+
+        await app.dictate(saying: "Hello browser.")
+        await waitUntil { app.focusedApp.clipboard == "what the user copied" }
+
+        XCTAssertEqual(app.focusedApp.blindPastes, ["Hello browser."])
+        let typesAtPaste = try XCTUnwrap(app.focusedApp.pastedClipboardTypes.last)
+        XCTAssertTrue(Set(TranscriptClipboard.markerTypes).isDisjoint(with: typesAtPaste), "types: \(typesAtPaste)")
+    }
+
+    func testWithRestoreOffTheDictationStaysOnTheClipboard() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        app.appState.restoresClipboardAfterPaste = false
+        app.focusedApp.insertionService.transcriptClipboard.timing.timeout = .milliseconds(200)
+        app.focusedApp.setClipboard("what the user copied")
+        app.focusedApp.focus = .coldBrowser
+
+        await app.dictate(saying: "Keep this one.")
+        try await Task.sleep(for: .milliseconds(500))
+
+        XCTAssertEqual(app.focusedApp.blindPastes, ["Keep this one."])
+        XCTAssertEqual(app.focusedApp.clipboard, "Keep this one.")
+        let typesAtPaste = try XCTUnwrap(app.focusedApp.pastedClipboardTypes.last)
+        XCTAssertTrue(Set(TranscriptClipboard.markerTypes).isSubset(of: typesAtPaste), "types: \(typesAtPaste)")
+    }
+
     func testWithoutAccessibilityTheTextIsCopiedAndTheSystemAsksOnce() async throws {
         let app = try FlowApp(self)
         app.accessibilityTrusted = false

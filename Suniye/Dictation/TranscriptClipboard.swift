@@ -56,6 +56,14 @@ final class TranscriptClipboard {
         var timeout: Duration = .seconds(8)
     }
 
+    struct Behavior: Equatable {
+        /// Adds `markerTypes` to the transcript.
+        var hidesFromHistory = true
+        /// Puts the user's clipboard back after the paste. When false, the
+        /// transcript stays on the clipboard.
+        var restoresClipboard = true
+    }
+
     /// Types from nspasteboard.org that tell clipboard history apps to skip the item.
     static let markerTypes: [NSPasteboard.PasteboardType] = [
         NSPasteboard.PasteboardType("org.nspasteboard.TransientType"),
@@ -64,6 +72,7 @@ final class TranscriptClipboard {
     ]
 
     var timing = Timing()
+    var behavior = Behavior()
     private var lease: Lease?
 
     nonisolated init() {}
@@ -76,7 +85,8 @@ final class TranscriptClipboard {
     /// both apps until the accessibility timeout. Callers make such calls
     /// right after the paste.
     func paste(_ text: String, on pasteboard: NSPasteboard, postPaste: () throws -> Void) async throws {
-        let previous = userContents(of: pasteboard)
+        let behavior = behavior
+        let previous = behavior.restoresClipboard ? userContents(of: pasteboard) : nil
         if let lease {
             endLease(lease)
         }
@@ -90,17 +100,21 @@ final class TranscriptClipboard {
         }
         let item = NSPasteboardItem()
         item.setDataProvider(provider, forTypes: [.string])
-        for type in Self.markerTypes {
-            item.setData(Data(), forType: type)
+        if behavior.hidesFromHistory {
+            for type in Self.markerTypes {
+                item.setData(Data(), forType: type)
+            }
         }
         pasteboard.clearContents()
         guard pasteboard.writeObjects([item]) else {
             previous?.write(to: pasteboard)
             throw TextInsertionService.InsertError.cannotCopyToClipboard
         }
-        lease.changeCount = pasteboard.changeCount
-        self.lease = lease
-        scheduleRestore(of: lease, after: timing.timeout)
+        if behavior.restoresClipboard {
+            lease.changeCount = pasteboard.changeCount
+            self.lease = lease
+            scheduleRestore(of: lease, after: timing.timeout)
+        }
 
         lease.pastedAt = .now
         do {

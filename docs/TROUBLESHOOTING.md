@@ -36,6 +36,12 @@ Suniye releases are signed with an Apple Developer ID and notarized, so macOS op
 - Speak closer to the microphone, or check the input in **Settings > Microphone**.
 - `~/Library/Application Support/Suniye/logs/app.log` has the line `transcribe skipped: no speech` for each such recording.
 
+## The clipboard after a dictation
+- In apps where Suniye cannot type the text directly (browsers, Electron apps, terminals), it pastes through the clipboard.
+- **Restore clipboard after paste** (on by default): your previous clipboard comes back 200 ms after the app reads the paste, or after 8 seconds if no app reads it. A copy you make in that time is kept. When it is off, the dictation stays on the clipboard.
+- **Hide dictations from clipboard history** (on by default): the dictation is marked so that clipboard history apps do not save it. When it is off, those apps save each dictation that Suniye pastes.
+- `~/Library/Application Support/Suniye/logs/app.log` has a `clipboard after paste:` line for each restore.
+
 ## Local Model download failed
 - Dictation keeps working without Magic Format.
 - Open `Magic Format`, select `Local Model`, and retry the download.
