@@ -3187,6 +3187,7 @@ final class AppState {
             return
         }
 
+        textInsertionService.transcriptClipboard.finishPendingPaste()
         let selectedText = await editModeSelectionProvider.captureSelectedText()
         AppLogger.shared.log(.info, "edit mode start hasSelection=\(EditModePromptBuilder.hasSelection(selectedText))")
         await beginRecordingFlow(trigger: .editHotkey, destination: .editRewrite(selectedText: selectedText))

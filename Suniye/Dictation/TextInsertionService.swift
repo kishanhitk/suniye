@@ -23,8 +23,6 @@ struct TextInsertionContext: Equatable {
 }
 
 final class TextInsertionService {
-    typealias ClipboardItemSnapshot = [NSPasteboard.PasteboardType: Data]
-    typealias ClipboardSnapshot = [ClipboardItemSnapshot]
     typealias FocusedTextSnapshot = (value: String?, selectedText: String?, selectedRange: NSRange?)
 
     enum InsertError: LocalizedError {
@@ -64,7 +62,7 @@ final class TextInsertionService {
     var selectedTextSetter: ((AXUIElement, String) -> Bool)?
     var keyPoster: ((CGKeyCode, CGEventFlags) throws -> Void)?
     var pasteKeyCodeProvider: (() -> CGKeyCode?)?
-    var clipboardRestoreDelay: TimeInterval = 0.45
+    let transcriptClipboard = TranscriptClipboard()
     var frontmostAppPIDProvider: () -> pid_t? = {
         NSWorkspace.shared.frontmostApplication?.processIdentifier
     }
@@ -127,7 +125,7 @@ final class TextInsertionService {
             // nothing to inspect and nothing to protect against — refusing
             // here only guarantees the user gets no text. Paste blind and tell
             // the caller it was never verified, so Return is withheld.
-            try pasteViaClipboard(text)
+            try await pasteViaClipboard(text)
             return .unverified
         }
 
@@ -141,28 +139,21 @@ final class TextInsertionService {
             return .intoFocusedElement
         }
 
-        try pasteViaClipboard(text)
+        try await pasteViaClipboard(text)
         return .intoFocusedElement
     }
 
     /// Puts the text on the clipboard, posts ⌘V, and restores the previous
-    /// contents.
+    /// contents once the target has read it.
     ///
-    /// Fire-and-forget by design: post-paste AX observation cannot tell a
-    /// failed paste from a lazy accessibility surface (Electron composers read
-    /// as nil, terminals read stale), so a posted paste is reported
-    /// as success.
+    /// A posted paste is reported as success: post-paste AX observation cannot
+    /// tell a failed paste from a lazy accessibility surface (Electron
+    /// composers read as nil, terminals read stale).
     @MainActor
-    private func pasteViaClipboard(_ text: String) throws {
-        let pasteboard = pasteboardProvider()
-        let previousItems = Self.clipboardSnapshot(from: pasteboard.pasteboardItems ?? [])
-
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-
-        scheduleClipboardRestore(previousItems, to: pasteboard)
-
-        try postKey(pasteKeyCode(), flags: .maskCommand)
+    private func pasteViaClipboard(_ text: String) async throws {
+        try await transcriptClipboard.paste(text, on: pasteboardProvider()) {
+            try postKey(pasteKeyCode(), flags: .maskCommand)
+        }
     }
 
     /// Electron hydrates its accessibility tree asynchronously after
@@ -212,13 +203,6 @@ final class TextInsertionService {
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
             throw InsertError.cannotCopyToClipboard
-        }
-    }
-
-    private func scheduleClipboardRestore(_ previousItems: ClipboardSnapshot, to pasteboard: NSPasteboard) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + clipboardRestoreDelay) {
-            pasteboard.clearContents()
-            pasteboard.writeObjects(Self.pasteboardItems(from: previousItems))
         }
     }
 
@@ -358,27 +342,6 @@ final class TextInsertionService {
 
         guard SystemKeyboard.post(keyCode, flags: flags) else {
             throw InsertError.cannotCreateEvent
-        }
-    }
-
-    static func clipboardSnapshot(from items: [NSPasteboardItem]) -> ClipboardSnapshot {
-        items.map { item in
-            Dictionary(uniqueKeysWithValues: item.types.compactMap { type in
-                guard let data = item.data(forType: type) else {
-                    return nil
-                }
-                return (type, data)
-            })
-        }
-    }
-
-    static func pasteboardItems(from snapshot: ClipboardSnapshot) -> [NSPasteboardItem] {
-        snapshot.map { itemSnapshot in
-            let item = NSPasteboardItem()
-            for (type, data) in itemSnapshot {
-                item.setData(data, forType: type)
-            }
-            return item
         }
     }
 

@@ -75,6 +75,71 @@ final class DictationFlowTests: XCTestCase {
         XCTAssertEqual(app.focusedApp.returnCount, 1, "Return is withheld when no field can be seen")
     }
 
+    func testABrowserPasteIsHiddenFromClipboardHistoryAndTheCopyComesBack() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        app.focusedApp.setClipboard("what the user copied")
+        app.focusedApp.focus = .coldBrowser
+
+        await app.dictate(saying: "Hello browser.")
+        await waitUntil { app.focusedApp.clipboard == "what the user copied" }
+
+        XCTAssertEqual(app.focusedApp.blindPastes, ["Hello browser."])
+        let typesAtPaste = try XCTUnwrap(app.focusedApp.pastedClipboardTypes.last)
+        XCTAssertTrue(Set(TranscriptClipboard.markerTypes).isSubset(of: typesAtPaste), "types: \(typesAtPaste)")
+    }
+
+    func testABrowserThatReadsThePasteLateStillGetsTheTranscript() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        app.focusedApp.setClipboard("what the user copied")
+        app.focusedApp.focus = .coldBrowser
+        app.focusedApp.readsPasteLater = true
+
+        await app.dictate(saying: "Sent while busy.")
+        try await Task.sleep(for: .milliseconds(600))
+        app.focusedApp.readQueuedPastes()
+        await waitUntil { app.focusedApp.clipboard == "what the user copied" }
+
+        XCTAssertEqual(app.focusedApp.blindPastes, ["Sent while busy."])
+    }
+
+    func testACopyMadeBeforeTheRestoreIsKept() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        app.focusedApp.insertionService.transcriptClipboard.timing.timeout = .seconds(1)
+        app.focusedApp.setClipboard("what the user copied")
+        app.focusedApp.focus = .coldBrowser
+        app.focusedApp.readsPasteLater = true
+
+        await app.dictate(saying: "Never read.")
+        XCTAssertTrue(
+            Set(TranscriptClipboard.markerTypes).isSubset(of: app.focusedApp.clipboardTypes),
+            "the transcript is still on the clipboard"
+        )
+        app.focusedApp.setClipboard("copied while the paste was waiting")
+        try await Task.sleep(for: .milliseconds(1500))
+
+        XCTAssertEqual(app.focusedApp.clipboard, "copied while the paste was waiting")
+    }
+
+    func testBackToBackPastesRestoreTheCopyFromBeforeTheFirst() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        let clipboard = app.focusedApp.insertionService.transcriptClipboard
+        clipboard.timing.quietPeriod = .seconds(30)
+        app.focusedApp.setClipboard("what the user copied")
+        app.focusedApp.focus = .coldBrowser
+
+        await app.dictate(saying: "First one.")
+        XCTAssertEqual(app.focusedApp.clipboard, "First one.", "the first restore is still waiting")
+        clipboard.timing.quietPeriod = .zero
+        await app.dictate(saying: "Second one.")
+        await waitUntil { app.focusedApp.clipboard == "what the user copied" }
+
+        XCTAssertEqual(app.focusedApp.blindPastes, ["First one.", "Second one."])
+    }
+
     func testWithoutAccessibilityTheTextIsCopiedAndTheSystemAsksOnce() async throws {
         let app = try FlowApp(self)
         app.accessibilityTrusted = false

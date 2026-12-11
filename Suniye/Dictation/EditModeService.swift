@@ -66,7 +66,7 @@ final class EditModeService {
 
     private func captureSelectionViaClipboard() async -> String? {
         let pasteboard = pasteboardProvider()
-        let snapshot = TextInsertionService.clipboardSnapshot(from: pasteboard.pasteboardItems ?? [])
+        let snapshot = ClipboardContents.read(from: pasteboard)
         let changeCountBefore = pasteboard.changeCount
 
         var copiedText: String?
@@ -86,8 +86,7 @@ final class EditModeService {
         }
 
         if pasteboard.changeCount != changeCountBefore {
-            pasteboard.clearContents()
-            pasteboard.writeObjects(TextInsertionService.pasteboardItems(from: snapshot))
+            snapshot?.write(to: pasteboard)
         }
 
         guard let copiedText, !copiedText.isEmpty else {
