@@ -1,0 +1,30 @@
+name: CoreMLBench
+options:
+  bundleIdPrefix: dev.suniye
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: ${BENCH_TEAM}
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: 5.0
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: 0.0.1
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  CoreMLBench:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: ../bench/BenchCore.swift
+    dependencies:
+      - sdk: CoreML.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.coremlbench
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Core ML Bench
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIRequiresFullScreen: YES

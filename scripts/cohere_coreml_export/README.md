@@ -36,7 +36,7 @@ uv run ../../evals/asr-compare/score.py agree <mac run.json> run.json
 uv run --frozen python eval.py parity --model-dir <export> --checkpoint <checkpoint> <clips16k>/<clip>.f32...
 
 uv run --frozen python eval.py mels --model-dir <export> --output-dir <mels> <clips16k>/*.f32
-swiftc -O bench.swift -o bench
+swiftc -O bench/main.swift bench/BenchCore.swift -o bench
 ./bench <export> <compiled> <mels> <clips16k> bench.json
 
 uv run --frozen python eval.py encoder --model-dir <export>
@@ -47,8 +47,25 @@ uv run --frozen python eval.py plan --model-dir <export>
 - `eval.py clips` decodes one chunk with the clean English prompt and loop rule v2: greedy, then 4 beams, then halves. Greedy search is the same as in the Mac engines. Beam search is a port of `CohereBeamSearch` (the ONNX engine). The cohere-metal engine has its own beam search.
   - The decoder has 256 cache slots, so a text holds at most 251 tokens with its end of text. The rule limit is 2 tokens for each 80 ms. On a clip longer than 10 s, a text that needs more than 251 tokens fails here and can pass on the Mac.
 - `eval.py parity` compares the encoder output with transformers' float32 encoder on the unpadded clip, for each input length that holds the clip, and checks that the whole output is finite.
-- `bench.swift` times the models as an app runs them: compiled `.mlmodelc`, `cpuAndNeuralEngine`, input arrays made once, the cache written in place, greedy search. It leaves out the log-mel front end. Its first run compiles the packages and fills the Neural Engine cache.
+- `bench` times the models as an app runs them: compiled `.mlmodelc`, `cpuAndNeuralEngine`, input arrays made once, the cache written in place, greedy search. It leaves out the log-mel front end. Its first run compiles the packages and fills the Neural Engine cache. `bench/BenchCore.swift` has no command-line code, so an iOS app can run the same code.
 - `eval.py encoder` times each encoder input length. `eval.py plan` gives the share of operations on the Neural Engine.
+
+## iPhone check
+
+```bash
+cd phone
+export BENCH_TEAM=<Apple development team ID>
+xcodegen generate
+xcodebuild -project CoreMLBench.xcodeproj -scheme CoreMLBench -configuration Release -destination generic/platform=iOS -derivedDataPath build -allowProvisioningUpdates build
+xcrun devicectl device install app --device <udid> build/Build/Products/Release-iphoneos/CoreMLBench.app
+xcrun devicectl device copy to --device <udid> --domain-type appDataContainer --domain-identifier dev.suniye.coremlbench --source <export> --destination Documents/model
+# the same for <mels> -> Documents/mels and <clips16k> -> Documents/clips16k
+xcrun devicectl device process launch --device <udid> --terminate-existing dev.suniye.coremlbench run1
+xcrun devicectl device copy from --device <udid> --domain-type appDataContainer --domain-identifier dev.suniye.coremlbench --source Documents/run1.json --destination run1.json
+```
+
+- The app runs `bench/BenchCore.swift` once per launch. The first launch argument names the output: `Documents/<tag>.json`, and `Documents/<tag>.txt` with the summary line, written last.
+- The JSON adds `availableMemoryAtStartBytes` (`os_proc_available_memory`), `machine` and `system`.
 
 ## Model contract
 

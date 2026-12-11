@@ -1,13 +1,3 @@
-// Times the Core ML export as an app runs it: compiled .mlmodelc files, Core ML on the
-// CPU and the Neural Engine, input arrays made once and the self-attention cache written
-// in place. It decodes each clip greedily with the clean English prompt and stops at end
-// of text or at loop rule v2's token limit. The log-mel frames come from
-// `eval.py mels`, so the times leave out the front end.
-//
-//     swiftc -O bench.swift -o bench
-//     ./bench <export folder> <compiled folder> <mel folder> <f32 folder> <output.json>
-//
-// <compiled folder> keeps the .mlmodelc files between runs; the first run compiles them.
 import CoreML
 import Foundation
 
@@ -44,13 +34,15 @@ struct Metadata: Decodable {
 let maxTokensPerEncoderFrame = 2
 let samplesPerEncoderFrame = 1_280
 
+/// The process footprint now and its lifetime peak, as Activity Monitor and Jetsam count it.
 func footprint() -> (now: UInt64, peak: UInt64) {
-    var info = rusage_info_v4()
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
     let status = withUnsafeMutablePointer(to: &info) {
-        $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
     }
-    precondition(status == 0, "proc_pid_rusage failed")
-    return (info.ri_phys_footprint, info.ri_lifetime_max_phys_footprint)
+    precondition(status == KERN_SUCCESS, "task_info failed")
+    return (info.phys_footprint, UInt64(info.ledger_phys_footprint_peak))
 }
 
 func milliseconds(since start: DispatchTime) -> Double {
@@ -299,25 +291,6 @@ final class Nano {
     }
 }
 
-let arguments = Array(CommandLine.arguments.dropFirst())
-guard arguments.count == 5 else {
-    FileHandle.standardError.write(Data("usage: bench <export folder> <compiled folder> <mel folder> <f32 folder> <output.json>\n".utf8))
-    exit(2)
-}
-let folder = URL(fileURLWithPath: arguments[0])
-let compiledFolder = URL(fileURLWithPath: arguments[1])
-let melFolder = URL(fileURLWithPath: arguments[2])
-let sampleFolder = URL(fileURLWithPath: arguments[3])
-let meta = try JSONDecoder().decode(Metadata.self, from: Data(contentsOf: folder.appendingPathComponent("metadata.json")))
-
-let encoderModel = try compiled(folder.appendingPathComponent("CohereNanoEncoder.mlpackage"), into: compiledFolder, meta: meta)
-let decoderModel = try compiled(folder.appendingPathComponent("CohereNanoDecoder.mlpackage"), into: compiledFolder, meta: meta)
-let beforeLoad = footprint()
-let loadStart = DispatchTime.now()
-let nano = try Nano(folder: folder, meta: meta, encoderURL: encoderModel.url, decoderURL: decoderModel.url)
-let loadMs = milliseconds(since: loadStart)
-let afterLoad = footprint()
-
 struct Clip {
     let name: String
     let mel: [Float16]
@@ -325,59 +298,72 @@ struct Clip {
     let samples: Int
 }
 
-let names = try FileManager.default.contentsOfDirectory(atPath: melFolder.path).filter { $0.hasSuffix(".mel") }.sorted()
-guard !names.isEmpty else {
-    throw Failure(description: "no .mel files in \(melFolder.path)")
-}
-let clips: [Clip] = try names.map { name in
-    let stem = String(name.dropLast(4))
-    let data = try Data(contentsOf: melFolder.appendingPathComponent(name))
-    let mel = data.withUnsafeBytes { Array($0.bindMemory(to: Float16.self)) }
-    guard mel.count % meta.melBins == 0 else {
-        throw Failure(description: "\(name) does not hold whole frames of \(meta.melBins) bins")
+/// Decodes every clip in `melFolder` once after one untimed warm-up decode. Returns the
+/// report (written as JSON by the callers) and a one-line summary.
+func runBench(folder: URL, compiledFolder: URL, melFolder: URL, sampleFolder: URL) throws -> (report: [String: Any], summary: String) {
+    let meta = try JSONDecoder().decode(Metadata.self, from: Data(contentsOf: folder.appendingPathComponent("metadata.json")))
+
+    let encoderModel = try compiled(folder.appendingPathComponent("CohereNanoEncoder.mlpackage"), into: compiledFolder, meta: meta)
+    let decoderModel = try compiled(folder.appendingPathComponent("CohereNanoDecoder.mlpackage"), into: compiledFolder, meta: meta)
+    let beforeLoad = footprint()
+    let loadStart = DispatchTime.now()
+    let nano = try Nano(folder: folder, meta: meta, encoderURL: encoderModel.url, decoderURL: decoderModel.url)
+    let loadMs = milliseconds(since: loadStart)
+    let afterLoad = footprint()
+
+    let names = try FileManager.default.contentsOfDirectory(atPath: melFolder.path).filter { $0.hasSuffix(".mel") }.sorted()
+    guard !names.isEmpty else {
+        throw Failure(description: "no .mel files in \(melFolder.path)")
     }
-    let samples = try FileManager.default.attributesOfItem(atPath: sampleFolder.appendingPathComponent(stem + ".f32").path)[.size] as! Int / 4
-    return Clip(name: stem, mel: mel, frames: mel.count / meta.melBins, samples: samples)
-}
+    let clips: [Clip] = try names.map { name in
+        let stem = String(name.dropLast(4))
+        let data = try Data(contentsOf: melFolder.appendingPathComponent(name))
+        let mel = data.withUnsafeBytes { Array($0.bindMemory(to: Float16.self)) }
+        guard mel.count % meta.melBins == 0 else {
+            throw Failure(description: "\(name) does not hold whole frames of \(meta.melBins) bins")
+        }
+        let samples = try FileManager.default.attributesOfItem(atPath: sampleFolder.appendingPathComponent(stem + ".f32").path)[.size] as! Int / 4
+        return Clip(name: stem, mel: mel, frames: mel.count / meta.melBins, samples: samples)
+    }
 
-func decode(_ clip: Clip) throws -> [String: Any] {
-    let start = DispatchTime.now()
-    let encoderMs = try nano.encode(mel: clip.mel, frames: clip.frames)
-    let frames = (clip.samples + samplesPerEncoderFrame - 1) / samplesPerEncoderFrame
-    let ruleLimit = maxTokensPerEncoderFrame * max(1, frames)
-    let limit = min(ruleLimit, meta.maxDecodeTokens - meta.cleanEnglishPrompt.count + 1)
-    let (tokens, steps) = try nano.greedy(limit: limit)
-    let ms = milliseconds(since: start)
-    return [
-        "file": clip.name + ".wav", "ms": (ms * 10).rounded() / 10, "encoderMs": (encoderMs * 10).rounded() / 10,
-        "decoderSteps": steps, "reachedEnd": tokens != nil, "tokenIds": tokens ?? [],
+    func decode(_ clip: Clip) throws -> [String: Any] {
+        let start = DispatchTime.now()
+        let encoderMs = try nano.encode(mel: clip.mel, frames: clip.frames)
+        let frames = (clip.samples + samplesPerEncoderFrame - 1) / samplesPerEncoderFrame
+        let ruleLimit = maxTokensPerEncoderFrame * max(1, frames)
+        let limit = min(ruleLimit, meta.maxDecodeTokens - meta.cleanEnglishPrompt.count + 1)
+        let (tokens, steps) = try nano.greedy(limit: limit)
+        let ms = milliseconds(since: start)
+        return [
+            "file": clip.name + ".wav", "ms": (ms * 10).rounded() / 10, "encoderMs": (encoderMs * 10).rounded() / 10,
+            "decoderSteps": steps, "reachedEnd": tokens != nil, "tokenIds": tokens ?? [],
+        ]
+    }
+
+    let coldStart = DispatchTime.now()
+    _ = try decode(clips[0])
+    let coldMs = milliseconds(since: coldStart)
+    var results: [[String: Any]] = []
+    for clip in clips {
+        results.append(try decode(clip))
+    }
+    let end = footprint()
+    let report: [String: Any] = [
+        "compileMs": [encoderModel.compileMs, decoderModel.compileMs].compactMap { $0 },
+        "loadMs": loadMs,
+        "coldMs": coldMs,
+        "memory": [
+            "beforeLoadBytes": beforeLoad.now, "peakBeforeLoadBytes": beforeLoad.peak,
+            "afterLoadBytes": afterLoad.now, "peakBytes": end.peak, "endBytes": end.now,
+        ],
+        "results": results,
     ]
+    let times = results.map { $0["ms"] as! Double }.sorted()
+    let steps = results.map { $0["decoderSteps"] as! Int }.reduce(0, +)
+    let decodeTotal = times.reduce(0, +)
+    return (report, String(
+        format: "%d clips: load %.0f ms, cold %.0f ms, median %.1f ms, p95 %.1f ms, %.2f ms decode time per decoder step (encoder included), footprint after load +%.0f MiB, peak +%.0f MiB",
+        clips.count, loadMs, coldMs, (times[(times.count - 1) / 2] + times[times.count / 2]) / 2, times[Int((Double(times.count) * 0.95).rounded(.up)) - 1],
+        decodeTotal / Double(steps), (Double(afterLoad.now) - Double(beforeLoad.now)) / 1_048_576, (Double(end.peak) - Double(beforeLoad.now)) / 1_048_576
+    ))
 }
-
-let coldStart = DispatchTime.now()
-_ = try decode(clips[0])
-let coldMs = milliseconds(since: coldStart)
-var results: [[String: Any]] = []
-for clip in clips {
-    results.append(try decode(clip))
-}
-let end = footprint()
-let report: [String: Any] = [
-    "compileMs": [encoderModel.compileMs, decoderModel.compileMs].compactMap { $0 },
-    "loadMs": loadMs,
-    "coldMs": coldMs,
-    "memory": [
-        "beforeLoadBytes": beforeLoad.now, "peakBeforeLoadBytes": beforeLoad.peak,
-        "afterLoadBytes": afterLoad.now, "peakBytes": end.peak, "endBytes": end.now,
-    ],
-    "results": results,
-]
-try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: arguments[4]))
-let times = results.map { $0["ms"] as! Double }.sorted()
-let steps = results.map { $0["decoderSteps"] as! Int }.reduce(0, +)
-let decodeTotal = times.reduce(0, +)
-print(String(
-    format: "%d clips: load %.0f ms, cold %.0f ms, median %.1f ms, p95 %.1f ms, %.2f ms decode time per decoder step (encoder included), footprint after load +%.0f MiB, peak +%.0f MiB",
-    clips.count, loadMs, coldMs, (times[(times.count - 1) / 2] + times[times.count / 2]) / 2, times[Int((Double(times.count) * 0.95).rounded(.up)) - 1],
-    decodeTotal / Double(steps), (Double(afterLoad.now) - Double(beforeLoad.now)) / 1_048_576, (Double(end.peak) - Double(beforeLoad.now)) / 1_048_576
-))
