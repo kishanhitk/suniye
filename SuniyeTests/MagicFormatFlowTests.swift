@@ -84,6 +84,30 @@ final class MagicFormatFlowTests: XCTestCase {
         XCTAssertEqual(app.focusedApp.text, "Hello, how are you?")
         XCTAssertEqual(app.appState.recentResults.first?.text, "Hello, how are you?")
     }
+
+    func testEditModeLetsABrowserReadAPendingPasteBeforeItCopiesTheSelection() async throws {
+        let app = try await launchWithAPIEndpoint()
+        let endpoint = ChatEndpoint(reply: "Hello, how are you?")
+        app.focusedApp.setClipboard("what the user copied")
+        app.focusedApp.focus = .coldBrowser
+        app.focusedApp.readsPasteLater = true
+        await app.dictate(saying: "hello how are you")
+        app.focusedApp.insertionService.transcriptClipboard.timing.readWait = .seconds(5)
+        app.focusedApp.selection = "hey how r u"
+        app.stubEngine.transcribeResult = .success("make this formal")
+
+        app.hotkeys.onEditModeHotkeyDown?()
+        try await Task.sleep(for: .milliseconds(100))
+        app.focusedApp.readQueuedPastes()
+        app.focusedApp.readsPasteLater = false
+        await waitUntil { app.appState.phase == .recording }
+        app.hotkeys.onEditModeHotkeyUp?()
+        await waitUntil { app.appState.phase == .ready && endpoint.requests.count == 2 }
+        await waitUntil { app.focusedApp.clipboard == "what the user copied" }
+
+        XCTAssertEqual(app.focusedApp.blindPastes, ["Hello, how are you?", "Hello, how are you?"])
+        XCTAssertEqual(endpoint.requests.last?.content(of: "user"), "<instruction>\nmake this formal\n</instruction>\n\n<text>\nhey how r u\n</text>")
+    }
 }
 
 /// The API key from the settings field to the Keychain item and the request header.

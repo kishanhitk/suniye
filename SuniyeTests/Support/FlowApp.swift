@@ -210,6 +210,7 @@ final class FocusedApp {
     var accessibilityTrusted: () -> Bool = { true }
 
     private static let pasteKey: CGKeyCode = 9
+    private static let copyKey: CGKeyCode = 8
     private static let returnKey: CGKeyCode = 36
     private let element = AXUIElementCreateSystemWide()
 
@@ -302,6 +303,10 @@ final class FocusedApp {
                 queuedPastes += 1
             } else {
                 readPaste()
+            }
+        case (Self.copyKey, true):
+            if let selection {
+                setClipboard(selection)
             }
         case (Self.returnKey, false):
             returnCount += 1

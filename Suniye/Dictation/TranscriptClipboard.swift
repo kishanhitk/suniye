@@ -112,12 +112,16 @@ final class TranscriptClipboard {
         await waitForRead(of: lease)
     }
 
-    /// Restores the user's clipboard now if a paste still holds it, so that
+    /// Restores the user's clipboard if a paste still holds it, so that
     /// another feature that borrows the clipboard saves what the user copied.
-    func finishPendingPaste() {
-        if let lease {
-            restore(lease)
+    /// A paste that the target has not read yet gets up to `readWait` for
+    /// that read first.
+    func finishPendingPaste() async {
+        guard let lease else {
+            return
         }
+        await waitForRead(of: lease)
+        restore(lease)
     }
 
     /// The user's clipboard as it was before Suniye used it. When the
@@ -143,18 +147,20 @@ final class TranscriptClipboard {
         guard !lease.wasRead else {
             return
         }
+        let waiter = ReadWaiter()
+        lease.readWaiters.append(waiter)
         await withCheckedContinuation { continuation in
-            lease.readWaiter = continuation
+            waiter.continuation = continuation
             Task { [timing] in
                 try? await Task.sleep(for: timing.readWait)
-                lease.resumeReadWaiter()
+                waiter.resume()
             }
         }
     }
 
     private func targetRead(_ lease: Lease, at readAt: ContinuousClock.Instant) {
         lease.wasRead = true
-        lease.resumeReadWaiter()
+        lease.resumeReadWaiters()
         guard self.lease === lease else {
             return
         }
@@ -175,7 +181,7 @@ final class TranscriptClipboard {
     /// saved clipboard.
     private func endLease(_ lease: Lease) {
         lease.restoreTask?.cancel()
-        lease.resumeReadWaiter()
+        lease.resumeReadWaiters()
         self.lease = nil
     }
 
@@ -204,7 +210,7 @@ private final class Lease {
     var changeCount = -1
     var pastedAt = ContinuousClock.now
     var wasRead = false
-    var readWaiter: CheckedContinuation<Void, Never>?
+    var readWaiters: [ReadWaiter] = []
     var restoreTask: Task<Void, Never>?
 
     init(pasteboard: NSPasteboard, previous: ClipboardContents?) {
@@ -212,9 +218,19 @@ private final class Lease {
         self.previous = previous
     }
 
-    func resumeReadWaiter() {
-        readWaiter?.resume()
-        readWaiter = nil
+    func resumeReadWaiters() {
+        readWaiters.forEach { $0.resume() }
+        readWaiters = []
+    }
+}
+
+@MainActor
+private final class ReadWaiter {
+    var continuation: CheckedContinuation<Void, Never>?
+
+    func resume() {
+        continuation?.resume()
+        continuation = nil
     }
 }
 
