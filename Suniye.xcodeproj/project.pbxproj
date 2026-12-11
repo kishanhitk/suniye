@@ -22,6 +22,7 @@
 		0CC757D04E3750E97B8B9CA5 /* FloatingIndicatorPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61DBB9B98A86545A152DECE7 /* FloatingIndicatorPlacement.swift */; };
 		0EDB8182CCEA3AA579E55704 /* AudioInputDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7258F1373681437192671DB8 /* AudioInputDevice.swift */; };
 		0F1A9B3AFA6C716A48091E60 /* SettingsCatalogRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F34B4822E19DA15263977CB /* SettingsCatalogRows.swift */; };
+		0F78E47512472D8576326F36 /* CohereMetal in Frameworks */ = {isa = PBXBuildFile; productRef = D49CC07536908503B5C5A57B /* CohereMetal */; };
 		104EB03CF7DB7A1AA0462300 /* NumberText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D6D1BCE11FAE2A1E3DDCDA3 /* NumberText.swift */; };
 		108B25572066D7C52FB089B7 /* AppConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786FE72DBF9B9A350EAA762A /* AppConnection.swift */; };
 		10A3508FBDC7CF9D0546092A /* HotkeyConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 751D3D93EFB0A0AAB9A75140 /* HotkeyConfiguration.swift */; };
@@ -166,6 +167,7 @@
 		AD4B3865600E1270C50BDB96 /* MeetingAnalytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25C00C743730B7934B1EF776 /* MeetingAnalytics.swift */; };
 		ADABCDE7C330B8FD588335DC /* UpdateRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 328A8FC8B248CF670F88244A /* UpdateRow.swift */; };
 		AE2822F6E9A1357A8EB1FCAA /* MagicFormatOutputPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4DBA9D496A76A822CB680DA /* MagicFormatOutputPolicy.swift */; };
+		AF8A05ED5C8B49D218C73A8A /* CohereMetalTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 203CE5AF9C8281C658A20BDE /* CohereMetalTranscriptionService.swift */; };
 		B0DE52ADBBD309BB2E8C34D6 /* MeetingSpeechWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B84F0C66217B2EFFED5EA0 /* MeetingSpeechWatch.swift */; };
 		B244E3C4761C6E586DB1670D /* MeetingSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93693DE6F2D98B6A5F69C833 /* MeetingSegmenter.swift */; };
 		B2E296797B98869238D3FF80 /* MeetingAudioPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71EBDECB0F3799211969A8F1 /* MeetingAudioPlayer.swift */; };
@@ -314,6 +316,7 @@
 		1CF926C31909028A49323791 /* MeetingPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingPlayback.swift; sourceTree = "<group>"; };
 		1CFAB7513B81E240B5071AB2 /* AudioCaptureDrivers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureDrivers.swift; sourceTree = "<group>"; };
 		1E009E289B5FD5E9CE2E7DE3 /* LocalLLMModelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalLLMModelManager.swift; sourceTree = "<group>"; };
+		203CE5AF9C8281C658A20BDE /* CohereMetalTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereMetalTranscriptionService.swift; sourceTree = "<group>"; };
 		2156271D33BD46D7EE25856B /* SettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPane.swift; sourceTree = "<group>"; };
 		221C1BA9BE357716B57E8034 /* EditModeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditModeService.swift; sourceTree = "<group>"; };
 		22ED369C8A5FE779DD2EBF08 /* MagicFormatPromptFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicFormatPromptFileStore.swift; sourceTree = "<group>"; };
@@ -554,6 +557,7 @@
 				DF97C8B594E2C877231ECCF7 /* SuniyeAnalytics in Frameworks */,
 				DA615A3BDBE032A8C443AB1A /* MarkdownEngine in Frameworks */,
 				7883FA716FEE3AFE833228E0 /* SuniyeControl in Frameworks */,
+				0F78E47512472D8576326F36 /* CohereMetal in Frameworks */,
 				305CB2DFC0FA4FD60803A30D /* libsherpa-onnx-c-api.dylib in Frameworks */,
 				58BD775AF83F95F70DC21BF5 /* libonnxruntime.dylib in Frameworks */,
 			);
@@ -803,6 +807,7 @@
 				3195A9261B172F86FCD6465C /* AppleSpeechTranscriptionService.swift */,
 				C9B3F7A8B4330D36BCD6D2DD /* AudioChunker.swift */,
 				BB227835A717081DA5C7133E /* AudioResampler.swift */,
+				203CE5AF9C8281C658A20BDE /* CohereMetalTranscriptionService.swift */,
 				3C9096A76DF0F31897E428C4 /* CohereTranscribeDecoding.swift */,
 				640D07E9F442CECD9CB71A62 /* CohereTranscriptionService.swift */,
 				38FC5539D380AD2319513871 /* OnnxRuntime.swift */,
@@ -1177,6 +1182,7 @@
 				1F908BB9A2C4E07874586F5D /* SuniyeAnalytics */,
 				0FF1DC62F7BF984F54656529 /* MarkdownEngine */,
 				00E728A8B560C30EFC4819D0 /* SuniyeControl */,
+				D49CC07536908503B5C5A57B /* CohereMetal */,
 			);
 			productName = Suniye;
 			productReference = D8AAE91358FFD9EDBEFA9ACC /* Suniye.app */;
@@ -1224,6 +1230,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				DEC785C3ECCEB4040A7E9F42 /* XCRemoteSwiftPackageReference "swift-argument-parser" */,
+				462AEF0C56E9226DEC07F9FE /* XCRemoteSwiftPackageReference "cohere-metal" */,
 				4121C75CE8F539C228AC00F9 /* XCRemoteSwiftPackageReference "swift-markdown-engine" */,
 				1D53E53679565392F02B0140 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				5E25D423E06ED26074A50D1D /* XCLocalSwiftPackageReference "SuniyeAnalytics" */,
@@ -1333,6 +1340,7 @@
 				A79507A35D918ABA5113BA40 /* ChatGPTOAuth.swift in Sources */,
 				9A5AC9EAF349A142EFCE45EC /* ChatGPTPlanClient.swift in Sources */,
 				F73C6419CC48B872BB7D93AD /* ChatGPTSummarySetup.swift in Sources */,
+				AF8A05ED5C8B49D218C73A8A /* CohereMetalTranscriptionService.swift in Sources */,
 				F38754173205C5F3391AEB79 /* CohereTranscribeDecoding.swift in Sources */,
 				08523636E7B17C0E40CE33B0 /* CohereTranscriptionService.swift in Sources */,
 				F02840E18E0827ECE86E0FBD /* CommandLineSetup.swift in Sources */,
@@ -1874,6 +1882,14 @@
 				revision = c80c69c58c313a39d1a9273878032c0cbf43ad0c;
 			};
 		};
+		462AEF0C56E9226DEC07F9FE /* XCRemoteSwiftPackageReference "cohere-metal" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kishanhitk/cohere-metal";
+			requirement = {
+				kind = revision;
+				revision = 5f97cd2e65839dbbebe52ef099fb23c096d7fcfb;
+			};
+		};
 		DEC785C3ECCEB4040A7E9F42 /* XCRemoteSwiftPackageReference "swift-argument-parser" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/apple/swift-argument-parser";
@@ -1910,6 +1926,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1D53E53679565392F02B0140 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		D49CC07536908503B5C5A57B /* CohereMetal */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 462AEF0C56E9226DEC07F9FE /* XCRemoteSwiftPackageReference "cohere-metal" */;
+			productName = CohereMetal;
 		};
 		FA8D37D27AD846188453F4B1 /* ArgumentParser */ = {
 			isa = XCSwiftPackageProductDependency;

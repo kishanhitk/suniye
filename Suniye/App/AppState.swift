@@ -1039,6 +1039,9 @@ final class AppState {
     private var activeAudioCaptureSessionID: UUID? { activeDictationSession?.id }
     private var activeRecordingSource: RecordingSource? { activeDictationSession?.source }
     private var overlayErrorResetTask: Task<Void, Never>?
+    @ObservationIgnored private var keepWarmTask: Task<Void, Never>?
+    /// How often the speech engine gets a `keepWarm` call while a dictation records.
+    private static let keepWarmInterval: Duration = .milliseconds(200)
     private var isShowingInsertionRecoveryWarning = false
     /// A dictation without Accessibility still runs, to the clipboard only. The
     /// system Accessibility dialog is raised for the first such dictation per
@@ -2966,9 +2969,9 @@ final class AppState {
 
     /// `--e2e-dictation=<model>` (scripts/e2e_dictation.sh): selects the model as a
     /// user does, which downloads it when it is missing, stores the previous choice
-    /// again, records 8 s from the microphone, logs the transcript before Magic Format
-    /// and quits.
-    func runDictationE2E(model: String) {
+    /// again, waits `idleSeconds` (`--e2e-dictation-idle=<seconds>`), records 8 s
+    /// from the microphone, logs the transcript before Magic Format and quits.
+    func runDictationE2E(model: String, idleSeconds: Int) {
         Task { @MainActor in
             func finish(_ level: AppLogger.Level, _ message: String) {
                 AppLogger.shared.log(level, "e2e dictation \(message)")
@@ -2989,6 +2992,10 @@ final class AppState {
             guard loadedASRModelID == modelID else {
                 finish(.error, "failed model=\(modelID.rawValue) error=\(lastFailedASRModelError ?? "the model did not load")")
                 return
+            }
+            if idleSeconds > 0 {
+                AppLogger.shared.log(.info, "e2e dictation idle seconds=\(idleSeconds)")
+                try? await Task.sleep(for: .seconds(idleSeconds))
             }
             let newestBefore = recentResults.first?.id
             // A copy-only dictation asks for Accessibility once per launch; a test run must not.
@@ -3408,11 +3415,25 @@ final class AppState {
         // critical path. Fire-and-forget; idempotent and self-evicting. Edit Mode
         // sessions pass through here too, so the rewrite also starts warm.
         prewarmLocalLLMIfEligible()
-        let transcriptionService = transcriptionService
-        Task {
-            await transcriptionService.warmUp()
-        }
         await startRecording(trigger: trigger, destination: resolvedDestination)
+    }
+
+    /// Calls the speech engine's `keepWarm` while a dictation records: from key
+    /// down until key up, or until the session ends without a key up.
+    private func startKeepingModelWarm() {
+        keepWarmTask?.cancel()
+        let transcriptionService = transcriptionService
+        keepWarmTask = Task {
+            while !Task.isCancelled {
+                await transcriptionService.keepWarm()
+                try? await Task.sleep(for: Self.keepWarmInterval)
+            }
+        }
+    }
+
+    private func stopKeepingModelWarm() {
+        keepWarmTask?.cancel()
+        keepWarmTask = nil
     }
 
     /// Warm the local Gemma runtime iff Magic Format is enabled and will actually
@@ -3451,6 +3472,7 @@ final class AppState {
         session.timing.recordStart = recordStart
         activeDictationSession = session
         phase = .recording
+        startKeepingModelWarm()
         overlayErrorResetTask?.cancel()
         overlayErrorResetTask = nil
         if destination == .onboardingPractice {
@@ -3501,6 +3523,7 @@ final class AppState {
         let sessionID = context.id
 
         stopLivePreview()
+        stopKeepingModelWarm()
         phase = .transcribing
         setFloatingIndicatorState(Self.transcribingIndicatorState)
         let duration = Date().timeIntervalSince(context.startedAt)
@@ -4398,6 +4421,7 @@ final class AppState {
         }
         activeDictationSession = nil
         stopLivePreview()
+        stopKeepingModelWarm()
         stopPauseDecoding()
         microphone.refreshAudioRouteSnapshot()
     }

@@ -1,10 +1,11 @@
 import Accelerate
 import Foundation
 
-/// Model-free half of the Cohere Transcribe engine: vocabulary, decoder prompt,
-/// long-audio chunking, token search, and text assembly. Mirrors the
+/// Model-free parts of the Cohere Transcribe engines: vocabulary, decoder
+/// prompt, long-audio chunking, the decode pipeline both engines run, the ONNX
+/// engine's token search, loop rule v2, and text assembly. Mirrors the
 /// `transformers` `cohere_asr_v2` processor and `generate()`, except where a
-/// text reaches the token limit.
+/// text is a loop: the token limit, and `CohereLoopRule`.
 enum CohereTranscribe {
     static let sampleRate = 16_000
     /// The encoder takes at most 35 s per call.
@@ -16,6 +17,26 @@ enum CohereTranscribe {
         "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"
     ]
     private static let noSpaceLanguages: Set<String> = ["ja", "zh"]
+
+    enum ServiceError: LocalizedError {
+        case notLoaded
+        case emptyAudio
+        case invalidConfiguration
+        case missingModelFile(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .notLoaded:
+                return "Cohere Transcribe is not loaded"
+            case .emptyAudio:
+                return "No audio captured"
+            case .invalidConfiguration:
+                return "The selected model files are incomplete"
+            case let .missingModelFile(path):
+                return "Required model file is missing: \(path)"
+            }
+        }
+    }
 
     /// Picks the prompt language: an explicit supported hint wins, then the
     /// system language, then English. The model's own language detection is
@@ -31,6 +52,68 @@ enum CohereTranscribe {
         return "en"
     }
 
+    /// The decode both Cohere engines run: resamples `samples` to 16 kHz, splits
+    /// them with `chunker`, skips the chunks without speech, and joins the texts
+    /// that `decodeChunk` gives for the rest, in order. A canceled decode gives no
+    /// text, also when its last chunk had already started.
+    static func transcribe(
+        _ samples: [Float],
+        sampleRate: Int,
+        purpose: TranscriptionPurpose,
+        language: String,
+        speechDetector: SpeechDetecting,
+        onProgress: (TranscriptionProgress) -> Void,
+        isolation: isolated (any Actor)? = #isolation,
+        decodeChunk: ([Float]) async throws -> (text: String, tokens: Int)
+    ) async throws -> String {
+        guard !samples.isEmpty else {
+            throw ServiceError.emptyAudio
+        }
+        // Capture runs at the device's native rate (typically 48 kHz); the encoder's
+        // baked-in frontend assumes 16 kHz.
+        let audio = try AudioResampler.resample(samples, from: max(8_000, sampleRate), to: Self.sampleRate)
+        let allChunks = chunker.split(audio)
+        let chunks = allChunks.filter { speechDetector.containsSpeech(Array(audio[$0])) }
+        if purpose.writesDecodeLog {
+            AppLogger.shared.log(
+                .info,
+                String(
+                    format: "cohere transcribe start duration=%.2fs chunks=%d skipped=%d",
+                    Double(audio.count) / Double(Self.sampleRate),
+                    chunks.count,
+                    allChunks.count - chunks.count
+                )
+            )
+        }
+
+        var texts: [String] = []
+        for (index, chunk) in chunks.enumerated() {
+            try Task.checkCancellation()
+            onProgress(TranscriptionProgress(chunk: index + 1, totalChunks: chunks.count))
+            let started = DispatchTime.now()
+            let decoded = try await decodeChunk(Array(audio[chunk]))
+            texts.append(decoded.text)
+            if purpose.writesDecodeLog {
+                AppLogger.shared.log(
+                    .info,
+                    String(
+                        format: "cohere chunk done seconds=%.2f tokens=%d in %.2fs",
+                        Double(chunk.count) / Double(Self.sampleRate),
+                        decoded.tokens,
+                        Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e9
+                    )
+                )
+            }
+        }
+        try Task.checkCancellation()
+
+        let text = joinChunkTexts(texts, language: language)
+        if purpose.writesDecodeLog {
+            AppLogger.shared.log(.info, "cohere transcribe done chars=\(text.count)")
+        }
+        return text
+    }
+
     /// Joins per-chunk transcripts the way the reference processor does: drop
     /// empty chunks, single space between chunks, no separator for ja/zh.
     static func joinChunkTexts(_ texts: [String], language: String) -> String {
@@ -39,6 +122,122 @@ enum CohereTranscribe {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: separator)
+    }
+}
+
+/// When a chunk's text is a loop and not a transcript (loop rule v2): its
+/// search stopped before the end of text, or it has more than
+/// `CohereTranscribe.maxTokensPerEncoderFrame` tokens for each 80 ms of audio,
+/// or a phrase of 1 to `longestPhraseWords` words repeats `repeatLimit` or more
+/// times in a row. Words are runs of letters, digits and apostrophes; Chinese
+/// and Japanese have no spaces, so there a word runs from one punctuation mark
+/// to the next.
+enum CohereLoopRule {
+    static let repeatLimit = 8
+    static let longestPhraseWords = 4
+    private static let samplesPerEncoderFrame = 1_280
+    private static let quietWindowSamples = 1_600
+
+    /// The text of one search.
+    struct Pass: Sendable {
+        let text: String
+        /// The tokens decoded for `text`, end of text included when the search reached it.
+        let tokens: Int
+        /// False when the search stopped before the end of text: at the decoder's
+        /// length limit, or with beams, at `tokenLimit`.
+        let reachedEnd: Bool
+    }
+
+    /// How a chunk got its text. A greedy text that failed the rule is kept for the log.
+    enum Search: Sendable {
+        case greedy
+        case beams(failedGreedy: Pass)
+        /// The beam text failed too, so each half of the chunk was decoded alone,
+        /// and a half whose text failed was dropped.
+        case halves(failedGreedy: Pass, failedBeams: Pass)
+    }
+
+    struct Decoded: Sendable {
+        let text: String
+        /// The tokens of every search whose text is in `text`.
+        let tokens: Int
+        let search: Search
+    }
+
+    /// Decodes one chunk: greedy first, `CohereTranscribe.beamWidth` beams when
+    /// the greedy text fails, and each half of the chunk, cut at `quietMiddle`,
+    /// when the beam text fails too. `search` runs one search of the given width.
+    static func decode(_ samples: [Float], language: String, search: ([Float], Int) throws -> Pass) throws -> Decoded {
+        let greedy = try search(samples, 1)
+        if passes(greedy, sampleCount: samples.count) {
+            return Decoded(text: greedy.text, tokens: greedy.tokens, search: .greedy)
+        }
+        let beams = try search(samples, CohereTranscribe.beamWidth)
+        if passes(beams, sampleCount: samples.count) {
+            return Decoded(text: beams.text, tokens: beams.tokens, search: .beams(failedGreedy: greedy))
+        }
+        let cut = quietMiddle(of: samples)
+        var texts: [String] = []
+        var tokens = 0
+        for half in [Array(samples[..<cut]), Array(samples[cut...])] {
+            let pass = try search(half, 1)
+            if passes(pass, sampleCount: half.count) {
+                texts.append(pass.text)
+                tokens += pass.tokens
+            }
+        }
+        return Decoded(
+            text: CohereTranscribe.joinChunkTexts(texts, language: language),
+            tokens: tokens,
+            search: .halves(failedGreedy: greedy, failedBeams: beams)
+        )
+    }
+
+    /// The most tokens, end of text included, that the text of `sampleCount`
+    /// samples at 16 kHz can have.
+    static func tokenLimit(sampleCount: Int) -> Int {
+        let frames = (sampleCount + samplesPerEncoderFrame - 1) / samplesPerEncoderFrame
+        return CohereTranscribe.maxTokensPerEncoderFrame * max(1, frames)
+    }
+
+    static func passes(_ pass: Pass, sampleCount: Int) -> Bool {
+        pass.reachedEnd && pass.tokens <= tokenLimit(sampleCount: sampleCount) && longestRepeat(in: pass.text) < repeatLimit
+    }
+
+    /// The most times that one phrase of 1 to `longestPhraseWords` words repeats
+    /// in a row. Punctuation between the repeats does not hide them.
+    static func longestRepeat(in text: String) -> Int {
+        let words = text.lowercased().split { !($0.isLetter || $0.isNumber || $0 == "'") }
+        var longest = 1
+        for size in 1 ... longestPhraseWords where words.count >= 2 * size {
+            for start in 0 ... (words.count - 2 * size) {
+                let phrase = words[start ..< start + size]
+                var count = 1
+                while start + (count + 1) * size <= words.count,
+                      words[(start + count * size) ..< (start + (count + 1) * size)].elementsEqual(phrase) {
+                    count += 1
+                }
+                longest = max(longest, count)
+            }
+        }
+        return longest
+    }
+
+    /// Where to split a chunk whose text fails even with beams: the middle of
+    /// the quietest 100 ms window in the middle half of `samples`.
+    static func quietMiddle(of samples: [Float]) -> Int {
+        var middle = samples.count / 2
+        var lowest = Float.infinity
+        var start = samples.count / 4
+        while start + quietWindowSamples <= samples.count * 3 / 4 {
+            let energy = vDSP.sumOfSquares(samples[start ..< start + quietWindowSamples])
+            if energy < lowest {
+                lowest = energy
+                middle = start + quietWindowSamples / 2
+            }
+            start += quietWindowSamples
+        }
+        return middle
     }
 }
 

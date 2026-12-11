@@ -8,24 +8,12 @@ import Foundation
 /// longer dictations are chunked (`CohereTranscribe.chunker`) and decoded in order.
 /// Chunks without speech are skipped: Cohere writes long, repeated text for one.
 actor CohereTranscriptionService: TranscriptionServiceProtocol {
-    enum ServiceError: LocalizedError {
-        case notLoaded
-        case emptyAudio
-        case invalidConfiguration
-        case missingModelFile(String)
+    enum ModelError: LocalizedError {
         case unsupportedCacheShape([Int64])
         case unexpectedTensorShape(String)
 
         var errorDescription: String? {
             switch self {
-            case .notLoaded:
-                return "Cohere Transcribe is not loaded"
-            case .emptyAudio:
-                return "No audio captured"
-            case .invalidConfiguration:
-                return "The selected model files are incomplete"
-            case let .missingModelFile(path):
-                return "Required model file is missing: \(path)"
             case let .unsupportedCacheShape(shape):
                 return "The Cohere Transcribe decoder declares an unsupported cache shape \(shape)"
             case let .unexpectedTensorShape(detail):
@@ -40,10 +28,10 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
 
     func loadModel(config: RecognizerConfig) async throws {
         guard let encoderPath = config.encoderPath, let decoderPath = config.decoderPath else {
-            throw ServiceError.invalidConfiguration
+            throw CohereTranscribe.ServiceError.invalidConfiguration
         }
         for path in [config.tokensPath, encoderPath, decoderPath] where !FileManager.default.fileExists(atPath: path) {
-            throw ServiceError.missingModelFile(path)
+            throw CohereTranscribe.ServiceError.missingModelFile(path)
         }
 
         let vocabulary = try CohereVocabulary(contentsOf: config.tokensPath)
@@ -58,7 +46,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         // reference's max_length, which counts the prompt and the output.
         let selfCacheShape = try decoder.inputShape(named: "in_n_layer_self_k_cache")
         guard selfCacheShape.count == 5, selfCacheShape.allSatisfy({ $0 > 0 }), selfCacheShape[3] > Int64(promptIDs.count) else {
-            throw ServiceError.unsupportedCacheShape(selfCacheShape)
+            throw ModelError.unsupportedCacheShape(selfCacheShape)
         }
         let model = LoadedModel(
             encoder: try OrtSession(modelPath: encoderPath, intraOpThreads: config.numThreads),
@@ -99,71 +87,33 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         onProgress: @escaping @Sendable (TranscriptionProgress) -> Void
     ) async throws -> String {
         guard let model else {
-            throw ServiceError.notLoaded
+            throw CohereTranscribe.ServiceError.notLoaded
         }
-        guard !samples.isEmpty else {
-            throw ServiceError.emptyAudio
-        }
-
-        // Capture runs at the device's native rate (typically 48 kHz); the encoder's
-        // baked-in frontend assumes 16 kHz.
-        let audio = try AudioResampler.resample(samples, from: max(8_000, sampleRate), to: CohereTranscribe.sampleRate)
-        let allChunks = CohereTranscribe.chunker.split(audio)
-        let chunks = allChunks.filter { model.speechDetector.containsSpeech(Array(audio[$0])) }
-        if purpose.writesDecodeLog {
-            AppLogger.shared.log(
-                .info,
-                String(
-                    format: "cohere transcribe start duration=%.2fs chunks=%d skipped=%d",
-                    Double(audio.count) / Double(CohereTranscribe.sampleRate),
-                    chunks.count,
-                    allChunks.count - chunks.count
-                )
-            )
-        }
-
-        // A chunk can block for seconds on slower Macs; a dedicated queue keeps
-        // that off the cooperative pool. `model` is captured strongly, so an
-        // unload racing a decode only drops the actor's reference.
-        var texts: [String] = []
-        for (index, chunk) in chunks.enumerated() {
-            onProgress(TranscriptionProgress(chunk: index + 1, totalChunks: chunks.count))
-            let started = DispatchTime.now()
-            let seconds = Double(chunk.count) / Double(CohereTranscribe.sampleRate)
-            let decoded = try await Self.decode(Array(audio[chunk]), model: model)
+        return try await CohereTranscribe.transcribe(
+            samples,
+            sampleRate: sampleRate,
+            purpose: purpose,
+            language: model.language,
+            speechDetector: model.speechDetector,
+            onProgress: onProgress
+        ) { chunk in
+            // `model` is captured strongly, so an unload racing a decode only
+            // drops the actor's reference.
+            let decoded = try await Self.decode(chunk, model: model)
+            lastDecodeEnd = .now
             if decoded.search != .greedy {
                 AppLogger.shared.log(
                     .warning,
                     String(
                         format: "cohere chunk seconds=%.2f search=%@ tokens=%d: greedy text reached the token limit",
-                        seconds,
+                        Double(chunk.count) / Double(CohereTranscribe.sampleRate),
                         decoded.search.rawValue,
                         decoded.tokens.count
                     )
                 )
             }
-            texts.append(model.vocabulary.text(for: decoded.tokens))
-            if purpose.writesDecodeLog {
-                AppLogger.shared.log(
-                    .info,
-                    String(
-                        format: "cohere chunk done seconds=%.2f tokens=%d in %.2fs",
-                        seconds,
-                        decoded.tokens.count,
-                        Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e9
-                    )
-                )
-            }
+            return (model.vocabulary.text(for: decoded.tokens), decoded.tokens.count)
         }
-
-        if !chunks.isEmpty {
-            lastDecodeEnd = .now
-        }
-        let text = CohereTranscribe.joinChunkTexts(texts, language: model.language)
-        if purpose.writesDecodeLog {
-            AppLogger.shared.log(.info, "cohere transcribe done chars=\(text.count)")
-        }
-        return text
     }
 
     func unloadModel() async {
@@ -172,9 +122,10 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
     }
 
     /// macOS compresses or swaps out the weights that no decode has read for a
-    /// while, and the next decode waits until they are back. A dictation calls
-    /// this at key down, so that they come back while the user speaks.
-    func warmUp() async {
+    /// while, and the next decode waits until they are back. After 30 s without
+    /// a decode, the first call decodes a second of silence, so that the weights
+    /// come back while the user speaks; the calls after it do nothing.
+    func keepWarm() async {
         guard let model, lastDecodeEnd.map({ $0.duration(to: .now) >= Self.warmUpAfterIdle }) ?? true else {
             return
         }
@@ -184,6 +135,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
             _ = try await Self.decode(Self.warmupAudio, model: model)
             lastDecodeEnd = .now
             AppLogger.shared.log(.info, "cohere warm up in \(started.duration(to: .now))")
+        } catch is CancellationError {
+            // The recording ended before the warm-up decode finished.
         } catch {
             AppLogger.shared.log(.warning, "cohere warm up failed: \(error.localizedDescription)")
         }
@@ -204,6 +157,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         let speechDetector: SpeechDetecting
     }
 
+    /// A chunk can block for seconds on slower Macs; this queue keeps that off
+    /// the cooperative pool.
     private static let inferenceQueue = DispatchQueue(label: "dev.suniye.cohere-inference", qos: .userInitiated)
     private static let warmupAudio = [Float](repeating: 0, count: CohereTranscribe.sampleRate)
     private static let warmUpAfterIdle: Duration = .seconds(30)
@@ -263,7 +218,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         let cross = (keys: encoded[0], values: encoded[1])
         let crossShape = try cross.keys.shape
         guard crossShape.count == 5, crossShape[3] > 0 else {
-            throw ServiceError.unexpectedTensorShape("n_layer_cross_k \(crossShape)")
+            throw ModelError.unexpectedTensorShape("n_layer_cross_k \(crossShape)")
         }
         let tokenLimit = min(model.tokenBudget, CohereTranscribe.maxTokensPerEncoderFrame * Int(crossShape[3]))
         let emptyCache = SelfAttentionCache(
@@ -316,7 +271,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         let logits = outputs[0]
         let shape = try logits.shape
         guard shape.count == 3, shape[0] == 1, shape[1] == Int64(tokens.count), shape[2] > 0 else {
-            throw ServiceError.unexpectedTensorShape("logits \(shape)")
+            throw ModelError.unexpectedTensorShape("logits \(shape)")
         }
         let vocabularySize = Int(shape[2])
         let lastPosition = (tokens.count - 1) * vocabularySize ..< tokens.count * vocabularySize

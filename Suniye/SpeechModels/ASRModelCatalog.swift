@@ -12,6 +12,9 @@ enum ASRModelFamily: String, Codable {
     // Cohere Transcribe (Fast-Conformer encoder + autoregressive decoder). sherpa-onnx
     // cannot run this architecture, so it is routed to our own ONNX Runtime engine.
     case cohereTranscribe
+    // The same Cohere Transcribe models, exported for cohere-metal, which runs them on
+    // the Mac's GPU. Replaces `cohereTranscribe` where `CohereMetalSupport.isAvailable`.
+    case cohereTranscribeMetal
     // Qwen3-ASR (audio encoder + Qwen3 LLM) as GGUF, served by the bundled llama.cpp
     // helper; routed to its own engine.
     case qwen3ASR
@@ -29,7 +32,7 @@ enum ASRModelFamily: String, Codable {
         switch self {
         case .nemoTransducer, .moonshine, .senseVoice:
             return true
-        case .whisper, .appleSpeech, .cohereTranscribe, .qwen3ASR:
+        case .whisper, .appleSpeech, .cohereTranscribe, .cohereTranscribeMetal, .qwen3ASR:
             return false
         }
     }
@@ -192,7 +195,7 @@ struct ASRModelCatalogEntry: Identifiable, Equatable {
             return AppleSpeechSupport.isAvailable
         case .qwen3ASR:
             return LlamaServer.isSupportedHardware
-        case .nemoTransducer, .moonshine, .senseVoice, .whisper, .cohereTranscribe:
+        case .nemoTransducer, .moonshine, .senseVoice, .whisper, .cohereTranscribe, .cohereTranscribeMetal:
             return true
         }
     }
@@ -411,63 +414,8 @@ enum ASRModelCatalog {
             directoryName: "sherpa-onnx-whisper-large-v3",
             filePrefix: "large-v3"
         ),
-        ASRModelCatalogEntry(
-            id: .cohereTranscribe2,
-            displayName: "Cohere Transcribe 2",
-            description: "Cohere's 2-billion-parameter model, among the most accurate here. It is about 2× slower than Parakeet and uses about 4 GB of memory while loaded. Choose it when accuracy matters more than speed.",
-            family: .cohereTranscribe,
-            badges: [.bestQuality, .multilingual],
-            languageSummary: "14 languages, follows your system language",
-            speedLabel: "Slower",
-            qualityLabel: "Highest",
-            estimatedSizeBytes: 2_193_927_491,
-            downloadSource: .remoteFiles([
-                suniyeModelsFile(cohereTranscribe2Release, "tokens.txt", bytes: 207_432, sha256: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"),
-                suniyeModelsFile(cohereTranscribe2Release, "encoder.int8.onnx", bytes: 3_408_746, sha256: "81acf11e91f105c95d3eacc9aa7bb2e0f1215a8df17aa56471729569ca0d6a53"),
-                suniyeModelsFile(cohereTranscribe2Release, "decoder.int8.onnx", bytes: 151_551_889, sha256: "8aea04cb7e87428af1f072ae7dc3d1b6e6186988af27e2c6479e0af1bcd1ad97"),
-                suniyeModelsFile(cohereTranscribe2Release, "encoder.int8.onnx.data0", bytes: 1_897_791_488, sha256: "f2fdd0818871ab1c87d6f91ed45964b77cc50daecab434fc512dcecd402c7049"),
-                suniyeModelsFile(cohereTranscribe2Release, "encoder.int8.onnx.data1", bytes: 140_967_936, sha256: "ee9d4bbc2f65c694541f84e1a5ab315c08173b2f74bc2d5b1743cec9051b22a4")
-            ]),
-            directoryName: "cohere-transcribe-2.0-onnx-int8",
-            recognizerModelType: "",
-            languageHint: "",
-            taskHint: "transcribe",
-            useInverseTextNormalization: false,
-            manifest: ASRModelFileManifest(
-                tokens: "tokens.txt",
-                encoder: "encoder.int8.onnx",
-                decoder: "decoder.int8.onnx",
-                sidecars: ["encoder.int8.onnx.data0", "encoder.int8.onnx.data1"]
-            )
-        ),
-        ASRModelCatalogEntry(
-            id: .cohereTranscribe2Nano,
-            displayName: "Cohere Transcribe 2 Nano",
-            description: "The small version of Cohere Transcribe 2. It is as fast as Parakeet, more accurate in English, and uses about 1.2 GB of memory while loaded.",
-            family: .cohereTranscribe,
-            badges: [.balanced, .multilingual],
-            languageSummary: "14 languages, follows your system language",
-            speedLabel: "Balanced",
-            qualityLabel: "Best",
-            estimatedSizeBytes: 486_372_806,
-            downloadSource: .remoteFiles([
-                suniyeModelsFile(cohereTranscribe2NanoRelease, "tokens.txt", bytes: 207_432, sha256: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"),
-                suniyeModelsFile(cohereTranscribe2NanoRelease, "encoder.int8.onnx", bytes: 1_634_191, sha256: "3f4d235336bee01cbbf83ed4980ed3ab2e2e629fd2353066a5b77c7fd2cb5180"),
-                suniyeModelsFile(cohereTranscribe2NanoRelease, "decoder.int8.onnx", bytes: 92_560_367, sha256: "77eb0fdd3817ea24a2cd43f272f495651cccc2fd2d7949575001227ce11ab4ee"),
-                suniyeModelsFile(cohereTranscribe2NanoRelease, "encoder.int8.onnx.data0", bytes: 391_970_816, sha256: "e6f2701d1beab1784e13a0bae0aa17a00c93130fa4ad30e6b2d675985ec7fed9")
-            ]),
-            directoryName: "cohere-transcribe-2.0-nano-onnx-int8",
-            recognizerModelType: "",
-            languageHint: "",
-            taskHint: "transcribe",
-            useInverseTextNormalization: false,
-            manifest: ASRModelFileManifest(
-                tokens: "tokens.txt",
-                encoder: "encoder.int8.onnx",
-                decoder: "decoder.int8.onnx",
-                sidecars: ["encoder.int8.onnx.data0"]
-            )
-        ),
+        CohereMetalSupport.isAvailable ? cohereTranscribe2OnGPU : cohereTranscribe2,
+        CohereMetalSupport.isAvailable ? cohereTranscribe2NanoOnGPU : cohereTranscribe2Nano,
         ASRModelCatalogEntry(
             id: .qwen3ASR17B,
             displayName: "Qwen3-ASR 1.7B",
@@ -508,18 +456,149 @@ enum ASRModelCatalog {
         URL(string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/\(assetName)")!
     }
 
-    private static let cohereTranscribe2Release = "cohere-transcribe-2.0-int8-48365bd7-r1"
-    private static let cohereTranscribe2NanoRelease = "cohere-transcribe-2.0-nano-int8-5c711e69-r1"
+    private static let cohereTranscribe2 = cohereEntry(
+        id: .cohereTranscribe2,
+        displayName: "Cohere Transcribe 2",
+        description: "Cohere's 2-billion-parameter model, among the most accurate here. It is about 2× slower than Parakeet and uses about 4 GB of memory while loaded. Choose it when accuracy matters more than speed.",
+        family: .cohereTranscribe,
+        badges: [.bestQuality, .multilingual],
+        speedLabel: "Slower",
+        qualityLabel: "Highest",
+        estimatedSizeBytes: 2_193_927_491,
+        files: [
+            suniyeModelsFile(cohereTranscribe2Files, "tokens.txt", bytes: 207_432, sha256: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"),
+            suniyeModelsFile(cohereTranscribe2Files, "encoder.int8.onnx", bytes: 3_408_746, sha256: "81acf11e91f105c95d3eacc9aa7bb2e0f1215a8df17aa56471729569ca0d6a53"),
+            suniyeModelsFile(cohereTranscribe2Files, "decoder.int8.onnx", bytes: 151_551_889, sha256: "8aea04cb7e87428af1f072ae7dc3d1b6e6186988af27e2c6479e0af1bcd1ad97"),
+            suniyeModelsFile(cohereTranscribe2Files, "encoder.int8.onnx.data0", bytes: 1_897_791_488, sha256: "f2fdd0818871ab1c87d6f91ed45964b77cc50daecab434fc512dcecd402c7049"),
+            suniyeModelsFile(cohereTranscribe2Files, "encoder.int8.onnx.data1", bytes: 140_967_936, sha256: "ee9d4bbc2f65c694541f84e1a5ab315c08173b2f74bc2d5b1743cec9051b22a4")
+        ],
+        directoryName: "cohere-transcribe-2.0-onnx-int8",
+        manifest: ASRModelFileManifest(
+            tokens: "tokens.txt",
+            encoder: "encoder.int8.onnx",
+            decoder: "decoder.int8.onnx",
+            sidecars: ["encoder.int8.onnx.data0", "encoder.int8.onnx.data1"]
+        )
+    )
 
-    /// Suniye's int8 ONNX conversion of a Cohere Transcribe 2 checkpoint
-    /// (scripts/cohere_transcribe_export). A release never changes, so the files
-    /// behind the hashes cannot move under us.
-    private static func suniyeModelsFile(_ release: String, _ name: String, bytes: Int64, sha256: String) -> ASRModelRemoteFile {
+    private static let cohereTranscribe2Nano = cohereEntry(
+        id: .cohereTranscribe2Nano,
+        displayName: "Cohere Transcribe 2 Nano",
+        description: "The small version of Cohere Transcribe 2. It is as fast as Parakeet, more accurate in English, and uses about 1.2 GB of memory while loaded.",
+        family: .cohereTranscribe,
+        badges: [.balanced, .multilingual],
+        speedLabel: "Balanced",
+        qualityLabel: "Best",
+        estimatedSizeBytes: 486_372_806,
+        files: [
+            suniyeModelsFile(cohereTranscribe2NanoFiles, "tokens.txt", bytes: 207_432, sha256: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"),
+            suniyeModelsFile(cohereTranscribe2NanoFiles, "encoder.int8.onnx", bytes: 1_634_191, sha256: "3f4d235336bee01cbbf83ed4980ed3ab2e2e629fd2353066a5b77c7fd2cb5180"),
+            suniyeModelsFile(cohereTranscribe2NanoFiles, "decoder.int8.onnx", bytes: 92_560_367, sha256: "77eb0fdd3817ea24a2cd43f272f495651cccc2fd2d7949575001227ce11ab4ee"),
+            suniyeModelsFile(cohereTranscribe2NanoFiles, "encoder.int8.onnx.data0", bytes: 391_970_816, sha256: "e6f2701d1beab1784e13a0bae0aa17a00c93130fa4ad30e6b2d675985ec7fed9")
+        ],
+        directoryName: "cohere-transcribe-2.0-nano-onnx-int8",
+        manifest: ASRModelFileManifest(
+            tokens: "tokens.txt",
+            encoder: "encoder.int8.onnx",
+            decoder: "decoder.int8.onnx",
+            sidecars: ["encoder.int8.onnx.data0"]
+        )
+    )
+
+    private static let cohereTranscribe2OnGPU = cohereEntry(
+        id: .cohereTranscribe2,
+        displayName: "Cohere Transcribe 2",
+        description: "Cohere's 2-billion-parameter model, among the most accurate here. It runs on your Mac's GPU.",
+        family: .cohereTranscribeMetal,
+        badges: [.bestQuality, .multilingual],
+        speedLabel: "Balanced",
+        qualityLabel: "Highest",
+        estimatedSizeBytes: 2_200_751_272,
+        files: [
+            suniyeModelsFile(cohereTranscribe2GPUFiles, "index.json", bytes: 176_715, sha256: "b22d92c6a1ead450c4023e902a03ebbe71a86d80ff8f600fdd2bacc9ebe0f8db"),
+            suniyeModelsFile(cohereTranscribe2GPUFiles, "vocab.json", bytes: 170_589, sha256: "71fdbd5e26b07d5310d59ab46e3dda6e2bc9f143e9ed21a4c47b14ab1604517e"),
+            suniyeModelsFile(cohereTranscribe2GPUFiles, "weights.bin", bytes: 2_200_403_968, sha256: "d41b964af96ea417d3314201cd0508470ccbb2113db6c526f87b5526dabb8ea8")
+        ],
+        directoryName: "cohere-transcribe-2.0-metal-q8",
+        manifest: cohereMetalManifest
+    )
+
+    private static let cohereTranscribe2NanoOnGPU = cohereEntry(
+        id: .cohereTranscribe2Nano,
+        displayName: "Cohere Transcribe 2 Nano",
+        description: "The small version of Cohere Transcribe 2. It runs on your Mac's GPU and is more accurate than Parakeet in English.",
+        family: .cohereTranscribeMetal,
+        badges: [.fast, .multilingual],
+        speedLabel: "Fast",
+        qualityLabel: "Best",
+        estimatedSizeBytes: 513_722_007,
+        files: [
+            suniyeModelsFile(cohereTranscribe2NanoGPUFiles, "index.json", bytes: 93_242, sha256: "4c2ceed56c5cab0450c5d59cef5cd7e1a35548027b1ea4a29993f41ffb3fca70"),
+            suniyeModelsFile(cohereTranscribe2NanoGPUFiles, "vocab.json", bytes: 170_589, sha256: "71fdbd5e26b07d5310d59ab46e3dda6e2bc9f143e9ed21a4c47b14ab1604517e"),
+            suniyeModelsFile(cohereTranscribe2NanoGPUFiles, "weights.bin", bytes: 513_458_176, sha256: "0d252be1eeaaeaea032457023511e88ed053184cd8dd44a7c508f72a9303a018")
+        ],
+        directoryName: "cohere-transcribe-2.0-nano-metal-q8",
+        manifest: cohereMetalManifest
+    )
+
+    /// cohere-metal loads a folder: `index.json` lists the tensors in `weights.bin`,
+    /// and `vocab.json` holds the vocabulary.
+    private static let cohereMetalManifest = ASRModelFileManifest(
+        tokens: "vocab.json",
+        model: "weights.bin",
+        sidecars: ["index.json"]
+    )
+
+    /// Suniye's int8 ONNX conversions of the Cohere Transcribe 2 checkpoints
+    /// (scripts/cohere_transcribe_export). A GitHub release never changes, so the
+    /// files behind the hashes cannot move under us.
+    private static let cohereTranscribe2Files = URL(string: "https://github.com/kishanhitk/suniye-models/releases/download/cohere-transcribe-2.0-int8-48365bd7-r1")!
+    private static let cohereTranscribe2NanoFiles = URL(string: "https://github.com/kishanhitk/suniye-models/releases/download/cohere-transcribe-2.0-nano-int8-5c711e69-r1")!
+    /// Suniye's cohere-metal exports (8-bit encoder and decoder) of the same
+    /// checkpoints. The bucket locks every object, so the files behind the hashes
+    /// cannot move under us.
+    private static let cohereTranscribe2GPUFiles = URL(string: "https://models.suniye.app/cohere-transcribe-2.0-metal-q8-48365bd7-r1")!
+    private static let cohereTranscribe2NanoGPUFiles = URL(string: "https://models.suniye.app/cohere-transcribe-2.0-nano-metal-q8-5c711e69-r1")!
+
+    private static func suniyeModelsFile(_ release: URL, _ name: String, bytes: Int64, sha256: String) -> ASRModelRemoteFile {
         ASRModelRemoteFile(
-            remoteURL: URL(string: "https://github.com/kishanhitk/suniye-models/releases/download/\(release)/\(name)")!,
+            remoteURL: release.appendingPathComponent(name),
             destinationRelativePath: name,
             expectedSizeBytes: bytes,
             sha256: sha256
+        )
+    }
+
+    private static func cohereEntry(
+        id: ASRModelID,
+        displayName: String,
+        description: String,
+        family: ASRModelFamily,
+        badges: [ASRModelBadge],
+        speedLabel: String,
+        qualityLabel: String,
+        estimatedSizeBytes: Int64,
+        files: [ASRModelRemoteFile],
+        directoryName: String,
+        manifest: ASRModelFileManifest
+    ) -> ASRModelCatalogEntry {
+        ASRModelCatalogEntry(
+            id: id,
+            displayName: displayName,
+            description: description,
+            family: family,
+            badges: badges,
+            languageSummary: "14 languages, follows your system language",
+            speedLabel: speedLabel,
+            qualityLabel: qualityLabel,
+            estimatedSizeBytes: estimatedSizeBytes,
+            downloadSource: .remoteFiles(files),
+            directoryName: directoryName,
+            recognizerModelType: "",
+            languageHint: "",
+            taskHint: "transcribe",
+            useInverseTextNormalization: false,
+            manifest: manifest
         )
     }
 

@@ -2,14 +2,15 @@
 # Dictates a recorded clip into Suniye with one speech model, through the real
 # microphone, and prints the transcript.
 #
-#   scripts/e2e_dictation.sh <model ID> <clip> [app]
+#   [E2E_IDLE_SECONDS=<seconds>] scripts/e2e_dictation.sh <model ID> <clip> [app]
 #
 # The app (default ~/Applications/Suniye.app) loads the model, and downloads
-# it when it is missing. It records 8 s while the clip plays on the speakers,
-# so the clip must be shorter than 7 s. Then it logs the transcript before
-# Magic Format and quits. It stores the previous model choice again before it
-# records. Like any dictation, the run adds an item to the history. The text on
-# the clipboard is put back at the end.
+# it when it is missing. With E2E_IDLE_SECONDS, it then stays idle that long, to
+# measure the first dictation after an idle time. It records 8 s while the clip
+# plays on the speakers, so the clip must be shorter than 7 s. Then it logs the
+# transcript before Magic Format and quits. It stores the previous model choice
+# again before it records. Like any dictation, the run adds an item to the
+# history. The text on the clipboard is put back at the end.
 set -euo pipefail
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
@@ -21,6 +22,12 @@ MODEL_ID="$1"
 CLIP="$2"
 APP_PATH="${3:-${HOME}/Applications/Suniye.app}"
 LOG_FILE="${HOME}/Library/Application Support/Suniye/logs/app.log"
+IDLE_SECONDS="${E2E_IDLE_SECONDS:-0}"
+if [[ ! "${IDLE_SECONDS}" =~ ^[0-9]+$ ]]; then
+  echo "E2E_IDLE_SECONDS must be a whole number of seconds" >&2
+  exit 1
+fi
+IDLE_SECONDS=$((10#${IDLE_SECONDS}))
 
 if [[ ! -f "${CLIP}" ]]; then
   echo "Clip not found: ${CLIP}" >&2
@@ -86,12 +93,12 @@ fail() {
   exit 1
 }
 
-"${BIN_PATH}" "--e2e-dictation=${MODEL_ID}" >/dev/null 2>&1 &
+"${BIN_PATH}" "--e2e-dictation=${MODEL_ID}" "--e2e-dictation-idle=${IDLE_SECONDS}" >/dev/null 2>&1 &
 app_pid=$!
 
 wait_for_log "e2e dictation start model=${MODEL_ID}" 30 || fail "The app did not start the run: it has no --e2e-dictation hook, or it quit."
 # A missing model downloads first, which can take many minutes.
-wait_for_log "e2e dictation recording model=${MODEL_ID}" 1800 || fail "The app did not record. The log lines follow."
+wait_for_log "e2e dictation recording model=${MODEL_ID}" $((1800 + IDLE_SECONDS)) || fail "The app did not record. The log lines follow."
 afplay "${CLIP}"
 wait_for_log "e2e dictation result" 300 || fail "The app logged no transcript."
 

@@ -114,13 +114,14 @@ protocol TranscriptionServiceProtocol {
         onProgress: @escaping @Sendable (TranscriptionProgress) -> Void
     ) async throws -> String
     func unloadModel() async
-    /// Touches the loaded model's memory, so that the next decode does not
-    /// wait for the pages that macOS took back while the app was idle.
-    func warmUp() async
+    /// Called again and again while a dictation records, so that the decodes
+    /// during and after it do not wait for a model that went cold while the app
+    /// was idle. Each engine decides what a call does; most do nothing.
+    func keepWarm() async
 }
 
 extension TranscriptionServiceProtocol {
-    func warmUp() async {}
+    func keepWarm() async {}
 
     func transcribe(samples: [Float], sampleRate: Int, purpose: TranscriptionPurpose = .final) async throws -> String {
         try await transcribe(samples: samples, sampleRate: sampleRate, purpose: purpose) { _ in }
@@ -443,7 +444,7 @@ actor TranscriptionService: TranscriptionServiceProtocol {
                 provider: "cpu",
                 debug: 0
             )
-        case .appleSpeech, .cohereTranscribe, .qwen3ASR:
+        case .appleSpeech, .cohereTranscribe, .cohereTranscribeMetal, .qwen3ASR:
             // Not sherpa-onnx models; each is handled by its own engine and must never
             // reach this recognizer.
             throw ServiceError.invalidRecognizerConfiguration
@@ -474,7 +475,7 @@ actor TranscriptionService: TranscriptionServiceProtocol {
             paths.append(contentsOf: [config.modelPath].compactMap { $0 })
         case .whisper:
             paths.append(contentsOf: [config.encoderPath, config.decoderPath].compactMap { $0 })
-        case .appleSpeech, .cohereTranscribe, .qwen3ASR:
+        case .appleSpeech, .cohereTranscribe, .cohereTranscribeMetal, .qwen3ASR:
             // Other engines' families must never reach this sherpa-only path; reject
             // them the same way makeRecognizerConfig does rather than validating paths
             // for a recognizer that cannot be built.

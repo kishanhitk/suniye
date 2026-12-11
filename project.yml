@@ -15,6 +15,10 @@ packages:
     exactVersion: 1.8.2
   SuniyeControl:
     path: SuniyeControl
+  # Suniye's fork. THIRD_PARTY_NOTICES.md lists its changes.
+  CohereMetal:
+    url: https://github.com/kishanhitk/cohere-metal
+    revision: 5f97cd2e65839dbbebe52ef099fb23c096d7fcfb
 schemes:
   Suniye:
     build:
@@ -100,6 +104,8 @@ targets:
         product: MarkdownEngine
       - package: SuniyeControl
         product: SuniyeControl
+      - package: CohereMetal
+        product: CohereMetal
       # The suniye command line tool ships inside the app, in Contents/Helpers.
       - target: SuniyeCLI
         embed: true

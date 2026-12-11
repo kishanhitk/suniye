@@ -25,6 +25,12 @@ Suniye depends on third-party software and model artifacts.
   - Pinned by: `project.yml` (revision `c80c69c58c313a39d1a9273878032c0cbf43ad0c`, the `MarkdownEngine` product only)
   - Used for: the Markdown editor of a meeting summary
   - SwiftMath (MIT, https://github.com/mgriebling/SwiftMath) resolves in `Package.resolved` as a dependency of the engine's opt-in `MarkdownEngineLatex` product. The app does not build or link it.
+- cohere-metal (MIT, Copyright (c) 2026 Bradley Farquharson), from a fork
+  - Upstream: https://github.com/BradleyFarquharson/cohere-metal
+  - Fork: https://github.com/kishanhitk/cohere-metal, branch `suniye`
+  - Change: nine commits on upstream `03ee5b8`. The beam search runs on an 8-bit output layer, takes a token cap and a cancel check, can build its state before the first search, prefers a text that reached the end token, and reports its token count and whether it reached the end token. The package also links in apps that support macOS 14 (the engine itself still needs macOS 26), and keeps its shader sources in a folder, so that Xcode copies them and does not compile them.
+  - Pinned by: `project.yml` (revision `5f97cd2e65839dbbebe52ef099fb23c096d7fcfb`, the `CohereMetal` product only)
+  - Used for: the Cohere Transcribe engine on the GPU, on Macs with an M3 or later and macOS 26 or later
 - Sparkle 2.9.2 (MIT)
   - Source: https://github.com/sparkle-project/Sparkle
   - Pinned by: `project.yml` (exact version)
@@ -41,6 +47,11 @@ Suniye depends on third-party software and model artifacts.
   - https://github.com/kishanhitk/suniye-models/releases/tag/cohere-transcribe-2.0-int8-48365bd7-r1
   - https://github.com/kishanhitk/suniye-models/releases/tag/cohere-transcribe-2.0-nano-int8-5c711e69-r1
   - Converted by: `scripts/cohere_transcribe_export`. Each release holds the Apache-2.0 LICENSE and a NOTICE that lists the changes.
+- Model: `cohere-transcribe-2.0-metal-q8` and `cohere-transcribe-2.0-nano-metal-q8` (the same checkpoints, Apache-2.0), used in place of the ONNX files where the GPU engine runs
+- Download source: https://models.suniye.app (Cloudflare R2, objects locked against change and deletion)
+  - https://models.suniye.app/cohere-transcribe-2.0-metal-q8-48365bd7-r1/
+  - https://models.suniye.app/cohere-transcribe-2.0-nano-metal-q8-5c711e69-r1/
+  - Converted by: `tools/export.py` of the cohere-metal fork at the pinned revision, with 8-bit encoder and decoder weights. Each release holds the Apache-2.0 LICENSE, a NOTICE that lists the changes, and SHA256SUMS.
 - Installed by: in-app downloader (opt-in)
 - Expected SHA-256: see `ASRModelCatalog.swift` (`suniyeModelsFile`), one per file
 - Model: `qwen3-asr-1.7b-q8_0-gguf` (Qwen3-ASR 1.7B, Apache-2.0)
