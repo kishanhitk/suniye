@@ -3,15 +3,15 @@ import Foundation
 /// Routes `TranscriptionServiceProtocol` calls to the appropriate engine based on the
 /// loaded model's family: sherpa-onnx for the downloaded ONNX families, Apple's
 /// `SpeechAnalyzer` for the system-managed `appleSpeech` family, our own ONNX
-/// Runtime engine for `cohereTranscribe`, and the bundled llama.cpp helper for
-/// `qwen3ASR`.
+/// Runtime engine for `cohereTranscribe`, cohere-metal on the GPU for
+/// `cohereTranscribeMetal`, and the bundled llama.cpp helper for `qwen3ASR`.
 ///
 /// `AppState` talks to this as a single service, so OS-gating and engine selection stay
 /// localized here rather than spreading through the app.
 ///
 /// A clip without speech never reaches an engine: engines write text for noise.
-/// A final clip then throws `NoSpeechDetected`; a partial or meeting one gives
-/// no text.
+/// A final clip then throws `NoSpeechDetected`; a clip of any other purpose
+/// gives no text.
 /// Only a `.probe` skips that check.
 actor RoutingTranscriptionService: TranscriptionServiceProtocol {
     enum RoutingError: LocalizedError {
@@ -29,12 +29,14 @@ actor RoutingTranscriptionService: TranscriptionServiceProtocol {
         case sherpa
         case apple
         case cohere
+        case cohereMetal
         case qwen3
     }
 
     private let sherpaService = TranscriptionService()
     private let appleService = RoutingTranscriptionService.makeAppleServiceIfSupported()
     private let cohereService = CohereTranscriptionService()
+    private let cohereMetalService = CohereMetalTranscriptionService()
     private let qwen3Service = Qwen3ASRTranscriptionService()
     private var active: (engine: Engine, speechDetector: SpeechDetecting)?
 
@@ -97,6 +99,12 @@ actor RoutingTranscriptionService: TranscriptionServiceProtocol {
         active = nil
     }
 
+    func keepWarm() async {
+        if let engine = active?.engine, let service = service(for: engine) {
+            await service.keepWarm()
+        }
+    }
+
     func warmUp() async {
         if let engine = active?.engine, let service = service(for: engine) {
             await service.warmUp()
@@ -109,6 +117,8 @@ actor RoutingTranscriptionService: TranscriptionServiceProtocol {
             return .apple
         case .cohereTranscribe:
             return .cohere
+        case .cohereTranscribeMetal:
+            return .cohereMetal
         case .qwen3ASR:
             return .qwen3
         case .nemoTransducer, .moonshine, .senseVoice, .whisper:
@@ -124,6 +134,8 @@ actor RoutingTranscriptionService: TranscriptionServiceProtocol {
             return appleService
         case .cohere:
             return cohereService
+        case .cohereMetal:
+            return cohereMetalService
         case .qwen3:
             return qwen3Service
         }

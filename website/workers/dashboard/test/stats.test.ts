@@ -471,6 +471,7 @@ describe("buildStats", () => {
       if (q.includes("'meeting_summarized'") && q.includes("blob15 = 'failed'")) return [{ first: "chatgpt", second: "plan_limit", value: 1 }];
       if (q.includes("'meeting_summarized'") && q.includes("AS first")) return [{ first: "local_model", second: "done", value: 5 }];
       if (q.includes("'meeting_played'")) return [{ value: 7 }];
+      if (q.includes("'dictation_completed'") && q.includes("blob15 != ''")) return [{ label: "reused", value: 8 }, { label: "decoded", value: 2 }];
       if (q.includes("'model_download'") && q.includes("AS p50")) return [{ label: "cohereTranscribe2", p50: 90_000, p95: 240_000, value: 3 }];
       if (q.includes("'model_download'") && q.includes("AS first")) {
         return [
@@ -507,6 +508,7 @@ describe("buildStats", () => {
       { model: "cohereTranscribe2Nano", started: 1, completed: 0, failed: 0, canceled: 0, completedMs: { stage: "cohereTranscribe2Nano", p50: 0, p95: 0 } },
     ]);
     expect(queries.filter((q) => q.includes("'model_download'")).every((q) => q.includes("blob16 = 'asr'"))).toBe(true);
+    expect(stats.speechModels.pauseDecodes).toEqual([{ label: "reused", value: 8 }, { label: "decoded", value: 2 }]);
   });
 
   test("assembles the live transcript panel from live recordings only", async () => {

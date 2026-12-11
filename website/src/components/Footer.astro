@@ -1,39 +1,96 @@
 ---
-// Was duplicated per-page with a slightly different link set on each. Extracted
-// once a fourth page (privacy) needed one and a fifth (blog) was about to.
-import { GITHUB_ISSUES_URL, GITHUB_URL } from "../lib/site";
+import { GITHUB_ISSUES_URL, GITHUB_URL, SITE_TAGLINE } from "../lib/site";
 
 interface Props {
   current?: "/" | "/about" | "/contact" | "/changelog" | "/privacy" | "/blogs";
 }
 const { current } = Astro.props;
 
-const links = [
-  { href: "/", label: "Home" },
-  { href: "/about", label: "About" },
-  { href: "/blogs", label: "Blog" },
-  { href: "/changelog", label: "Changelog" },
-  { href: "/privacy", label: "Privacy" },
-  { href: "/contact", label: "Contact" },
-].filter((l) => l.href !== current);
+const isExternal = (href: string) => href.startsWith("https://");
+
+interface FooterLink {
+  href: string;
+  label: string;
+  track?: string;
+}
+
+const columns: { heading: string; links: FooterLink[] }[] = [
+  {
+    heading: "Product",
+    links: [
+      { href: "/", label: "Home" },
+      { href: "/changelog", label: "Changelog" },
+      { href: "/privacy", label: "Privacy" },
+    ],
+  },
+  {
+    heading: "Project",
+    links: [
+      { href: "/about", label: "About" },
+      { href: "/blogs", label: "Blog" },
+      { href: GITHUB_URL, label: "GitHub", track: "outbound_click:github" },
+    ],
+  },
+  {
+    heading: "Support",
+    links: [
+      { href: "/contact", label: "Contact" },
+      { href: GITHUB_ISSUES_URL, label: "Issues" },
+    ],
+  },
+];
 ---
 
-<footer class="border-t border-border/60 py-10">
-  <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 md:flex-row">
-    <div class="flex items-center gap-2.5">
-      <img src="/suniye-icon.png" alt="" class="h-5 w-5 rounded-[3px]" />
-      <span class="text-sm text-muted">Suniye &middot; MIT License</span>
+<footer class="border-t border-border bg-bg">
+  <div class="mx-auto max-w-6xl px-6 pt-14 md:pt-18">
+    <div class="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
+      <div class="flex max-w-sm flex-col gap-4">
+        <a href="/" class="flex items-center gap-2.5 self-start text-ink">
+          <img src="/suniye-icon.png" alt="" class="h-7 w-7 rounded-[5px]" />
+          <span class="font-display text-[22px] tracking-tight">Suniye</span>
+        </a>
+        <p class="text-base text-ink/75">{SITE_TAGLINE}</p>
+      </div>
+      <nav aria-label="Footer" class="grid grid-cols-3 gap-x-8 text-sm sm:gap-x-18">
+        {columns.map(({ heading, links }) => (
+          <div class="flex flex-col gap-3">
+            <h2 class="font-medium text-ink">{heading}</h2>
+            <ul class="flex flex-col gap-3">
+              {links.map((l) => (
+                <li>
+                  <a
+                    href={l.href}
+                    target={isExternal(l.href) ? "_blank" : undefined}
+                    rel={isExternal(l.href) ? "noopener" : undefined}
+                    data-track={l.track}
+                    aria-current={l.href === current ? "page" : undefined}
+                    class="text-ink/75 transition-colors hover:text-ink aria-[current=page]:text-ink"
+                  >
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
     </div>
-    <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted">
-      {links.map((l) => (
-        <a href={l.href} class="transition-colors hover:text-ink">{l.label}</a>
-      ))}
-      <a href={GITHUB_URL} target="_blank" rel="noopener" data-track="outbound_click:github" class="transition-colors hover:text-ink">
-        GitHub
-      </a>
-      <a href={GITHUB_ISSUES_URL} target="_blank" rel="noopener" class="transition-colors hover:text-ink">
-        Issues
-      </a>
-    </div>
+    <p class="mt-12 border-t border-border pt-5 text-[13px] text-ink/75 md:mt-14">Suniye &middot; MIT License</p>
   </div>
+  <img src="/footer-scene.svg" alt="" width="1600" height="440" loading="lazy" decoding="async" class="footer-scene" />
 </footer>
+
+<style>
+  /* The scene is 1600:440. From 800 px wide the box has that ratio, so the
+     whole scene shows. Narrower, the box stays 220 px tall and object-fit
+     crops only the sides, leaning right so a 390 px phone still shows the
+     whole sun. The top is never cropped. */
+  .footer-scene {
+    display: block;
+    width: 100%;
+    height: max(220px, 27.5vw);
+    margin-top: 2rem;
+    object-fit: cover;
+    object-position: 75% 100%;
+  }
+</style>

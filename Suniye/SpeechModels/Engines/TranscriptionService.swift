@@ -64,8 +64,12 @@ enum TranscriptionPurpose: String {
     /// One chunk of a meeting transcript: decoded like `.final`, but a chunk
     /// with no speech gives empty text.
     case meeting
+    /// The audio of a dictation up to a pause, while the shortcut is still
+    /// held. The dictation can use it as its final text, so it is decoded like
+    /// `.final`, but it writes no log line and a clip with no speech gives empty text.
+    case pause
 
-    /// Partial and meeting decodes run hundreds of times in one session, and
+    /// Partial, meeting and pause decodes run many times in one session, and
     /// AppLogger keeps every level, so they write no per-decode log line.
     /// Their callers log the failures.
     var writesDecodeLog: Bool {
@@ -84,7 +88,7 @@ enum TranscriptionPurpose: String {
 
     /// A partial has more audio coming, so it gets no trailing silence.
     var padsTrailingSilence: Bool {
-        self == .final || self == .meeting
+        self == .final || self == .meeting || self == .pause
     }
 }
 
@@ -114,12 +118,18 @@ protocol TranscriptionServiceProtocol {
         onProgress: @escaping @Sendable (TranscriptionProgress) -> Void
     ) async throws -> String
     func unloadModel() async
+    /// Called again and again while a dictation records, so that the decodes
+    /// during and after it do not wait for a model that went cold while the app
+    /// was idle. Each engine decides what a call does; most do nothing.
+    func keepWarm() async
     /// Touches the loaded model's memory, so that the next decode does not
     /// wait for the pages that macOS took back while another model ran.
     func warmUp() async
 }
 
 extension TranscriptionServiceProtocol {
+    func keepWarm() async {}
+
     /// Engines whose model is not in the app's memory have nothing to warm.
     func warmUp() async {}
 
@@ -452,7 +462,7 @@ actor TranscriptionService: TranscriptionServiceProtocol {
                 provider: "cpu",
                 debug: 0
             )
-        case .appleSpeech, .cohereTranscribe, .qwen3ASR:
+        case .appleSpeech, .cohereTranscribe, .cohereTranscribeMetal, .qwen3ASR:
             // Not sherpa-onnx models; each is handled by its own engine and must never
             // reach this recognizer.
             throw ServiceError.invalidRecognizerConfiguration
@@ -483,7 +493,7 @@ actor TranscriptionService: TranscriptionServiceProtocol {
             paths.append(contentsOf: [config.modelPath].compactMap { $0 })
         case .whisper:
             paths.append(contentsOf: [config.encoderPath, config.decoderPath].compactMap { $0 })
-        case .appleSpeech, .cohereTranscribe, .qwen3ASR:
+        case .appleSpeech, .cohereTranscribe, .cohereTranscribeMetal, .qwen3ASR:
             // Other engines' families must never reach this sherpa-only path; reject
             // them the same way makeRecognizerConfig does rather than validating paths
             // for a recognizer that cannot be built.

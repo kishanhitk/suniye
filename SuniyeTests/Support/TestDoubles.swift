@@ -71,11 +71,20 @@ final class StubAppUpdateController: AppUpdateControllerProtocol {
     }
 }
 
-/// A speech engine that hears what the test sets.
+/// A speech engine that hears what the test sets: each decode takes the next
+/// of `answers`, and `transcribeResult` when none is left.
 @MainActor
 final class StubTranscriptionService: TranscriptionServiceProtocol {
     var transcribeResult: Result<String, Error> = .success("")
+    var answers: [String] = []
     private(set) var loadedConfigs: [RecognizerConfig] = []
+    /// The purpose of each decode, oldest first.
+    private(set) var decodes: [TranscriptionPurpose] = []
+    /// The seconds of audio of each decode, oldest first.
+    private(set) var decodedSeconds: [Double] = []
+    private(set) var keepWarmCount = 0
+    /// When set, each `.final` decode waits until the gate opens.
+    var finalDecodeGate: AsyncGate?
 
     nonisolated init() {}
 
@@ -89,18 +98,33 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
         purpose: TranscriptionPurpose,
         onProgress: @escaping @Sendable (TranscriptionProgress) -> Void
     ) async throws -> String {
-        try transcribeResult.get()
+        decodes.append(purpose)
+        decodedSeconds.append(Double(samples.count) / Double(sampleRate))
+        if purpose == .final, let finalDecodeGate {
+            await finalDecodeGate.wait()
+        }
+        guard answers.isEmpty else {
+            return answers.removeFirst()
+        }
+        return try transcribeResult.get()
     }
 
     func unloadModel() async {}
+
+    func keepWarm() async {
+        keepWarmCount += 1
+    }
 }
 
 /// The microphone: it records what the test puts in `stopCaptureResult`,
-/// a tenth of a second of sound unless the test sets other audio.
+/// a tenth of a second of sound unless the test sets other audio. A read
+/// during the recording gets the audio that `stopCaptureResult` holds then.
 final class StubAudioCaptureService: AudioCaptureServiceProtocol {
     var onEvent: ((AudioCaptureEvent) -> Void)?
     var stopCaptureResult = CapturedAudio(samples: Array(repeating: 0.2, count: 4_800), sampleRate: 48_000)
     private(set) var startCaptureCallCount = 0
+    /// For each stop, whether it kept recording for the release tail.
+    private(set) var releaseTails: [Bool] = []
     private let route = AudioRouteSnapshot(
         preferredInputDeviceID: nil,
         effectiveInputDeviceID: "built-in",
@@ -121,12 +145,24 @@ final class StubAudioCaptureService: AudioCaptureServiceProtocol {
         return AudioCaptureSession(id: sessionID, route: route)
     }
 
-    func stopCapture(sessionID: UUID) async -> CapturedAudio {
-        stopCaptureResult
+    func stopCapture(sessionID: UUID, keepsReleaseTail: Bool) async -> CapturedAudio {
+        releaseTails.append(keepsReleaseTail)
+        return stopCaptureResult
     }
 
     func snapshotSamples(sessionID: UUID, maxDurationSeconds: Double) async -> AudioSampleSnapshot? {
         nil
+    }
+
+    /// The tests set `stopCaptureResult` on the main actor.
+    func samples(sessionID: UUID, from offset: Int) async -> AudioSampleSnapshot? {
+        await MainActor.run {
+            let recorded = stopCaptureResult
+            return AudioSampleSnapshot(
+                samples: offset < recorded.samples.count ? Array(recorded.samples[offset...]) : [],
+                sampleRate: recorded.sampleRate
+            )
+        }
     }
 
     func cancelCapture(sessionID: UUID, reason: AudioCaptureInterruption?) async {}

@@ -105,16 +105,21 @@ Limits of this measurement: one meeting, in English, with four speakers; each tr
 - The longest piece of audio decodes in 2.55 s on Qwen3-ASR and 0.52 s on Apple Speech, so the piece in flight at the key-down ends while you speak.
 - Word error rate: each track against the AMI reference words, lowercase, with no punctuation, no filler words and digits as words. Overlapping talk in the Them track counts as errors.
 
-Measured on 8 Dec 2026 with the same meeting by `testMeetingPass` in `SuniyeTests/ASRModelComparisonTests.swift`. It writes the tracks to a temporary meeting as the app records them and runs the app's transcript pass (see `evals/README.md`). Its word error rate comes from `evals/asr-compare/score.py`, so compare it only inside this table.
+Measured on an M5 on 8 Dec 2026 (GPU rows: 11 Dec 2026) with the same meeting by `testMeetingPass` in `SuniyeTests/ASRModelComparisonTests.swift`. It writes the tracks to a temporary meeting as the app records them and runs the app's transcript pass (see `evals/README.md`). Its word error rate comes from `evals/asr-compare/score.py`, so compare it only inside this table.
 
 | Transcript model | Pass for 60.1 min | Load | Memory the model adds | Word error rate |
 |---|---|---|---|---|
 | Parakeet TDT 0.6B v3 (Same as dictation) | 2.6 min (4% of the meeting length) | none: already loaded | not measured | 33.6% |
-| Cohere Transcribe 2 | 5.8 min (10% of the meeting length) | 5.3 s | 3.38 GB | 21.7% |
-| Cohere Transcribe 2 Nano | 2.5 min (4% of the meeting length) | 0.9 s | 0.75 GB | 24.2% |
+| Cohere Transcribe 2, ONNX | 5.8 min (10% of the meeting length) | 5.3 s | 3.38 GB | 21.7% |
+| Cohere Transcribe 2 Nano, ONNX | 2.5 min (4% of the meeting length) | 0.9 s | 0.75 GB | 22.2% |
+| Cohere Transcribe 2, GPU | 1.4 min (2% of the meeting length) | 0.5 s | not measured | 21.8% |
+| Cohere Transcribe 2 Nano, GPU | 0.6 min (1% of the meeting length) | 0.1 s | not measured | 22.1% |
 
-- Memory the model adds: the peak footprint of the test process minus its footprint with the dictation model loaded. With Parakeet, the pass stays below the peak of the dictation model's load, so its memory is not measured.
-- On one 6.5 s piece of the Them track, Nano writes "it's a" 77 times and then stops at its token limit. That piece adds 207 word errors. With the text that a run on 32-bit float audio gives for that piece, Nano's word error rate is 22.3%.
+- Cohere runs on the GPU with cohere-metal on a Mac with an M3 or later and macOS 26 or later, and with ONNX Runtime on the CPU on other Macs.
+- Three passes of Cohere Transcribe 2 on the GPU took 1.2, 1.4 and 1.5 min, with the same text. The table shows the middle one.
+- Memory the model adds: the peak footprint of the test process minus its footprint with the dictation model loaded. With Parakeet and with Cohere on the GPU, the pass stays below the peak of the dictation model's load, so their memory is not measured. Cohere on the GPU reads its weights from the model file that it maps into memory, which macOS can free and read again; on 200 LibriSpeech clips it adds 0.19 GB (Nano) and 0.22 GB (2.0) to the footprint.
+- With ONNX, Cohere decodes each piece greedily. A piece whose text reaches 2 tokens per 80 ms of audio before it ends is decoded again with a 4-beam search. If no beam text ends within that limit, the piece gives no text. In this meeting, that happens once: Nano on a 6.5 s piece of overlapping talk in the Them track.
+- On the GPU, a piece is also decoded again with a 4-beam search when its greedy text repeats a phrase of 1 to 4 words 8 or more times in a row. When the beam text fails too, the piece is cut at its quietest point near the middle, and each half whose greedy text passes keeps its text.
 
 ## Meeting audio
 

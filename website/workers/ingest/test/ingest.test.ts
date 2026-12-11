@@ -267,6 +267,17 @@ describe("buildDataPoint slot registry", () => {
     expect(backstop.input_sample_rate).toBe(48000);
   });
 
+  test("dictation pause decode fields map to appended aliases", () => {
+    const dp = buildDataPoint(
+      event("dictation_completed", { pause_decode: "reused", pause_decodes: 3, kept_sentences: 1 }),
+      b({ install_id: "i" }),
+      "",
+    );
+    expect(dp.blobs[14]).toBe("reused");                               // blob15 = pause_decode
+    expect(dp.doubles[14]).toBe(3);                                    // double15 = pause_decodes
+    expect(JSON.parse(dp.blobs[19] as string).kept_sentences).toBe(1); // blob20 only
+  });
+
   test("onboarding redesign events map to appended aliases", () => {
     // permission_request: kind → blob16, outcome → blob15; surface rides blob20 only.
     const pr = buildDataPoint(event("permission_request", { kind: "microphone", surface: "onboarding", outcome: "denied" }), b({ device }), "");

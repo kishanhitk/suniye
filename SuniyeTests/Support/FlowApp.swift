@@ -48,6 +48,7 @@ final class FlowApp {
         _ testCase: XCTestCase,
         speech: Speech = .stub,
         general: GeneralSettings = GeneralSettings(onboardingProgress: .finished),
+        chosenModelInstalled: Bool = true,
         llm: LLMSettings = LLMSettings()
     ) throws {
         let suiteName = "suniye-flow-\(UUID().uuidString)"
@@ -61,6 +62,9 @@ final class FlowApp {
         }
 
         try installParakeet(linkingTheRealModel: speech == .parakeet)
+        if general.selectedASRModelID != .parakeetV3, chosenModelInstalled {
+            try installEmptyFiles(of: ASRModelCatalog.entry(for: general.selectedASRModelID))
+        }
         GeneralSettingsStore(userDefaults: defaults).save(general)
         LLMSettingsStore(userDefaults: defaults).save(llm)
         focusedApp.accessibilityTrusted = { [unowned self] in accessibilityTrusted }
@@ -141,14 +145,12 @@ final class FlowApp {
 
     private func installParakeet(linkingTheRealModel: Bool) throws {
         let entry = ASRModelCatalog.entry(for: .parakeetV3)
-        let directory = Self.modelDirectory(entry, in: appSupport)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard linkingTheRealModel else {
-            for path in entry.manifest.requiredRelativePaths {
-                FileManager.default.createFile(atPath: directory.appendingPathComponent(path).path, contents: Data())
-            }
+            try installEmptyFiles(of: entry)
             return
         }
+        let directory = Self.modelDirectory(entry, in: appSupport)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let userAppSupport = try XCTUnwrap(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
         let installed = Self.modelDirectory(entry, in: userAppSupport)
         for path in entry.manifest.requiredRelativePaths {
@@ -157,6 +159,15 @@ final class FlowApp {
                 throw SetupError(errorDescription: "Parakeet v3 is not installed. Run ./scripts/setup_model.sh.")
             }
             try FileManager.default.createSymbolicLink(at: directory.appendingPathComponent(path), withDestinationURL: source)
+        }
+    }
+
+    /// Enough for the app to count the model as installed; the scripted engine never reads the files.
+    private func installEmptyFiles(of entry: ASRModelCatalogEntry) throws {
+        let directory = Self.modelDirectory(entry, in: appSupport)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for path in entry.manifest.requiredRelativePaths {
+            FileManager.default.createFile(atPath: directory.appendingPathComponent(path).path, contents: Data())
         }
     }
 
@@ -290,6 +301,16 @@ enum SpokenAudio {
             throw FlowApp.SetupError(errorDescription: "The system voice made no audio for \"\(text)\".")
         }
         return silence(seconds: 0.5, sampleRate: sampleRate) + samples + silence(seconds: 0.5, sampleRate: sampleRate)
+    }
+
+    /// The first `seconds` of `word` from where its sound begins: a key up
+    /// just after the word started.
+    static func start(of word: String, seconds: Double, sampleRate: Int = 48_000) async throws -> [Float] {
+        let samples = await SpeechTestAudio.synthesizeSpeech(word, sampleRate: Double(sampleRate))
+        guard let onset = samples.firstIndex(where: { abs($0) > 0.02 }) else {
+            throw FlowApp.SetupError(errorDescription: "The system voice made no audio for \"\(word)\".")
+        }
+        return Array(samples[onset ..< min(onset + Int(seconds * Double(sampleRate)), samples.count)])
     }
 
     static func silence(seconds: Double, sampleRate: Int = 48_000) -> [Float] {

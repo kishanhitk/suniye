@@ -962,6 +962,7 @@ final class AppState {
     private let hotkeyService: HotkeyServiceProtocol
     private let soundFeedbackService: SoundFeedbackServiceProtocol
     private let partialTranscriptionScheduler = PartialTranscriptionScheduler()
+    private var pauseDecoder: DictationPauseDecoder?
     private let floatingIndicatorController = FloatingIndicatorController()
     private let llmPostProcessor: OpenRouterPostProcessor
     private let appleMagicFormatPostProcessor: AppleFoundationModelsPostProcessor
@@ -1016,6 +1017,8 @@ final class AppState {
         let frontmostAppBundleID: String?
         var timing = DictationTiming()
         var lockedByDoubleTap = false
+        /// Nil when the speech model decodes only at key up.
+        var pauseDecode: DictationPauseDecoder.Outcome?
     }
 
     /// How a session ends. Every end goes through `endSession`.
@@ -1036,6 +1039,9 @@ final class AppState {
     private var activeAudioCaptureSessionID: UUID? { activeDictationSession?.id }
     private var activeRecordingSource: RecordingSource? { activeDictationSession?.source }
     private var overlayErrorResetTask: Task<Void, Never>?
+    @ObservationIgnored private var keepWarmTask: Task<Void, Never>?
+    /// How often the speech engine gets a `keepWarm` call while a dictation records.
+    private static let keepWarmInterval: Duration = .milliseconds(200)
     private var isShowingInsertionRecoveryWarning = false
     /// A dictation without Accessibility still runs, to the clipboard only. The
     /// system Accessibility dialog is raised for the first such dictation per
@@ -3019,9 +3025,9 @@ final class AppState {
 
     /// `--e2e-dictation=<model>` (scripts/e2e_dictation.sh): selects the model as a
     /// user does, which downloads it when it is missing, stores the previous choice
-    /// again, records 8 s from the microphone, logs the transcript before Magic Format
-    /// and quits.
-    func runDictationE2E(model: String) {
+    /// again, waits `idleSeconds` (`--e2e-dictation-idle=<seconds>`), records 8 s
+    /// from the microphone, logs the transcript before Magic Format and quits.
+    func runDictationE2E(model: String, idleSeconds: Int) {
         Task { @MainActor in
             func finish(_ level: AppLogger.Level, _ message: String) {
                 AppLogger.shared.log(level, "e2e dictation \(message)")
@@ -3042,6 +3048,10 @@ final class AppState {
             guard loadedASRModelID == modelID else {
                 finish(.error, "failed model=\(modelID.rawValue) error=\(lastFailedASRModelError ?? "the model did not load")")
                 return
+            }
+            if idleSeconds > 0 {
+                AppLogger.shared.log(.info, "e2e dictation idle seconds=\(idleSeconds)")
+                try? await Task.sleep(for: .seconds(idleSeconds))
             }
             let newestBefore = recentResults.first?.id
             // A copy-only dictation asks for Accessibility once per launch; a test run must not.
@@ -3464,6 +3474,24 @@ final class AppState {
         await startRecording(trigger: trigger, destination: resolvedDestination)
     }
 
+    /// Calls the speech engine's `keepWarm` while a dictation records: from key
+    /// down until key up, or until the session ends without a key up.
+    private func startKeepingModelWarm() {
+        keepWarmTask?.cancel()
+        let transcriptionService = transcriptionService
+        keepWarmTask = Task {
+            while !Task.isCancelled {
+                await transcriptionService.keepWarm()
+                try? await Task.sleep(for: Self.keepWarmInterval)
+            }
+        }
+    }
+
+    private func stopKeepingModelWarm() {
+        keepWarmTask?.cancel()
+        keepWarmTask = nil
+    }
+
     /// Warm the local Gemma runtime iff Magic Format is enabled and will actually
     /// resolve to the local provider. Provider resolution + config assembly live in
     /// the coordinator so this can never drift from the polish path.
@@ -3500,6 +3528,7 @@ final class AppState {
         session.timing.recordStart = recordStart
         activeDictationSession = session
         phase = .recording
+        startKeepingModelWarm()
         overlayErrorResetTask?.cancel()
         overlayErrorResetTask = nil
         if destination == .onboardingPractice {
@@ -3522,6 +3551,7 @@ final class AppState {
             emitAudioBackendUsed(capture.route)
             activeDictationSession?.timing.captureStarted = .now()
             startLivePreview(sessionID: sessionID)
+            startPauseDecoding(sessionID: sessionID, sampleRate: capture.route.inputSampleRate)
             AppLogger.shared.log(.info, "recording started session=\(sessionID.uuidString) \(capture.route.privacySafeLogValue)")
         } catch {
             guard activeAudioCaptureSessionID == sessionID else {
@@ -3549,12 +3579,15 @@ final class AppState {
         let sessionID = context.id
 
         stopLivePreview()
+        stopKeepingModelWarm()
         phase = .transcribing
         setFloatingIndicatorState(Self.transcribingIndicatorState)
         let duration = Date().timeIntervalSince(context.startedAt)
         activeDictationSession?.timing.stopped = .now()
 
-        let captured = await audioCaptureService.stopCapture(sessionID: sessionID)
+        let pauseDecoder = self.pauseDecoder
+        let keepsReleaseTail = await pauseDecoder?.needsReleaseTail() ?? true
+        let captured = await audioCaptureService.stopCapture(sessionID: sessionID, keepsReleaseTail: keepsReleaseTail)
         guard let context = activeDictationSession, context.id == sessionID else {
             return
         }
@@ -3573,11 +3606,18 @@ final class AppState {
             activeDictationSession?.timing.asrStart = .now()
             let text: String
             var emptyReason = DictationEmptyReason.emptyTranscript
+            let onProgress: @Sendable (TranscriptionProgress) -> Void = { [weak self] progress in
+                Task { @MainActor in
+                    self?.showTranscriptionProgress(progress, sessionID: sessionID)
+                }
+            }
             do {
-                text = try await transcriptionService.transcribe(samples: samples, sampleRate: sampleRate) { [weak self] progress in
-                    Task { @MainActor in
-                        self?.showTranscriptionProgress(progress, sessionID: sessionID)
-                    }
+                if let pauseDecoder {
+                    let outcome = try await pauseDecoder.finish(samples: samples, sampleRate: sampleRate, onProgress: onProgress)
+                    activeDictationSession?.pauseDecode = outcome
+                    text = outcome.text
+                } else {
+                    text = try await transcriptionService.transcribe(samples: samples, sampleRate: sampleRate, onProgress: onProgress)
                 }
             } catch is NoSpeechDetected {
                 text = ""
@@ -3706,6 +3746,10 @@ final class AppState {
             )
         case .insertionFailed:
             break
+        }
+
+        if let timing = activeDictationSession?.timing, timing.inserted != nil {
+            AppLogger.shared.log(.info, "dictation timing \(timing.logDescription)")
         }
 
         // A clipboard-only session did its job, but the user held the hotkey to
@@ -3846,7 +3890,8 @@ final class AppState {
                     echoCancellationRequested: route.requestedEchoCancellation,
                     echoCancellationEffective: route.effectiveEchoCancellation
                 )
-            } ?? DictationMetrics.AudioQuality()
+            } ?? DictationMetrics.AudioQuality(),
+            pauseDecode: activeDictationSession?.pauseDecode.map(AnalyticsMapping.pauseDecode)
         )
         analytics.track(.dictationCompleted(metrics))
     }
@@ -4432,7 +4477,34 @@ final class AppState {
         }
         activeDictationSession = nil
         stopLivePreview()
+        stopKeepingModelWarm()
+        stopPauseDecoding()
         microphone.refreshAudioRouteSnapshot()
+    }
+
+    private func startPauseDecoding(sessionID: UUID, sampleRate: Int) {
+        guard let pauseDecoding = (loadedASRModelID ?? selectedASRModelID).pauseDecoding,
+              phase == .recording, activeAudioCaptureSessionID == sessionID else {
+            return
+        }
+        let decoder = DictationPauseDecoder(transcriber: transcriptionService, sampleRate: sampleRate, decoding: pauseDecoding)
+        pauseDecoder = decoder
+        let audioCaptureService = audioCaptureService
+        Task {
+            await decoder.start { offset in
+                await audioCaptureService.samples(sessionID: sessionID, from: offset)
+            }
+        }
+    }
+
+    private func stopPauseDecoding() {
+        guard let decoder = pauseDecoder else {
+            return
+        }
+        pauseDecoder = nil
+        Task {
+            await decoder.cancel()
+        }
     }
 
     private func startLivePreview(sessionID: UUID) {

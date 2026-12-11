@@ -75,6 +75,15 @@ enum TargetCategoryMapper {
 /// switches over the real (closed) enums — lossless, and the compiler forces any
 /// future source case to be classified rather than silently bucketed.
 enum AnalyticsMapping {
+    static func pauseDecode(_ outcome: DictationPauseDecoder.Outcome) -> DictationMetrics.PauseDecode {
+        let keyUp: PauseDecodeOutcome = switch outcome.keyUp {
+        case .reused: .reused
+        case .decoded: .decoded
+        case .off: .off
+        }
+        return DictationMetrics.PauseDecode(outcome: keyUp, decodes: outcome.pauseDecodes, keptSentences: outcome.keptSentences)
+    }
+
     static func source(
         _ source: FloatingIndicatorState.Source,
         lockedByDoubleTap: Bool
@@ -174,6 +183,16 @@ struct DictationTiming {
             llmTotalMs: delta(llmStart, llmEnd),
             endToEndMs: delta(stopped, inserted)
         )
+    }
+
+    /// Key up to text and its steps in milliseconds; "-" marks a step that did not run.
+    var logDescription: String {
+        func milliseconds(_ start: DispatchTime?, _ end: DispatchTime?) -> String {
+            delta(start, end).map(String.init) ?? "-"
+        }
+        return "keyUpToText=\(milliseconds(stopped, inserted)) capture=\(milliseconds(stopped, asrStart)) "
+            + "asr=\(milliseconds(asrStart, asrEnd)) llm=\(milliseconds(llmStart, llmEnd)) "
+            + "insert=\(milliseconds(llmEnd ?? asrEnd, inserted))"
     }
 
     private func delta(_ start: DispatchTime?, _ end: DispatchTime?) -> Int? {

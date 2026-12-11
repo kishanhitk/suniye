@@ -212,6 +212,8 @@ export interface SpeechModelStats {
   downloads: SpeechModelDownloads[];
   /** The speech model people switched to (model_changed). */
   choices: Breakdown[];
+  /** What key up did in dictations that decoded at pauses: reused, decoded or off. */
+  pauseDecodes: Breakdown[];
 }
 
 export interface StatsResponse {
