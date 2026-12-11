@@ -210,6 +210,8 @@ struct ShortcutsPane: View {
 
             SettingsSection {
                 ToggleSettingRow(.pressEnterAfterPasting, in: appState, isOn: $appState.autoSubmitEnabled)
+                ToggleSettingRow(.hideFromClipboardHistory, in: appState, isOn: $appState.hidesDictationsFromClipboardHistory)
+                ToggleSettingRow(.restoreClipboardAfterPaste, in: appState, isOn: $appState.restoresClipboardAfterPaste)
             }
         }
         .animation(SettingsMotion.curve(reduceMotion: reduceMotion), value: appState.hotkeyValidationMessage)

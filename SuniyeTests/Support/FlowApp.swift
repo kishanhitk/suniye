@@ -197,6 +197,12 @@ final class FocusedApp {
     var selection: String?
     /// What a paste typed into a field that accessibility cannot see.
     private(set) var blindPastes: [String] = []
+    /// The clipboard types the app saw at each paste.
+    private(set) var pastedClipboardTypes: [[NSPasteboard.PasteboardType]] = []
+    /// When true, a paste waits in the app until `readQueuedPastes()`, like an
+    /// app that is busy when ⌘V arrives.
+    var readsPasteLater = false
+    private var queuedPastes = 0
     private(set) var returnCount = 0
     let pasteboard = NSPasteboard(name: NSPasteboard.Name("dev.suniye.flow-tests.\(UUID().uuidString)"))
     let insertionService = TextInsertionService()
@@ -204,6 +210,7 @@ final class FocusedApp {
     var accessibilityTrusted: () -> Bool = { true }
 
     private static let pasteKey: CGKeyCode = 9
+    private static let copyKey: CGKeyCode = 8
     private static let returnKey: CGKeyCode = 36
     private let element = AXUIElementCreateSystemWide()
 
@@ -212,7 +219,7 @@ final class FocusedApp {
         let service = insertionService
         service.pasteboardProvider = { [pasteboard] in pasteboard }
         service.focusedElementRetryIntervalNanoseconds = 0
-        service.clipboardRestoreDelay = 0
+        service.transcriptClipboard.timing = .init(readWait: .zero, quietPeriod: .zero, timeout: .seconds(5))
         service.pasteKeyCodeProvider = { Self.pasteKey }
         service.frontmostAppPIDProvider = { 4242 }
         service.manualAccessibilitySetter = { _ in }
@@ -257,6 +264,29 @@ final class FocusedApp {
         pasteboard.string(forType: .string)
     }
 
+    /// The clipboard types, read without reading any data, so a promise on
+    /// the clipboard is not taken as the target's read.
+    var clipboardTypes: [NSPasteboard.PasteboardType] {
+        pasteboard.types ?? []
+    }
+
+    func readQueuedPastes() {
+        for _ in 0 ..< queuedPastes {
+            readPaste()
+        }
+        queuedPastes = 0
+    }
+
+    private func readPaste() {
+        pastedClipboardTypes.append(pasteboard.types ?? [])
+        let pasted = pasteboard.string(forType: .string) ?? ""
+        if focus == .textField {
+            type(pasted)
+        } else {
+            blindPastes.append(pasted)
+        }
+    }
+
     private func type(_ typed: String) {
         if let selection, let range = text.range(of: selection, options: .backwards) {
             text.replaceSubrange(range, with: typed)
@@ -269,11 +299,14 @@ final class FocusedApp {
     private func post(_ key: CGKeyCode, _ flags: CGEventFlags) throws {
         switch (key, flags.contains(.maskCommand)) {
         case (Self.pasteKey, true):
-            let pasted = pasteboard.string(forType: .string) ?? ""
-            if focus == .textField {
-                type(pasted)
+            if readsPasteLater {
+                queuedPastes += 1
             } else {
-                blindPastes.append(pasted)
+                readPaste()
+            }
+        case (Self.copyKey, true):
+            if let selection {
+                setClipboard(selection)
             }
         case (Self.returnKey, false):
             returnCount += 1

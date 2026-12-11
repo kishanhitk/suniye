@@ -84,6 +84,71 @@ final class MagicFormatFlowTests: XCTestCase {
         XCTAssertEqual(app.focusedApp.text, "Hello, how are you?")
         XCTAssertEqual(app.appState.recentResults.first?.text, "Hello, how are you?")
     }
+
+    func testEditModeLetsABrowserReadAPendingPasteBeforeItCopiesTheSelection() async throws {
+        let (app, endpoint) = try await launchWithAPendingBrowserPaste()
+        app.focusedApp.selection = "hey how r u"
+
+        app.hotkeys.onEditModeHotkeyDown?()
+        try await Task.sleep(for: .milliseconds(100))
+        app.focusedApp.readQueuedPastes()
+        app.focusedApp.readsPasteLater = false
+        await finishEditMode(app, endpoint)
+        await waitUntil { app.focusedApp.clipboard == "what the user copied" }
+
+        XCTAssertEqual(app.focusedApp.blindPastes, ["Hello, how are you?", "Hello, how are you?"])
+        XCTAssertEqual(endpoint.requests.last?.content(of: "user"), "<instruction>\nmake this formal\n</instruction>\n\n<text>\nhey how r u\n</text>")
+    }
+
+    func testAPasteLastDuringTheEditModeWaitIsReadBeforeTheCopyToo() async throws {
+        let (app, endpoint) = try await launchWithAPendingBrowserPaste()
+        app.focusedApp.selection = "hey how r u"
+
+        app.hotkeys.onEditModeHotkeyDown?()
+        try await Task.sleep(for: .milliseconds(100))
+        app.hotkeys.onPasteLastTranscript?()
+        try await Task.sleep(for: .milliseconds(100))
+        app.focusedApp.readQueuedPastes()
+        app.focusedApp.readsPasteLater = false
+        await finishEditMode(app, endpoint)
+        await waitUntil { app.focusedApp.clipboard == "what the user copied" }
+
+        XCTAssertEqual(app.focusedApp.blindPastes, Array(repeating: "Hello, how are you?", count: 3))
+    }
+
+    func testReleasingEditModeDuringTheWaitRecordsNothing() async throws {
+        let (app, endpoint) = try await launchWithAPendingBrowserPaste()
+
+        app.hotkeys.onEditModeHotkeyDown?()
+        try await Task.sleep(for: .milliseconds(100))
+        app.hotkeys.onEditModeHotkeyUp?()
+        app.focusedApp.readQueuedPastes()
+        try await Task.sleep(for: .milliseconds(600))
+
+        XCTAssertEqual(app.appState.phase, .ready)
+        XCTAssertEqual(endpoint.requests.count, 1, "only the dictation reached the endpoint")
+        XCTAssertEqual(app.focusedApp.blindPastes, ["Hello, how are you?"])
+    }
+
+    /// A dictation pasted into a browser that has not read it yet, with a
+    /// read wait long enough that Edit Mode starts inside it.
+    private func launchWithAPendingBrowserPaste() async throws -> (FlowApp, ChatEndpoint) {
+        let app = try await launchWithAPIEndpoint()
+        let endpoint = ChatEndpoint(reply: "Hello, how are you?")
+        app.focusedApp.setClipboard("what the user copied")
+        app.focusedApp.focus = .coldBrowser
+        app.focusedApp.readsPasteLater = true
+        await app.dictate(saying: "hello how are you")
+        app.focusedApp.insertionService.transcriptClipboard.timing.readWait = .seconds(5)
+        app.stubEngine.transcribeResult = .success("make this formal")
+        return (app, endpoint)
+    }
+
+    private func finishEditMode(_ app: FlowApp, _ endpoint: ChatEndpoint) async {
+        await waitUntil { app.appState.phase == .recording }
+        app.hotkeys.onEditModeHotkeyUp?()
+        await waitUntil { app.appState.phase == .ready && endpoint.requests.count == 2 }
+    }
 }
 
 /// The API key from the settings field to the Keychain item and the request header.

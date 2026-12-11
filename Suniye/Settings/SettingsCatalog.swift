@@ -36,6 +36,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case pasteLastTranscript
     case holdToEditSelection
     case pressEnterAfterPasting
+    case hideFromClipboardHistory
+    case restoreClipboardAfterPaste
     case liveTranscriptionPreview
     case hideWhileIdle
     case showMeetingTime
@@ -91,6 +93,10 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Hold to edit selection"
         case .pressEnterAfterPasting:
             return "Press Return after pasting"
+        case .hideFromClipboardHistory:
+            return "Hide dictations from clipboard history"
+        case .restoreClipboardAfterPaste:
+            return "Restore clipboard after paste"
         case .liveTranscriptionPreview:
             return "Live transcription preview"
         case .hideWhileIdle:
@@ -196,7 +202,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Words the formatter is told to spell your way."
         case .commandLineAccess:
             return "Lets coding agents and scripts read your meetings, transcripts, history and prompts, and change settings. An agent sends what it reads to its own service."
-        case .inputDevice, .soundFeedback, .pressEnterAfterPasting, .liveTranscriptionPreview, .showMeetingTime,
+        case .inputDevice, .soundFeedback, .pressEnterAfterPasting, .hideFromClipboardHistory,
+             .restoreClipboardAfterPaste, .liveTranscriptionPreview, .showMeetingTime,
              .speechModel, .modelLanguages, .modelSpeed, .modelOnDisk, .modelStatus, .revealModelInFinder,
              .neverAskFor, .defaultTemplate, .summaryTemplates, .meetingFiles, .theme,
              .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .version, .updateChannel,
@@ -227,6 +234,10 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return ["shortcut", "hotkey", "keybind", "key", "rewrite", "command"]
         case .pressEnterAfterPasting:
             return ["enter", "submit", "send", "auto submit"]
+        case .hideFromClipboardHistory:
+            return ["clipboard manager", "privacy", "transient", "copy", "paste"]
+        case .restoreClipboardAfterPaste:
+            return ["clipboard", "copy", "keep", "previous"]
         case .liveTranscriptionPreview:
             return ["indicator", "overlay", "pill", "popup", "live text"]
         case .hideWhileIdle:
@@ -312,7 +323,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return .pane(.permissions)
         case .inputDevice, .echoCancellation, .soundFeedback:
             return .pane(.microphone)
-        case .holdToDictate, .pasteLastTranscript, .holdToEditSelection, .pressEnterAfterPasting:
+        case .holdToDictate, .pasteLastTranscript, .holdToEditSelection, .pressEnterAfterPasting,
+             .hideFromClipboardHistory, .restoreClipboardAfterPaste:
             return .pane(.shortcuts)
         case .liveTranscriptionPreview, .hideWhileIdle, .showMeetingTime, .indicatorPosition:
             return .pane(.indicator)
