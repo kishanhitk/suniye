@@ -174,6 +174,18 @@ describe("authoredMarkdown", () => {
     );
   });
 
+  test("keeps only the caption of an inline SVG figure", () => {
+    const body = [
+      "Before the figure.",
+      "",
+      '<figure class="not-prose">',
+      '<div><svg viewBox="0 0 640 230"><style>text{fill:#5a708c}</style><text x="0" y="16">348 ms</text></svg></div>',
+      "<figcaption>Decode time on an M5.</figcaption>",
+      "</figure>",
+    ].join("\n");
+    expect(authoredMarkdown(body)).toBe(["Before the figure.", "", "", "", "Decode time on an M5.", ""].join("\n"));
+  });
+
   test("leaves plain Markdown alone apart from trimming", () => {
     expect(authoredMarkdown("\n## Heading\n\nText with `code` and **bold**.\n")).toBe(
       "## Heading\n\nText with `code` and **bold**.",
