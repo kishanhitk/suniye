@@ -43,6 +43,12 @@
 //                       reason→blob14 (the failure kind of a failed summary)
 //   chatgpt_sign_in     outcome→blob15
 //   meeting_transcribed segments→double15
+//   meeting_live_transcript  outcome→blob15 (live, failed, loading, waited),
+//                       asr_model→blob5, segments→double15 (the lines shown
+//                       while it recorded), viewed→double17 (the Transcript
+//                       tab showed while it recorded), interrupts→double18
+//                       (the chunks a dictation stopped; before the device
+//                       cpu_cores)
 //
 // PAUSE DECODES (appended aliases, no slot moved):
 //   dictation_completed pause_decode→blob15 (reused, decoded, off),
@@ -128,8 +134,8 @@ const DOUBLE_FIELDS: NumPick[] = [
   // `resumed` (onboarding_step) and `practiced` (onboarding_outcome) are appended:
   // neither event carries an earlier alias of this slot, so they surface here;
   // the JSON backstop keeps them recoverable everywhere else.
-  boolNum("granted", "enabled", "clean_exit", "fallback_occurred", "first_launch", "resumed", "practiced", "cache_hit"),     // double17 (+ llm_generation cache_hit)
-  firstNum("rung", "cpu_cores"),                  // double18 (+ device cpu_cores)
+  boolNum("granted", "enabled", "clean_exit", "fallback_occurred", "first_launch", "resumed", "practiced", "cache_hit", "viewed"),     // double17 (+ llm_generation cache_hit, meeting_live_transcript viewed)
+  firstNum("rung", "interrupts", "cpu_cores"),    // double18 (+ meeting_live_transcript interrupts, device cpu_cores)
   num("ram_gb"),                                  // double19 (device ram_gb, now on every event)
   num("edit_rate_bucket"),                        // double20 - post-insertion edit rate (dictation_edited)
 ];

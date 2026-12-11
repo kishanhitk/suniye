@@ -92,6 +92,11 @@ public enum AnalyticsEvent: Sendable {
     /// `durationMs` runs from the stop, or from the launch that finishes a
     /// recording that a quit or a crash left, to the final transcript.
     case meetingTranscribed(outcome: MeetingOutcome, model: SafeLabel, segments: Int, durationMs: Int)
+    /// Sent at the stop or the quit of a recording. `lines`: the transcript
+    /// lines that showed while it recorded. `viewed`: the Transcript tab
+    /// showed while it recorded. `interrupts`: the transcript chunks that a
+    /// dictation stopped.
+    case meetingLiveTranscript(outcome: MeetingLiveTranscriptOutcome, model: SafeLabel, lines: Int, viewed: Bool, interrupts: Int)
     /// `parts` is the number of transcript parts that got notes of their own;
     /// 1 when the transcript fit in one request, nil when no summary was written.
     /// `reason` is set for a failed summary.
@@ -145,6 +150,7 @@ public enum AnalyticsEvent: Sendable {
         case .meetingStarted: return "meeting_started"
         case .meetingEnded: return "meeting_ended"
         case .meetingTranscribed: return "meeting_transcribed"
+        case .meetingLiveTranscript: return "meeting_live_transcript"
         case .meetingSummarized: return "meeting_summarized"
         case .chatGPTSignIn: return "chatgpt_sign_in"
         case .meetingCallCard: return "meeting_call_card"
@@ -258,6 +264,8 @@ public enum AnalyticsEvent: Sendable {
             return ["duration_ms": .int(durationMs), "tracks": .label(tracks), "reason": .label(reason)]
         case let .meetingTranscribed(outcome, model, segments, durationMs):
             return ["outcome": .label(outcome), "asr_model": .label(model), "segments": .int(segments), "duration_ms": .int(durationMs)]
+        case let .meetingLiveTranscript(outcome, model, lines, viewed, interrupts):
+            return ["outcome": .label(outcome), "asr_model": .label(model), "segments": .int(lines), "viewed": .bool(viewed), "interrupts": .int(interrupts)]
         case let .meetingSummarized(provider, outcome, reason, parts, durationMs):
             var out: [String: AnalyticsValue] = ["provider": .label(provider), "outcome": .label(outcome), "duration_ms": .int(durationMs)]
             if let reason { out["reason"] = .label(reason) }

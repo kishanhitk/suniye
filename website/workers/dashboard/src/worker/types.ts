@@ -84,6 +84,7 @@ export interface BlockedPanels {
   callCards?: FilterDim;
   meetingEdits?: FilterDim;
   meetingPlays?: FilterDim;
+  meetingLiveTranscript?: FilterDim;
   modelDownloads?: FilterDim;
   modelChoices?: FilterDim;
 }
@@ -178,6 +179,21 @@ export interface MeetingStats {
   /** Which part of a meeting people changed: title, transcript, summary. */
   edits: Breakdown[];
   plays: number;
+  liveTranscript: LiveTranscriptStats;
+}
+
+/** meeting_live_transcript: one event per recording that stopped or quit. */
+export interface LiveTranscriptStats {
+  /** live, failed, loading, waited. */
+  outcomes: Breakdown[];
+  /** Recordings whose transcript decoded while they recorded: the base of the shares. */
+  live: number;
+  /** Shares of `live` recordings; null when there is none or the count query failed. */
+  withLinesPct: number | null;
+  viewedPct: number | null;
+  interruptedPct: number | null;
+  /** Transcript chunks that a dictation stopped, over the live recordings. */
+  interrupts: number;
 }
 
 /** model_download counts for one speech model, by outcome. */

@@ -94,11 +94,12 @@ const DIM_SPECS: Record<FilterDim, {
   arch:      { ae: "blob14", // not in D1 (installs has no arch column)
                unavailableOn: ["error", "audio_backend_used", "dictation_blocked", "dictation_cancelled", "onboarding_step", "audio_capture_interrupted", "system_default_model", "onboarding_window_closed",
                                "meeting_ended", "meeting_summarized"] },
-  cpu_cores: { ae: "double18", numeric: true, d1: "cpu_cores", unavailableOn: ["audio_backend_used"] },
+  // meeting_live_transcript puts `interrupts` on double18.
+  cpu_cores: { ae: "double18", numeric: true, d1: "cpu_cores", unavailableOn: ["audio_backend_used", "meeting_live_transcript"] },
   // The speech model ID is the same label on every event that names it;
   // model_download and model_changed put it on blob17 (`model`).
   asr_model:     { ae: "blob5",
-                   onlyOn: ["dictation_completed", "meeting_transcribed", "model_download", "model_changed"],
+                   onlyOn: ["dictation_completed", "meeting_transcribed", "meeting_live_transcript", "model_download", "model_changed"],
                    aeOn: { model_download: "blob17", model_changed: "blob17" } },
   cleanup_model: { ae: "blob9",  onlyOn: ["dictation_completed"] },
   language:      { ae: "blob7",  onlyOn: ["dictation_completed"] },
@@ -271,8 +272,16 @@ export const sql = {
     `SELECT quantileWeighted(0.5, double7, _sample_interval) AS llm_p50, quantileWeighted(0.95, double7, _sample_interval) AS llm_p95 ` +
     `FROM ${ds} WHERE blob1 = 'dictation_completed' AND double16 = 1 AND double7 > 0 AND double1 >= ${cutoffMs}${where}`,
 
-  eventCount: (ds: string, event: string, cutoffMs: number, where = "") =>
-    `SELECT SUM(_sample_interval) AS value FROM ${ds} WHERE blob1 = '${event}' AND double1 >= ${cutoffMs}${where}`,
+  // `extra` is a server-side constant, never user input.
+  eventCount: (ds: string, event: string, cutoffMs: number, where = "", extra = "") =>
+    `SELECT SUM(_sample_interval) AS value FROM ${ds} WHERE blob1 = '${event}'${extra} AND double1 >= ${cutoffMs}${where}`,
+
+  // Live recordings of meeting_live_transcript (blob15 = 'live'): their count,
+  // how many showed the Transcript tab (double17 = viewed), and the transcript
+  // chunks that a dictation stopped (double18 = interrupts).
+  liveTranscriptTotals: (ds: string, cutoffMs: number, where = "") =>
+    `SELECT SUM(_sample_interval) AS total, SUM(double17 * _sample_interval) AS viewed, SUM(double18 * _sample_interval) AS interrupts ` +
+    `FROM ${ds} WHERE blob1 = 'meeting_live_transcript' AND blob15 = 'live' AND double1 >= ${cutoffMs}${where}`,
 
   // Audio backend the capture ladder settled on (blob14 for audio_backend_used),
   // plus the share of captures that fell back to a lower rung (double17 =
@@ -511,6 +520,10 @@ export async function buildStats(
       callCards: safeAe(sql.pairBreakdown(ds, "meeting_call_card", "blob16", "blob15", cutoffMs, w("meeting_call_card"))),
       meetingEdits: safeAe(sql.breakdown(ds, "blob16", "blob1 = 'meeting_edited'", cutoffMs, w("meeting_edited"))),
       meetingPlays: safeAe(sql.eventCount(ds, "meeting_played", cutoffMs, w("meeting_played"))),
+      liveOutcomes: safeAe(sql.breakdown(ds, "blob15", "blob1 = 'meeting_live_transcript'", cutoffMs, w("meeting_live_transcript"))),
+      liveTotals: safeAe(sql.liveTranscriptTotals(ds, cutoffMs, w("meeting_live_transcript"))),
+      liveWithLines: safeAe(sql.eventCount(ds, "meeting_live_transcript", cutoffMs, w("meeting_live_transcript"), " AND blob15 = 'live' AND double15 > 0")),
+      liveInterrupted: safeAe(sql.eventCount(ds, "meeting_live_transcript", cutoffMs, w("meeting_live_transcript"), " AND blob15 = 'live' AND double18 > 0")),
       speechDownloads: safeAe(sql.pairBreakdown(ds, "model_download", "blob17", "blob15", cutoffMs, w("model_download"), " AND blob16 = 'asr'")),
       speechDownloadMs: safeAe(sql.valueMsQuantilesBy(ds, "model_download", "blob17", cutoffMs, w("model_download"), " AND blob16 = 'asr' AND blob15 = 'completed'")),
       speechModelChoices: safeAe(sql.breakdown(ds, "blob17", "blob1 = 'model_changed' AND blob16 = 'asr'", cutoffMs, w("model_changed"))),
@@ -605,6 +618,7 @@ export async function buildStats(
   block("callCards", blockedDim(filters, "meeting_call_card"));
   block("meetingEdits", blockedDim(filters, "meeting_edited"));
   block("meetingPlays", blockedDim(filters, "meeting_played"));
+  block("meetingLiveTranscript", blockedDim(filters, "meeting_live_transcript"));
   block("modelDownloads", blockedDim(filters, "model_download"));
   block("modelChoices", blockedDim(filters, "model_changed"));
 
@@ -653,6 +667,10 @@ export async function buildStats(
   };
 
   const recorded = aeRows.meetingRecorded[0] ?? {};
+  const liveTotals = aeRows.liveTotals[0] ?? {};
+  const liveRecordings = num(liveTotals.total);
+  // A failed count query returns no row: its share is unknown, not 0%.
+  const liveShare = (rows: Array<Record<string, unknown>>) => (rows.length > 0 ? ratio(num(rows[0].value), liveRecordings) : null);
   const meetings: MeetingStats = {
     sources: toBreakdown(aeRows.meetingSources),
     stopReasons: toBreakdown(aeRows.meetingStops),
@@ -667,6 +685,14 @@ export async function buildStats(
     callCards: toPairBreakdown(aeRows.callCards),
     edits: toBreakdown(aeRows.meetingEdits),
     plays: num(aeRows.meetingPlays[0]?.value),
+    liveTranscript: {
+      outcomes: toBreakdown(aeRows.liveOutcomes),
+      live: liveRecordings,
+      withLinesPct: liveShare(aeRows.liveWithLines),
+      viewedPct: ratio(num(liveTotals.viewed), liveRecordings),
+      interruptedPct: liveShare(aeRows.liveInterrupted),
+      interrupts: num(liveTotals.interrupts),
+    },
   };
 
   const downloadMs = new Map(toQuantilesBy(aeRows.speechDownloadMs).map((q) => [q.label, q]));

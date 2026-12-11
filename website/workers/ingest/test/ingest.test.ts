@@ -426,6 +426,26 @@ describe("buildDataPoint slot registry", () => {
     expect(transcribed.doubles[13]).toBe(2100);      // double14 = duration_ms
     expect(transcribed.doubles[14]).toBe(412);       // double15 = segments
 
+    const live = buildDataPoint(
+      event("meeting_live_transcript", { outcome: "live", asr_model: "parakeetv3", segments: 87, viewed: true, interrupts: 3 }),
+      b({ device }),
+      ""
+    );
+    expect(live.blobs[4]).toBe("parakeetv3"); // blob5 = asr_model
+    expect(live.blobs[14]).toBe("live");      // blob15 = outcome
+    expect(live.doubles[14]).toBe(87);        // double15 = segments
+    expect(live.doubles[16]).toBe(1);         // double17 = viewed
+    expect(live.doubles[17]).toBe(3);         // double18 = interrupts (wins over device cpu_cores)
+
+    const noInterrupt = buildDataPoint(
+      event("meeting_live_transcript", { outcome: "failed", asr_model: "coheretranscribe2", segments: 0, viewed: false, interrupts: 0 }),
+      b({ device }),
+      ""
+    );
+    expect(noInterrupt.blobs[14]).toBe("failed");
+    expect(noInterrupt.doubles[16]).toBe(0);  // double17 = viewed
+    expect(noInterrupt.doubles[17]).toBe(0);  // double18 = interrupts 0, not the device cpu_cores
+
     const summarized = buildDataPoint(
       event("meeting_summarized", { provider: "local_model", outcome: "done", parts: 3, duration_ms: 71_000 }),
       b({ device }),
