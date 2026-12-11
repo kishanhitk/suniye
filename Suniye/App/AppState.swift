@@ -3197,8 +3197,20 @@ final class AppState {
             return
         }
 
+        // A release during the waits below cancels this start; see
+        // stopRecordingAndTranscribe.
+        pendingRecordingStart = .editHotkey
+        defer {
+            if pendingRecordingStart == .editHotkey {
+                pendingRecordingStart = nil
+            }
+        }
         await textInsertionService.transcriptClipboard.finishPendingPaste()
         let selectedText = await editModeSelectionProvider.captureSelectedText()
+        guard pendingRecordingStart == .editHotkey else {
+            AppLogger.shared.log(.info, "edit mode start canceled: key released before recording")
+            return
+        }
         AppLogger.shared.log(.info, "edit mode start hasSelection=\(EditModePromptBuilder.hasSelection(selectedText))")
         await beginRecordingFlow(trigger: .editHotkey, destination: .editRewrite(selectedText: selectedText))
     }

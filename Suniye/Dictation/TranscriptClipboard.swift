@@ -126,16 +126,14 @@ final class TranscriptClipboard {
         await waitForRead(of: lease)
     }
 
-    /// Restores the user's clipboard if a paste still holds it, so that
-    /// another feature that borrows the clipboard saves what the user copied.
-    /// A paste that the target has not read yet gets up to `readWait` for
-    /// that read first.
+    /// Restores the user's clipboard before another feature borrows it. Each
+    /// pending paste gets up to `readWait` for the target's read first, also
+    /// a paste that starts during the wait.
     func finishPendingPaste() async {
-        guard let lease else {
-            return
+        while let lease {
+            await waitForRead(of: lease)
+            restore(lease)
         }
-        await waitForRead(of: lease)
-        restore(lease)
     }
 
     /// The user's clipboard as it was before Suniye used it. When the
