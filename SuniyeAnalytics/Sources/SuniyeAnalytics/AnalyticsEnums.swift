@@ -254,6 +254,19 @@ public enum MeetingOutcome: String, Sendable, CaseIterable {
     case failed
 }
 
+/// How the live transcript of a recording went, at its stop.
+public enum MeetingLiveTranscriptOutcome: String, Sendable, CaseIterable {
+    /// The transcript had its speech engine while the meeting recorded. A
+    /// dictation can still hold every chunk; `segments` counts the lines.
+    case live
+    /// The transcript model did not load.
+    case failed
+    /// The transcript model still loaded.
+    case loading
+    /// The transcript of an earlier meeting still ran.
+    case waited
+}
+
 public enum MeetingSummaryEngine: String, Sendable, CaseIterable, Codable {
     case appleIntelligence = "apple_intelligence"
     case localModel = "local_model"

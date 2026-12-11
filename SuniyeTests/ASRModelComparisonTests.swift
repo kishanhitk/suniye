@@ -220,10 +220,9 @@ final class ASRModelComparisonTests: XCTestCase {
             meetingID: meeting.id,
             tracks: meeting.tracks,
             store: store,
-            engine: engine,
-            mayDecode: { true },
             onProgress: { _ in }
         )
+        await transcriber.use(engine) { true }
         // A helper process, such as Qwen3-ASR's, keeps running after a failed pass unless it is unloaded.
         func unloadEngines() async {
             if engine !== dictation {

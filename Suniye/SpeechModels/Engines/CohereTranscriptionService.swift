@@ -142,6 +142,12 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         }
     }
 
+    /// Another model ran, so the idle time does not show what macOS took back.
+    func warmUp() async {
+        lastDecodeEnd = nil
+        await keepWarm()
+    }
+
     // MARK: - Inference
 
     /// Everything a decode needs, built in full before it is published as loaded.
