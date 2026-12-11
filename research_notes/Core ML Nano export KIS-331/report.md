@@ -8,13 +8,15 @@ Date: 2026-12-12. Machine: MacBook with M5, macOS 27.2. Branch `kis-331-ios-expo
 - On the Mac Neural Engine, a clip decodes in 86 to 87 ms (median) and 191 to 194 ms (p95). The reference export takes 103 to 105 ms and 185 to 189 ms.
 - Peak memory is 124 MiB above the process before load. The reference export uses 239 MiB.
 - The first load compiles for the Neural Engine: 41 s on a free Mac, 90 s with a load average of 93. Later loads take 125 to 134 ms.
-- Not tested on an iPhone yet. The iOS Cohere agent loads the export on the iPhone 13 mini.
+- On the iPhone 13 mini (4 GB), the decode gives the same tokens as the Mac on all 200 clips. Median decode is 131 to 136 ms and p95 is 303 to 328 ms. The peak footprint of the whole process is 107 to 124 MiB (101 to 117 MiB above the process before load).
+- The first load on the iPhone 13 mini takes 59.3 s. Later loads take 215 to 229 ms.
+- Not measured yet: memory inside a keyboard extension.
 
 ## Files
 
 - Export script, check scripts and steps: `scripts/cohere_coreml_export/` (`README.md` has the steps and the model contract).
 - Models (not in git): `/Users/kishan/dev/.ios-research/models/suniye-coreml-nano/v1/`. `metadata.json` lists the size and SHA-256 of each file.
-- Run outputs: `/Users/kishan/dev/.ios-research/kis-331/` (`clips-v1b.json`, `bench-v1b-run{1,2,3}.json`, `encoder-v1b.json`, `v1b-chain.log`, `parity-v1-and-reference.log`).
+- Run outputs: `/Users/kishan/dev/.ios-research/kis-331/` (iPhone runs in `phone/`) (`clips-v1b.json`, `bench-v1b-run{1,2,3}.json`, `encoder-v1b.json`, `v1b-chain.log`, `parity-v1-and-reference.log`).
 - Source: `CohereLabs/cohere-transcribe-2.0-nano` at revision `5c711e69110b7a9759876fe2e1ad4d831ab7bdc8`, Apache-2.0. `LICENSE-model.md` goes with the model files.
 
 ## Text on 200 clips
@@ -42,11 +44,11 @@ Clips: `~/dev/.glance-pages/cohere-transcribe-2/clips/librispeech`, 1.5 s to 26.
 - Padding has no effect. For each clip, the error is the same in all input lengths.
 - All outputs are finite.
 - The relative RMS error is 0.017 to 0.083. The reference export gives 0.015 to 0.079 on the same clips. The error comes from the int8 weights and float16, not from the padding.
-- `bench.swift` and `eval.py` give the same text on all 200 clips.
+- `bench` and `eval.py` give the same text on all 200 clips.
 
 ## Speed on the Mac Neural Engine
 
-`bench.swift` runs the models as an app does: compiled `.mlmodelc`, `cpuAndNeuralEngine`, greedy search, input arrays made once. It does not include the log-mel front end. 200 clips, 3 runs.
+`bench` runs the models as an app does: compiled `.mlmodelc`, `cpuAndNeuralEngine`, greedy search, input arrays made once. It does not include the log-mel front end. 200 clips, 3 runs.
 
 | | v1 run 1 | v1 run 2 | v1 run 3 | Reference (2 runs) |
 |---|---|---|---|---|
@@ -72,6 +74,28 @@ Encoder time, one `predict` call, noise input, median of 10 (`encoder-v1b.json`,
 
 Compute plan (MLComputePlan, default input length): encoder 2920 operations on the Neural Engine and 14 on the CPU (cost 0.000). Decoder: all 530 operations on the Neural Engine.
 
+## iPhone 13 mini
+
+`phone/` builds an app (`dev.suniye.coremlbench`) that runs `bench/BenchCore.swift`, the same code as the Mac bench. The model, the mel files and the clips go into its Documents folder with `devicectl device copy to`. Each launch runs once and writes `<tag>.json`.
+
+- Phone: iPhone14,4 (iPhone 13 mini, 4 GB), iOS 27.0.1, on power. The app has no increased-memory-limit entitlement.
+- Before each run, a screenshot showed the home screen or the harness only. Screenshots and JSON: `/Users/kishan/dev/.ios-research/kis-331/phone/`.
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Load | 59.3 s (Neural Engine compile) | 229 ms | 215 ms |
+| First decode | 370 ms | 157 ms | 176 ms |
+| Median decode | 136.3 ms | 132.4 ms | 131.2 ms |
+| p95 decode | 328.0 ms | 302.9 ms | 303.9 ms |
+| Decode time per decoder step, encoder included | 5.05 ms | 4.87 ms | 4.89 ms |
+| Peak footprint, whole process | 124 MiB | 107 MiB | 111 MiB |
+| Same tokens as the Mac Core ML run | 200/200 | 200/200 | 200/200 |
+
+- `MLModel.compileModel` took 0.46 s (encoder) and 0.09 s (decoder). The 59.3 s does not include them. All of it is the first `MLModel` load, which compiles for the Neural Engine.
+- `os_proc_available_memory` at the start was 2092 MiB, so the app process used about 6% of its limit.
+- The decode is 1.5 to 1.6 times slower than on the M5 (86 ms median in the same bench).
+- The harness was uninstalled after the runs.
+
 ## Memory
 
 Process footprint, as Activity Monitor counts it, compared with the footprint before load:
@@ -81,7 +105,7 @@ Process footprint, as Activity Monitor counts it, compared with the footprint be
 | v1 | +9 MiB | +124 MiB |
 | Reference export | +6 to 7 MiB | +239 MiB |
 
-- These are Mac numbers. The keyboard extension limit needs a check on the iPhone.
+- These are Mac numbers. The iPhone section has the iPhone 13 mini numbers for an app process.
 
 ## Sizes
 
@@ -142,7 +166,7 @@ Codex Sol is not available. Two Claude subagent reviews ran on the scripts. The 
 Fixed from the findings:
 
 - The export also made the encoder rotary tables int8, with one scale for each table. Now only linear and convolution weights are int8. WER and texts did not change. The largest parity difference on the longest clip went from 0.232 to 0.204.
-- `bench.swift` reused an old compiled model after a new export. It now recompiles when the package hashes in `metadata.json` change.
+- `bench` reused an old compiled model after a new export. It now recompiles when the package hashes in `metadata.json` change.
 - `eval.py encoder` included the front end in the encoder time. It now times only `predict`.
 - There was no parity check. `eval.py parity` is new.
 - `eval.py` mapped tokenizer pieces by sort order. It now places each piece at its ID.
@@ -151,6 +175,8 @@ Fixed from the findings:
 
 ## Not tested
 
-- iPhone: speed, memory in the keyboard extension, and whether the keyboard extension can use the Neural Engine compile from the app.
+- Memory inside a keyboard extension process. This needs a keyboard that is turned on in Settings and opened in a text field.
+- Whether a keyboard extension can use the Neural Engine compile that the app made. If it cannot, the first dictation in the keyboard waits about 59 s on the iPhone 13 mini.
+- The iPhone 17.
 - The iOS Swift front end against the transformers front end.
 - Clips longer than 26 s, and audio other than read English speech.
