@@ -57,14 +57,16 @@ func runBenchAndWrite(root: URL, tag: String, process: String) -> String {
     return summary
 }
 
+/// Appends `line` to `file`, which it creates when needed. A failed write loses only that line.
 func append(_ line: String, to file: URL) {
-    guard let handle = try? FileHandle(forWritingTo: file) else {
+    guard FileManager.default.fileExists(atPath: file.path) else {
         try? line.write(to: file, atomically: true, encoding: .utf8)
         return
     }
-    handle.seekToEndOfFile()
-    handle.write(Data(line.utf8))
-    try? handle.close()
+    guard let handle = try? FileHandle(forWritingTo: file) else { return }
+    defer { try? handle.close() }
+    guard (try? handle.seekToEnd()) != nil else { return }
+    try? handle.write(contentsOf: Data(line.utf8))
 }
 
 func machine() -> String {
