@@ -10,7 +10,8 @@ Date: 2026-12-12. Machine: MacBook with M5, macOS 27.2. Branch `kis-331-ios-expo
 - The first load compiles for the Neural Engine: 41 s on a free Mac, 90 s with a load average of 93. Later loads take 125 to 134 ms.
 - On the iPhone 13 mini (4 GB), the decode gives the same tokens as the Mac on all 200 clips. Median decode is 131 to 136 ms and p95 is 303 to 328 ms. The peak footprint of the whole process is 107 to 124 MiB (101 to 117 MiB above the process before load).
 - The first load on the iPhone 13 mini takes 59.3 s. Later loads take 215 to 229 ms.
-- Not measured yet: memory inside a keyboard extension.
+- A keyboard extension on the iPhone 13 mini cannot run this model. Its memory limit is about 77 MiB in total, and Jetsam stopped it in both runs, 76 s after its start in the traced run. The keyboard also did not get the fast load that the app gets after its compile: it waited about 54 s, which matches a full Neural Engine compile.
+- Decision (manager, 2026-12-12): keep this export. 4 GB iPhones decode in the app process. The keyboard runs Nano only when the measured available memory allows it.
 
 ## Files
 
@@ -76,7 +77,7 @@ Compute plan (MLComputePlan, default input length): encoder 2920 operations on t
 
 ## iPhone 13 mini
 
-`phone/` builds an app (`dev.suniye.coremlbench`) that runs `bench/BenchCore.swift`, the same code as the Mac bench. The model, the mel files and the clips go into its Documents folder with `devicectl device copy to`. Each launch runs once and writes `<tag>.json`.
+`phone/` builds an app (`dev.suniye.coremlbench`) that runs `bench/BenchCore.swift`, the same code as the Mac bench. The model, the mel files and the clips go into a Documents folder with `devicectl device copy to`. Each launch runs once and writes `<tag>.json`. Runs 1 to 3 used the app's own Documents folder. The keyboard runs below used the app group folder, which the app shares with the keyboard.
 
 - Phone: iPhone14,4 (iPhone 13 mini, 4 GB), iOS 27.0.1, on power. The app has no increased-memory-limit entitlement.
 - Before each run, a screenshot showed the home screen or the harness only. Screenshots and JSON: `/Users/kishan/dev/.ios-research/kis-331/phone/`.
@@ -95,6 +96,31 @@ Compute plan (MLComputePlan, default input length): encoder 2920 operations on t
 - `os_proc_available_memory` at the start was 2092 MiB, so the app process used about 6% of its limit.
 - The decode is 1.5 to 1.6 times slower than on the M5 (86 ms median in the same bench).
 - The harness was uninstalled after the runs.
+
+## Keyboard extension on the iPhone 13 mini
+
+The harness also has a keyboard, Bench Keyboard (`dev.suniye.coremlbench.keyboard`). It runs the same bench code in the keyboard process, on the files in the app group folder. The app and the keyboard therefore load the same `.mlmodelc` files from the same path. UI tests in `phone/UITests` add the keyboard and turn on Full Access in Settings, and select it with the globe key. The keyboard writes its footprint and `os_proc_available_memory` every 0.5 s to `<tag>.trace.txt`.
+
+Steps:
+1. Clean install of the harness. The app run compiled the model: load 65.4 s, median decode 138.1 ms, peak 117 MiB above the process before load.
+2. Then the keyboard opened in the harness text field and loaded the same model.
+
+| Time after the keyboard start | Footprint | Available | Reading (inferred) |
+|---|---|---|---|
+| 0 s | 7.9 MiB | 69.1 MiB | start |
+| 17 s to 70 s | 44.2 MiB | 32.8 MiB | flat: the load waits |
+| 70.5 s | 16.3 MiB | 60.7 MiB | the wait ends |
+| 75.5 s | 40.4 MiB | 36.6 MiB | the load continues |
+| 76 s | 76.0 MiB | 1.0 MiB | last line before Jetsam |
+
+- Memory limit: footprint plus available memory is 77 MiB in the keyboard. Two runs started with 69.0 and 69.1 MiB available.
+- Jetsam stopped the keyboard in two runs with the reason `per-process-limit`, at 77.3 MiB and 78.6 MiB. These are Jetsam `rpages` counts, a different count from the trace footprint. Both stops are in `logs/JetsamEvent-130728.ips`. `logs/JetsamEvent-130457.ips` shows the first of these keyboard processes during its run, still alive at a 48 MiB peak.
+- Compile reuse: no, in the one traced run (kb3). The app had compiled the model just before. A load that can use a compile takes about 0.2 s in the app. In the keyboard, the load waited about 54 s at a flat footprint, and the time to the stop was 76 s. The app's own first load, with a full Neural Engine compile, took 65.4 s. The keyboard writes no stage marker, so "compile" is an inference from these times. The likely cause: the compile cache belongs to each process container, and the app and its keyboard have different containers.
+- The model adds 101 to 117 MiB at its peak in the app, so it cannot fit in 77 MiB. In kb3, the footprint reached the limit 76 s after the start. Without a stage marker, the trace does not show whether this was the load or the first decode.
+- The keyboard limit on the 8 GB iPhone 17 is about 177 MB (the unit is as the manager gave it). It was not measured in this work.
+- After the runs, review fixes changed the harness: the app shows the text field only after it writes `keyboard-tag`, it no longer writes a list of keyboards, and the keyboard stops its trace when the bench ends. The changed harness builds, but it was not run on the phone again.
+- One earlier keyboard run (kb1) did not finish: the UI test closed the app at its end, so the keyboard went to the background during the load. It is not in the table.
+- Traces, Jetsam logs and screenshots: `/Users/kishan/dev/.ios-research/kis-331/phone/`. The harness, its keyboard and the UI test runner were uninstalled after the runs.
 
 ## Memory
 
@@ -175,8 +201,7 @@ Fixed from the findings:
 
 ## Not tested
 
-- Memory inside a keyboard extension process. This needs a keyboard that is turned on in Settings and opened in a text field.
-- Whether a keyboard extension can use the Neural Engine compile that the app made. If it cannot, the first dictation in the keyboard waits about 59 s on the iPhone 13 mini.
-- The iPhone 17.
+- The iPhone 17, also inside its keyboard.
+- A keyboard that compiles the model itself, with no app run before it, on a phone with a higher keyboard limit.
 - The iOS Swift front end against the transformers front end.
 - Clips longer than 26 s, and audio other than read English speech.
