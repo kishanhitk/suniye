@@ -120,8 +120,9 @@ struct KeyboardMetrics: Equatable {
     var barHeight: CGFloat { 2 * (rowTop - barLineAboveRows) }
     var letterWidth: CGFloat { (width - 2 * side - 9 * gap) / 10 }
     var pitch: CGFloat { letterWidth + gap }
-    /// Shift and delete: Apple's portrait rule, and 1.33 letters wide when turned.
-    var modifierWidth: CGFloat { landscape ? 1.33 * letterWidth : 1.227 * pitch - 3 }
+    /// Shift and delete: 1.358 letters wide upright, which gives Apple's edges on the 13 mini and
+    /// the iPhone 17, and 1.33 letters wide when turned.
+    var modifierWidth: CGFloat { (landscape ? 1.33 : 1.358) * letterWidth }
     var blockWidth: CGFloat { (2.5 * pitch - 2 * gap) / 2 }
     var returnWidth: CGFloat { 2.5 * pitch - gap }
     var punctuationWidth: CGFloat { (7 * letterWidth + 2 * gap) / 5 }
