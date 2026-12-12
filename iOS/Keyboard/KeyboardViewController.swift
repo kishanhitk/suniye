@@ -13,7 +13,8 @@ final class KeyboardViewController: UIInputViewController {
     private let query = EmojiQuery()
     private lazy var searchEngine = TypingEngine(target: query, lexicon: NoWords())
     private let frequent = FrequentEmoji(store: .standard)
-    /// The keys type into the emoji search.
+    /// The keys type into the emoji search. Held keys end before this changes, so that a key held
+    /// through the change does not act on the other text.
     private var searching = false
     private lazy var numberPad = makeNumberPad()
     private lazy var feedback = KeyFeedback(view: view)
@@ -163,6 +164,7 @@ final class KeyboardViewController: UIInputViewController {
         if emojiSearch == nil {
             emojiSearch = EmojiSearch.load()
         }
+        keyboard.cancelTouches()
         searching = true
         keyboard.showSearch(searchView)
         query.clear()
@@ -173,6 +175,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func endSearch() {
         guard searching else { return }
+        keyboard.cancelTouches()
         searching = false
         keyboard.hideSearch()
         render()
