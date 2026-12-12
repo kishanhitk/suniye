@@ -264,8 +264,8 @@ final class KeysView: UIView {
             case .character(let key):
                 let letter = key.first?.isLetter == true
                 let text = shown(key)
-                let style = letter ? (upper ? Self.upperStyle : Self.lowerStyle) : Self.style(forSymbol: key)
-                cap.setText(Self.keyFaces[text] ?? text, font: KeyboardTheme.keycap(size: style.size * scale, caseForms: style.caseForms), offset: style.offset * scale)
+                let style = letter ? (upper ? Self.keycapStyle : Self.lowerStyle) : Self.largeSymbolStyles[key] ?? Self.keycapStyle
+                cap.setText(Self.keyFaces[text] ?? text, font: KeyboardTheme.keycap(size: style.size * scale, caseForms: style.caseForms), offset: metrics.landscape ? style.turnedOffset : style.offset)
                 cap.accessibilityLabel = text
             case .shift:
                 let name = switch state.shift {
@@ -340,36 +340,32 @@ final class KeysView: UIView {
         }
     }
 
-    /// Key glyph sizes and vertical offsets, fitted to Apple's keys.
+    /// Key glyph sizes and vertical offsets, fitted to Apple's keys. Turned, the size scales by the
+    /// metrics' glyph scale, and the offset is a separate fit: Apple's turned glyphs do not keep the
+    /// upright offsets scaled.
     private struct GlyphStyle {
         let size: CGFloat
         let offset: CGFloat
+        let turnedOffset: CGFloat
         let caseForms: Bool
 
-        init(_ size: CGFloat, _ offset: CGFloat, caseForms: Bool = true) {
+        init(_ size: CGFloat, _ offset: CGFloat, turned turnedOffset: CGFloat, caseForms: Bool = true) {
             self.size = size
             self.offset = offset
+            self.turnedOffset = turnedOffset
             self.caseForms = caseForms
         }
     }
 
-    private static let lowerStyle = GlyphStyle(25, -2.1)
-    private static let upperStyle = GlyphStyle(23, -1)
-    private static let symbolStyle = GlyphStyle(23, -1.33)
-    private static let currencyStyle = GlyphStyle(23, -0.67)
-    private static let symbolStyles: [String: GlyphStyle] = [
-        ".": GlyphStyle(25.5, 1), ",": GlyphStyle(26.5, 0.33), ":": GlyphStyle(26.5, 1.77), ";": GlyphStyle(23, -0.67),
-        "(": GlyphStyle(23, -0.33), ")": GlyphStyle(23, -0.33), "-": GlyphStyle(23, -0.67), "@": GlyphStyle(23, -0.67),
-        "&": GlyphStyle(23, -0.33), "\"": GlyphStyle(23, -0.67), "'": GlyphStyle(23, -1), "?": GlyphStyle(23, -1),
-        "!": GlyphStyle(23, -1), "/": GlyphStyle(23, -0.57), "\\": GlyphStyle(23, -0.57), "|": GlyphStyle(23, -0.57),
-        "<": GlyphStyle(23, -0.5), ">": GlyphStyle(23, -0.5), "•": GlyphStyle(23, -0.67), "~": GlyphStyle(23, -0.67),
-        "_": GlyphStyle(26.5, 1.2), "#": GlyphStyle(27, -1.67, caseForms: false),
+    private static let lowerStyle = GlyphStyle(25, -7.0 / 3, turned: -2)
+    /// Capitals, digits and most symbols: Apple draws them at one size on one baseline.
+    private static let keycapStyle = GlyphStyle(23, -5.0 / 3, turned: -2.0 / 3)
+    /// The symbols that Apple draws larger.
+    private static let largeSymbolStyles: [String: GlyphStyle] = [
+        ".": GlyphStyle(25.5, 1.0 / 3, turned: 4.0 / 3), ",": GlyphStyle(26.5, 0, turned: 1.0 / 3),
+        ":": GlyphStyle(26.5, 2.0 / 3, turned: 4.0 / 3), "_": GlyphStyle(26.5, 0, turned: 2.0 / 3),
+        "#": GlyphStyle(27, -2, turned: -1, caseForms: false),
     ]
-
-    private static func style(forSymbol key: String) -> GlyphStyle {
-        if let style = symbolStyles[key] { return style }
-        return key.unicodeScalars.first?.properties.generalCategory == .currencySymbol ? currencyStyle : symbolStyle
-    }
 
     /// Apple's balloon shows these in their plain forms and every other glyph in its case form.
     private static let balloonPlainForms: Set<String> = ["<", "•"]

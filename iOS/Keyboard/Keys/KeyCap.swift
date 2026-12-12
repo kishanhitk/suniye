@@ -100,8 +100,13 @@ final class KeyCap: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        label.frame = bounds.offsetBy(dx: 0, dy: labelOffset)
+        layoutLabel()
         layoutIcon()
+    }
+
+    /// Puts the label's top on a screen pixel, so that the text stays sharp.
+    private func layoutLabel() {
+        label.frame = CGRect(origin: onPixel(CGPoint(x: 0, y: labelOffset)), size: bounds.size)
     }
 
     /// Centers the icon on the exact frame, as Apple's, and puts its corner on a screen pixel, so
