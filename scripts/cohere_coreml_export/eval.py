@@ -363,11 +363,20 @@ def read_metadata(model_dir):
     return json.loads((Path(model_dir) / "metadata.json").read_text(encoding="utf-8"))
 
 
-def load_samples(path, window_seconds):
+def load_samples(path, meta):
     samples = np.fromfile(path, np.float32)
-    if len(samples) > window_seconds * SAMPLE_RATE:
-        raise ValueError(f"{path}: longer than the {window_seconds} s window")
+    if len(samples) > meta["windowSeconds"] * SAMPLE_RATE:
+        raise ValueError(f"{path}: longer than the {meta['windowSeconds']} s window")
+    if len(samples) < 2 * meta["hopLength"]:
+        raise ValueError(f"{path}: shorter than two mel frames")
     return samples
+
+
+def positive_int(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
 
 
 def nearest_rank(values, fraction):
@@ -376,8 +385,8 @@ def nearest_rank(values, fraction):
 
 
 def run_clips(arguments):
-    window = read_metadata(arguments.model_dir)["windowSeconds"]
-    clips = [(Path(path), load_samples(path, window)) for path in arguments.clips]
+    meta = read_metadata(arguments.model_dir)
+    clips = [(Path(path), load_samples(path, meta)) for path in arguments.clips]
     before, peak_before = footprint()
     nano = CoreMLNano(arguments.model_dir, ct.ComputeUnit[arguments.compute_units])
     after_load, _ = footprint()
@@ -413,7 +422,7 @@ def run_clips(arguments):
     searches = {name: sum(result["search"] == name for result in results) for name in ("greedy", "beams", "halves")}
     print(f"{len(results)} clips: load {nano.load_ms / 1000:.2f} s, cold {cold_ms:.0f} ms, median {statistics.median(decode_ms):.0f} ms, "
           f"p95 {nearest_rank(decode_ms, 0.95):.0f} ms, RTF {sum(decode_ms) / 1000 / seconds:.4f}, searches {searches}, "
-          f"footprint added {(peak - before) / 2**20:.0f} MiB")
+          f"footprint added {f'{(peak - before) / 2**20:.0f} MiB' if peak > peak_before else 'not measured'}")
 
 
 def run_mels(arguments):
@@ -422,7 +431,7 @@ def run_mels(arguments):
     arguments.output_dir.mkdir(parents=True, exist_ok=True)
     for path in map(Path, arguments.clips):
         with torch.no_grad():
-            mel = front_end(torch.from_numpy(load_samples(path, meta["windowSeconds"]))[None]).numpy()[0]
+            mel = front_end(torch.from_numpy(load_samples(path, meta))[None]).numpy()[0]
         mel.astype(np.float16).tofile(arguments.output_dir / f"{path.stem}.mel")
     print(f"wrote {len(arguments.clips)} mel files to {arguments.output_dir}")
 
@@ -467,10 +476,9 @@ def run_parity(arguments):
         arguments.checkpoint, dtype=torch.float32, attn_implementation="eager"
     ).eval()
     nano = CoreMLNano(arguments.model_dir, ct.ComputeUnit.CPU_AND_NE)
-    window = nano.metadata["windowSeconds"]
     worst = 0.0
     for path in map(Path, arguments.clips):
-        mel = nano.mel(load_samples(path, window))
+        mel = nano.mel(load_samples(path, nano.metadata))
         reference = np.stack(reference_cross(model, mel))
         cells = []
         for bucket in (entry for entry in nano.metadata["encoderInputs"] if entry["tMel"] >= mel.shape[0]):
@@ -532,7 +540,7 @@ def main():
             command.add_argument("clips", nargs="+")
         if name == "encoder":
             command.add_argument("--output", type=Path)
-            command.add_argument("--repeats", type=int, default=10)
+            command.add_argument("--repeats", type=positive_int, default=10)
     arguments = parser.parse_args()
     runners = {"clips": run_clips, "parity": run_parity, "mels": run_mels, "encoder": run_encoder, "plan": run_plan}
     runners[arguments.command](arguments)

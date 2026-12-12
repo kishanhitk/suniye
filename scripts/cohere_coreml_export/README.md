@@ -36,8 +36,8 @@ uv run ../../evals/asr-compare/score.py agree <mac run.json> run.json
 uv run --frozen python eval.py parity --model-dir <export> --checkpoint <checkpoint> <clips16k>/<clip>.f32...
 
 uv run --frozen python eval.py mels --model-dir <export> --output-dir <mels> <clips16k>/*.f32
-swiftc -O bench/main.swift bench/BenchCore.swift -o bench
-./bench <export> <compiled> <mels> <clips16k> bench.json
+swiftc -O bench/main.swift bench/BenchCore.swift -o coreml-bench
+./coreml-bench <export> <compiled> <mels> <clips16k> bench.json
 
 uv run --frozen python eval.py encoder --model-dir <export>
 uv run --frozen python eval.py plan --model-dir <export>
@@ -72,15 +72,16 @@ Keyboard run, after an app run (`run1` above), so that the app has compiled the 
 xctestrun=$(ls build/Build/Products/CoreMLBench_CoreMLBench_iphoneos*.xctestrun)
 xcodebuild test-without-building -xctestrun "$xctestrun" -destination id=<udid> -only-testing:BenchUITests/EnableKeyboardTests
 TEST_RUNNER_BENCH_TAG=kb1 TEST_RUNNER_BENCH_HOLD_SECONDS=600 xcodebuild test-without-building -xctestrun "$xctestrun" -destination id=<udid> -only-testing:BenchUITests/SwitchKeyboardTests
-for f in kb1.start.json kb1.trace.txt kb1.txt kb1.json; do
+for f in kb1.start.json kb1.stages.txt kb1.trace.txt kb1.txt kb1.json; do
   xcrun devicectl device copy from --device <udid> --domain-type appGroupDataContainer --domain-identifier group.dev.suniye.coremlbench --source Documents/$f --destination $f
 done
 ```
 
-If jetsam stops the keyboard, only `kb1.start.json` and `kb1.trace.txt` exist. The stop reason is in the `JetsamEvent-*.ips` logs (`--domain-type systemCrashLogs`).
+If jetsam stops the keyboard, only `kb1.start.json`, `kb1.stages.txt` and `kb1.trace.txt` exist. The stop reason is in the `JetsamEvent-*.ips` logs (`--domain-type systemCrashLogs`).
 
 - The app and Bench Keyboard read and write `Documents` in the app group `group.dev.suniye.coremlbench`. `devicectl` copies files only into subfolders of an app group container.
-- The app runs `bench/BenchCore.swift` once per launch. The first launch argument names the output: `<tag>.json`, and `<tag>.txt` with the summary line, written last. `<tag>.start.json` is written first.
+- The app runs `bench/BenchCore.swift` once per launch. The first launch argument names the output: `<tag>.json`, and `<tag>.txt` with the summary line, written last. `<tag>.start.json` is written first. Files of an earlier run with the same tag are removed first.
+- `<tag>.stages.txt` has one line per stage (compiled, loaded, first decode) with the footprint, the peak and the available memory in MiB.
 - The JSON adds `process`, `availableMemoryAtStartBytes` (`os_proc_available_memory`), `footprintAtStartBytes`, `machine` and `system`.
 - `<tag> keyboard` writes `keyboard-tag` and shows a text field. Bench Keyboard runs the bench once when it appears and finds `keyboard-tag`. It also writes `<tag>.trace.txt`: seconds, footprint MiB and available MiB every 0.5 s.
 - `EnableKeyboardTests` adds Bench Keyboard in Settings and turns on Full Access, which the app group folder needs.

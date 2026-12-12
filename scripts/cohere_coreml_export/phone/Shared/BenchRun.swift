@@ -15,13 +15,18 @@ func sharedFolder() -> URL? {
 
 /// Runs the bench on the files in `root` (model, compiled, mels, clips16k) and writes
 /// `<tag>.json`, then `<tag>.txt` with the summary line. `<tag>.start.json` is written first,
-/// so a run that the system stops still leaves the memory that was available.
+/// and `<tag>.stages.txt` gets a footprint line at each bench stage, so a run that the system
+/// stops still shows how far it got. Old files of the same tag are removed first.
 func runBenchAndWrite(root: URL, tag: String, process: String) -> String {
     let start: [String: Any] = [
         "process": process,
         "availableMemoryAtStartBytes": os_proc_available_memory(),
         "footprintAtStartBytes": footprint().now,
     ]
+    for suffix in ["start.json", "stages.txt", "json", "txt"] {
+        try? FileManager.default.removeItem(at: root.appending(path: "\(tag).\(suffix)"))
+    }
+    let stages = root.appending(path: "\(tag).stages.txt")
     let summary: String
     do {
         try JSONSerialization.data(withJSONObject: start, options: [.prettyPrinted, .sortedKeys])
@@ -30,7 +35,13 @@ func runBenchAndWrite(root: URL, tag: String, process: String) -> String {
             folder: root.appending(path: "model"),
             compiledFolder: root.appending(path: "compiled"),
             melFolder: root.appending(path: "mels"),
-            sampleFolder: root.appending(path: "clips16k")
+            sampleFolder: root.appending(path: "clips16k"),
+            stage: { name in
+                let now = footprint()
+                let line = String(format: "%@ footprint %.1f MiB, peak %.1f MiB, available %.1f MiB\n", name,
+                                  Double(now.now) / 1_048_576, Double(now.peak) / 1_048_576, Double(os_proc_available_memory()) / 1_048_576)
+                append(line, to: stages)
+            }
         )
         report.merge(start) { current, _ in current }
         report["availableMemoryAtEndBytes"] = os_proc_available_memory()
@@ -44,6 +55,16 @@ func runBenchAndWrite(root: URL, tag: String, process: String) -> String {
     }
     try? summary.write(to: root.appending(path: "\(tag).txt"), atomically: true, encoding: .utf8)
     return summary
+}
+
+func append(_ line: String, to file: URL) {
+    guard let handle = try? FileHandle(forWritingTo: file) else {
+        try? line.write(to: file, atomically: true, encoding: .utf8)
+        return
+    }
+    handle.seekToEndOfFile()
+    handle.write(Data(line.utf8))
+    try? handle.close()
 }
 
 func machine() -> String {

@@ -4,15 +4,15 @@
 // of text or at loop rule v2's token limit. The log-mel frames come from
 // `eval.py mels`, so the times leave out the front end.
 //
-//     swiftc -O bench/main.swift bench/BenchCore.swift -o bench
-//     ./bench <export folder> <compiled folder> <mel folder> <f32 folder> <output.json>
+//     swiftc -O bench/main.swift bench/BenchCore.swift -o coreml-bench
+//     ./coreml-bench <export folder> <compiled folder> <mel folder> <f32 folder> <output.json>
 //
 // <compiled folder> keeps the .mlmodelc files between runs; the first run compiles them.
 import Foundation
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 guard arguments.count == 5 else {
-    FileHandle.standardError.write(Data("usage: bench <export folder> <compiled folder> <mel folder> <f32 folder> <output.json>\n".utf8))
+    FileHandle.standardError.write(Data("usage: coreml-bench <export folder> <compiled folder> <mel folder> <f32 folder> <output.json>\n".utf8))
     exit(2)
 }
 let (report, summary) = try runBench(

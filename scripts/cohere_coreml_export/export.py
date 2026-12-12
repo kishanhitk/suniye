@@ -197,6 +197,8 @@ def quantize(model):
 
 def encoder_input_shapes(lengths, mel_bins):
     def shapes(make):
+        if len(lengths) == 1:
+            return make(lengths[0])
         return ct.EnumeratedShapes(shapes=[make(t) for t in lengths], default=make(lengths[-1]))
 
     return [

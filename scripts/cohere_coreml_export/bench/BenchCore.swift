@@ -74,6 +74,9 @@ func compiled(_ package: URL, into folder: URL, meta: Metadata) throws -> (url: 
     let start = DispatchTime.now()
     let temporary = try MLModel.compileModel(at: package)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    if FileManager.default.fileExists(atPath: stamp.path) {
+        try FileManager.default.removeItem(at: stamp)
+    }
     if FileManager.default.fileExists(atPath: target.path) {
         try FileManager.default.removeItem(at: target)
     }
@@ -298,29 +301,35 @@ struct Clip {
     let samples: Int
 }
 
-/// Decodes every clip in `melFolder` once after one untimed warm-up decode. Returns the
+/// Decodes every clip in `melFolder` once after one untimed warm-up decode. Each clip is
+/// read just before its decode, so the footprint holds one clip at a time. `stage` is
+/// called after the compile, after the load and after the warm-up decode. Returns the
 /// report (written as JSON by the callers) and a one-line summary.
-func runBench(folder: URL, compiledFolder: URL, melFolder: URL, sampleFolder: URL) throws -> (report: [String: Any], summary: String) {
+func runBench(
+    folder: URL, compiledFolder: URL, melFolder: URL, sampleFolder: URL, stage: (String) -> Void = { _ in }
+) throws -> (report: [String: Any], summary: String) {
     let meta = try JSONDecoder().decode(Metadata.self, from: Data(contentsOf: folder.appendingPathComponent("metadata.json")))
 
     let encoderModel = try compiled(folder.appendingPathComponent("CohereNanoEncoder.mlpackage"), into: compiledFolder, meta: meta)
     let decoderModel = try compiled(folder.appendingPathComponent("CohereNanoDecoder.mlpackage"), into: compiledFolder, meta: meta)
+    stage("compiled")
     let beforeLoad = footprint()
     let loadStart = DispatchTime.now()
     let nano = try Nano(folder: folder, meta: meta, encoderURL: encoderModel.url, decoderURL: decoderModel.url)
     let loadMs = milliseconds(since: loadStart)
     let afterLoad = footprint()
+    stage("loaded")
 
     let names = try FileManager.default.contentsOfDirectory(atPath: melFolder.path).filter { $0.hasSuffix(".mel") }.sorted()
     guard !names.isEmpty else {
         throw Failure(description: "no .mel files in \(melFolder.path)")
     }
-    let clips: [Clip] = try names.map { name in
+    func clip(_ name: String) throws -> Clip {
         let stem = String(name.dropLast(4))
         let data = try Data(contentsOf: melFolder.appendingPathComponent(name))
         let mel = data.withUnsafeBytes { Array($0.bindMemory(to: Float16.self)) }
-        guard mel.count % meta.melBins == 0 else {
-            throw Failure(description: "\(name) does not hold whole frames of \(meta.melBins) bins")
+        guard !mel.isEmpty, mel.count % meta.melBins == 0 else {
+            throw Failure(description: "\(name) does not hold one or more whole frames of \(meta.melBins) bins")
         }
         let samples = try FileManager.default.attributesOfItem(atPath: sampleFolder.appendingPathComponent(stem + ".f32").path)[.size] as! Int / 4
         return Clip(name: stem, mel: mel, frames: mel.count / meta.melBins, samples: samples)
@@ -340,12 +349,18 @@ func runBench(folder: URL, compiledFolder: URL, melFolder: URL, sampleFolder: UR
         ]
     }
 
-    let coldStart = DispatchTime.now()
-    _ = try decode(clips[0])
-    let coldMs = milliseconds(since: coldStart)
+    let coldMs = try {
+        let first = try clip(names[0])
+        let start = DispatchTime.now()
+        _ = try decode(first)
+        return milliseconds(since: start)
+    }()
+    let afterFirstDecode = footprint()
+    stage("first decode")
     var results: [[String: Any]] = []
-    for clip in clips {
-        results.append(try decode(clip))
+    for name in names {
+        let next = try clip(name)
+        results.append(try decode(next))
     }
     let end = footprint()
     let report: [String: Any] = [
@@ -354,16 +369,19 @@ func runBench(folder: URL, compiledFolder: URL, melFolder: URL, sampleFolder: UR
         "coldMs": coldMs,
         "memory": [
             "beforeLoadBytes": beforeLoad.now, "peakBeforeLoadBytes": beforeLoad.peak,
-            "afterLoadBytes": afterLoad.now, "peakBytes": end.peak, "endBytes": end.now,
+            "afterLoadBytes": afterLoad.now, "peakAfterFirstDecodeBytes": afterFirstDecode.peak,
+            "peakBytes": end.peak, "endBytes": end.now,
         ],
         "results": results,
     ]
     let times = results.map { $0["ms"] as! Double }.sorted()
     let steps = results.map { $0["decoderSteps"] as! Int }.reduce(0, +)
     let decodeTotal = times.reduce(0, +)
+    let peak = end.peak > beforeLoad.peak
+        ? String(format: "+%.0f MiB", (Double(end.peak) - Double(beforeLoad.now)) / 1_048_576) : "not measured"
     return (report, String(
-        format: "%d clips: load %.0f ms, cold %.0f ms, median %.1f ms, p95 %.1f ms, %.2f ms decode time per decoder step (encoder included), footprint after load +%.0f MiB, peak +%.0f MiB",
-        clips.count, loadMs, coldMs, (times[(times.count - 1) / 2] + times[times.count / 2]) / 2, times[Int((Double(times.count) * 0.95).rounded(.up)) - 1],
-        decodeTotal / Double(steps), (Double(afterLoad.now) - Double(beforeLoad.now)) / 1_048_576, (Double(end.peak) - Double(beforeLoad.now)) / 1_048_576
+        format: "%d clips: load %.0f ms, cold %.0f ms, median %.1f ms, p95 %.1f ms, %.2f ms decode time per decoder step (encoder included), footprint after load +%.0f MiB, peak %@",
+        results.count, loadMs, coldMs, (times[(times.count - 1) / 2] + times[times.count / 2]) / 2, times[Int((Double(times.count) * 0.95).rounded(.up)) - 1],
+        decodeTotal / Double(steps), (Double(afterLoad.now) - Double(beforeLoad.now)) / 1_048_576, peak
     ))
 }
