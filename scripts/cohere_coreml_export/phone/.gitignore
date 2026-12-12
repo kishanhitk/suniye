@@ -1,0 +1,4 @@
+CoreMLBench.xcodeproj/
+App/CoreMLBench.entitlements
+Keyboard/BenchKeyboard.entitlements
+Keyboard/Info.plist
