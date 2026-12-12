@@ -6,7 +6,8 @@ import WebKit
 final class WebMicrophone: NSObject {
     enum Event {
         case started(sampleRate: Double)
-        /// Mono 16-bit samples at the rate of `started`, about 21 ms of audio.
+        /// Mono 16-bit samples at the rate of `started`: 1,024 at a time, and fewer in the last
+        /// message before `stopped`.
         case samples(Data)
         case failed(Failure)
         /// The web view let the microphone go after `stop()`. The samples that it took before
@@ -122,13 +123,24 @@ final class WebMicrophone: NSObject {
     }
 
     /// The page keeps each start and stop apart by the number that Swift gives it. The audio
-    /// worklet turns the samples to 16-bit and sends 1,024 at a time.
+    /// worklet turns the samples to 16-bit and sends 1,024 at a time. At a stop it sends the
+    /// samples that it holds, and then the page lets the microphone go. A context that does not
+    /// run never answers, so the stop waits for the worklet for 100 ms at most.
     private static let page = """
     <!doctype html><meta charset="utf-8"><style>html { background: transparent; }</style><script>
     const post = (message) => webkit.messageHandlers.microphone.postMessage(message);
     const processor = URL.createObjectURL(new Blob([`
     registerProcessor("tap", class extends AudioWorkletProcessor {
-      constructor() { super(); this.chunk = new Int16Array(1024); this.filled = 0; }
+      constructor() {
+        super();
+        this.chunk = new Int16Array(1024);
+        this.filled = 0;
+        this.port.onmessage = () => {
+          if (this.filled > 0) this.port.postMessage(this.chunk.slice(0, this.filled).buffer);
+          this.filled = 0;
+          this.port.postMessage("flushed");
+        };
+      }
       process(inputs) {
         const samples = inputs[0][0];
         if (samples) {
@@ -145,7 +157,7 @@ final class WebMicrophone: NSObject {
         return true;
       }
     });`], { type: "text/javascript" }));
-    let current = 0, stream = null, context = null;
+    let current = 0, stream = null, context = null, tap = null, stopping = 0;
 
     function encode(buffer) {
       const bytes = new Uint8Array(buffer);
@@ -159,6 +171,7 @@ final class WebMicrophone: NSObject {
       if (context) context.close();
       stream = null;
       context = null;
+      tap = null;
     }
 
     function interrupted(id) {
@@ -180,8 +193,11 @@ final class WebMicrophone: NSObject {
         context = new AudioContext();
         await context.audioWorklet.addModule(processor);
         if (current !== id) return;
-        const tap = new AudioWorkletNode(context, "tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-        tap.port.onmessage = (event) => { if (current === id) post({ type: "samples", id, data: encode(event.data) }); };
+        tap = new AudioWorkletNode(context, "tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        tap.port.onmessage = (event) => {
+          if (event.data === "flushed") finishStop(id);
+          else if (current === id) post({ type: "samples", id, data: encode(event.data) });
+        };
         context.createMediaStreamSource(stream).connect(tap).connect(context.destination);
         stream.getAudioTracks()[0].onended = () => interrupted(id);
         context.onstatechange = () => { if (context && context.state === "interrupted") interrupted(id); };
@@ -196,6 +212,18 @@ final class WebMicrophone: NSObject {
     }
 
     function stop(id) {
+      stopping = id;
+      if (current === id && tap) {
+        tap.port.postMessage("flush");
+        setTimeout(() => finishStop(id), 100);
+      } else {
+        finishStop(id);
+      }
+    }
+
+    function finishStop(id) {
+      if (stopping !== id) return;
+      stopping = 0;
       if (current === id) {
         current = 0;
         release();
