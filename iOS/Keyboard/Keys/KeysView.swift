@@ -4,7 +4,7 @@ import UIKit
 /// What a touch on the keys asks the keyboard to do.
 enum KeyAction {
     case type(String)
-    case typeAccent(String)
+    case typeAccent(String, key: String)
     case shiftDown
     case shiftUp
     case delete
@@ -28,9 +28,9 @@ struct KeysState: Equatable {
     var needsGlobe = false
 }
 
-/// The four rows of keys. One view tracks every touch, so a press goes to the
-/// nearest key, a second finger finishes the first key, and a finger can
-/// slide between keys before it lifts.
+/// The four rows of keys. One view tracks every touch except the globe's, so a press goes to the
+/// nearest key, a second finger finishes the first key, and a finger can slide between keys
+/// before it lifts.
 final class KeysView: UIView {
     var onAction: ((KeyAction) -> Void)?
     /// Every key press, for the key click.
@@ -43,6 +43,7 @@ final class KeysView: UIView {
     private var caps: [KeyCap] = []
     private var rows: [[KeyCap]] = [[], [], [], []]
     private var touchesInProgress: [Press] = []
+    private let globeTouches = GlobeTouchView()
 
     /// One finger on the keys.
     private final class Press {
@@ -72,6 +73,29 @@ final class KeysView: UIView {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
         isExclusiveTouch = false
+        globeTouches.onEvent = { [weak self] view, event in self?.onAction?(.nextKeyboard(view, event)) }
+        globeTouches.onHeld = { [weak self] held in
+            guard let self else { return }
+            if held {
+                touchesInProgress.forEach(commit)
+                onKeyDown?()
+            }
+            globe?.isHeld = held
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let globe else { return }
+        // The area that `cap(at:)` gives the globe: half of each gap beside it, from halfway
+        // between rows 3 and 4 down to the bottom.
+        let m = metrics
+        let top = m.rowY(2) + m.keyHeight + m.rowGap / 2 - frameTop
+        globeTouches.frame = CGRect(x: globe.frame.minX - m.gap / 2, y: top, width: globe.frame.width + m.gap, height: max(bounds.height - top, 0))
+    }
+
+    private var globe: KeyCap? {
+        rows[3].first { $0.kind == .nextKeyboard }
     }
 
     @available(*, unavailable)
@@ -124,8 +148,14 @@ final class KeysView: UIView {
         } else {
             buildBottomRow()
         }
+        if globe == nil {
+            globeTouches.removeFromSuperview()
+        } else {
+            addSubview(globeTouches)
+        }
         applyLabels()
         remapPresses()
+        setNeedsLayout()
     }
 
     private func buildBottomRow() {
@@ -281,6 +311,9 @@ final class KeysView: UIView {
         return key.unicodeScalars.first?.properties.generalCategory == .currencySymbol ? currencyStyle : symbolStyle
     }
 
+    /// Apple's balloon shows these in their plain forms and every other glyph in its case form.
+    private static let balloonPlainForms: Set<String> = ["<", "•"]
+
     /// Apple's keys show the straight quotes as slanted marks. The keys still type the straight quotes.
     private static let keyFaces = ["'": "\u{2019}", "\"": "\u{201D}"]
 
@@ -346,10 +379,7 @@ final class KeysView: UIView {
             case .space:
                 cap.isHeld = true
                 scheduleCursorMode(press)
-            case .nextKeyboard:
-                cap.isHeld = true
-                onAction?(.nextKeyboard(self, event))
-            case .moreSymbols, .emoji:
+            case .moreSymbols, .emoji, .nextKeyboard:
                 cap.isHeld = true
             case .returnKey:
                 cap.isHeld = state.returnEnabled
@@ -388,8 +418,6 @@ final class KeysView: UIView {
                 default:
                     releaseShift(press)
                 }
-            } else if case .nextKeyboard? = press.cap?.kind {
-                onAction?(.nextKeyboard(self, event))
             }
         }
     }
@@ -421,9 +449,7 @@ final class KeysView: UIView {
                 if let cap, isInside(touch, cap) { onAction?(.emoji) }
             case .moreSymbols:
                 if let cap, isInside(touch, cap) { onAction?(.show(state.layer == .numbers ? .symbols : .numbers)) }
-            case .nextKeyboard:
-                onAction?(.nextKeyboard(self, event))
-            case .shift, .delete, .layer, nil:
+            case .shift, .delete, .layer, .nextKeyboard, nil:
                 break
             }
             if press.holdsShift {
@@ -449,6 +475,7 @@ final class KeysView: UIView {
     func cancelPresses() {
         touchesInProgress.forEach(end)
         touchesInProgress = []
+        globe?.isHeld = false
     }
 
     private func press(for touch: UITouch) -> Press? {
@@ -472,31 +499,30 @@ final class KeysView: UIView {
     private func hold(_ press: Press, on cap: KeyCap) {
         guard case .character(let key) = cap.kind, let overlay else { return }
         let text = shown(key)
-        let letter = key.first?.isLetter == true
-        let size: CGFloat = (letter && state.shift == .off ? 34 : 30) * metrics.glyphScale
-        let font = letter ? KeyboardTheme.keycap(size: size) : .systemFont(ofSize: size)
+        let font = KeyboardTheme.keycap(size: 38 * metrics.glyphScale, caseForms: !Self.balloonPlainForms.contains(text))
         let popup = KeyPopup(text: Self.keyFaces[text] ?? text, font: font, key: convert(cap.frame, to: overlay), in: overlay)
         overlay.addSubview(popup)
         press.popup = popup
         cap.isHeld = true
         press.timer?.cancel()
-        let options = KeyboardLayout.variants(for: text)
-        guard options.count > 1 else { return }
+        let currency = state.layer == .numbers && key == CurrencySigns.system.main
+        guard let list = SystemAccents.current.list(for: text, currency: currency) else { return }
         press.timer = Task { [weak self, weak press] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled, let self, let press, press.cap === cap else { return }
-            self.showAccents(options, for: press, on: cap)
+            self.showAccents(list, for: press, on: cap)
         }
     }
 
-    private func showAccents(_ options: [String], for press: Press, on cap: KeyCap) {
+    private func showAccents(_ list: AccentList, for press: Press, on cap: KeyCap) {
         guard let overlay else { return }
         press.popup?.removeFromSuperview()
         press.popup = nil
-        let size: CGFloat = 24 * metrics.glyphScale
-        let panel = AccentPanel(options: options, font: .systemFont(ofSize: size), key: convert(cap.frame, to: overlay), in: overlay)
+        let font = KeyboardTheme.keycap(size: 21.5 * metrics.glyphScale)
+        let panel = AccentPanel(list: list, font: font, key: convert(cap.frame, to: overlay), in: overlay)
         overlay.addSubview(panel)
         press.accents = panel
+        cap.isHeld = false
     }
 
     private func releaseShift(_ press: Press) {
@@ -516,7 +542,7 @@ final class KeysView: UIView {
 
     /// What a character press types: the character picked on its accent panel, or its key.
     private func typing(_ press: Press, key: String) -> KeyAction {
-        press.accents.map { .typeAccent($0.selectedText) } ?? .type(key)
+        press.accents.map { .typeAccent($0.selectedText, key: key) } ?? .type(key)
     }
 
     /// A second finger came down: the first finger's key acts now, so keys act in the order they went down.

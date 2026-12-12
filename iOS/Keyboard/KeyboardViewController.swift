@@ -7,6 +7,7 @@ final class KeyboardViewController: UIInputViewController {
     private let lexicon = SystemLexicon()
     private lazy var engine = TypingEngine(target: target, lexicon: lexicon)
     private lazy var emojiPanel = makeEmojiPanel()
+    private lazy var numberPad = makeNumberPad()
     private var heightConstraint: NSLayoutConstraint?
 
     override func loadView() {
@@ -76,7 +77,6 @@ final class KeyboardViewController: UIInputViewController {
         )
         guard metrics != keyboard.metrics else { return }
         keyboard.metrics = metrics
-        heightConstraint?.constant = metrics.height
         render()
     }
 
@@ -95,7 +95,7 @@ final class KeyboardViewController: UIInputViewController {
     private func perform(_ action: KeyAction) {
         switch action {
         case .type(let key): engine.type(key)
-        case .typeAccent(let character): engine.typeAccent(character)
+        case .typeAccent(let character, let key): engine.typeAccent(character, from: key)
         case .shiftDown: engine.pressShift()
         case .shiftUp: engine.releaseShift()
         case .delete: engine.deleteBackward()
@@ -112,15 +112,40 @@ final class KeyboardViewController: UIInputViewController {
 
     private func render() {
         let traits = engine.traits
-        let state = KeysState(
-            layer: engine.layer,
-            shift: engine.shift,
-            returnKey: traits.returnKey,
-            returnEnabled: !traits.returnNeedsText || textDocumentProxy.hasText,
-            needsGlobe: needsInputModeSwitchKey
-        )
-        keyboard.keys.update(metrics: keyboard.metrics, state: state)
-        keyboard.bar.show(engine.suggestions)
+        let height: CGFloat
+        switch traits.kind {
+        case .numberPad, .decimalPad:
+            let metrics = NumberPadMetrics(keyboard: keyboard.metrics)
+            numberPad.update(
+                metrics: metrics,
+                decimalSeparator: traits.kind == .decimalPad ? Locale.current.decimalSeparator ?? "." : nil,
+                needsGlobe: needsInputModeSwitchKey
+            )
+            keyboard.showNumberPad(numberPad)
+            height = metrics.height
+        case .text, .url, .email, .number:
+            keyboard.hideNumberPad()
+            let state = KeysState(
+                layer: engine.layer,
+                shift: engine.shift,
+                returnKey: traits.returnKey,
+                returnEnabled: !traits.returnNeedsText || textDocumentProxy.hasText,
+                needsGlobe: needsInputModeSwitchKey
+            )
+            keyboard.keys.update(metrics: keyboard.metrics, state: state)
+            keyboard.bar.show(engine.suggestions)
+            height = keyboard.metrics.height
+        }
+        if heightConstraint?.constant != height {
+            heightConstraint?.constant = height
+        }
+    }
+
+    private func makeNumberPad() -> NumberPadView {
+        let pad = NumberPadView()
+        pad.onAction = { [weak self] action in self?.perform(action) }
+        pad.onKeyDown = { UIDevice.current.playInputClick() }
+        return pad
     }
 
     private func makeEmojiPanel() -> EmojiPanel {

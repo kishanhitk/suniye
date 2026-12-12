@@ -1,117 +1,147 @@
+import CoreText
+import SuniyeTyping
 import UIKit
 
-/// The balloon above a pressed key: a bubble with the character, joined to the key.
-/// It shows on touch-down with no animation, as on iOS.
+/// How close Apple lets a popup come to the keyboard's sides.
+private struct PopupMargins {
+    let left: CGFloat
+    let right: CGFloat
+
+    static let balloon = PopupMargins(left: 5.2, right: 3)
+    static let panel = PopupMargins(left: 4.5, right: 2.3)
+
+    /// Where a popup's left and right edges may go.
+    func limits(in area: CGRect) -> ClosedRange<CGFloat> { (area.minX + left)...(area.maxX - right) }
+}
+
+/// The balloon above a pressed key, as Apple's on the iPhone 13 mini simulator (iOS 26.4): a
+/// bubble 23.4 pt wider than the key with its top 69.2 pt above the key's top, whose sides curve
+/// into the key's sides from 17 pt above the key's top to 6 pt below it. It has no outline and no
+/// shadow, and it shows on touch-down with no animation. iOS does not show a keyboard extension's
+/// drawing above its view, so a row-1 bubble starts at the view's top and its glyph moves down to fit.
 final class KeyPopup: UIView {
-    private let shape = CAShapeLayer()
-    private let label = UILabel()
+    private static let extraWidth: CGFloat = 23.4
+    private static let rise: CGFloat = 69.2
+    private static let neckTop: CGFloat = 17
+    private static let neckBottom: CGFloat = 6
+    /// Control-point distances of the curve into the key, fitted to Apple's outline.
+    private static let neckHandles: (top: CGFloat, bottom: CGFloat) = (11, 10)
+    private static let baselineAboveKey: CGFloat = 20.3
+    /// Space above the glyph in a bubble that the top of the drawing area cuts short.
+    private static let cutGlyphMargin: CGFloat = 3
+
+    /// The bubble above the neck. At the keyboard's ends Apple moves the bubble inward to the
+    /// limits and starts it at the key's outer side, with the glyph on the moved bubble's center.
+    struct Bubble: Equatable {
+        var frame: CGRect
+        var curvesLeft: Bool
+        var curvesRight: Bool
+        var glyphX: CGFloat
+    }
 
     /// The layer colors come from the overlay's traits: a field can ask for a dark keyboard in light mode.
     init(text: String, font: UIFont, key: CGRect, in overlay: UIView) {
-        let traits = overlay.traitCollection
-        let bounds = overlay.bounds
-        super.init(frame: bounds)
+        let area = overlay.bounds
+        super.init(frame: area)
         isUserInteractionEnabled = false
-        shape.fillColor = KeyboardTheme.bubble.resolvedColor(with: traits).cgColor
-        shape.strokeColor = KeyboardTheme.bubbleEdge
-        shape.lineWidth = 0.5
-        KeyboardTheme.applyBubbleShadow(to: shape, traits: traits)
+        let bubble = Self.bubble(for: key, in: area)
+        let shape = CAShapeLayer()
+        shape.fillColor = KeyboardTheme.bubble.resolvedColor(with: overlay.traitCollection).cgColor
+        shape.path = Self.outline(of: bubble, key: key)
         layer.addSublayer(shape)
 
-        let bubble = Self.bubbleRect(for: key, in: bounds)
-        let path = Self.balloon(bubble: bubble, key: key).cgPath
-        shape.path = path
-        shape.shadowPath = path
-
-        label.text = text
-        label.font = font
-        label.textColor = KeyboardTheme.ink
-        label.textAlignment = .center
-        label.frame = bubble.offsetBy(dx: 0, dy: -2)
+        let glyph = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: KeyboardTheme.ink])
+        let ink = CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(glyph), .useGlyphPathBounds)
+        let baseline = max(key.minY - Self.baselineAboveKey, bubble.frame.minY + Self.cutGlyphMargin + ink.maxY)
+        let label = UILabel()
+        label.attributedText = glyph
+        label.sizeToFit()
+        label.frame.origin = CGPoint(x: bubble.glyphX - label.frame.width / 2, y: baseline - font.ascender)
         addSubview(label)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// The bubble: 23 pt wider than the key and 46 pt tall, its bottom 4 pt above the key.
-    static func bubbleRect(for key: CGRect, in bounds: CGRect) -> CGRect {
-        let width = key.width + 23.33
-        let bottom = key.minY - 4
-        let top = max(bounds.minY + 1, bottom - 46)
-        let x = min(max(key.midX - width / 2, bounds.minX + 2), bounds.maxX - 2 - width)
-        return CGRect(x: x, y: top, width: width, height: bottom - top)
+    static func bubble(for key: CGRect, in area: CGRect) -> Bubble {
+        let width = key.width + extraWidth
+        let centered = key.midX - width / 2
+        let margins = PopupMargins.balloon
+        let limits = margins.limits(in: area)
+        let minX = min(max(centered, limits.lowerBound), limits.upperBound - width)
+        let top = max(area.minY, key.minY - rise)
+        let movedRight = minX > centered, movedLeft = minX < centered
+        let left = movedRight ? key.minX : minX
+        let right = movedLeft ? key.maxX : minX + width
+        let frame = CGRect(x: left, y: top, width: right - left, height: key.minY - neckTop - top)
+        return Bubble(frame: frame, curvesLeft: !movedRight, curvesRight: !movedLeft, glyphX: minX + width / 2)
     }
 
-    static func balloon(bubble: CGRect, key: CGRect) -> UIBezierPath {
+    static func outline(of bubble: Bubble, key: CGRect) -> CGPath {
         let r = KeyboardTheme.bubbleRadius
         let kr = KeyboardTheme.keyRadius
-        let neckEnd = key.minY + 8
-        let drop = neckEnd - bubble.maxY
-        let path = UIBezierPath()
-        path.move(to: CGPoint(x: bubble.minX, y: bubble.minY + r))
-        path.addArc(withCenter: CGPoint(x: bubble.minX + r, y: bubble.minY + r), radius: r, startAngle: .pi, endAngle: 1.5 * .pi, clockwise: true)
-        path.addLine(to: CGPoint(x: bubble.maxX - r, y: bubble.minY))
-        path.addArc(withCenter: CGPoint(x: bubble.maxX - r, y: bubble.minY + r), radius: r, startAngle: 1.5 * .pi, endAngle: 0, clockwise: true)
-        path.addLine(to: CGPoint(x: bubble.maxX, y: bubble.maxY))
-        path.addCurve(
-            to: CGPoint(x: key.maxX, y: neckEnd),
-            controlPoint1: CGPoint(x: bubble.maxX, y: bubble.maxY + drop * 0.6),
-            controlPoint2: CGPoint(x: key.maxX, y: bubble.maxY + drop * 0.4)
-        )
-        path.addLine(to: CGPoint(x: key.maxX, y: key.maxY - kr))
-        path.addArc(withCenter: CGPoint(x: key.maxX - kr, y: key.maxY - kr), radius: kr, startAngle: 0, endAngle: 0.5 * .pi, clockwise: true)
-        path.addLine(to: CGPoint(x: key.minX + kr, y: key.maxY))
-        path.addArc(withCenter: CGPoint(x: key.minX + kr, y: key.maxY - kr), radius: kr, startAngle: 0.5 * .pi, endAngle: .pi, clockwise: true)
-        path.addLine(to: CGPoint(x: key.minX, y: neckEnd))
-        path.addCurve(
-            to: CGPoint(x: bubble.minX, y: bubble.maxY),
-            controlPoint1: CGPoint(x: key.minX, y: bubble.maxY + drop * 0.4),
-            controlPoint2: CGPoint(x: bubble.minX, y: bubble.maxY + drop * 0.6)
-        )
-        path.close()
+        let b = bubble.frame
+        let neckStart = key.minY - neckTop
+        let neckEnd = key.minY + neckBottom
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: b.minX, y: b.minY + r))
+        path.addArc(tangent1End: CGPoint(x: b.minX, y: b.minY), tangent2End: CGPoint(x: b.minX + r, y: b.minY), radius: r)
+        path.addArc(tangent1End: CGPoint(x: b.maxX, y: b.minY), tangent2End: CGPoint(x: b.maxX, y: b.minY + r), radius: r)
+        if bubble.curvesRight {
+            path.addLine(to: CGPoint(x: b.maxX, y: neckStart))
+            path.addCurve(
+                to: CGPoint(x: key.maxX, y: neckEnd),
+                control1: CGPoint(x: b.maxX, y: neckStart + neckHandles.top),
+                control2: CGPoint(x: key.maxX, y: neckEnd - neckHandles.bottom)
+            )
+        }
+        path.addArc(tangent1End: CGPoint(x: key.maxX, y: key.maxY), tangent2End: CGPoint(x: key.maxX - kr, y: key.maxY), radius: kr)
+        path.addArc(tangent1End: CGPoint(x: key.minX, y: key.maxY), tangent2End: CGPoint(x: key.minX, y: key.maxY - kr), radius: kr)
+        if bubble.curvesLeft {
+            path.addLine(to: CGPoint(x: key.minX, y: neckEnd))
+            path.addCurve(
+                to: CGPoint(x: b.minX, y: neckStart),
+                control1: CGPoint(x: key.minX, y: neckEnd - neckHandles.bottom),
+                control2: CGPoint(x: b.minX, y: neckStart + neckHandles.top)
+            )
+        }
+        path.closeSubpath()
         return path
     }
 }
 
-/// The row of accented characters that a long press shows. The finger picks one by sliding.
+/// The row of characters that a long press offers. The finger picks one by sliding.
+/// Sizes are Apple's on iOS 26.4. iOS does not show a keyboard extension's drawing above its
+/// view, so a row-1 panel starts at the view's top and covers the top of the key.
 final class AccentPanel: UIView {
-    private let options: [String]
+    private static let inset: CGFloat = 10
+    private static let radius: CGFloat = 10
+
+    private let layout: AccentLayout
     private var cells: [UILabel] = []
     private let highlight = UIView()
-    private let cellWidth: CGFloat
     private(set) var selected: Int
 
-    var selectedText: String { options[selected] }
+    var selectedText: String { layout.characters[selected] }
 
-    init(options: [String], font: UIFont, key: CGRect, in overlay: UIView) {
+    init(list: AccentList, font: UIFont, key: CGRect, in overlay: UIView) {
         let area = overlay.bounds
-        let leftToRight = key.midX < area.midX
-        self.options = leftToRight ? options : options.reversed()
-        cellWidth = max(key.width, 30)
-        selected = leftToRight ? 0 : options.count - 1
-        let width = cellWidth * CGFloat(options.count) + 8
-        let height: CGFloat = 46
-        let bottom = key.minY - 4
-        let top = max(area.minY + 1, bottom - height)
-        let preferredX = leftToRight ? key.minX - 4 : key.maxX + 4 - width
-        let x = min(max(preferredX, area.minX + 2), area.maxX - 2 - width)
-        super.init(frame: CGRect(x: x, y: top, width: width, height: bottom - top))
+        let limits = PopupMargins.panel.limits(in: area)
+        layout = AccentLayout(list: list, keyMidX: key.midX, keyWidth: key.width, limits: Double(limits.lowerBound)...Double(limits.upperBound))
+        selected = layout.baseIndex
+        let height = key.height + 2.5 + 2 * Self.inset
+        let top = max(area.minY, key.minY - 5.2 - height)
+        super.init(frame: CGRect(x: layout.minX, y: top, width: layout.width, height: height))
         isUserInteractionEnabled = false
         backgroundColor = KeyboardTheme.bubble
-        layer.cornerRadius = KeyboardTheme.bubbleRadius
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 0.5
-        layer.borderColor = KeyboardTheme.bubbleEdge
-        KeyboardTheme.applyBubbleShadow(to: layer, traits: overlay.traitCollection)
+        layer.cornerRadius = Self.radius
 
         highlight.backgroundColor = .systemBlue
-        highlight.layer.cornerRadius = 6
-        highlight.layer.cornerCurve = .continuous
+        highlight.layer.cornerRadius = Self.radius
         addSubview(highlight)
-        for option in self.options {
+        for character in layout.characters {
             let cell = UILabel()
-            cell.text = option
+            cell.text = character
             cell.font = font
             cell.textAlignment = .center
             addSubview(cell)
@@ -126,15 +156,22 @@ final class AccentPanel: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         for (index, cell) in cells.enumerated() {
-            cell.frame = CGRect(x: 4 + CGFloat(index) * cellWidth, y: 0, width: cellWidth, height: bounds.height)
+            let frame = cellFrame(index)
+            cell.frame = frame.offsetBy(dx: 0, dy: -1)
+            if index == selected { highlight.frame = frame }
         }
-        highlight.frame = cells[selected].frame.insetBy(dx: 1, dy: 5)
+    }
+
+    private func cellFrame(_ index: Int) -> CGRect {
+        CGRect(
+            x: AccentLayout.padding + CGFloat(index) * layout.cellWidth, y: Self.inset,
+            width: layout.cellWidth, height: bounds.height - 2 * Self.inset
+        )
     }
 
     /// Selects the cell under `x`, in the coordinates of the panel's superview.
     func select(x: CGFloat) {
-        let local = x - frame.minX - 4
-        let index = min(max(Int(local / cellWidth), 0), options.count - 1)
+        let index = layout.cell(at: x)
         guard index != selected else { return }
         selected = index
         updateSelection()

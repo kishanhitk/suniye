@@ -37,7 +37,9 @@ extension FieldTraits {
         let kind: Kind = switch proxy.keyboardType {
         case .URL?: .url
         case .emailAddress?: .email
-        case .numberPad?, .decimalPad?, .asciiCapableNumberPad?, .numbersAndPunctuation?, .phonePad?: .number
+        case .numberPad?, .asciiCapableNumberPad?: .numberPad
+        case .decimalPad?: .decimalPad
+        case .numbersAndPunctuation?, .phonePad?: .number
         default: .text
         }
         let returnKey: ReturnKey = switch proxy.returnKeyType {

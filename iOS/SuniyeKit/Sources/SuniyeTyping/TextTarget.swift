@@ -18,7 +18,8 @@ public struct FieldTraits: Equatable, Sendable {
     }
 
     public enum Kind: Sendable {
-        case text, url, email, number
+        /// `number` opens the keys on the numbers page. The pads are Apple's three-column number pad.
+        case text, url, email, number, numberPad, decimalPad
     }
 
     public enum ReturnKey: Sendable {

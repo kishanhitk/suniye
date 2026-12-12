@@ -11,7 +11,8 @@ final class KeyboardView: UIView {
     let bar = SuggestionBar()
     let keys = KeysView()
     private let overlay = UIView()
-    private(set) var emoji: EmojiPanel?
+    private var emoji: EmojiPanel?
+    private var numberPad: NumberPadView?
     var metrics = KeyboardMetrics.initial {
         didSet { if metrics != oldValue { setNeedsLayout() } }
     }
@@ -34,6 +35,7 @@ final class KeyboardView: UIView {
         keys.frame = CGRect(x: 0, y: metrics.barHeight, width: bounds.width, height: bounds.height - metrics.barHeight)
         overlay.frame = bounds
         emoji?.frame = bounds
+        numberPad?.frame = bounds
     }
 
     /// Shows the emoji panel in place of the bar and the keys.
@@ -41,21 +43,44 @@ final class KeyboardView: UIView {
         emoji = panel
         panel.frame = bounds
         insertSubview(panel, belowSubview: overlay)
-        bar.isHidden = true
-        keys.isHidden = true
+        updateKeysVisibility()
     }
 
     func hideEmoji() {
         emoji?.panelWillHide()
         emoji?.removeFromSuperview()
         emoji = nil
-        bar.isHidden = false
-        keys.isHidden = false
+        updateKeysVisibility()
+    }
+
+    /// Shows the number pad in place of the bar and the keys, for number-pad and decimal-pad fields.
+    func showNumberPad(_ pad: NumberPadView) {
+        guard numberPad == nil else { return }
+        hideEmoji()
+        numberPad = pad
+        pad.frame = bounds
+        insertSubview(pad, belowSubview: overlay)
+        updateKeysVisibility()
+    }
+
+    func hideNumberPad() {
+        guard let numberPad else { return }
+        numberPad.cancelPresses()
+        numberPad.removeFromSuperview()
+        self.numberPad = nil
+        updateKeysVisibility()
+    }
+
+    private func updateKeysVisibility() {
+        let covered = emoji != nil || numberPad != nil
+        bar.isHidden = covered
+        keys.isHidden = covered
     }
 
     /// Ends held keys and the delete repeat. The keyboard can leave the screen while a finger is down.
     func cancelTouches() {
         keys.cancelPresses()
         emoji?.stopDelete()
+        numberPad?.cancelPresses()
     }
 }

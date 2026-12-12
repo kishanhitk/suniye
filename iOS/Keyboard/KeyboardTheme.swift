@@ -9,26 +9,15 @@ enum KeyboardTheme {
     static let keyHeld = dynamic(light: UIColor(rgb: 0xDEDEDE), dark: UIColor(white: 1, alpha: 0.3))
     static let functionHeld = dynamic(light: UIColor(rgb: 0xC5C5C9), dark: UIColor(white: 1, alpha: 0.3))
     static let spaceHeld = dynamic(light: UIColor(rgb: 0xF2F2F7), dark: UIColor(white: 1, alpha: 0.22))
-    static let bubble = dynamic(light: UIColor(rgb: 0xFFFFFF), dark: UIColor(rgb: 0x606061))
+    static let bubble = dynamic(light: UIColor(rgb: 0xFFFFFF), dark: UIColor(rgb: 0x505050))
     static let word = dynamic(light: UIColor(rgb: 0x36383C), dark: UIColor(rgb: 0xD7D7D8))
     static let divider = dynamic(light: UIColor(rgb: 0xD0D2D7), dark: UIColor(white: 1, alpha: 0.14))
     static let wordHeld = dynamic(light: UIColor(rgb: 0xEBEDF0), dark: UIColor(white: 1, alpha: 0.1))
-    static let secondary = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.56) : UIColor(rgb: 0x5B5E66) }
     static let disabledInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.3) : UIColor(white: 0, alpha: 0.3) }
     static let primaryKey = UIColor.systemBlue
 
     static let keyRadius: CGFloat = 7.9
     static let bubbleRadius: CGFloat = 12
-    static let bubbleEdge = UIColor(white: 0, alpha: 0.08).cgColor
-
-    /// The shadow under a key balloon or an accent panel. Layer colors do not follow
-    /// the traits, so the caller passes the traits of the view the bubble shows in.
-    static func applyBubbleShadow(to layer: CALayer, traits: UITraitCollection) {
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = traits.userInterfaceStyle == .dark ? 0.35 : 0.14
-        layer.shadowRadius = 6
-        layer.shadowOffset = CGSize(width: 0, height: 2)
-    }
 
     nonisolated static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
         UIColor { $0.userInterfaceStyle == .dark ? dark : light }
@@ -36,11 +25,21 @@ enum KeyboardTheme {
 
     /// Apple's key glyphs are SF Compact, which iOS ships as a font file without a public name.
     /// Without the file, keys use the system font.
-    private static let keycapFace: CTFontDescriptor? = {
+    private static let keycapFaces: [CTFontDescriptor] = {
         let url = URL(fileURLWithPath: SystemFiles.root + "/System/Library/Fonts/Core/SFCompact.ttf")
-        let faces = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]
-        return faces?.first { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String == ".SFCompact-Regular" }
+        return CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []
     }()
+
+    private static func compactFace(named name: String) -> CTFontDescriptor? {
+        keycapFaces.first { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String == name }
+    }
+
+    private static let keycapFace = compactFace(named: ".SFCompact-Regular")
+    /// Apple draws the number pad's small letters with the display cut. Automatic optical sizing
+    /// would pick the wider text cut at 10 pt.
+    private static let keycapMediumFace = compactFace(named: ".SFCompact-Medium").map {
+        CTFontDescriptorCreateCopyWithAttributes($0, [kCTFontOpticalSizeAttribute: 20] as CFDictionary)
+    }
 
     /// Apple's keys show symbols in their case-sensitive forms, which sit at capital height.
     /// The forms leave letters and digits as they are.
@@ -52,6 +51,11 @@ enum KeyboardTheme {
     static func keycap(size: CGFloat, caseForms: Bool = true) -> UIFont {
         guard let face = caseForms ? keycapCaseFace : keycapFace else { return .systemFont(ofSize: size) }
         return CTFontCreateWithFontDescriptor(face, size, nil) as UIFont
+    }
+
+    static func keycapMedium(size: CGFloat) -> UIFont {
+        guard let keycapMediumFace else { return .systemFont(ofSize: size, weight: .medium) }
+        return CTFontCreateWithFontDescriptor(keycapMediumFace, size, nil) as UIFont
     }
 
     /// CSS weights from the measured key glyphs, mapped onto the system font's weight axis.

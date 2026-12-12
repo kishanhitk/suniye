@@ -41,8 +41,6 @@ public final class TypingEngine {
     private static let wordEnders: Set<Character> = [".", ",", "!", "?", ";", ":", ")", "]", "}", "\"", "\u{2026}"]
     private static let spaceAfter: Set<Character> = [".", ",", "!", "?", ";", ":", "\u{2026}"]
     private static let attaches: Set<Character> = spaceAfter.union([")", "]", "}"])
-    /// The apostrophe key and its accents go back to the letters, as a contraction continues there.
-    private static let apostropheKey = Set(KeyboardLayout.variants(for: "'"))
 
     public init(target: TextTarget, lexicon: Lexicon) {
         self.target = target
@@ -70,21 +68,21 @@ public final class TypingEngine {
 
     /// A character key. Letters come in lowercase; the engine applies shift.
     public func type(_ key: String) {
-        insertCharacter(key, smartQuotes: traits.smartQuotes)
+        insertCharacter(key, from: key, smartQuotes: traits.smartQuotes)
     }
 
-    /// A character picked on a key's accent panel. It goes in as the panel shows it,
+    /// A character picked on the accent panel of `key`. It goes in as the panel shows it,
     /// so a straight quote stays straight.
-    public func typeAccent(_ character: String) {
-        insertCharacter(character, smartQuotes: false)
+    public func typeAccent(_ character: String, from key: String) {
+        insertCharacter(character, from: key, smartQuotes: false)
     }
 
-    private func insertCharacter(_ key: String, smartQuotes: Bool) {
-        guard let first = key.first else { return }
+    private func insertCharacter(_ character: String, from key: String, smartQuotes: Bool) {
+        guard let first = character.first else { return }
         correction = nil
-        var text = key
+        var text = character
         if first.isLetter {
-            if shift != .off { text = key.uppercased() }
+            if shift != .off { text = character.uppercased() }
         } else if Self.wordEnders.contains(first) {
             applyAutocorrection()
         }
@@ -103,7 +101,8 @@ public final class TypingEngine {
             shift = .off
             shiftByUser = false
         }
-        if Self.apostropheKey.contains(key) {
+        // A contraction continues on the letters.
+        if key == "'" {
             returnToLetters()
         }
         finishKey()
