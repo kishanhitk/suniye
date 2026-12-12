@@ -8,6 +8,7 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var engine = TypingEngine(target: target, lexicon: lexicon)
     private lazy var emojiPanel = makeEmojiPanel()
     private lazy var numberPad = makeNumberPad()
+    private lazy var feedback = KeyFeedback(view: view)
     private var heightConstraint: NSLayoutConstraint?
 
     override func loadView() {
@@ -32,7 +33,7 @@ final class KeyboardViewController: UIInputViewController {
         heightConstraint = height
 
         keyboard.keys.onAction = { [weak self] action in self?.perform(action) }
-        keyboard.keys.onKeyDown = { UIDevice.current.playInputClick() }
+        keyboard.keys.onKeyDown = { [weak self] in self?.feedback.keyDown() }
         keyboard.bar.onPick = { [weak self] suggestion in self?.engine.pick(suggestion) }
         engine.onChange = { [weak self] in self?.render() }
         Task {
@@ -44,6 +45,11 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         applyAppearance()
         engine.begin(FieldTraits(textDocumentProxy))
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        feedback.prepare()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -144,18 +150,18 @@ final class KeyboardViewController: UIInputViewController {
     private func makeNumberPad() -> NumberPadView {
         let pad = NumberPadView()
         pad.onAction = { [weak self] action in self?.perform(action) }
-        pad.onKeyDown = { UIDevice.current.playInputClick() }
+        pad.onKeyDown = { [weak self] in self?.feedback.keyDown() }
         return pad
     }
 
     private func makeEmojiPanel() -> EmojiPanel {
         let panel = EmojiPanel()
         panel.onEmoji = { [weak self] emoji in
-            UIDevice.current.playInputClick()
+            self?.feedback.keyDown()
             self?.engine.insert(emoji)
         }
         panel.onDelete = { [weak self] wholeWord in
-            UIDevice.current.playInputClick()
+            self?.feedback.keyDown()
             if wholeWord {
                 self?.engine.deleteWordBackward()
             } else {

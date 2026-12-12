@@ -44,7 +44,7 @@ final class NumberPadView: UIView {
     }
 
     var onAction: ((KeyAction) -> Void)?
-    /// Every key press, for the key click.
+    /// Every key press, for the key click and tap.
     var onKeyDown: (() -> Void)?
 
     private struct Configuration: Equatable {

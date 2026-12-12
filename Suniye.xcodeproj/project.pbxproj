@@ -90,6 +90,7 @@
 		51F21F59CC2112F95C2C8281 /* MeetingTemplates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 965E82DF74D5A4451AB5620C /* MeetingTemplates.swift */; };
 		52190484D4AB1A9E003BD865 /* Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F8674A3A0D82EEB4EDE4A6A /* Commands.swift */; };
 		52B90755A1D796BAB9440B64 /* MagicFormatPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DD3D8E1B7A6DE71A7093683 /* MagicFormatPage.swift */; };
+		548702604963E1A0588BB033 /* KeyFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FA03F5256C063C31CDBA50 /* KeyFeedback.swift */; };
 		55908CD3FBF1CD8643E56290 /* MagicFormatStatusColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F3E5FF9D61B60F703112800 /* MagicFormatStatusColors.swift */; };
 		55E5BDE2ED65587857A330FA /* DictationAppUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ABD94B2CFB94D4FEAE8FB26 /* DictationAppUsage.swift */; };
 		563EA2C51056E4DF37B50F91 /* AppIconCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D142E1D2C2EA1AC0410DB2 /* AppIconCache.swift */; };
@@ -423,6 +424,7 @@
 		4D74387C991A67E3F669200F /* MagicFormatCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicFormatCoordinator.swift; sourceTree = "<group>"; };
 		4EDAB079C6A0CD4F5333AC58 /* SystemGlobeKeyAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemGlobeKeyAction.swift; sourceTree = "<group>"; };
 		4FFD092CE2CB5C4A26C16A6E /* TranscriptsSparkline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptsSparkline.swift; sourceTree = "<group>"; };
+		50FA03F5256C063C31CDBA50 /* KeyFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyFeedback.swift; sourceTree = "<group>"; };
 		52F1CC24B5BACB95DA5B3E59 /* IssueReportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueReportService.swift; sourceTree = "<group>"; };
 		52F7F9D385457F3C172F8EE7 /* LocalGemmaMeetingSummaryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalGemmaMeetingSummaryModel.swift; sourceTree = "<group>"; };
 		547A58E2F28180249AF7E769 /* c-api.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "c-api.h"; sourceTree = "<group>"; };
@@ -753,6 +755,7 @@
 				E37B38905DDB5229ED2ADEDC /* KeyboardTheme.swift */,
 				77D4DFDCA5A942761069B0CB /* KeyboardView.swift */,
 				359A5888C3C2B472680EC856 /* KeyboardViewController.swift */,
+				50FA03F5256C063C31CDBA50 /* KeyFeedback.swift */,
 				EEFAF0D1608BCE8729DA7BE9 /* ProxyTarget.swift */,
 				647571B86D18207C4FFE493A /* SystemFiles.swift */,
 				2124645B09F4E608A01F63F9 /* Bar */,
@@ -1800,6 +1803,7 @@
 				922E626618909D56F7BB6C79 /* EmojiPanel.swift in Sources */,
 				BCB5D574B9FA17E1C05F1986 /* GlobeTouchView.swift in Sources */,
 				3DE4799CE51553DA1359EB18 /* KeyCap.swift in Sources */,
+				548702604963E1A0588BB033 /* KeyFeedback.swift in Sources */,
 				F360D823B857BCCD0EBECF58 /* KeyPopup.swift in Sources */,
 				90A6D53483F692A5EE974A99 /* KeyboardTheme.swift in Sources */,
 				897C64F1212E58D42391550A /* KeyboardView.swift in Sources */,

@@ -33,7 +33,7 @@ struct KeysState: Equatable {
 /// before it lifts.
 final class KeysView: UIView {
     var onAction: ((KeyAction) -> Void)?
-    /// Every key press, for the key click.
+    /// Every key press, for the key click and tap.
     var onKeyDown: (() -> Void)?
     /// Pop-ups draw here, so the top row's balloon can cover the bar.
     weak var overlay: UIView?
