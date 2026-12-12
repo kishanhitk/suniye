@@ -35,7 +35,10 @@ final class KeyboardViewController: UIInputViewController {
         heightConstraint = height
 
         keyboard.keys.onAction = { [weak self] action in self?.perform(action) }
-        keyboard.keys.onKeyDown = { [weak self] in self?.feedback.keyDown() }
+        keyboard.keys.onKeyDown = { [weak self] in
+            self?.feedback.keyDown()
+            self?.keyboard.hasPressedKey = true
+        }
         keyboard.bar.onPick = { [weak self] suggestion in self?.engine.pick(suggestion) }
         engine.onChange = { [weak self] in self?.render() }
         hasDictationKey = true
@@ -47,6 +50,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        keyboard.hasPressedKey = false
         applyAppearance()
         engine.begin(FieldTraits(textDocumentProxy))
         renderDictation(dictation.state)

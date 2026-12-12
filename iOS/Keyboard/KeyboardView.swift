@@ -18,6 +18,8 @@ final class KeyboardView: UIView {
     var metrics = KeyboardMetrics.initial {
         didSet { if metrics != oldValue { setNeedsLayout() } }
     }
+    /// Set when the user presses a key, and cleared when the keyboard appears.
+    var hasPressedKey = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -49,6 +51,15 @@ final class KeyboardView: UIView {
         overlay.frame = bounds
         emoji?.frame = bounds
         numberPad?.frame = bounds
+    }
+
+    /// After the first key press, a touch that the words would get below their text goes to the
+    /// top row, so a high tap still types. VoiceOver keeps the words whole.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hasPressedKey, !UIAccessibility.isVoiceOverRunning, hit?.isDescendant(of: bar) == true,
+              point.y > bar.frame.minY + bar.wordsBottom else { return hit }
+        return keys
     }
 
     /// Shows the emoji panel in place of the bar and the keys.

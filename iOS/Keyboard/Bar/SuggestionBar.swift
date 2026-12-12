@@ -10,6 +10,10 @@ final class SuggestionBar: UIView {
     private var dividers: [UIView] = []
     private var suggestions: [Suggestion] = []
     private static let dividerHeight: CGFloat = 70.0 / 3
+    fileprivate static let wordFont = UIFont.systemFont(ofSize: 17)
+
+    /// The bottom of the line that the words are drawn on.
+    var wordsBottom: CGFloat { bounds.midY + Self.wordFont.lineHeight / 2 }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -71,7 +75,7 @@ private final class WordCell: UIControl {
         capsule.isUserInteractionEnabled = false
         capsule.layer.cornerRadius = 19
         capsule.layer.cornerCurve = .continuous
-        label.font = .systemFont(ofSize: 17)
+        label.font = SuggestionBar.wordFont
         label.textAlignment = .center
         label.lineBreakMode = .byTruncatingTail
         label.adjustsFontSizeToFitWidth = true

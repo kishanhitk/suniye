@@ -33,7 +33,7 @@ struct KeysState: Equatable {
 /// the first key, and a finger can slide between keys before it lifts.
 final class KeysView: UIView {
     var onAction: ((KeyAction) -> Void)?
-    /// Every key press, for the key click and tap.
+    /// Every key press.
     var onKeyDown: (() -> Void)?
     /// How likely each letter is to come next. A touch near the border of two letters goes to the
     /// likelier one.
