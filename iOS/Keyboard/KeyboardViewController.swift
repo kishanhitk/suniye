@@ -10,7 +10,9 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var emojiPanel = makeEmojiPanel()
     private lazy var numberPad = makeNumberPad()
     private lazy var feedback = KeyFeedback(view: view)
-    private lazy var dictation = DictationController(target: target, view: view)
+    private lazy var dictation = DictationController(target: target, view: view, nano: nano)
+    /// The model store in the App Group container needs Full Access.
+    private var nano: NanoEngine? { hasFullAccess ? NanoEngine.shared : nil }
     private var heightConstraint: NSLayoutConstraint?
 
     override func loadView() {
@@ -61,10 +63,22 @@ final class KeyboardViewController: UIInputViewController {
         feedback.prepare()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        nano?.keyboardAppeared()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         dictation.reset()
         keyboard.cancelTouches()
+        nano?.keyboardWillHide()
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        dictation.memoryWarning()
+        nano?.unload()
     }
 
     override func viewWillLayoutSubviews() {

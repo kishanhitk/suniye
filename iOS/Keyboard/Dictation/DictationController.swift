@@ -39,7 +39,8 @@ enum DictationMessage: Equatable {
 
 /// One dictation at a time: the Suniye key starts it on touch-down, a hold of 300 ms or more stops
 /// it on release, and a shorter tap leaves it listening until the check mark. The text goes in at
-/// the cursor, and Undo takes it out again.
+/// the cursor, and Undo takes it out again. Apple Speech gives the live words. Nano gives the text
+/// of a dictation that it can take when it is ready at the stop, and Apple Speech otherwise.
 final class DictationController {
     var onChange: ((DictationState) -> Void)?
     /// After the controller has changed the text, so that the typing engine reads it again.
@@ -78,9 +79,12 @@ final class DictationController {
     private var sampleRate: Double?
     /// Samples that came before the speech session was ready.
     private var pending: [Data] = []
+    private let nano: NanoEngine?
+    private var transcription: Transcription?
 
-    init(target: TextTarget, view: UIView) {
+    init(target: TextTarget, view: UIView, nano: NanoEngine?) {
         self.target = target
+        self.nano = nano
         host = view
         tap = UIImpactFeedbackGenerator(style: .light, view: view)
         alert = UINotificationFeedbackGenerator(view: view)
@@ -154,6 +158,10 @@ final class DictationController {
         }
     }
 
+    func memoryWarning() {
+        transcription?.memoryWarning()
+    }
+
     /// The keyboard is going away, or its dictation controls are.
     func reset() {
         if isBusy {
@@ -169,6 +177,7 @@ final class DictationController {
         speech = nil
         pending = []
         sampleRate = nil
+        transcription = Transcription(nano: nano)
         voice.loudness = AudioLevelMeter.silentLoudness
         onPreview?(DictationPreview())
         state = .listening
@@ -213,26 +222,32 @@ final class DictationController {
         Task {
             try? await Task.sleep(for: Self.captureTail + Self.transcriptionLimit)
             guard current == dictation, state == .transcribing else { return }
-            Self.log.error("Apple Speech gave no text in time")
-            end()
-            fail(.interrupted)
+            if let fallback = transcription?.fallback, !fallback.isEmpty {
+                Self.log.error("Nano gave no text in time")
+                complete(with: fallback)
+            } else {
+                Self.log.error("No text in time")
+                end()
+                fail(.interrupted)
+            }
         }
     }
 
     private func transcribe(_ current: Int) async {
         // Without a session, the task in start() reports the failure.
-        guard let session = await speechStart?.value, current == dictation, state == .transcribing else { return }
-        let text: String
-        do {
-            text = try await session.finish()
-        } catch {
-            Self.log.error("Apple Speech failed: \(error, privacy: .public)")
-            guard current == dictation, state == .transcribing else { return }
+        guard let session = await speechStart?.value, let transcription, current == dictation, state == .transcribing else { return }
+        let text = await transcription.text(from: session)
+        guard current == dictation, state == .transcribing else { return }
+        if let text {
+            complete(with: text)
+        } else {
             dropSpeech()
             fail(.interrupted)
-            return
         }
-        guard current == dictation, state == .transcribing else { return }
+    }
+
+    /// The text goes in, or the message says that there was no speech.
+    private func complete(with text: String) {
         dropSpeech()
         if text.isEmpty {
             fail(.noSpeech)
@@ -262,11 +277,13 @@ final class DictationController {
         switch event {
         case .started(let rate):
             sampleRate = rate
+            transcription?.begin(sampleRate: rate)
         case .samples(let samples):
             guard isBusy, let sampleRate else { return }
             if state == .listening {
                 voice.loudness = Self.loudness(samples)
             }
+            transcription?.append(samples)
             if let speech {
                 speech.append(samples, sampleRate: sampleRate)
             } else {
@@ -302,9 +319,12 @@ final class DictationController {
         Task { await starting?.value?.cancel() }
     }
 
+    /// Drops the speech session and the transcription.
     private func dropSpeech() {
         speech = nil
         speechStart = nil
+        transcription?.cancel()
+        transcription = nil
     }
 
     private func fail(_ message: DictationMessage) {

@@ -240,6 +240,8 @@ targets:
       - path: iOS/Shared
       - path: Suniye/Dictation/Views/DotScope.swift
       - path: Suniye/Audio/AudioLevelMeter.swift
+      - path: Suniye/SpeechModels/Engines/CohereTranscribeDecoding.swift
+      - path: Suniye/SpeechModels/Engines/AudioResampler.swift
     entitlements:
       path: iOS/Keyboard/SuniyeKeyboard.entitlements
       properties:

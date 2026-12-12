@@ -115,23 +115,33 @@ final class AppleSpeechSession {
         }
     }
 
-    /// The text of everything appended, after the model has heard the end. A session without
-    /// audio ends at once with no text.
-    func finish() async throws -> String {
+    /// The text of everything appended, after the model has heard the end. With `fast`, the
+    /// preview's analyzer gives it when that analyzer runs: sooner, and less exact. A session
+    /// without audio ends at once with no text.
+    func finish(fast: Bool) async throws -> String {
         if let converter, let tail = convert(nil, with: converter) {
             give(tail)
         }
-        // The preview ends while the text finalizes.
-        async let previewEnded: Void? = preview?.cancel()
+        let last: Analysis
+        let other: Analysis?
+        if fast, let preview {
+            last = preview
+            other = text
+        } else {
+            last = text
+            other = preview
+        }
+        // The other analyzer ends while the last one finalizes.
+        async let otherEnded: Void? = other?.cancel()
         guard hasAudio else {
-            _ = await previewEnded
-            await text.cancel()
+            _ = await otherEnded
+            await last.cancel()
             return ""
         }
-        text.input.finish()
-        try await text.analyzer.finalizeAndFinishThroughEndOfInput()
-        _ = await previewEnded
-        return try await text.results.value
+        last.input.finish()
+        try await last.analyzer.finalizeAndFinishThroughEndOfInput()
+        _ = await otherEnded
+        return try await last.results.value
     }
 
     func cancel() async {
