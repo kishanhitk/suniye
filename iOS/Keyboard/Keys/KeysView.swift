@@ -257,7 +257,6 @@ final class KeysView: UIView {
     private var frameTop: CGFloat { metrics.barHeight }
 
     private func applyLabels() {
-        let scale = metrics.glyphScale
         let upper = state.shift != .off
         for cap in caps {
             switch cap.kind {
@@ -265,7 +264,7 @@ final class KeysView: UIView {
                 let letter = key.first?.isLetter == true
                 let text = shown(key)
                 let style = letter ? (upper ? Self.keycapStyle : Self.lowerStyle) : Self.largeSymbolStyles[key] ?? Self.keycapStyle
-                cap.setText(Self.keyFaces[text] ?? text, font: KeyboardTheme.keycap(size: style.size * scale, caseForms: style.caseForms), offset: metrics.landscape ? style.turnedOffset : style.offset)
+                cap.setText(Self.keyFaces[text] ?? text, font: KeyboardTheme.keycap(size: style.size * metrics.glyphScale, caseForms: style.caseForms), offset: metrics.landscape ? style.turnedOffset : style.offset)
                 cap.accessibilityLabel = text
             case .shift:
                 let name = switch state.shift {
@@ -273,7 +272,7 @@ final class KeysView: UIView {
                 case .on: "shift.fill"
                 case .locked: "capslock.fill"
                 }
-                cap.setSymbol(name, pointSize: 19 * scale, offset: CGVector(dx: -0.57 * scale, dy: -0.11 * scale))
+                cap.setSymbol(name, pointSize: 19, offset: CGVector(dx: metrics.landscape ? 0.1 : -0.57, dy: -0.11))
                 cap.accessibilityLabel = state.shift == .locked ? String(localized: "Caps lock") : String(localized: "Shift")
                 cap.accessibilityValue = state.shift == .off ? nil : String(localized: "On")
             case .moreSymbols:
@@ -284,7 +283,7 @@ final class KeysView: UIView {
                 }
                 cap.accessibilityLabel = state.layer == .numbers ? String(localized: "More symbols") : String(localized: "Numbers")
             case .delete:
-                cap.setSymbol("delete.left", pointSize: 19 * scale, offset: CGVector(dx: 0.75 * scale, dy: -0.11 * scale))
+                cap.setSymbol("delete.left", pointSize: 19, offset: CGVector(dx: metrics.landscape ? 0.08 : 0.75, dy: -0.11))
                 cap.accessibilityLabel = String(localized: "Delete")
             case .layer:
                 // Turned, Apple draws "123" smaller and keeps "ABC" at its upright size.
@@ -292,21 +291,21 @@ final class KeysView: UIView {
                 cap.setText(numbers ? "123" : "ABC", font: KeyboardTheme.keycap(size: numbers && metrics.landscape ? 16 : 19), offset: metrics.landscape ? -2.0 / 3 : -1)
                 cap.accessibilityLabel = numbers ? String(localized: "Numbers") : String(localized: "Letters")
             case .nextKeyboard:
-                cap.setSymbol("globe", pointSize: 19 * scale)
+                cap.setSymbol("globe", pointSize: 19)
                 cap.accessibilityLabel = String(localized: "Next keyboard")
             case .emoji:
-                cap.setSymbol("face.smiling", preferring: "emoji.face.grinning", pointSize: 19 * scale, offset: CGVector(dx: 0.49 * scale, dy: -0.65 * scale))
+                cap.setSymbol("face.smiling", preferring: "emoji.face.grinning", pointSize: 19, offset: CGVector(dx: metrics.landscape ? 0.16 : 0.49, dy: -0.65))
                 cap.accessibilityLabel = String(localized: "Emoji")
             case .space:
                 cap.setText("", font: .systemFont(ofSize: 16))
                 cap.accessibilityLabel = String(localized: "Space")
             case .returnKey:
-                applyReturnLabel(cap, scale: scale)
+                applyReturnLabel(cap)
             }
         }
     }
 
-    private func applyReturnLabel(_ cap: KeyCap, scale: CGFloat) {
+    private func applyReturnLabel(_ cap: KeyCap) {
         let face = Self.returnFace(state.search ? .done : state.returnKey)
         let enabled = state.returnEnabled
         let ink: UIColor = !enabled ? KeyboardTheme.disabledInk : (face.blue ? .white : KeyboardTheme.ink)
@@ -314,8 +313,8 @@ final class KeysView: UIView {
             resting: face.blue && enabled ? KeyboardTheme.primaryKey : KeyboardTheme.key,
             held: face.blue && enabled ? KeyboardTheme.primaryKey.withAlphaComponent(0.8) : KeyboardTheme.functionHeld
         )
-        let offset = CGVector(dx: face.offset.dx * scale, dy: face.offset.dy * scale)
-        cap.setSymbol(face.symbol, pointSize: 19 * scale, weight: face.weight, offset: offset, color: ink)
+        let offset = metrics.landscape ? face.turnedOffset ?? face.offset : face.offset
+        cap.setSymbol(face.symbol, pointSize: 19, weight: face.weight, offset: offset, color: ink)
         cap.accessibilityLabel = face.name
         cap.accessibilityTraits = enabled ? .keyboardKey : [.keyboardKey, .notEnabled]
     }
@@ -326,6 +325,8 @@ final class KeysView: UIView {
         let symbol: String
         var weight = UIImage.SymbolWeight.regular
         let offset: CGVector
+        /// Where Apple moves the icon when the keyboard turns, if it does.
+        var turnedOffset: CGVector?
         var blue = true
         let name: String
     }
@@ -339,7 +340,8 @@ final class KeysView: UIView {
         case .search: ReturnFace(symbol: "magnifyingglass", offset: CGVector(dx: 0.19, dy: -1.6), name: String(localized: "Search"))
         case .send: ReturnFace(symbol: "arrow.up", offset: CGVector(dx: 0.19, dy: -1.6), name: String(localized: "Send"))
         case .done: ReturnFace(symbol: "checkmark", offset: CGVector(dx: 0.1, dy: -1.6), name: String(localized: "Done"))
-        case .emergencyCall: ReturnFace(symbol: "phone", offset: CGVector(dx: 0.19, dy: 6.33), name: String(localized: "Emergency call"))
+        case .emergencyCall:
+            ReturnFace(symbol: "phone", offset: CGVector(dx: 0.19, dy: 6.33), turnedOffset: CGVector(dx: 0.19, dy: 3.9), name: String(localized: "Emergency call"))
         // Apple's chevron matches no system symbol. This one has its stroke weight.
         case .next: ReturnFace(symbol: "chevron.right", weight: .light, offset: CGVector(dx: -0.98, dy: -1.6), blue: false, name: String(localized: "Next"))
         case .continue: ReturnFace(symbol: "chevron.right", weight: .light, offset: CGVector(dx: -0.98, dy: -1.6), blue: false, name: String(localized: "Continue"))

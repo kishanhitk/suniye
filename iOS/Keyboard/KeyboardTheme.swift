@@ -82,7 +82,8 @@ struct KeyboardMetrics: Equatable {
     let side: CGFloat
     /// The bar's words sit on Apple's prediction line, this far above row 1.
     let barLineAboveRows: CGFloat
-    /// Turned, Apple draws key characters this much smaller. Function key labels do not use it.
+    /// Turned, Apple draws key characters this much smaller. The letter keyboard's icons and
+    /// function key labels do not use it.
     let glyphScale: CGFloat
     let gap: CGFloat = 6
 
