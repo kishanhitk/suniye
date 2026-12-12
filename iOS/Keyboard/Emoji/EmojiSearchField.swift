@@ -47,7 +47,7 @@ final class EmojiSearchField: UIControl {
     private let caret = UIView()
     private let clearButton = UIButton(type: .custom)
     /// VoiceOver reads the whole field as a search field and the clear button apart from it, as Apple's.
-    private lazy var fieldElement: UIAccessibilityElement = {
+    private(set) lazy var fieldElement: UIAccessibilityElement = {
         let element = UIAccessibilityElement(accessibilityContainer: self)
         element.accessibilityLabel = String(localized: "Search Emoji")
         element.accessibilityTraits = .searchField

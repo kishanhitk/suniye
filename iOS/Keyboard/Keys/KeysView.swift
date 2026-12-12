@@ -111,6 +111,10 @@ final class KeysView: UIView {
         rows[3].first { $0.kind == .nextKeyboard }
     }
 
+    var returnKey: KeyCap? {
+        rows[3].first { $0.kind == .returnKey }
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 

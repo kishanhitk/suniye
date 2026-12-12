@@ -155,6 +155,7 @@ final class KeyboardViewController: UIInputViewController {
                 // As Apple's, Done ends the search on the letters.
                 endSearch()
                 engine.show(.letters)
+                UIAccessibility.post(notification: .layoutChanged, argument: keyboard.keys.returnKey)
             } else {
                 engine.returnKey()
             }
@@ -162,6 +163,7 @@ final class KeyboardViewController: UIInputViewController {
             endSearch()
             keyboard.showEmoji(emojiPanel)
             render()
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
         case .moveCursor(let characters): typing.moveCursor(by: characters)
         case .nextKeyboard(let view, let event):
             if let event { handleInputModeList(from: view, with: event) }
@@ -179,6 +181,7 @@ final class KeyboardViewController: UIInputViewController {
         searchEngine.begin(FieldTraits(capitalization: .none, autocorrects: false, smartQuotes: false))
         showSearchResults()
         render()
+        UIAccessibility.post(notification: .layoutChanged, argument: searchView.field.fieldElement)
     }
 
     private func endSearch() {
@@ -289,6 +292,7 @@ final class KeyboardViewController: UIInputViewController {
         panel.onLetters = { [weak self] in
             self?.keyboard.hideEmoji()
             self?.render()
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
         panel.onSearch = { [weak self] in self?.beginSearch() }
         return panel
