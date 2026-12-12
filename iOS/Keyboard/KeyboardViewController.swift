@@ -189,9 +189,9 @@ final class KeyboardViewController: UIInputViewController {
         render()
     }
 
-    /// With an empty query, the frequently used emoji.
+    /// With no words in the query, the frequently used emoji.
     private func showSearchResults() {
-        let results = query.text.isEmpty ? frequent.list : emojiSearch?.results(for: query.text, frequent: frequent.list) ?? []
+        let results = EmojiSearch.words(query.text).isEmpty ? frequent.list : emojiSearch?.results(for: query.text, frequent: frequent.list) ?? []
         searchView.show(query: query.text, results: results)
     }
 
