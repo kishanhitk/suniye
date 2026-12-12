@@ -68,6 +68,7 @@ final class KeysView: UIView {
     }
 
     private static let cursorStep: CGFloat = 9
+    private static let slideSlack: CGFloat = 12.5
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -90,7 +91,7 @@ final class KeysView: UIView {
         // The area that `cap(at:)` gives the globe: half of each gap beside it, from halfway
         // between rows 3 and 4 down to the bottom.
         let m = metrics
-        let top = m.rowY(2) + m.keyHeight + m.rowGap / 2 - frameTop
+        let top = rowBottom(2)
         globeTouches.frame = CGRect(x: globe.frame.minX - m.gap / 2, y: top, width: globe.frame.width + m.gap, height: max(bounds.height - top, 0))
     }
 
@@ -327,12 +328,13 @@ final class KeysView: UIView {
     /// The key nearest to `point`. Rows split the space between them, and a key owns
     /// half of the gap on each side, so every point belongs to a key.
     private func cap(at point: CGPoint) -> KeyCap? {
-        let y = point.y + frameTop
-        let m = metrics
-        let row = (0..<4).first { row in
-            row == 3 || y < m.rowY(row) + m.keyHeight + m.rowGap / 2
-        } ?? 3
+        let row = (0..<3).first { point.y < rowBottom($0) } ?? 3
         return rows[row].min { distance(point.x, $0.frame) < distance(point.x, $1.frame) }
+    }
+
+    /// Where the area of `row` ends and the area of the row below starts: halfway down the gap.
+    private func rowBottom(_ row: Int) -> CGFloat {
+        metrics.rowY(row) + metrics.keyHeight + metrics.rowGap / 2 - frameTop
     }
 
     private func distance(_ x: CGFloat, _ frame: CGRect) -> CGFloat {
@@ -341,8 +343,26 @@ final class KeysView: UIView {
         return 0
     }
 
-    private func isInside(_ touch: UITouch, _ cap: KeyCap) -> Bool {
-        self.cap(at: touch.location(in: self)) === cap
+    /// How far `point` is from the area that `cap(at:)` gives `cap`. The area spans the key's row
+    /// and half of the gap on each side, and the outer keys of a row reach the sides.
+    private func distance(from point: CGPoint, toAreaOf cap: KeyCap) -> CGFloat {
+        guard let row = rows.firstIndex(where: { $0.contains { $0 === cap } }),
+              let index = rows[row].firstIndex(where: { $0 === cap }) else { return .infinity }
+        let keys = rows[row]
+        let left = index > 0 ? (keys[index - 1].frame.maxX + cap.frame.minX) / 2 : -.infinity
+        let right = index < keys.count - 1 ? (cap.frame.maxX + keys[index + 1].frame.minX) / 2 : .infinity
+        let top = row > 0 ? rowBottom(row - 1) : -.infinity
+        let bottom = row < 3 ? rowBottom(row) : .infinity
+        let dx = max(left - point.x, 0, point.x - right)
+        let dy = max(top - point.y, 0, point.y - bottom)
+        return (dx * dx + dy * dy).squareRoot()
+    }
+
+    /// Whether a finger keeps its key at `point`: it must move `slideSlack` past the key's area
+    /// before another key takes it, so a finger that rolls as it taps keeps its key.
+    private func keeps(_ press: Press, at point: CGPoint) -> Bool {
+        guard let cap = press.cap else { return false }
+        return distance(from: point, toAreaOf: cap) < Self.slideSlack
     }
 
     // MARK: - Touches
@@ -405,7 +425,7 @@ final class KeysView: UIView {
             }
             if press.slides {
                 let under = cap(at: point)
-                guard under !== press.cap else { continue }
+                guard under !== press.cap, !keeps(press, at: point) else { continue }
                 release(press)
                 press.cap = nil
                 switch under?.kind {
@@ -428,6 +448,7 @@ final class KeysView: UIView {
             remove(press)
             press.timer?.cancel()
             let cap = press.cap
+            let point = touch.location(in: self)
             switch cap?.kind {
             case .character(let key):
                 if !press.committed {
@@ -440,15 +461,15 @@ final class KeysView: UIView {
             case .space:
                 if press.cursorAnchor != nil {
                     setGlyphsVisible(true)
-                } else if !press.committed, let cap, isInside(touch, cap) {
+                } else if !press.committed, keeps(press, at: point) {
                     onAction?(.space)
                 }
             case .returnKey:
-                if !press.committed, let cap, state.returnEnabled, isInside(touch, cap) { onAction?(.returnKey) }
+                if !press.committed, state.returnEnabled, keeps(press, at: point) { onAction?(.returnKey) }
             case .emoji:
-                if let cap, isInside(touch, cap) { onAction?(.emoji) }
+                if keeps(press, at: point) { onAction?(.emoji) }
             case .moreSymbols:
-                if let cap, isInside(touch, cap) { onAction?(.show(state.layer == .numbers ? .symbols : .numbers)) }
+                if keeps(press, at: point) { onAction?(.show(state.layer == .numbers ? .symbols : .numbers)) }
             case .shift, .delete, .layer, .nextKeyboard, nil:
                 break
             }
