@@ -15,6 +15,8 @@ enum KeyboardTheme {
     static let wordHeld = dynamic(light: UIColor(rgb: 0xEBEDF0), dark: UIColor(white: 1, alpha: 0.1))
     static let disabledInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.3) : UIColor(white: 0, alpha: 0.3) }
     static let primaryKey = UIColor.systemBlue
+    /// The emoji search's check key, the same blue in light and dark.
+    static let searchDone = UIColor(rgb: 0x007AFF)
 
     static let keyRadius: CGFloat = 7.9
     static let bubbleRadius: CGFloat = 12
@@ -124,6 +126,11 @@ struct KeyboardMetrics: Equatable {
     var blockWidth: CGFloat { (2.5 * pitch - 2 * gap) / 2 }
     var returnWidth: CGFloat { 2.5 * pitch - gap }
     var punctuationWidth: CGFloat { (7 * letterWidth + 2 * gap) / 5 }
+
+    /// Upright, Apple's emoji panel is this much taller than the letters, for its search field.
+    var emojiFieldBand: CGFloat { landscape ? 0 : 40.33 }
+    /// Apple's emoji search: the field and a row of results above the letter keys.
+    var searchBand: CGFloat { 49.33 }
 
     func rowY(_ row: Int) -> CGFloat { rowTop + CGFloat(row) * (keyHeight + rowGap) }
     /// The left edge of a column of row 1, the q to p row.

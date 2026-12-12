@@ -26,6 +26,10 @@ struct KeysState: Equatable {
     var returnKey: FieldTraits.ReturnKey = .default
     var returnEnabled = true
     var needsGlobe = false
+    /// The keys type into the emoji search: Apple's blue check key ends it, in place of return.
+    var search = false
+    /// The emoji key. Without it, the page key takes its room.
+    var emojiKey = true
 }
 
 /// The four rows of keys. One view tracks every touch except the globe's, so a press goes to the
@@ -112,7 +116,8 @@ final class KeysView: UIView {
 
     func update(metrics: KeyboardMetrics, state: KeysState) {
         guard metrics != self.metrics || state != self.state || caps.isEmpty else { return }
-        let rebuild = metrics != self.metrics || state.layer != self.state.layer || state.needsGlobe != self.state.needsGlobe || caps.isEmpty
+        let rebuild = metrics != self.metrics || state.layer != self.state.layer || state.needsGlobe != self.state.needsGlobe
+            || state.emojiKey != self.state.emojiKey || caps.isEmpty
         self.metrics = metrics
         self.state = state
         if rebuild {
@@ -170,14 +175,17 @@ final class KeysView: UIView {
     private func buildBottomRow() {
         let m = metrics
         var x = m.side
-        add(.layer, x: x, width: m.blockWidth, row: 3)
-        x += m.blockWidth + m.gap
+        let layerWidth = state.emojiKey ? m.blockWidth : 2 * m.blockWidth + m.gap
+        add(.layer, x: x, width: layerWidth, row: 3)
+        x += layerWidth + m.gap
         if state.needsGlobe {
             add(.nextKeyboard, x: x, width: m.blockWidth, row: 3)
             x += m.blockWidth + m.gap
         }
-        add(.emoji, x: x, width: m.blockWidth, row: 3)
-        x += m.blockWidth + m.gap
+        if state.emojiKey {
+            add(.emoji, x: x, width: m.blockWidth, row: 3)
+            x += m.blockWidth + m.gap
+        }
         let returnX = m.width - m.side - m.returnWidth
         add(.space, x: x, width: returnX - m.gap - x, row: 3)
         add(.returnKey, x: returnX, width: m.returnWidth, row: 3)
@@ -188,14 +196,17 @@ final class KeysView: UIView {
     private func buildTurnedBottomRow() {
         let m = metrics
         var column = 0
-        add(.layer, x: m.columnX(column), width: m.letterWidth, row: 3)
-        column += 1
+        let layerColumns = state.emojiKey ? 1 : 2
+        add(.layer, x: m.columnX(column), width: CGFloat(layerColumns) * m.pitch - m.gap, row: 3)
+        column += layerColumns
         if state.needsGlobe {
             add(.nextKeyboard, x: m.columnX(column), width: m.letterWidth, row: 3)
             column += 1
         }
-        add(.emoji, x: m.columnX(column), width: m.letterWidth, row: 3)
-        column += 1
+        if state.emojiKey {
+            add(.emoji, x: m.columnX(column), width: m.letterWidth, row: 3)
+            column += 1
+        }
         let returnX = m.columnX(8)
         add(.space, x: m.columnX(column), width: returnX - m.gap - m.columnX(column), row: 3)
         add(.returnKey, x: returnX, width: m.width - m.side - returnX, row: 3)
@@ -257,6 +268,13 @@ final class KeysView: UIView {
     }
 
     private func applyReturnLabel(_ cap: KeyCap, scale: CGFloat) {
+        if state.search {
+            cap.setColors(resting: KeyboardTheme.searchDone, held: KeyboardTheme.searchDone.withAlphaComponent(0.8))
+            cap.setSymbol("checkmark", pointSize: 19 * scale, offset: CGVector(dx: 0, dy: -1.67 * scale), color: .white)
+            cap.accessibilityLabel = String(localized: "Done")
+            cap.accessibilityTraits = .keyboardKey
+            return
+        }
         let primary = state.returnKey != .default && state.returnKey != .next
         let enabled = state.returnEnabled
         let ink: UIColor = !enabled ? KeyboardTheme.disabledInk : (primary ? .white : KeyboardTheme.ink)

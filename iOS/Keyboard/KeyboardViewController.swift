@@ -8,6 +8,13 @@ final class KeyboardViewController: UIInputViewController {
     private let lexicon = SystemLexicon()
     private lazy var engine = TypingEngine(target: target, lexicon: lexicon)
     private lazy var emojiPanel = makeEmojiPanel()
+    private var emojiSearch: EmojiSearch?
+    private lazy var searchView = makeSearchView()
+    private let query = EmojiQuery()
+    private lazy var searchEngine = TypingEngine(target: query, lexicon: NoWords())
+    private let frequent = FrequentEmoji(store: .standard)
+    /// The keys type into the emoji search.
+    private var searching = false
     private lazy var numberPad = makeNumberPad()
     private lazy var feedback = KeyFeedback(view: view)
     private lazy var dictation = DictationController(target: target, view: view, nano: nano)
@@ -43,6 +50,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         keyboard.bar.onPick = { [weak self] suggestion in self?.engine.pick(suggestion) }
         engine.onChange = { [weak self] in self?.render() }
+        searchEngine.onChange = { [weak self] in self?.render() }
+        query.onChange = { [weak self] in self?.showSearchResults() }
         hasDictationKey = true
         setUpDictation()
         Task {
@@ -69,6 +78,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        endSearch()
         dictation.reset()
         keyboard.cancelTouches()
         nano?.keyboardWillHide()
@@ -89,6 +99,7 @@ final class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         let traits = FieldTraits(textDocumentProxy)
         if traits != engine.traits {
+            endSearch()
             engine.begin(traits)
         } else {
             engine.contextDidChange()
@@ -111,27 +122,66 @@ final class KeyboardViewController: UIInputViewController {
         )
         guard metrics != keyboard.metrics else { return }
         keyboard.metrics = metrics
+        // Turned, Suniye offers no emoji search yet.
+        if metrics.landscape { endSearch() }
         render()
     }
 
-    /// While a dictation is busy, its preview covers the keys, so no key acts.
+    /// While a dictation is busy, its preview covers the keys, so no key acts. While the emoji
+    /// search shows, the keys type into its field.
     private func perform(_ action: KeyAction) {
         dictation.keyPressed()
+        let typing = searching ? searchEngine : engine
         switch action {
-        case .type(let key): engine.type(key)
-        case .typeAccent(let character, let key): engine.typeAccent(character, from: key)
-        case .shiftDown: engine.pressShift()
-        case .shiftUp: engine.releaseShift()
-        case .delete: engine.deleteBackward()
-        case .deleteWord: engine.deleteWordBackward()
-        case .show(let layer): engine.show(layer)
-        case .space: engine.space()
-        case .returnKey: engine.returnKey()
-        case .emoji: keyboard.showEmoji(emojiPanel)
-        case .moveCursor(let characters): engine.moveCursor(by: characters)
+        case .type(let key): typing.type(key)
+        case .typeAccent(let character, let key): typing.typeAccent(character, from: key)
+        case .shiftDown: typing.pressShift()
+        case .shiftUp: typing.releaseShift()
+        case .delete: typing.deleteBackward()
+        case .deleteWord: typing.deleteWordBackward()
+        case .show(let layer): typing.show(layer)
+        case .space: typing.space()
+        case .returnKey:
+            if searching {
+                // As Apple's, Done ends the search on the letters.
+                endSearch()
+                engine.show(.letters)
+            } else {
+                engine.returnKey()
+            }
+        case .emoji:
+            endSearch()
+            keyboard.showEmoji(emojiPanel)
+            render()
+        case .moveCursor(let characters): typing.moveCursor(by: characters)
         case .nextKeyboard(let view, let event):
             if let event { handleInputModeList(from: view, with: event) }
         }
+    }
+
+    private func beginSearch() {
+        if emojiSearch == nil {
+            emojiSearch = EmojiSearch.load()
+        }
+        searching = true
+        keyboard.showSearch(searchView)
+        query.clear()
+        searchEngine.begin(FieldTraits(capitalization: .none, autocorrects: false, smartQuotes: false))
+        showSearchResults()
+        render()
+    }
+
+    private func endSearch() {
+        guard searching else { return }
+        searching = false
+        keyboard.hideSearch()
+        render()
+    }
+
+    /// With an empty query, the frequently used emoji.
+    private func showSearchResults() {
+        let results = query.text.isEmpty ? frequent.list : emojiSearch?.results(for: query.text, frequent: frequent.list) ?? []
+        searchView.show(query: query.text, results: results)
     }
 
     private func setUpDictation() {
@@ -183,17 +233,21 @@ final class KeyboardViewController: UIInputViewController {
             height = metrics.height
         case .text, .url, .email, .number:
             keyboard.hideNumberPad()
+            let typing = searching ? searchEngine : engine
             let state = KeysState(
-                layer: engine.layer,
-                shift: engine.shift,
+                layer: typing.layer,
+                shift: typing.shift,
                 returnKey: traits.returnKey,
-                returnEnabled: !traits.returnNeedsText || textDocumentProxy.hasText,
-                needsGlobe: needsInputModeSwitchKey
+                returnEnabled: searching || !traits.returnNeedsText || textDocumentProxy.hasText,
+                needsGlobe: needsInputModeSwitchKey,
+                search: searching,
+                // As Apple's, the search hides the emoji key while letters show and the query has text.
+                emojiKey: !searching || typing.layer != .letters || query.text.isEmpty
             )
             keyboard.keys.update(metrics: keyboard.metrics, state: state)
-            keyboard.keys.letterOdds = engine.letterOdds
+            keyboard.keys.letterOdds = typing.letterOdds
             keyboard.bar.show(engine.suggestions)
-            height = keyboard.metrics.height
+            height = keyboard.height
         }
         if heightConstraint?.constant != height {
             heightConstraint?.constant = height
@@ -221,7 +275,27 @@ final class KeyboardViewController: UIInputViewController {
                 self?.engine.deleteBackward()
             }
         }
-        panel.onLetters = { [weak self] in self?.keyboard.hideEmoji() }
+        panel.onLetters = { [weak self] in
+            self?.keyboard.hideEmoji()
+            self?.render()
+        }
+        panel.onSearch = { [weak self] in self?.beginSearch() }
         return panel
+    }
+
+    private func makeSearchView() -> EmojiSearchView {
+        let view = EmojiSearchView()
+        view.onPick = { [weak self] emoji in
+            guard let self else { return }
+            feedback.keyDown()
+            frequent.remember(emoji)
+            engine.insert(emoji)
+        }
+        view.field.onClear = { [weak self] in
+            guard let self else { return }
+            query.clear()
+            searchEngine.contextDidChange()
+        }
+        return view
     }
 }

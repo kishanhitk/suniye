@@ -6,7 +6,8 @@ final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 }
 
-/// The bar, the keys, and the layer for key pop-ups above both.
+/// The bar, the keys, and the layer for key pop-ups above both. The emoji search takes the bar's
+/// place, and the emoji panel and the number pad cover the bar and the keys.
 final class KeyboardView: UIView {
     let bar = SuggestionBar()
     let dictationBar = DictationBar()
@@ -14,6 +15,7 @@ final class KeyboardView: UIView {
     let preview = DictationPreviewView()
     private let overlay = UIView()
     private var emoji: EmojiPanel?
+    private var search: EmojiSearchView?
     private var numberPad: NumberPadView?
     var metrics = KeyboardMetrics.initial {
         didSet { if metrics != oldValue { setNeedsLayout() } }
@@ -41,14 +43,24 @@ final class KeyboardView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
+    /// The height for the keys, the emoji panel or the emoji search. The number pad has its own.
+    var height: CGFloat {
+        if search != nil { return metrics.height + metrics.searchBand }
+        if emoji != nil { return metrics.height + metrics.emojiFieldBand }
+        return metrics.height
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        let top = search == nil ? 0 : metrics.searchBand
         bar.frame = CGRect(x: 0, y: 0, width: bounds.width - DictationBar.keyWidth, height: metrics.barHeight)
         dictationBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: metrics.barHeight)
-        keys.frame = CGRect(x: 0, y: metrics.barHeight, width: bounds.width, height: bounds.height - metrics.barHeight)
+        keys.frame = CGRect(x: 0, y: top + metrics.barHeight, width: bounds.width, height: bounds.height - top - metrics.barHeight)
         preview.frame = keys.frame
         preview.metrics = metrics
         overlay.frame = bounds
+        search?.frame = CGRect(x: 0, y: 0, width: bounds.width, height: EmojiSearchView.height)
+        emoji?.fieldBand = metrics.emojiFieldBand
         emoji?.frame = bounds
         numberPad?.frame = bounds
     }
@@ -64,7 +76,9 @@ final class KeyboardView: UIView {
 
     /// Shows the emoji panel in place of the bar and the keys.
     func showEmoji(_ panel: EmojiPanel) {
+        panel.panelWillShow()
         emoji = panel
+        panel.fieldBand = metrics.emojiFieldBand
         panel.frame = bounds
         insertSubview(panel, belowSubview: overlay)
         updateKeysVisibility()
@@ -75,6 +89,22 @@ final class KeyboardView: UIView {
         emoji?.removeFromSuperview()
         emoji = nil
         updateKeysVisibility()
+    }
+
+    /// Shows the emoji search in place of the bar, above the keys, which type into it.
+    func showSearch(_ view: EmojiSearchView) {
+        hideEmoji()
+        search = view
+        insertSubview(view, belowSubview: keys)
+        updateKeysVisibility()
+        setNeedsLayout()
+    }
+
+    func hideSearch() {
+        search?.removeFromSuperview()
+        search = nil
+        updateKeysVisibility()
+        setNeedsLayout()
     }
 
     /// Shows the number pad in place of the bar and the keys, for number-pad and decimal-pad fields.
@@ -97,8 +127,8 @@ final class KeyboardView: UIView {
 
     private func updateKeysVisibility() {
         let covered = emoji != nil || numberPad != nil
-        bar.isHidden = covered
-        dictationBar.isHidden = covered
+        bar.isHidden = covered || search != nil
+        dictationBar.isHidden = covered || search != nil
         keys.isHidden = covered
     }
 

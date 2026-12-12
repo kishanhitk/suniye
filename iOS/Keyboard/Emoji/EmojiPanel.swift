@@ -1,12 +1,17 @@
 import UIKit
 
-/// The emoji keyboard: categories side by side in a sideways-scrolling grid, each under its
-/// title, with a tab for each category below. Sizes and colors are Apple's on the iPhone 13 mini
-/// simulator (iOS 26.4). Apple's emoji search field is not offered.
+/// The emoji keyboard: the search field, then categories side by side in a sideways-scrolling
+/// grid, each under its title, with a tab for each category below. Sizes and colors are Apple's
+/// on the iPhone 13 mini simulator (iOS 26.4).
 final class EmojiPanel: UIView {
     var onEmoji: ((String) -> Void)?
     var onDelete: ((_ wholeWord: Bool) -> Void)?
     var onLetters: (() -> Void)?
+    var onSearch: (() -> Void)?
+    /// The room above the grid for the search field. Without room, the panel has no field.
+    var fieldBand: CGFloat = 0 {
+        didSet { if fieldBand != oldValue { setNeedsLayout() } }
+    }
 
     private struct Category {
         let title: String
@@ -24,17 +29,10 @@ final class EmojiPanel: UIView {
         }
     }
 
-    private static let recentsKey = "emoji.recents"
     /// The top item of the first whole column when the grid last stopped. As Apple's, the emoji
     /// keyboard opens there, also after a restart, and the grid shows it again when the phone
     /// turns. An item, not an offset, because the columns are narrower when the phone is turned.
     private static let columnKey = "emoji.column"
-    /// Apple's frequently used emoji before the user picks any, in its order.
-    private static let defaultFrequent = [
-        "😂", "❤️", "😍", "😒", "👌", "☺️", "😊", "😘", "😭", "😩", "💕", "😔", "😏", "😁", "😳",
-        "👍", "✌️", "😉", "😌", "💁", "🙈", "😎", "🎶", "👀", "😑", "😴", "😄", "😜", "😋", "👏",
-    ]
-    private static let frequentCount = 30
 
     /// Space before a section's first column.
     private static let sectionInset: CGFloat = 2.85
@@ -59,21 +57,25 @@ final class EmojiPanel: UIView {
     private let deleteButton = UIButton(type: .custom)
     private var tabButtons: [UIButton] = []
     private let selection = UIView()
+    private let searchField = EmojiSearchField()
     private var deleteRepeat: Task<Void, Never>?
     private let store: UserDefaults
-    /// The grid takes new recent emoji when the panel hides, so it does not move under the finger.
-    private var recentsChanged = false
+    private let frequent: FrequentEmoji
     private var restoredColumn = false
 
     init(store: UserDefaults = .standard) {
         self.store = store
+        frequent = FrequentEmoji(store: store)
         layout.scrollDirection = .horizontal
         layout.minimumInteritemSpacing = 0
         layout.minimumLineSpacing = 0
         layout.sectionInset = UIEdgeInsets(top: 0, left: Self.sectionInset, bottom: 0, right: 11.15)
         collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(frame: .zero)
-        categories = Self.loadCategories(recents: store.stringArray(forKey: Self.recentsKey) ?? [])
+        categories = Self.loadCategories(frequent: frequent.list)
+
+        searchField.addAction(UIAction { [weak self] _ in self?.onSearch?() }, for: .touchUpInside)
+        addSubview(searchField)
 
         collection.backgroundColor = .clear
         collection.showsHorizontalScrollIndicator = false
@@ -115,7 +117,9 @@ final class EmojiPanel: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let gridHeight = bounds.height - Self.gridTop - Self.barHeight
+        searchField.isHidden = fieldBand == 0
+        searchField.frame = CGRect(x: EmojiSearchField.sideInset, y: 0, width: bounds.width - 2 * EmojiSearchField.sideInset, height: EmojiSearchField.height)
+        let gridHeight = bounds.height - fieldBand - Self.gridTop - Self.barHeight
         // Apple's emoji keyboard: upright, 5 rows with columns 46 pt apart; turned, 3 rows with columns 40 pt apart.
         let turned = traitCollection.verticalSizeClass == .compact
         let rows: CGFloat = turned ? 3 : 5
@@ -123,7 +127,7 @@ final class EmojiPanel: UIView {
         let itemSize = CGSize(width: turned ? 40 : 46, height: (gridHeight / rows * 1000).rounded(.down) / 1000)
         let resized = layout.itemSize != itemSize
         if resized { settleFling() }
-        collection.frame = CGRect(x: 0, y: Self.gridTop, width: bounds.width, height: gridHeight)
+        collection.frame = CGRect(x: 0, y: fieldBand + Self.gridTop, width: bounds.width, height: gridHeight)
         if resized { layout.itemSize = itemSize }
 
         let barMidY = bounds.height - Self.barHeight / 2
@@ -142,27 +146,23 @@ final class EmojiPanel: UIView {
         layoutTitles()
     }
 
+    /// The frequently used section takes the emoji picked since the panel last showed, here or in
+    /// the search. It does not change while the panel shows, so the grid does not move under the finger.
+    func panelWillShow() {
+        let list = frequent.list
+        guard let current = categories.first, current.emoji != list else { return }
+        categories[0].emoji = list
+        collection.reloadData()
+    }
+
     func panelWillHide() {
         settleFling()
         stopDelete()
-        guard recentsChanged else { return }
-        recentsChanged = false
-        categories = Self.loadCategories(recents: store.stringArray(forKey: Self.recentsKey) ?? [])
-        collection.reloadData()
-        rebuildSections()
     }
 
     func stopDelete() {
         deleteRepeat?.cancel()
         deleteRepeat = nil
-    }
-
-    private func remember(_ emoji: String) {
-        var recents = store.stringArray(forKey: Self.recentsKey) ?? []
-        recents.removeAll { $0 == emoji }
-        recents.insert(emoji, at: 0)
-        store.set(Array(recents.prefix(Self.frequentCount)), forKey: Self.recentsKey)
-        recentsChanged = true
     }
 
     private func rebuildSections() {
@@ -275,7 +275,7 @@ final class EmojiPanel: UIView {
             let pushed = columns.upperBound - offset - Self.titleOffset - label.bounds.width
             let x = min(max(start, pin), pushed)
             label.isHidden = x + label.bounds.width < 0 || x > bounds.width
-            label.frame.origin = CGPoint(x: x, y: Self.titleBaseline - label.font.ascender)
+            label.frame.origin = CGPoint(x: x, y: fieldBand + Self.titleBaseline - label.font.ascender)
             // Apple's tab changes when the section's title starts to leave the screen.
             if selected == nil, x >= 0 { selected = section }
         }
@@ -334,8 +334,7 @@ final class EmojiPanel: UIView {
         return image.withRenderingMode(.alwaysTemplate)
     }
 
-    private static func loadCategories(recents: [String]) -> [Category] {
-        let frequent = Array((recents + defaultFrequent.filter { !recents.contains($0) }).prefix(frequentCount))
+    private static func loadCategories(frequent: [String]) -> [Category] {
         var result = [Category(title: String(localized: "Frequently used"), tab: symbol("clock", size: 16), emoji: frequent)]
         guard let url = Bundle.main.url(forResource: "emoji", withExtension: "txt"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return result }
@@ -378,7 +377,7 @@ extension EmojiPanel: UICollectionViewDataSource, UICollectionViewDelegate {
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         let emoji = categories[indexPath.section].emoji[indexPath.item]
-        remember(emoji)
+        frequent.remember(emoji)
         onEmoji?(emoji)
     }
 
@@ -396,41 +395,5 @@ extension EmojiPanel: UICollectionViewDataSource, UICollectionViewDelegate {
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         saveLeadingItem()
-    }
-}
-
-private final class EmojiCell: UICollectionViewCell {
-    static let reuseIdentifier = "emoji"
-    private let label = UILabel()
-
-    var emoji: String? {
-        didSet {
-            label.text = emoji
-            accessibilityLabel = emoji
-        }
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        label.font = .systemFont(ofSize: 33)
-        label.textAlignment = .center
-        contentView.addSubview(label)
-        isAccessibilityElement = true
-        accessibilityTraits = .keyboardKey
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        label.frame = contentView.bounds
-    }
-
-    override var isHighlighted: Bool {
-        didSet {
-            contentView.backgroundColor = isHighlighted ? KeyboardTheme.keyHeld : .clear
-            contentView.layer.cornerRadius = 8
-        }
     }
 }
