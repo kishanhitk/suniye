@@ -69,7 +69,7 @@ struct EmojiSearch {
         var ranked: [(key: (Int, Int, Int, Int, Double, Int), emoji: String)] = []
         for (index, entry) in entries.enumerated() {
             guard let match = entry.match(words) else { continue }
-            let nameTier = match.named ? 0 : match.inName ? 1 : match.startsName ? 2 : 3
+            let nameTier = match.inName ? 0 : match.startsName ? 1 : 2
             let key = (match.whole ? 0 : 1, match.named ? 0 : 1, frequentRank[entry.emoji] ?? frequent.count, nameTier, entry.version, index)
             ranked.append((key, entry.emoji))
         }
