@@ -43,11 +43,15 @@ enum KeyboardTheme {
         CTFontDescriptorCreateCopyWithAttributes($0, [kCTFontOpticalSizeAttribute: 20] as CFDictionary)
     }
 
+    private static let keycapCaseFace = keycapFace.map(withCaseForms)
+    /// Apple draws "#+=" in a heavier grade of the regular cut.
+    private static let gradedCaseFace = compactFace(named: ".SFCompact-RegularG2").map(withCaseForms)
+
     /// Apple's keys show symbols in their case-sensitive forms, which sit at capital height.
     /// The forms leave letters and digits as they are.
-    private static let keycapCaseFace = keycapFace.map {
+    private nonisolated static func withCaseForms(_ face: CTFontDescriptor) -> CTFontDescriptor {
         let caseForms: [CFString: Any] = [kCTFontOpenTypeFeatureTag: "case", kCTFontOpenTypeFeatureValue: 1]
-        return CTFontDescriptorCreateCopyWithAttributes($0, [kCTFontFeatureSettingsAttribute: [caseForms]] as CFDictionary)
+        return CTFontDescriptorCreateCopyWithAttributes(face, [kCTFontFeatureSettingsAttribute: [caseForms]] as CFDictionary)
     }
 
     static func keycap(size: CGFloat, caseForms: Bool = true) -> UIFont {
@@ -55,15 +59,14 @@ enum KeyboardTheme {
         return CTFontCreateWithFontDescriptor(face, size, nil) as UIFont
     }
 
+    static func gradedKeycap(size: CGFloat) -> UIFont {
+        guard let gradedCaseFace else { return keycap(size: size) }
+        return CTFontCreateWithFontDescriptor(gradedCaseFace, size, nil) as UIFont
+    }
+
     static func keycapMedium(size: CGFloat) -> UIFont {
         guard let keycapMediumFace else { return .systemFont(ofSize: size, weight: .medium) }
         return CTFontCreateWithFontDescriptor(keycapMediumFace, size, nil) as UIFont
-    }
-
-    /// CSS weights from the measured key glyphs, mapped onto the system font's weight axis.
-    static func font(size: CGFloat, cssWeight: CGFloat) -> UIFont {
-        let raw = cssWeight >= 400 ? (cssWeight - 400) / 100 * UIFont.Weight.medium.rawValue : (cssWeight - 400) / 100 * -UIFont.Weight.light.rawValue
-        return .systemFont(ofSize: size, weight: UIFont.Weight(rawValue: raw))
     }
 }
 
@@ -80,7 +83,7 @@ struct KeyboardMetrics: Equatable {
     let side: CGFloat
     /// The bar's words sit on Apple's prediction line, this far above row 1.
     let barLineAboveRows: CGFloat
-    /// Turned, Apple's key letters are smaller.
+    /// Turned, Apple draws key characters this much smaller. Function key labels do not use it.
     let glyphScale: CGFloat
     let gap: CGFloat = 6
 

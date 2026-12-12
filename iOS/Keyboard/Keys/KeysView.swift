@@ -277,14 +277,20 @@ final class KeysView: UIView {
                 cap.accessibilityLabel = state.shift == .locked ? String(localized: "Caps lock") : String(localized: "Shift")
                 cap.accessibilityValue = state.shift == .off ? nil : String(localized: "On")
             case .moreSymbols:
-                cap.setText(state.layer == .numbers ? "#+=" : "123", font: KeyboardTheme.font(size: (state.layer == .numbers ? 15 : 16.5) * scale, cssWeight: 450), offset: -0.5)
+                if state.layer == .numbers {
+                    cap.setText("#+=", font: KeyboardTheme.gradedKeycap(size: 15), offset: metrics.landscape ? -5.0 / 3 : -4.0 / 3)
+                } else {
+                    cap.setText("123", font: KeyboardTheme.keycap(size: 16), offset: metrics.landscape ? -1 : -2.0 / 3)
+                }
                 cap.accessibilityLabel = state.layer == .numbers ? String(localized: "More symbols") : String(localized: "Numbers")
             case .delete:
                 cap.setSymbol("delete.left", pointSize: 19 * scale, offset: CGVector(dx: 0.75 * scale, dy: -0.11 * scale))
                 cap.accessibilityLabel = String(localized: "Delete")
             case .layer:
-                cap.setText(state.layer == .letters ? "123" : "ABC", font: KeyboardTheme.font(size: 17.75 * scale, cssWeight: 425), offset: -0.88)
-                cap.accessibilityLabel = state.layer == .letters ? String(localized: "Numbers") : String(localized: "Letters")
+                // Turned, Apple draws "123" smaller and keeps "ABC" at its upright size.
+                let numbers = state.layer == .letters
+                cap.setText(numbers ? "123" : "ABC", font: KeyboardTheme.keycap(size: numbers && metrics.landscape ? 16 : 19), offset: metrics.landscape ? -2.0 / 3 : -1)
+                cap.accessibilityLabel = numbers ? String(localized: "Numbers") : String(localized: "Letters")
             case .nextKeyboard:
                 cap.setSymbol("globe", pointSize: 19 * scale)
                 cap.accessibilityLabel = String(localized: "Next keyboard")
