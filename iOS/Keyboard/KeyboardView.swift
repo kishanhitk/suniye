@@ -21,6 +21,9 @@ final class KeyboardView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        // iOS gives a keyboard extension no touches where its views draw nothing, such as the
+        // gaps between keys. An invisible fill makes every point of the keyboard take touches.
+        backgroundColor = UIColor(white: 0, alpha: 0.001)
         overlay.isUserInteractionEnabled = false
         keys.overlay = overlay
         addSubview(bar)
