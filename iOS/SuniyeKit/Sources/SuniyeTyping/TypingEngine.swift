@@ -19,8 +19,16 @@ public final class TypingEngine {
     /// Up to three cells, in bar order.
     public private(set) var suggestions: [Suggestion] = []
     public private(set) var traits = FieldTraits()
-    /// Called after shift, layer or suggestions change.
+    /// Called after shift, layer, suggestions or letter odds change.
     public var onChange: (@MainActor () -> Void)?
+
+    /// How likely each letter is to come next. Even off the letters page, in caps lock, in fields
+    /// that are not plain text or that do not take autocorrection, with a selection, and with the
+    /// cursor inside a word.
+    public var letterOdds: NextLetterOdds {
+        guard layer == .letters, shift != .locked, traits.kind == .text, traits.autocorrects else { return .even }
+        return wordOdds
+    }
 
     private let target: TextTarget
     private let lexicon: Lexicon
@@ -37,6 +45,11 @@ public final class TypingEngine {
     /// The text before the cursor after the engine's last edit. A different
     /// text in `contextDidChange` means the host app or the user changed it.
     private var expectedBefore: String?
+    private var wordOdds = NextLetterOdds.even
+
+    /// How many completions to read for the word at the cursor. The suggestions use the first
+    /// three, the letter odds use all of them.
+    private static let completionLimit = 20
 
     private static let wordEnders: Set<Character> = [".", ",", "!", "?", ";", ":", ")", "]", "}", "\"", "\u{2026}"]
     private static let spaceAfter: Set<Character> = [".", ",", "!", "?", ";", ":", "\u{2026}"]
@@ -248,7 +261,15 @@ public final class TypingEngine {
     private func refresh() {
         let before = target.textBeforeCursor
         updateShift(before)
-        suggestions = makeSuggestions(before)
+        if traits.kind == .text, !target.hasSelection, !cursorInsideWord {
+            let word = String(TextRules.currentWord(in: before))
+            let completions = word.isEmpty ? [] : lexicon.completions(for: word, limit: Self.completionLimit)
+            suggestions = makeSuggestions(before, word: word, completions: completions)
+            wordOdds = word.isEmpty ? .wordStart : NextLetterOdds(prefix: word, completions: completions)
+        } else {
+            suggestions = []
+            wordOdds = .even
+        }
         expectedBefore = before
         onChange?()
     }
@@ -322,16 +343,14 @@ public final class TypingEngine {
         target.insert(String(text.dropFirst(common)))
     }
 
-    private func makeSuggestions(_ before: String) -> [Suggestion] {
-        guard traits.kind == .text, !target.hasSelection else { return [] }
-        let word = String(TextRules.currentWord(in: before))
-        guard !word.isEmpty, !cursorInsideWord else { return [] }
+    private func makeSuggestions(_ before: String, word: String, completions: [String]) -> [Suggestion] {
+        guard !word.isEmpty else { return [] }
         if let correction, word == correction.corrected {
-            let more = lexicon.completions(for: word, limit: 2).map { Suggestion(kind: .word, text: Self.matchCase($0, to: word)) }
+            let more = completions.prefix(2).map { Suggestion(kind: .word, text: Self.matchCase($0, to: word)) }
             return [Suggestion(kind: .revert, text: correction.original)] + more
         }
         let fix = correctableWord(before).flatMap(correctionText)
-        var words = lexicon.completions(for: word, limit: 3).map { Self.matchCase($0, to: word) }
+        var words = completions.prefix(3).map { Self.matchCase($0, to: word) }
         if let fix {
             words.removeAll { $0 == fix }
             return [Suggestion(kind: .literal, text: word), Suggestion(kind: .word, text: fix, isDefault: true)]

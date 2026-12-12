@@ -29,12 +29,15 @@ struct KeysState: Equatable {
 }
 
 /// The four rows of keys. One view tracks every touch except the globe's, so a press goes to the
-/// nearest key, a second finger finishes the first key, and a finger can slide between keys
-/// before it lifts.
+/// nearest key or, near the border of two letters, to the likelier one, a second finger finishes
+/// the first key, and a finger can slide between keys before it lifts.
 final class KeysView: UIView {
     var onAction: ((KeyAction) -> Void)?
     /// Every key press, for the key click and tap.
     var onKeyDown: (() -> Void)?
+    /// How likely each letter is to come next. A touch near the border of two letters goes to the
+    /// likelier one.
+    var letterOdds = NextLetterOdds.even
     /// Pop-ups draw here, so the top row's balloon can cover the bar.
     weak var overlay: UIView?
 
@@ -61,6 +64,9 @@ final class KeysView: UIView {
         var slides = false
         /// The finger holds shift down. It lets go of shift when it lifts or slides off the key.
         var holdsShift = false
+        /// The letter under the finger when it went down, while the letter odds give the finger
+        /// a letter near it.
+        var landed: KeyCap?
 
         init(touch: UITouch) {
             self.touch = touch
@@ -69,6 +75,8 @@ final class KeysView: UIView {
 
     private static let cursorStep: CGFloat = 9
     private static let slideSlack: CGFloat = 12.5
+    private static let oddsReach: CGFloat = 5
+    private static let oddsPerPoint = 0.8
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -359,20 +367,50 @@ final class KeysView: UIView {
     }
 
     /// Whether a finger keeps its key at `point`: it must move `slideSlack` past the key's area
-    /// before another key takes it, so a finger that rolls as it taps keeps its key.
+    /// before another key takes it, so a finger that rolls as it taps keeps its key. A letter the
+    /// odds gave the finger keeps it only within `oddsReach`.
     private func keeps(_ press: Press, at point: CGPoint) -> Bool {
         guard let cap = press.cap else { return false }
-        return distance(from: point, toAreaOf: cap) < Self.slideSlack
+        return distance(from: point, toAreaOf: cap) < (press.landed == nil ? Self.slideSlack : Self.oddsReach)
+    }
+
+    /// A letter whose area is less than `oddsReach` from `point` and whose log odds beat the letter
+    /// under the touch by more than `oddsPerPoint` for each point of the distance. Of such letters,
+    /// the one with the largest margin wins.
+    private func likelierLetter(near point: CGPoint, than under: KeyCap) -> KeyCap? {
+        guard let typed = Self.letter(on: under) else { return nil }
+        var best: KeyCap?
+        var bestMargin = 0.0
+        for cap in caps where cap !== under {
+            guard let letter = Self.letter(on: cap) else { continue }
+            let reach = distance(from: point, toAreaOf: cap)
+            guard reach < Self.oddsReach else { continue }
+            let margin = letterOdds.logOdds(of: letter, over: typed) - Self.oddsPerPoint * Double(reach)
+            if margin > bestMargin {
+                best = cap
+                bestMargin = margin
+            }
+        }
+        return best
+    }
+
+    private static func letter(on cap: KeyCap) -> Character? {
+        guard case .character(let key) = cap.kind, key.count == 1, let letter = key.first, letter.isLetter else { return nil }
+        return letter
     }
 
     // MARK: - Touches
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
+            // The odds for this touch must see the letters typed before it.
             touchesInProgress.forEach(commit)
-            guard let cap = cap(at: touch.location(in: self)) else { continue }
+            let point = touch.location(in: self)
+            guard let under = cap(at: point) else { continue }
+            let cap = likelierLetter(near: point, than: under) ?? under
             let press = Press(touch: touch)
             press.cap = cap
+            press.landed = cap === under ? nil : under
             touchesInProgress.append(press)
             onKeyDown?()
             switch cap.kind {
@@ -424,6 +462,13 @@ final class KeysView: UIView {
                 continue
             }
             if press.slides {
+                // A finger that leaves the letter the odds gave it goes back to the letter it landed on.
+                if let landed = press.landed, !keeps(press, at: point) {
+                    press.landed = nil
+                    release(press)
+                    press.cap = landed
+                    hold(press, on: landed)
+                }
                 let under = cap(at: point)
                 guard under !== press.cap, !keeps(press, at: point) else { continue }
                 release(press)
@@ -611,11 +656,12 @@ final class KeysView: UIView {
         }
     }
 
-    /// After the keys are rebuilt, a finger still down keeps its key if the new keys have it. Keys
-    /// match by kind, not by the point under the finger, because a finger can hold a key that it
-    /// is outside of.
+    /// After the keys are rebuilt, a finger still down keeps its key, and the letter it landed on,
+    /// if the new keys have them. Keys match by kind, not by the point under the finger, because a
+    /// finger can hold a key that it is outside of.
     private func remapPresses() {
         for press in touchesInProgress {
+            press.landed = press.landed.flatMap(rebuilt)
             guard let old = press.cap else { continue }
             if let new = rebuilt(old) {
                 press.cap = new
@@ -623,6 +669,7 @@ final class KeysView: UIView {
             } else {
                 release(press)
                 press.cap = nil
+                press.landed = nil
             }
         }
     }

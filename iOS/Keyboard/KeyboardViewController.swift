@@ -187,6 +187,7 @@ final class KeyboardViewController: UIInputViewController {
                 needsGlobe: needsInputModeSwitchKey
             )
             keyboard.keys.update(metrics: keyboard.metrics, state: state)
+            keyboard.keys.letterOdds = engine.letterOdds
             keyboard.bar.show(engine.suggestions)
             height = keyboard.metrics.height
         }
