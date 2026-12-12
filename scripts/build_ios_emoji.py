@@ -41,7 +41,7 @@ CATEGORIES = {
 ORDER = ["Smileys & People", "Animals & Nature", "Food & Drink", "Activity", "Travel & Places", "Objects", "Symbols", "Flags"]
 SKIN_TONES = range(0x1F3FB, 0x1F400)
 LINE = re.compile(r"([0-9A-F ]+?)\s*;\s*fully-qualified\s*#\s*(\S+)\s+E(\d+\.\d+)\s+(.+)")
-WORD = re.compile(r"\+1|-1|[^\W_]+(?:['’-][^\W_]+)*")
+WORD = re.compile(r"\+1|-1|[^\W_]+(?:-[^\W_]+)*")
 
 
 def read(path: str, name: str) -> bytes:
