@@ -49,6 +49,9 @@ final class KeyPopup: UIView {
         shape.fillColor = KeyboardTheme.bubble.resolvedColor(with: overlay.traitCollection).cgColor
         shape.path = Self.outline(of: bubble, key: key)
         layer.addSublayer(shape)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (popup: KeyPopup, _: UITraitCollection) in
+            shape.fillColor = KeyboardTheme.bubble.resolvedColor(with: popup.traitCollection).cgColor
+        }
 
         let glyph = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: KeyboardTheme.ink])
         let ink = CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(glyph), .useGlyphPathBounds)

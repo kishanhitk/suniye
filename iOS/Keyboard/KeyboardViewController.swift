@@ -53,7 +53,6 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         keyboard.hasPressedKey = false
-        applyAppearance()
         engine.begin(FieldTraits(textDocumentProxy))
         renderDictation(dictation.state)
     }
@@ -88,7 +87,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
-        applyAppearance()
         let traits = FieldTraits(textDocumentProxy)
         if traits != engine.traits {
             engine.begin(traits)
@@ -114,18 +112,6 @@ final class KeyboardViewController: UIInputViewController {
         guard metrics != keyboard.metrics else { return }
         keyboard.metrics = metrics
         render()
-    }
-
-    /// A field can ask for a dark keyboard in light mode, or the other way round.
-    private func applyAppearance() {
-        let style: UIUserInterfaceStyle = switch textDocumentProxy.keyboardAppearance {
-        case .dark?: .dark
-        case .light?: .light
-        default: .unspecified
-        }
-        if view.overrideUserInterfaceStyle != style {
-            view.overrideUserInterfaceStyle = style
-        }
     }
 
     /// While a dictation is busy, its preview covers the keys, so no key acts.
