@@ -19,6 +19,8 @@ enum KeyKind: Equatable {
 /// One drawn key.
 final class KeyCap: UIView {
     let kind: KeyKind
+    /// The frame from the metrics, before its edges are put on screen pixels.
+    var exactFrame = CGRect.zero
     private let label = UILabel()
     private let icon = UIImageView()
     private var labelOffset: CGFloat = 0
@@ -102,17 +104,33 @@ final class KeyCap: UIView {
         layoutIcon()
     }
 
-    /// Puts the icon's corner on a screen pixel, so that its strokes stay sharp.
+    /// Centers the icon on the exact frame, as Apple's, and puts its corner on a screen pixel, so
+    /// that its strokes stay sharp.
     private func layoutIcon() {
         let size = icon.image?.size ?? .zero
-        let corner = CGPoint(x: (bounds.width - size.width) / 2 + iconOffset.dx, y: (bounds.height - size.height) / 2 + iconOffset.dy)
+        let center = CGPoint(x: exactFrame.midX - frame.minX, y: exactFrame.midY - frame.minY)
+        let corner = CGPoint(x: center.x - size.width / 2 + iconOffset.dx, y: center.y - size.height / 2 + iconOffset.dy)
+        icon.frame = CGRect(origin: onPixel(corner), size: size)
+    }
+
+    /// The screen pixel corner nearest to `point`.
+    private func onPixel(_ point: CGPoint) -> CGPoint {
         let scale = max(traitCollection.displayScale, 1)
-        let onScreen = convert(corner, to: nil)
-        let snapped = CGPoint(x: (onScreen.x * scale).rounded() / scale, y: (onScreen.y * scale).rounded() / scale)
-        icon.frame = CGRect(origin: convert(snapped, from: nil), size: size)
+        let onScreen = convert(point, to: nil)
+        return convert(CGPoint(x: onScreen.x.onPixel(scale: scale), y: onScreen.y.onPixel(scale: scale)), from: nil)
     }
 
     private func updateColor() {
         backgroundColor = isHeld ? heldColor : restingColor
+    }
+}
+
+extension CGFloat {
+    /// The screen pixel line nearest to this window coordinate. As in Apple's keyboard, a value
+    /// halfway between two pixels goes to the larger one. The value is cut to 1/1024 pixel
+    /// first, so that float error cannot decide such a tie.
+    func onPixel(scale: CGFloat) -> CGFloat {
+        let pixels = (self * scale * 1024).rounded() / 1024
+        return (pixels + 0.5).rounded(.down) / scale
     }
 }

@@ -97,14 +97,40 @@ final class KeysView: UIView {
         }
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        roundKeyEdges()
         guard let globe else { return }
         // The area that `cap(at:)` gives the globe: half of each gap beside it, from halfway
         // between rows 3 and 4 down to the bottom.
         let m = metrics
         let top = rowBottom(2)
         globeTouches.frame = CGRect(x: globe.frame.minX - m.gap / 2, y: top, width: globe.frame.width + m.gap, height: max(bounds.height - top, 0))
+    }
+
+    /// As Apple's, each key edge goes on the nearest screen pixel, so edges stay sharp and keys of
+    /// one width can differ by a pixel.
+    private func roundKeyEdges() {
+        let scale = traitCollection.displayScale
+        guard scale > 0, window != nil else { return }
+        let origin = convert(CGPoint.zero, to: nil)
+        func onPixel(_ value: CGFloat, from start: CGFloat) -> CGFloat {
+            (start + value).onPixel(scale: scale) - start
+        }
+        for cap in caps {
+            let exact = cap.exactFrame
+            let minX = onPixel(exact.minX, from: origin.x)
+            let maxX = onPixel(exact.maxX, from: origin.x)
+            let minY = onPixel(exact.minY, from: origin.y)
+            let maxY = onPixel(exact.maxY, from: origin.y)
+            cap.frame = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+            cap.setNeedsLayout()
+        }
     }
 
     private var globe: KeyCap? {
@@ -173,6 +199,8 @@ final class KeysView: UIView {
         }
         applyLabels()
         remapPresses()
+        // A touch can read the new keys before the next layout pass.
+        roundKeyEdges()
         setNeedsLayout()
     }
 
@@ -218,7 +246,8 @@ final class KeysView: UIView {
 
     private func add(_ kind: KeyKind, x: CGFloat, width: CGFloat, row: Int) {
         let cap = KeyCap(kind: kind)
-        cap.frame = CGRect(x: x, y: metrics.rowY(row) - frameTop, width: width, height: metrics.keyHeight)
+        cap.exactFrame = CGRect(x: x, y: metrics.rowY(row) - frameTop, width: width, height: metrics.keyHeight)
+        cap.frame = cap.exactFrame
         addSubview(cap)
         caps.append(cap)
         rows[row].append(cap)

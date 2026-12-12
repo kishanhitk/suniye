@@ -56,6 +56,8 @@ final class KeyboardView: UIView {
         bar.frame = CGRect(x: 0, y: 0, width: bounds.width - DictationBar.keyWidth, height: metrics.barHeight)
         dictationBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: metrics.barHeight)
         keys.frame = CGRect(x: 0, y: top + metrics.barHeight, width: bounds.width, height: bounds.height - top - metrics.barHeight)
+        // The keys put their edges on screen pixels, which depends on where they are.
+        keys.setNeedsLayout()
         preview.frame = keys.frame
         preview.metrics = metrics
         overlay.frame = bounds
