@@ -43,8 +43,6 @@ final class KeysView: UIView {
     private var caps: [KeyCap] = []
     private var rows: [[KeyCap]] = [[], [], [], []]
     private var touchesInProgress: [Press] = []
-    /// A dictation is busy: of all the keys, only the globe takes a touch.
-    var isInert = false
     private let globeTouches = GlobeTouchView()
 
     /// One finger on the keys.
@@ -350,7 +348,6 @@ final class KeysView: UIView {
     // MARK: - Touches
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard !isInert else { return }
         for touch in touches {
             touchesInProgress.forEach(commit)
             guard let cap = cap(at: touch.location(in: self)) else { continue }

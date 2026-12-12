@@ -10,6 +10,17 @@ enum DictationMotion {
     static func ease(duration: TimeInterval, animations: @escaping () -> Void) -> UIViewPropertyAnimator {
         UIViewPropertyAnimator(duration: duration, controlPoint1: CGPoint(x: 0.25, y: 0.1), controlPoint2: CGPoint(x: 0.25, y: 1), animations: animations)
     }
+
+    /// The pill opens in 300 ms. It closes in 160 ms on the way back to ready, and in 200 ms when
+    /// a text or a message comes. With Reduce Motion every change takes 180 ms.
+    static func pillDuration(to state: DictationState, reduceMotion: Bool) -> TimeInterval {
+        if reduceMotion { return 0.18 }
+        return switch state {
+        case .listening, .transcribing: 0.3
+        case .ready: 0.16
+        case .inserted, .message: 0.2
+        }
+    }
 }
 
 /// The dictation part of the bar: the Suniye key at the right end, and the pill, Undo or a
@@ -192,9 +203,9 @@ final class DictationBar: UIView {
 
         if onPill, !isPillOpen {
             wave.begin(width: pill.bounds.width - 50)
-            setPill(open: true, duration: 0.3, reduceMotion: reduceMotion)
+            setPill(open: true, duration: DictationMotion.pillDuration(to: next, reduceMotion: reduceMotion), reduceMotion: reduceMotion)
         } else if !onPill, isPillOpen {
-            setPill(open: false, duration: next == .ready ? 0.16 : 0.2, reduceMotion: reduceMotion)
+            setPill(open: false, duration: DictationMotion.pillDuration(to: next, reduceMotion: reduceMotion), reduceMotion: reduceMotion)
         }
         if next == .transcribing {
             wave.stage = .working
@@ -209,7 +220,6 @@ final class DictationBar: UIView {
         if reduceMotion {
             pillMask.frame = pill.bounds
         }
-        let duration = reduceMotion ? 0.18 : duration
         let fade = DictationMotion.ease(duration: duration) { [self] in
             pill.alpha = open ? 1 : 0
         }

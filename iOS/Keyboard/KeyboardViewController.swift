@@ -110,7 +110,7 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// While a dictation is busy, the keys are inert and only the globe acts.
+    /// While a dictation is busy, its preview covers the keys, so no key acts.
     private func perform(_ action: KeyAction) {
         dictation.keyPressed()
         switch action {
@@ -143,6 +143,8 @@ final class KeyboardViewController: UIInputViewController {
         bar.onUndo = { [weak self] in self?.dictation.undo() }
         dictation.onChange = { [weak self] state in self?.renderDictation(state) }
         dictation.onEdit = { [weak self] in self?.engine.contextDidChange() }
+        dictation.onPreview = { [weak self] preview in self?.keyboard.preview.show(preview) }
+        keyboard.preview.onFinish = { [weak self] in self?.dictation.finish() ?? false }
         if hasFullAccess {
             dictation.prepare()
         }
@@ -157,7 +159,7 @@ final class KeyboardViewController: UIInputViewController {
     private func renderDictation(_ state: DictationState) {
         keyboard.dictationBar.apply(state, fullAccess: hasFullAccess)
         keyboard.showWords(state == .ready)
-        keyboard.keys.isInert = dictation.isBusy
+        keyboard.showPreview(dictation.isBusy, duration: DictationMotion.pillDuration(to: state, reduceMotion: UIAccessibility.isReduceMotionEnabled))
     }
 
     private func render() {

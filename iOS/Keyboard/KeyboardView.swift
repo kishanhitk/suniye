@@ -11,6 +11,7 @@ final class KeyboardView: UIView {
     let bar = SuggestionBar()
     let dictationBar = DictationBar()
     let keys = KeysView()
+    let preview = DictationPreviewView()
     private let overlay = UIView()
     private var emoji: EmojiPanel?
     private var numberPad: NumberPadView?
@@ -25,6 +26,10 @@ final class KeyboardView: UIView {
         addSubview(bar)
         addSubview(dictationBar)
         addSubview(keys)
+        preview.alpha = 0
+        preview.isUserInteractionEnabled = false
+        preview.accessibilityElementsHidden = true
+        addSubview(preview)
         addSubview(overlay)
     }
 
@@ -36,6 +41,8 @@ final class KeyboardView: UIView {
         bar.frame = CGRect(x: 0, y: 0, width: bounds.width - DictationBar.keyWidth, height: metrics.barHeight)
         dictationBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: metrics.barHeight)
         keys.frame = CGRect(x: 0, y: metrics.barHeight, width: bounds.width, height: bounds.height - metrics.barHeight)
+        preview.frame = keys.frame
+        preview.metrics = metrics
         overlay.frame = bounds
         emoji?.frame = bounds
         numberPad?.frame = bounds
@@ -87,6 +94,21 @@ final class KeyboardView: UIView {
         guard bar.alpha != alpha else { return }
         bar.isUserInteractionEnabled = shown
         DictationMotion.ease(duration: 0.18) { self.bar.alpha = alpha }.startAnimation()
+    }
+
+    /// While a dictation is busy, its preview takes the place of the keys. The side that goes
+    /// fades out in half the time that the other side takes to fade in, so that the two
+    /// overlap less.
+    func showPreview(_ shown: Bool, duration: TimeInterval) {
+        guard preview.alpha != (shown ? 1 : 0) else { return }
+        preview.isUserInteractionEnabled = shown
+        preview.accessibilityElementsHidden = !shown
+        keys.accessibilityElementsHidden = shown
+        if shown { preview.didAppear() }
+        let (going, coming): (UIView, UIView) = shown ? (keys, preview) : (preview, keys)
+        DictationMotion.ease(duration: duration / 2) { going.alpha = 0 }.startAnimation()
+        DictationMotion.ease(duration: duration) { coming.alpha = 1 }.startAnimation()
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
     }
 
     /// Ends held keys and the delete repeat. The keyboard can leave the screen while a finger is down.

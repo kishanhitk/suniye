@@ -44,21 +44,23 @@ final class DictationController {
     var onChange: ((DictationState) -> Void)?
     /// After the controller has changed the text, so that the typing engine reads it again.
     var onEdit: (() -> Void)?
+    /// The preview of a busy dictation. Each dictation starts with an empty one.
+    var onPreview: ((DictationPreview) -> Void)?
     private(set) var state: DictationState = .ready {
         didSet {
             if state != oldValue { onChange?(state) }
         }
     }
 
-    /// A dictation listens or its text is on its way. Only the globe key works meanwhile.
+    /// A dictation listens or its text is on its way.
     var isBusy: Bool { state == .listening || state == .transcribing }
     let voice = DotScopeVoice()
 
     private static let holdToStop: Duration = .milliseconds(300)
     /// The capture runs on after the stop, so that the last word is not cut.
     private static let captureTail: Duration = .milliseconds(200)
-    /// The keys stay inert until the text comes, so a speech model that never answers must not
-    /// keep them that way.
+    /// The preview covers the keys until the text comes, so a speech model that never answers
+    /// must not keep it there.
     private static let transcriptionLimit: Duration = .seconds(15)
     private nonisolated static let log = Logger(subsystem: "dev.suniye.ios.keyboard", category: "dictation")
 
@@ -113,6 +115,14 @@ final class DictationController {
         }
     }
 
+    /// A tap on the preview: the dictation stops as with the check mark. Returns false when it
+    /// no longer listens.
+    func finish() -> Bool {
+        guard state == .listening else { return false }
+        stop()
+        return true
+    }
+
     func cancel() {
         guard isBusy else { return }
         end()
@@ -160,14 +170,16 @@ final class DictationController {
         pending = []
         sampleRate = nil
         voice.loudness = AudioLevelMeter.silentLoudness
+        onPreview?(DictationPreview())
         state = .listening
         tap.impactOccurred()
         announce(String(localized: "Listening"))
         microphone.start()
+        let publishPreview: (DictationPreview) -> Void = { [weak self] preview in self?.publish(preview, of: current) }
         speechStart = Task {
             let session: AppleSpeechSession
             do {
-                session = try await AppleSpeechSession.start()
+                session = try await AppleSpeechSession.start(onPreview: publishPreview)
             } catch {
                 Self.log.error("Apple Speech did not start: \(error, privacy: .public)")
                 if current == dictation {
@@ -235,6 +247,11 @@ final class DictationController {
         onEdit?()
         state = .inserted(text)
         announce(transcript)
+    }
+
+    private func publish(_ preview: DictationPreview, of current: Int) {
+        guard current == dictation, isBusy else { return }
+        onPreview?(preview)
     }
 
     private func canUndo(_ text: String) -> Bool {
