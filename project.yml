@@ -210,6 +210,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: Suniye turns what you say into text on this iPhone.
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -232,12 +233,15 @@ targets:
     sources:
       - path: iOS/Keyboard
       - path: iOS/Shared
+      - path: Suniye/Dictation/Views/DotScope.swift
+      - path: Suniye/Audio/AudioLevelMeter.swift
     info:
       path: iOS/Keyboard/Info.plist
       properties:
         CFBundleDisplayName: Suniye
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSMicrophoneUsageDescription: Suniye turns what you say into text on this iPhone.
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController

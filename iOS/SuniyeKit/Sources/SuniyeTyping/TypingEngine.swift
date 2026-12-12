@@ -181,6 +181,12 @@ public final class TypingEngine {
         }
     }
 
+    /// A key that the engine does not type acted, such as the dictation key. As after any key,
+    /// a shift key that is down has been used, so its release is not a tap.
+    public func otherKeyActed() {
+        finishKey()
+    }
+
     public func show(_ layer: Layer) {
         guard layer != self.layer else { return }
         self.layer = layer

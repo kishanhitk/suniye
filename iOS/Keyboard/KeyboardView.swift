@@ -9,6 +9,7 @@ final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
 /// The bar, the keys, and the layer for key pop-ups above both.
 final class KeyboardView: UIView {
     let bar = SuggestionBar()
+    let dictationBar = DictationBar()
     let keys = KeysView()
     private let overlay = UIView()
     private var emoji: EmojiPanel?
@@ -22,6 +23,7 @@ final class KeyboardView: UIView {
         overlay.isUserInteractionEnabled = false
         keys.overlay = overlay
         addSubview(bar)
+        addSubview(dictationBar)
         addSubview(keys)
         addSubview(overlay)
     }
@@ -31,7 +33,8 @@ final class KeyboardView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: metrics.barHeight)
+        bar.frame = CGRect(x: 0, y: 0, width: bounds.width - DictationBar.keyWidth, height: metrics.barHeight)
+        dictationBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: metrics.barHeight)
         keys.frame = CGRect(x: 0, y: metrics.barHeight, width: bounds.width, height: bounds.height - metrics.barHeight)
         overlay.frame = bounds
         emoji?.frame = bounds
@@ -74,7 +77,16 @@ final class KeyboardView: UIView {
     private func updateKeysVisibility() {
         let covered = emoji != nil || numberPad != nil
         bar.isHidden = covered
+        dictationBar.isHidden = covered
         keys.isHidden = covered
+    }
+
+    /// The words give way to dictation: the pill, Undo or a message.
+    func showWords(_ shown: Bool) {
+        let alpha: CGFloat = shown ? 1 : 0
+        guard bar.alpha != alpha else { return }
+        bar.isUserInteractionEnabled = shown
+        DictationMotion.ease(duration: 0.18) { self.bar.alpha = alpha }.startAnimation()
     }
 
     /// Ends held keys and the delete repeat. The keyboard can leave the screen while a finger is down.

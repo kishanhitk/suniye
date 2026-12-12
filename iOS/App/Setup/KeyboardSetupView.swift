@@ -1,8 +1,13 @@
+import AVFAudio
 import SwiftUI
 
-/// Setup: add the Suniye keyboard and turn on Full Access in Settings.
+/// Setup: allow the microphone, get the speech model, and add the Suniye keyboard with Full
+/// Access in Settings.
 struct KeyboardSetupView: View {
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var microphone = AVAudioApplication.shared.recordPermission
+    @State private var speech = SpeechSetup.checking
 
     private let steps: [LocalizedStringResource] = ["Tap Keyboards", "Turn on Suniye", "Turn on Allow Full Access"]
 
@@ -57,18 +62,78 @@ struct KeyboardSetupView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
 
+            if let note = speech.note ?? microphoneNote {
+                Text(note)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
+
             Spacer(minLength: 24)
 
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    openURL(url)
-                }
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .padding(.bottom, 8)
+            Button(setUpTitle, action: setUp)
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(.bottom, 8)
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.background)
+        .task { speech = await SpeechSetup.run() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            microphone = AVAudioApplication.shared.recordPermission
+            if speech == .failed {
+                speech = .checking
+                Task { speech = await SpeechSetup.run() }
+            }
+        }
+    }
+
+    private var setUpTitle: LocalizedStringResource {
+        microphone == .undetermined ? "Allow Microphone" : "Open Settings"
+    }
+
+    private func setUp() {
+        if microphone == .undetermined {
+            Task {
+                await AVAudioApplication.requestRecordPermission()
+                microphone = AVAudioApplication.shared.recordPermission
+            }
+        } else if let url = URL(string: UIApplication.openSettingsURLString) {
+            openURL(url)
+        }
+    }
+
+    private var microphoneNote: LocalizedStringResource? {
+        microphone == .denied ? "Turn on Microphone in Settings › Apps › Suniye." : nil
+    }
+}
+
+/// The English speech model that the keyboard uses, downloaded once.
+private enum SpeechSetup {
+    case checking
+    case ready
+    case unsupported
+    case failed
+
+    var note: LocalizedStringResource? {
+        switch self {
+        case .checking, .ready: nil
+        case .unsupported: "This iPhone has no English speech model for dictation."
+        case .failed: "The English speech model did not download. Check the connection and open Suniye again."
+        }
+    }
+
+    static func run() async -> SpeechSetup {
+        guard let model = await SpeechModel.make() else { return .unsupported }
+        if await model.isInstalled { return .ready }
+        do {
+            try await model.install()
+            return .ready
+        } catch {
+            return .failed
+        }
     }
 }

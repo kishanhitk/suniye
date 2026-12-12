@@ -1,8 +1,8 @@
 import SuniyeTyping
 import UIKit
 
-/// Three word cells above the keys, as on iOS. The cell that the space key
-/// applies sits in the middle on a key-colored capsule.
+/// Three word cells above the keys, as on iOS, with a divider after each. The cell that the
+/// space key applies sits in the middle on a key-colored capsule.
 final class SuggestionBar: UIView {
     var onPick: ((Suggestion) -> Void)?
 
@@ -19,7 +19,7 @@ final class SuggestionBar: UIView {
             addSubview(cell)
             cells.append(cell)
         }
-        for _ in 0..<2 {
+        for _ in 0..<3 {
             let divider = UIView()
             divider.backgroundColor = KeyboardTheme.divider
             divider.isUserInteractionEnabled = false

@@ -584,8 +584,17 @@ struct DotScopeField: View {
     let palette: DotScopePalette
     let voice: DotScopeVoice
     let reduceMotion: Bool
-    @State private var scope = DotScope()
+    @State private var scope: DotScope
     @State private var layout = DotScopeLayout()
+
+    /// The tuning applies when the field first appears.
+    init(stage: DotScopeStage, palette: DotScopePalette, voice: DotScopeVoice, reduceMotion: Bool, tuning: DotScope.Tuning = .init()) {
+        self.stage = stage
+        self.palette = palette
+        self.voice = voice
+        self.reduceMotion = reduceMotion
+        _scope = State(initialValue: DotScope(tuning: tuning))
+    }
 
     var body: some View {
         TimelineView(.animation) { timeline in

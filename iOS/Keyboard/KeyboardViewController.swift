@@ -1,4 +1,5 @@
 import SuniyeTyping
+import SwiftUI
 import UIKit
 
 final class KeyboardViewController: UIInputViewController {
@@ -9,6 +10,7 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var emojiPanel = makeEmojiPanel()
     private lazy var numberPad = makeNumberPad()
     private lazy var feedback = KeyFeedback(view: view)
+    private lazy var dictation = DictationController(target: target, view: view)
     private var heightConstraint: NSLayoutConstraint?
 
     override func loadView() {
@@ -36,6 +38,8 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.keys.onKeyDown = { [weak self] in self?.feedback.keyDown() }
         keyboard.bar.onPick = { [weak self] suggestion in self?.engine.pick(suggestion) }
         engine.onChange = { [weak self] in self?.render() }
+        hasDictationKey = true
+        setUpDictation()
         Task {
             lexicon.load(await requestSupplementaryLexicon())
         }
@@ -45,6 +49,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         applyAppearance()
         engine.begin(FieldTraits(textDocumentProxy))
+        renderDictation(dictation.state)
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -54,6 +59,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        dictation.reset()
         keyboard.cancelTouches()
     }
 
@@ -71,6 +77,12 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             engine.contextDidChange()
         }
+        dictation.textDidChange()
+    }
+
+    override func selectionDidChange(_ textInput: (any UITextInput)?) {
+        super.selectionDidChange(textInput)
+        dictation.textDidChange()
     }
 
     private func updateMetrics() {
@@ -98,7 +110,9 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    /// While a dictation is busy, the keys are inert and only the globe acts.
     private func perform(_ action: KeyAction) {
+        dictation.keyPressed()
         switch action {
         case .type(let key): engine.type(key)
         case .typeAccent(let character, let key): engine.typeAccent(character, from: key)
@@ -116,11 +130,43 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
+    private func setUpDictation() {
+        let bar = keyboard.dictationBar
+        bar.onKeyDown = { [weak self] in
+            guard let self else { return }
+            engine.otherKeyActed()
+            keyboard.keys.commitPresses()
+            dictation.keyDown(hasFullAccess: hasFullAccess)
+        }
+        bar.onKeyUp = { [weak self] in self?.dictation.keyUp() }
+        bar.onCancel = { [weak self] in self?.dictation.cancel() }
+        bar.onUndo = { [weak self] in self?.dictation.undo() }
+        dictation.onChange = { [weak self] state in self?.renderDictation(state) }
+        dictation.onEdit = { [weak self] in self?.engine.contextDidChange() }
+        if hasFullAccess {
+            dictation.prepare()
+        }
+        let wave = UIHostingController(rootView: DictationWave(model: bar.wave, voice: dictation.voice))
+        wave.sizingOptions = []
+        wave.safeAreaRegions = []
+        addChild(wave)
+        bar.setWaveView(wave.view)
+        wave.didMove(toParent: self)
+    }
+
+    private func renderDictation(_ state: DictationState) {
+        keyboard.dictationBar.apply(state, fullAccess: hasFullAccess)
+        keyboard.showWords(state == .ready)
+        keyboard.keys.isInert = dictation.isBusy
+    }
+
     private func render() {
         let traits = engine.traits
         let height: CGFloat
         switch traits.kind {
         case .numberPad, .decimalPad:
+            // The number pad covers the dictation controls.
+            dictation.reset()
             let metrics = NumberPadMetrics(keyboard: keyboard.metrics)
             numberPad.update(
                 metrics: metrics,
