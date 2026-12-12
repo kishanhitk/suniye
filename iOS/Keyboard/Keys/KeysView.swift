@@ -611,18 +611,23 @@ final class KeysView: UIView {
         }
     }
 
-    /// After a layer change rebuilt the keys, a finger still down keeps its key.
+    /// After the keys are rebuilt, a finger still down keeps its key if the new keys have it. Keys
+    /// match by kind, not by the point under the finger, because a finger can hold a key that it
+    /// is outside of.
     private func remapPresses() {
         for press in touchesInProgress {
             guard let old = press.cap else { continue }
-            let replacement = cap(at: press.touch.location(in: self))
-            if replacement?.kind == old.kind {
-                press.cap = replacement
-                replacement?.isHeld = old.isHeld
+            if let new = rebuilt(old) {
+                press.cap = new
+                new.isHeld = old.isHeld
             } else {
                 release(press)
                 press.cap = nil
             }
         }
+    }
+
+    private func rebuilt(_ cap: KeyCap) -> KeyCap? {
+        caps.first { $0.kind == cap.kind }
     }
 }
