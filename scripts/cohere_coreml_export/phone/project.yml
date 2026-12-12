@@ -17,9 +17,15 @@ targets:
     platform: iOS
     sources:
       - App
+      - Shared
       - path: ../bench/BenchCore.swift
     dependencies:
       - sdk: CoreML.framework
+      - target: BenchKeyboard
+    entitlements:
+      path: App/CoreMLBench.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.suniye.coremlbench]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.coremlbench
@@ -28,3 +34,44 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_UIRequiresFullScreen: YES
+  BenchKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - Shared
+      - path: ../bench/BenchCore.swift
+    dependencies:
+      - sdk: CoreML.framework
+    entitlements:
+      path: Keyboard/BenchKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.suniye.coremlbench]
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Bench Keyboard
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.coremlbench.keyboard
+  BenchUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: CoreMLBench
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.coremlbench.uitests
+        TEST_TARGET_NAME: CoreMLBench
+        GENERATE_INFOPLIST_FILE: YES

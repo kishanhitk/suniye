@@ -1,54 +1,70 @@
-import os
 import SwiftUI
+import UIKit
 
-/// Runs bench/BenchCore.swift once per launch on the files in Documents (model, compiled,
-/// mels, clips16k) and writes Documents/<tag>.json and <tag>.txt. The tag is the first
-/// launch argument.
+/// Launch arguments: `<tag>` runs the bench in the app process. `<tag> keyboard` writes
+/// `keyboard-tag` and then shows a focused text field, so the keyboard that opens runs the
+/// bench in its own process. Results go to the app group folder.
 @main
 struct CoreMLBenchApp: App {
     @State private var status = "Running"
+    @State private var showsField = false
+    private let arguments = Array(ProcessInfo.processInfo.arguments.dropFirst())
 
     var body: some Scene {
         WindowGroup {
-            Text(status)
-                .padding()
-                .task {
-                    UIApplication.shared.isIdleTimerDisabled = true
-                    status = await Self.run()
+            VStack(spacing: 16) {
+                Text(status)
+                if showsField {
+                    BenchField()
+                        .frame(height: 120)
+                        .border(.separator)
                 }
+            }
+            .padding()
+            .task {
+                UIApplication.shared.isIdleTimerDisabled = true
+                status = await start()
+            }
         }
     }
 
-    static func run() async -> String {
-        let documents = URL.documentsDirectory
-        let tag = ProcessInfo.processInfo.arguments.dropFirst().first ?? "run"
-        let availableAtStart = os_proc_available_memory()
-        let summary = await Task.detached(priority: .userInitiated) { () -> String in
+    private func start() async -> String {
+        guard let root = sharedFolder() else { return "failed: no app group folder" }
+        guard FileManager.default.fileExists(atPath: root.appending(path: "model").path) else {
+            return "No model in the app group folder"
+        }
+        let tag = arguments.first ?? "run"
+        if arguments.dropFirst().first == "keyboard" {
             do {
-                var (report, summary) = try runBench(
-                    folder: documents.appending(path: "model"),
-                    compiledFolder: documents.appending(path: "compiled"),
-                    melFolder: documents.appending(path: "mels"),
-                    sampleFolder: documents.appending(path: "clips16k")
-                )
-                report["availableMemoryAtStartBytes"] = availableAtStart
-                report["availableMemoryAtEndBytes"] = os_proc_available_memory()
-                report["machine"] = machine()
-                report["system"] = ProcessInfo.processInfo.operatingSystemVersionString
-                let json = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
-                try json.write(to: documents.appending(path: "\(tag).json"))
-                return summary
+                try tag.write(to: root.appending(path: "keyboard-tag"), atomically: true, encoding: .utf8)
             } catch {
                 return "failed: \(error)"
             }
+            showsField = true
+            return "Keyboard run \(tag)"
+        }
+        return await Task.detached(priority: .userInitiated) {
+            runBenchAndWrite(root: root, tag: tag, process: "app")
         }.value
-        try? summary.write(to: documents.appending(path: "\(tag).txt"), atomically: true, encoding: .utf8)
-        return summary
+    }
+}
+
+/// A text view that takes focus when it appears.
+struct BenchField: UIViewRepresentable {
+    final class Field: UITextView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil {
+                DispatchQueue.main.async { self.becomeFirstResponder() }
+            }
+        }
     }
 
-    nonisolated static func machine() -> String {
-        var system = utsname()
-        uname(&system)
-        return withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    func makeUIView(context: Context) -> Field {
+        let field = Field()
+        field.font = .systemFont(ofSize: 18)
+        return field
     }
+
+    func updateUIView(_ field: Field, context: Context) {}
 }

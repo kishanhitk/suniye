@@ -56,16 +56,36 @@ uv run --frozen python eval.py plan --model-dir <export>
 cd phone
 export BENCH_TEAM=<Apple development team ID>
 xcodegen generate
-xcodebuild -project CoreMLBench.xcodeproj -scheme CoreMLBench -configuration Release -destination generic/platform=iOS -derivedDataPath build -allowProvisioningUpdates build
+xcodebuild -project CoreMLBench.xcodeproj -scheme CoreMLBench -configuration Release -destination generic/platform=iOS -derivedDataPath build -allowProvisioningUpdates build-for-testing
 xcrun devicectl device install app --device <udid> build/Build/Products/Release-iphoneos/CoreMLBench.app
-xcrun devicectl device copy to --device <udid> --domain-type appDataContainer --domain-identifier dev.suniye.coremlbench --source <export> --destination Documents/model
-# the same for <mels> -> Documents/mels and <clips16k> -> Documents/clips16k
+# the first launch creates the app group folder, then shows "No model"
+xcrun devicectl device process launch --device <udid> dev.suniye.coremlbench setup
+xcrun devicectl device copy to --device <udid> --domain-type appGroupDataContainer --domain-identifier group.dev.suniye.coremlbench --source <export> --destination Documents/model
+# then the same for <mels> -> Documents/mels and <clips16k> -> Documents/clips16k
 xcrun devicectl device process launch --device <udid> --terminate-existing dev.suniye.coremlbench run1
-xcrun devicectl device copy from --device <udid> --domain-type appDataContainer --domain-identifier dev.suniye.coremlbench --source Documents/run1.json --destination run1.json
+xcrun devicectl device copy from --device <udid> --domain-type appGroupDataContainer --domain-identifier group.dev.suniye.coremlbench --source Documents/run1.json --destination run1.json
 ```
 
-- The app runs `bench/BenchCore.swift` once per launch. The first launch argument names the output: `Documents/<tag>.json`, and `Documents/<tag>.txt` with the summary line, written last.
-- The JSON adds `availableMemoryAtStartBytes` (`os_proc_available_memory`), `machine` and `system`.
+Keyboard run, after an app run (`run1` above), so that the app has compiled the model first. It needs UI Automation on the phone.
+
+```bash
+xctestrun=$(ls build/Build/Products/CoreMLBench_CoreMLBench_iphoneos*.xctestrun)
+xcodebuild test-without-building -xctestrun "$xctestrun" -destination id=<udid> -only-testing:BenchUITests/EnableKeyboardTests
+TEST_RUNNER_BENCH_TAG=kb1 TEST_RUNNER_BENCH_HOLD_SECONDS=600 xcodebuild test-without-building -xctestrun "$xctestrun" -destination id=<udid> -only-testing:BenchUITests/SwitchKeyboardTests
+for f in kb1.start.json kb1.trace.txt kb1.txt kb1.json; do
+  xcrun devicectl device copy from --device <udid> --domain-type appGroupDataContainer --domain-identifier group.dev.suniye.coremlbench --source Documents/$f --destination $f
+done
+```
+
+If jetsam stops the keyboard, only `kb1.start.json` and `kb1.trace.txt` exist. The stop reason is in the `JetsamEvent-*.ips` logs (`--domain-type systemCrashLogs`).
+
+- The app and Bench Keyboard read and write `Documents` in the app group `group.dev.suniye.coremlbench`. `devicectl` copies files only into subfolders of an app group container.
+- The app runs `bench/BenchCore.swift` once per launch. The first launch argument names the output: `<tag>.json`, and `<tag>.txt` with the summary line, written last. `<tag>.start.json` is written first.
+- The JSON adds `process`, `availableMemoryAtStartBytes` (`os_proc_available_memory`), `footprintAtStartBytes`, `machine` and `system`.
+- `<tag> keyboard` writes `keyboard-tag` and shows a text field. Bench Keyboard runs the bench once when it appears and finds `keyboard-tag`. It also writes `<tag>.trace.txt`: seconds, footprint MiB and available MiB every 0.5 s.
+- `EnableKeyboardTests` adds Bench Keyboard in Settings and turns on Full Access, which the app group folder needs.
+- `SwitchKeyboardTests` launches the app in keyboard mode and selects Bench Keyboard with the globe key. iOS does not use the keyboard that the text field asks for. The test holds the screen for `BENCH_HOLD_SECONDS`, because the app goes to the background when the test ends.
+- Uninstall `dev.suniye.coremlbench` and `dev.suniye.coremlbench.uitests.xctrunner` after the runs.
 
 ## Model contract
 
