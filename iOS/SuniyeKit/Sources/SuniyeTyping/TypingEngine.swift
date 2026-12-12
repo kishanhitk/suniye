@@ -66,6 +66,7 @@ public final class TypingEngine {
         layer = traits.kind == .number ? .numbers : .letters
         shift = .off
         shiftByUser = false
+        shiftPress = nil
         resetTransientState()
         refresh()
     }
