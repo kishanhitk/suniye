@@ -229,14 +229,14 @@ final class KeysView: UIView {
                 case .on: "shift.fill"
                 case .locked: "capslock.fill"
                 }
-                cap.setSymbol(name, pointSize: 19 * scale)
+                cap.setSymbol(name, pointSize: 19 * scale, offset: CGVector(dx: -0.57 * scale, dy: -0.11 * scale))
                 cap.accessibilityLabel = state.shift == .locked ? String(localized: "Caps lock") : String(localized: "Shift")
                 cap.accessibilityValue = state.shift == .off ? nil : String(localized: "On")
             case .moreSymbols:
                 cap.setText(state.layer == .numbers ? "#+=" : "123", font: KeyboardTheme.font(size: (state.layer == .numbers ? 15 : 16.5) * scale, cssWeight: 450), offset: -0.5)
                 cap.accessibilityLabel = state.layer == .numbers ? String(localized: "More symbols") : String(localized: "Numbers")
             case .delete:
-                cap.setSymbol("delete.left", pointSize: 19 * scale)
+                cap.setSymbol("delete.left", pointSize: 19 * scale, offset: CGVector(dx: 0.75 * scale, dy: -0.11 * scale))
                 cap.accessibilityLabel = String(localized: "Delete")
             case .layer:
                 cap.setText(state.layer == .letters ? "123" : "ABC", font: KeyboardTheme.font(size: 17.75 * scale, cssWeight: 425), offset: -0.88)
@@ -245,7 +245,7 @@ final class KeysView: UIView {
                 cap.setSymbol("globe", pointSize: 19 * scale)
                 cap.accessibilityLabel = String(localized: "Next keyboard")
             case .emoji:
-                cap.setSymbol("face.smiling", pointSize: 19 * scale)
+                cap.setSymbol("face.smiling", preferring: "emoji.face.grinning", pointSize: 19 * scale, offset: CGVector(dx: 0.49 * scale, dy: -0.65 * scale))
                 cap.accessibilityLabel = String(localized: "Emoji")
             case .space:
                 cap.setText("", font: .systemFont(ofSize: 16))
@@ -268,7 +268,7 @@ final class KeysView: UIView {
             cap.setText(title, font: .systemFont(ofSize: 16 * scale, weight: .regular), color: ink)
             cap.accessibilityLabel = title
         } else {
-            cap.setSymbol("return.left", pointSize: 19 * scale, color: ink)
+            cap.setSymbol("return.left", pointSize: 19 * scale, offset: CGVector(dx: 0.48 * scale, dy: -0.99 * scale), color: ink)
             cap.accessibilityLabel = String(localized: "Return")
         }
         cap.accessibilityTraits = enabled ? .keyboardKey : [.keyboardKey, .notEnabled]

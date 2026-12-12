@@ -10,4 +10,7 @@ enum SystemFiles {
         ""
         #endif
     }()
+
+    /// Apple's symbols that the public set lacks, such as the emoji key's grinning face.
+    static let privateSymbols = Bundle(path: root + "/System/Library/CoreServices/CoreGlyphsPrivate.bundle")
 }

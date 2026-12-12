@@ -22,6 +22,7 @@ final class KeyCap: UIView {
     private let label = UILabel()
     private let icon = UIImageView()
     private var labelOffset: CGFloat = 0
+    private var iconOffset = CGVector.zero
     private var restingColor = KeyboardTheme.key
     private var heldColor = KeyboardTheme.keyHeld
 
@@ -74,9 +75,16 @@ final class KeyCap: UIView {
         setNeedsLayout()
     }
 
-    func setSymbol(_ name: String, pointSize: CGFloat = 20, weight: UIImage.SymbolWeight = .regular, color: UIColor = KeyboardTheme.ink) {
+    /// `privateName` is one of Apple's private symbols, shown in place of the public `name` when
+    /// this iOS has it. `offset` moves the symbol from the key's center; with `privateName`, it
+    /// moves only the private symbol.
+    func setSymbol(_ name: String, preferring privateName: String? = nil, pointSize: CGFloat = 20, weight: UIImage.SymbolWeight = .regular, offset: CGVector = .zero, color: UIColor = KeyboardTheme.ink) {
         let configuration = UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
-        icon.image = UIImage(systemName: name, withConfiguration: configuration)
+        let privateImage = privateName.flatMap { privateName in
+            SystemFiles.privateSymbols.flatMap { UIImage(named: privateName, in: $0, with: configuration) }
+        }
+        icon.image = privateImage ?? UIImage(systemName: name, withConfiguration: configuration)
+        iconOffset = privateName == nil || privateImage != nil ? offset : .zero
         icon.tintColor = color
         label.text = nil
         setNeedsLayout()
@@ -91,7 +99,17 @@ final class KeyCap: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         label.frame = bounds.offsetBy(dx: 0, dy: labelOffset)
-        icon.frame = bounds
+        layoutIcon()
+    }
+
+    /// Puts the icon's corner on a screen pixel, so that its strokes stay sharp.
+    private func layoutIcon() {
+        let size = icon.image?.size ?? .zero
+        let corner = CGPoint(x: (bounds.width - size.width) / 2 + iconOffset.dx, y: (bounds.height - size.height) / 2 + iconOffset.dy)
+        let scale = max(traitCollection.displayScale, 1)
+        let onScreen = convert(corner, to: nil)
+        let snapped = CGPoint(x: (onScreen.x * scale).rounded() / scale, y: (onScreen.y * scale).rounded() / scale)
+        icon.frame = CGRect(origin: convert(snapped, from: nil), size: size)
     }
 
     private func updateColor() {
