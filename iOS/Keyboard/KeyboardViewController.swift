@@ -62,6 +62,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // In case a hide turned back before viewDidDisappear.
+        endSearch()
         keyboard.hasPressedKey = false
         engine.begin(FieldTraits(textDocumentProxy))
         renderDictation(dictation.state)
@@ -79,10 +81,16 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        endSearch()
         dictation.reset()
         keyboard.cancelTouches()
         nano?.keyboardWillHide()
+    }
+
+    /// The search ends only after the keyboard slides away, because ending it changes the keys
+    /// and the height.
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        endSearch()
     }
 
     override func didReceiveMemoryWarning() {
