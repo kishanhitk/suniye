@@ -91,11 +91,12 @@ final class KeyboardView: UIView {
         updateKeysVisibility()
     }
 
-    /// Shows the emoji search in place of the bar, above the keys, which type into it.
+    /// Shows the emoji search in place of the bar, above the keys, which type into it. It goes in
+    /// front of the keys view, which reaches under the bottom edge of its row of results.
     func showSearch(_ view: EmojiSearchView) {
         hideEmoji()
         search = view
-        insertSubview(view, belowSubview: keys)
+        insertSubview(view, aboveSubview: keys)
         updateKeysVisibility()
         setNeedsLayout()
     }

@@ -129,7 +129,8 @@ struct KeyboardMetrics: Equatable {
 
     /// Upright, Apple's emoji panel is this much taller than the letters, for its search field.
     var emojiFieldBand: CGFloat { landscape ? 0 : 40.33 }
-    /// Apple's emoji search: the field and a row of results above the letter keys.
+    /// How much taller Apple's keyboard is with the emoji search open, whose field and row of
+    /// results take the bar's place above the letter keys.
     var searchBand: CGFloat { 49.33 }
 
     func rowY(_ row: Int) -> CGFloat { rowTop + CGFloat(row) * (keyHeight + rowGap) }
