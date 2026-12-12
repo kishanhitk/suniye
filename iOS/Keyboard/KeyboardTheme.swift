@@ -100,12 +100,11 @@ struct KeyboardMetrics: Equatable {
             barLineAboveRows = 76.0 / 3
             glyphScale = 0.87
         } else {
-            rowTop = 46
-            (keyHeight, rowGap, bottomInset) = switch screenLength {
-            case ..<700: (42, 12, 4)
-            case ..<830: (45, 11.22, 3)
-            case ..<900: (43, 10.89, 3)
-            default: (45, 10.89, 5)
+            (rowTop, keyHeight, rowGap, bottomInset) = switch screenLength {
+            case ..<700: (46, 42, 12, 4)
+            case ..<830: (137.0 / 3, 45.25, 11, 3)
+            case ..<900: (137.0 / 3, 43, 11, 3)
+            default: (46, 45, 10.89, 5)
             }
             side = 6.5
             barLineAboveRows = 82.0 / 3
