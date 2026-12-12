@@ -359,8 +359,9 @@ func runBench(
     stage("first decode")
     var results: [[String: Any]] = []
     for name in names {
-        let next = try clip(name)
-        results.append(try decode(next))
+        try autoreleasepool {
+            results.append(try decode(clip(name)))
+        }
     }
     let end = footprint()
     let report: [String: Any] = [
