@@ -27,7 +27,7 @@ enum ModelDownloadProgressEstimator {
     }
 }
 
-enum ModelDownloadSupport {
+nonisolated enum ModelDownloadSupport {
     /// Streams the file through SHA-256 in 4 MB reads; model files run to gigabytes. Each read is
     /// autoreleased, so it drains in its own pool, or memory grows to the size of the file.
     static func sha256Hex(of fileURL: URL) throws -> String {

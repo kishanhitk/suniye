@@ -1,9 +1,10 @@
 import AVFAudio
 import SwiftUI
 
-/// Setup: allow the microphone, get the speech model, and add the Suniye keyboard with Full
+/// Setup: allow the microphone, get the speech models, and add the Suniye keyboard with Full
 /// Access in Settings.
 struct KeyboardSetupView: View {
+    let installer: NanoInstaller?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var microphone = AVAudioApplication.shared.recordPermission
@@ -71,6 +72,12 @@ struct KeyboardSetupView: View {
                     .padding(.top, 8)
             }
 
+            if let installer, installer.state != .ready {
+                NanoDownloadRow(installer: installer)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 24)
+            }
+
             Spacer(minLength: 24)
 
             Button(setUpTitle, action: setUp)
@@ -81,12 +88,16 @@ struct KeyboardSetupView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.background)
         .task { speech = await SpeechSetup.run() }
+        .task { await installer?.start() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             microphone = AVAudioApplication.shared.recordPermission
             if speech == .failed {
                 speech = .checking
                 Task { speech = await SpeechSetup.run() }
+            }
+            if let installer, case .failed = installer.state {
+                Task { await installer.start() }
             }
         }
     }
@@ -135,5 +146,70 @@ private enum SpeechSetup {
         } catch {
             return .failed
         }
+    }
+}
+
+/// The download of the speech model that the keyboard runs.
+private struct NanoDownloadRow: View {
+    let installer: NanoInstaller
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch installer.state {
+            case .downloading(let fraction):
+                progress(fraction, Text(fraction.formatted(.percent.precision(.fractionLength(0)))))
+            case .paused(let fraction, .noWiFi):
+                progress(fraction, Text("Waiting for Wi-Fi"))
+            case .paused(let fraction, .lowDataMode):
+                progress(fraction, Text("Paused by Low Data Mode"))
+            case .preparing:
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Getting ready…")
+                }
+            case .failed(let failure):
+                Text(failure.message)
+                    .foregroundStyle(Palette.secondary)
+                Button {
+                    Task { await installer.start() }
+                } label: {
+                    Text(failure.retry)
+                }
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.ink)
+            case .ready:
+                EmptyView()
+            }
+        }
+        .font(.system(size: 15))
+        .foregroundStyle(Palette.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func progress(_ fraction: Double, _ status: Text) -> some View {
+        HStack {
+            Text("Cohere Transcribe 2 Nano")
+            Spacer(minLength: 8)
+            status
+                .monospacedDigit()
+                .foregroundStyle(Palette.secondary)
+        }
+        ProgressView(value: fraction)
+            .tint(Palette.primary)
+    }
+}
+
+private extension NanoInstaller.Failure {
+    var message: LocalizedStringResource {
+        switch self {
+        case .storage(let bytes): "Free up \(bytes.formatted(.byteCount(style: .file))) to download Cohere Transcribe 2 Nano."
+        case .download: "Cohere Transcribe 2 Nano did not download."
+        case .install: "Cohere Transcribe 2 Nano did not install."
+        }
+    }
+
+    var retry: LocalizedStringResource {
+        self == .install ? "Try again" : "Retry download"
     }
 }

@@ -203,6 +203,11 @@ targets:
     sources:
       - path: iOS/App
       - path: iOS/Shared
+      - path: Suniye/Shared/ModelDownloadSupport.swift
+    entitlements:
+      path: iOS/App/Suniye.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.suniye.ios]
     info:
       path: iOS/App/Info.plist
       properties:
@@ -235,6 +240,10 @@ targets:
       - path: iOS/Shared
       - path: Suniye/Dictation/Views/DotScope.swift
       - path: Suniye/Audio/AudioLevelMeter.swift
+    entitlements:
+      path: iOS/Keyboard/SuniyeKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.suniye.ios]
     info:
       path: iOS/Keyboard/Info.plist
       properties:
