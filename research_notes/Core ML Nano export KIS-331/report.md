@@ -6,12 +6,13 @@ Date: 2026-12-12. Machine: MacBook with M5, macOS 27.2. Branch `kis-331-ios-expo
 
 - Suniye's own Core ML export of Cohere Transcribe 2 Nano gives the same text as the Mac Nano engine on 199 of 200 LibriSpeech clips. WER is the same: 2.00%.
 - On the Mac Neural Engine, a clip decodes in 86 to 87 ms (median) and 191 to 194 ms (p95). The reference export takes 103 to 105 ms and 185 to 189 ms.
-- Peak memory is 124 MiB above the process before load. The reference export uses 239 MiB.
+- Peak memory on the Mac is 50 MiB above the process before load. The reference export peaks at 33 MiB above the process before load in a warm run.
 - The first load compiles for the Neural Engine: 41 s on a free Mac, 90 s with a load average of 93. Later loads take 125 to 134 ms.
-- On the iPhone 13 mini (4 GB), the decode gives the same tokens as the Mac on all 200 clips. Median decode is 131 to 136 ms and p95 is 303 to 328 ms. The peak footprint of the whole process is 107 to 124 MiB (101 to 117 MiB above the process before load).
-- The first load on the iPhone 13 mini takes 59.3 s. Later loads take 215 to 229 ms.
-- A keyboard extension on the iPhone 13 mini cannot run this model. Its memory limit is about 77 MiB in total, and Jetsam stopped it in both runs, 76 s after its start in the traced run. The keyboard also did not get the fast load that the app gets after its compile: it waited about 54 s, which matches a full Neural Engine compile.
-- Decision (manager, 2026-12-12): keep this export. 4 GB iPhones decode in the app process. The keyboard runs Nano only when the measured available memory allows it.
+- On the iPhone 13 mini (4 GB), the decode gives the same tokens as the Mac on all 200 clips, in the app and in a keyboard extension. In the morning runs, the median decode was 131 to 136 ms. In the afternoon runs it was 216 to 427 ms, for a reason that was not found.
+- The whole app process peaks at 44 to 53 MiB on the iPhone 13 mini.
+- A keyboard extension on the iPhone 13 mini can run this model. Its limit is 77 MiB in total. In 2 runs of 200 clips, the keyboard peaked at 49.5 and 49.7 MiB.
+- The app and its keyboard do not share the Neural Engine compile. With the same `.mlmodelc`, each switch between the app and the keyboard makes a slow load, 104 to 119 s on the iPhone 13 mini. The load times show a new Neural Engine compile (inferred, no stage marks the compile). Two app runs in a row load in 1.5 s.
+- Decision (manager, 2026-12-12, before the corrected memory numbers): keep this export. The keyboard runs Nano only when the measured available memory allows it (a run-time memory gate). The manager said that the gate design works with either keyboard result.
 
 ## Files
 
@@ -77,10 +78,12 @@ Compute plan (MLComputePlan, default input length): encoder 2920 operations on t
 
 ## iPhone 13 mini
 
-`phone/` builds an app (`dev.suniye.coremlbench`) that runs `bench/BenchCore.swift`, the same code as the Mac bench. The model, the mel files and the clips go into a Documents folder with `devicectl device copy to`. Each launch runs once and writes `<tag>.json`. Runs 1 to 3 used the app's own Documents folder. The keyboard runs below used the app group folder, which the app shares with the keyboard.
+`phone/` builds an app (`dev.suniye.coremlbench`) that runs `bench/BenchCore.swift`, the same code as the Mac bench. The model, the mel files and the clips go into a Documents folder with `devicectl device copy to`. Each launch runs once and writes `<tag>.json`.
 
 - Phone: iPhone14,4 (iPhone 13 mini, 4 GB), iOS 27.0.1, on power. The app has no increased-memory-limit entitlement.
-- Before each run, a screenshot showed the home screen or the harness only. Screenshots and JSON: `/Users/kishan/dev/.ios-research/kis-331/phone/`.
+- Before each run, a screenshot showed the home screen, Settings or the harness. Screenshots and JSON: `/Users/kishan/dev/.ios-research/kis-331/phone/`.
+
+Morning runs (run 1 to 3), with the model in the app's own Documents folder:
 
 | | Run 1 | Run 2 | Run 3 |
 |---|---|---|---|
@@ -89,49 +92,71 @@ Compute plan (MLComputePlan, default input length): encoder 2920 operations on t
 | Median decode | 136.3 ms | 132.4 ms | 131.2 ms |
 | p95 decode | 328.0 ms | 302.9 ms | 303.9 ms |
 | Decode time per decoder step, encoder included | 5.05 ms | 4.87 ms | 4.89 ms |
-| Peak footprint, whole process | 124 MiB | 107 MiB | 111 MiB |
 | Same tokens as the Mac Core ML run | 200/200 | 200/200 | 200/200 |
 
 - `MLModel.compileModel` took 0.46 s (encoder) and 0.09 s (decoder). The 59.3 s does not include them. All of it is the first `MLModel` load, which compiles for the Neural Engine.
-- `os_proc_available_memory` at the start was 2092 MiB, so the app process used about 6% of its limit.
+- `os_proc_available_memory` at the start was 2092 MiB.
 - The decode is 1.5 to 1.6 times slower than on the M5 (86 ms median in the same bench).
-- The harness was uninstalled after the runs.
+- The memory numbers of these runs are not used. That bench version kept objects from every clip until the end of the run (see Memory).
+
+Afternoon runs, with the model in the app group folder and the corrected bench. The order was app4, kb5, app5, app6, kb6, app7. The keyboard runs (kb) are in the next section.
+
+| | app4 | app5 | app6 | app7 |
+|---|---|---|---|---|
+| Run before it | clean install | keyboard | app | keyboard |
+| Load | 72.0 s | 104.7 s | 1.5 s | 104.4 s |
+| Median decode | 427.2 ms | 258.0 ms | 215.9 ms | 244.8 ms |
+| p95 decode | 933.2 ms | 634.5 ms | 492.9 ms | 558.7 ms |
+| Peak footprint, whole process | 44.2 MiB | 52.9 MiB | 52.1 MiB | 50.2 MiB |
+| Same tokens as the Mac Core ML run | 200/200 | 200/200 | 200/200 | 200/200 |
+
+- The afternoon decodes are 1.6 to 3.3 times slower than the morning decodes. The phone was not under my control before 14:21: another session had run its own tests on it. I did not find the cause. Heat after many compiles is possible but was not measured.
+- Stages in app4 (`<tag>.stages.txt`): after the compile 8.1 MiB, after the load 12.1 MiB, after the first decode 32.1 MiB, peak up to the first decode 42.5 MiB.
 
 ## Keyboard extension on the iPhone 13 mini
 
-The harness also has a keyboard, Bench Keyboard (`dev.suniye.coremlbench.keyboard`). It runs the same bench code in the keyboard process, on the files in the app group folder. The app and the keyboard therefore load the same `.mlmodelc` files from the same path. UI tests in `phone/UITests` add the keyboard and turn on Full Access in Settings, and select it with the globe key. The keyboard writes its footprint and `os_proc_available_memory` every 0.5 s to `<tag>.trace.txt`.
+The harness also has a keyboard, Bench Keyboard (`dev.suniye.coremlbench.keyboard`). It runs the same bench code in the keyboard process, on the files in the app group folder. The app and the keyboard therefore load the same `.mlmodelc` files from the same path. UI tests in `phone/UITests` add the keyboard, turn on Full Access in Settings, and select it with the globe key. The keyboard writes its footprint and `os_proc_available_memory` every 0.5 s to `<tag>.trace.txt`, and one line per stage to `<tag>.stages.txt`.
 
-Steps:
-1. Clean install of the harness. The app run compiled the model: load 65.4 s, median decode 138.1 ms, peak 117 MiB above the process before load.
-2. Then the keyboard opened in the harness text field and loaded the same model.
+| | kb5 | kb6 |
+|---|---|---|
+| Run before it | app4 (first compile) | app6 (warm app run) |
+| Available at start | 68.7 MiB (footprint 8.3 MiB) | 68.9 MiB (footprint 8.1 MiB) |
+| After the compile step | 8.5 MiB | 8.2 MiB |
+| After the load | 17.7 MiB (peak 44.5 MiB) | 17.5 MiB (peak 46.7 MiB) |
+| After the first decode | 37.8 MiB (peak 44.5 MiB) | 37.5 MiB (peak 46.7 MiB) |
+| Peak over 200 clips | 49.7 MiB | 49.5 MiB |
+| Load | 119.3 s | 112.5 s |
+| Median decode | 278.5 ms | 287.8 ms |
+| Same tokens as the Mac Core ML run | 200/200 | 200/200 |
 
-| Time after the keyboard start | Footprint | Available | Reading (inferred) |
-|---|---|---|---|
-| 0 s | 7.9 MiB | 69.1 MiB | start |
-| 17 s to 70 s | 44.2 MiB | 32.8 MiB | flat: the load waits |
-| 70.5 s | 16.3 MiB | 60.7 MiB | the wait ends |
-| 75.5 s | 40.4 MiB | 36.6 MiB | the load continues |
-| 76 s | 76.0 MiB | 1.0 MiB | last line before Jetsam |
-
-- Memory limit: footprint plus available memory is 77 MiB in the keyboard. Two runs started with 69.0 and 69.1 MiB available.
-- Jetsam stopped the keyboard in two runs with the reason `per-process-limit`, at 77.3 MiB and 78.6 MiB. These are Jetsam `rpages` counts, a different count from the trace footprint. Both stops are in `logs/JetsamEvent-130728.ips`. `logs/JetsamEvent-130457.ips` shows the first of these keyboard processes during its run, still alive at a 48 MiB peak.
-- Compile reuse: no, in the one traced run (kb3). The app had compiled the model just before. A load that can use a compile takes about 0.2 s in the app. In the keyboard, the load waited about 54 s at a flat footprint, and the time to the stop was 76 s. The app's own first load, with a full Neural Engine compile, took 65.4 s. The keyboard writes no stage marker, so "compile" is an inference from these times. The likely cause: the compile cache belongs to each process container, and the app and its keyboard have different containers.
-- The model adds 101 to 117 MiB at its peak in the app, so it cannot fit in 77 MiB. In kb3, the footprint reached the limit 76 s after the start. Without a stage marker, the trace does not show whether this was the load or the first decode.
+- Memory limit: footprint plus available memory is 77 MiB in the keyboard, in every run. The peak, 49.7 MiB, leaves 27 MiB. This includes the bench's own data for one clip.
+- The peak during the load (44.5 to 46.7 MiB) comes before the first decode. The footprint then falls to about 18 MiB.
+- Compile reuse: no. The table and the app runs show the pattern:
+  - app after app: 1.5 s (app6).
+  - keyboard after app: 112.5 and 119.3 s.
+  - app after keyboard: 104.4 and 104.7 s.
+  So, inferred from the load times, the app and the keyboard do not share the Neural Engine compile, and a compile in one of them removes the other's. On the iPhone 13 mini, every switch between the app and the keyboard costs a full compile. The cause in the system was not examined.
 - The keyboard limit on the 8 GB iPhone 17 is about 177 MB (the unit is as the manager gave it). It was not measured in this work.
-- After the runs, review fixes changed the harness: the app shows the text field only after it writes `keyboard-tag`, it no longer writes a list of keyboards, and the keyboard stops its trace when the bench ends. The changed harness builds, but it was not run on the phone again.
-- One earlier keyboard run (kb1) did not finish: the UI test closed the app at its end, so the keyboard went to the background during the load. It is not in the table.
-- Traces, Jetsam logs and screenshots: `/Users/kishan/dev/.ios-research/kis-331/phone/`. The harness, its keyboard and the UI test runner were uninstalled after the runs.
+
+Earlier keyboard runs, replaced by the table:
+- kb2 and kb3: Jetsam stopped the keyboard (`per-process-limit`, 77.3 and 78.6 MiB in `logs/JetsamEvent-130728.ips`). That bench read the mel values of all 200 clips (31.8 MiB) before the first decode, and kept the objects of every clip until the end of the run.
+- kb4: one clip at a time, but no autorelease pool for each clip. The keyboard compiled the model itself (the app run before it did not start). After the load 17.8 MiB, after the first decode 38.1 MiB, then the footprint grew during the next decodes to 72.5 MiB, and the keyboard ended at 88 s.
+- kb1: the UI test closed the app at its end, so the keyboard went to the background during the load.
+
+Traces, Jetsam logs and screenshots: `/Users/kishan/dev/.ios-research/kis-331/phone/`. The harness, its keyboard and the UI test runner were uninstalled after the runs.
 
 ## Memory
 
-Process footprint, as Activity Monitor counts it, compared with the footprint before load:
+Process footprint on the Mac, compared with the footprint before load. 200 clips, warm runs (the compile was done before):
 
-| | After load | Peak during 200 clips |
-|---|---|---|
-| v1 | +9 MiB | +124 MiB |
-| Reference export | +6 to 7 MiB | +239 MiB |
+| | After load | Peak during the first decode | Peak during 200 clips | End |
+|---|---|---|---|---|
+| v1 (2 runs) | +9 MiB | +29 MiB | +50 MiB | +41 MiB |
+| Reference export (1 warm run) | +6 MiB | +32 MiB | +33 MiB | +33 MiB |
 
-- These are Mac numbers. The iPhone section has the iPhone 13 mini numbers for an app process.
+- A reference run that also did the Neural Engine compile peaked at +80 MiB. The compile is not part of a warm run.
+- v1 peaks 17 MiB higher than the reference in a warm run. v1 has 4 encoder input lengths and the reference has 1. That is a likely cause, but it was not tested.
+- The first version of this report gave +124 MiB (v1) and +239 MiB (reference). Those numbers were wrong. The bench decoded the clips in one loop with no autorelease pool for each clip, so the objects of every clip stayed until the end of the run. That run also read all mel values before the first decode, and it ended at +118 MiB. With a pool for each clip, the tokens are the same on 200/200.
 
 ## Sizes
 
@@ -173,6 +198,7 @@ The encoder has 4 enumerated input lengths: 5, 10, 20 and 35 s. The decoder has 
 Rules for the runtime that the export does not enforce:
 
 - Call each Core ML `prediction` in an `autoreleasepool`. Without it, the output buffers stay until an IOSurface allocation fails. This happened on the Mac within 200 clips.
+- Also put each whole decode (the encoder inputs, the encoder and all decoder steps) in an `autoreleasepool`. Without it, the footprint grows with each clip. On the Mac, a run that read one clip at a time with no pool for each clip ended at +93 MiB, against +41 MiB with the pool. In a keyboard, the same bench reached 72.5 of 77 MiB after 88 s.
 - The decoder has 256 cache slots. With the 6-token prompt, a text holds at most 251 tokens with its end of text. The loop rule limit is 2 tokens for each 80 ms, so on clips longer than 10 s the Core ML limit is lower than the Mac limit. No clip in the check reached it. 37 of the 200 clips are longer than 10 s.
 - The front end in the check is the transformers log-mel front end in float32 on the CPU. The iOS runtime has its own Swift front end. It must match, or the text changes.
 
@@ -202,6 +228,7 @@ Fixed from the findings:
 ## Not tested
 
 - The iPhone 17, also inside its keyboard.
-- A keyboard that compiles the model itself, with no app run before it, on a phone with a higher keyboard limit.
+- Why the afternoon iPhone decodes were slower than the morning decodes.
+- A way to keep one Neural Engine compile for both the app and the keyboard.
 - The iOS Swift front end against the transformers front end.
 - Clips longer than 26 s, and audio other than read English speech.
