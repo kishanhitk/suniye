@@ -307,42 +307,42 @@ final class KeysView: UIView {
     }
 
     private func applyReturnLabel(_ cap: KeyCap, scale: CGFloat) {
-        if state.search {
-            cap.setColors(resting: KeyboardTheme.searchDone, held: KeyboardTheme.searchDone.withAlphaComponent(0.8))
-            cap.setSymbol("checkmark", pointSize: 19 * scale, offset: CGVector(dx: 0, dy: -1.67 * scale), color: .white)
-            cap.accessibilityLabel = String(localized: "Done")
-            cap.accessibilityTraits = .keyboardKey
-            return
-        }
-        let primary = state.returnKey != .default && state.returnKey != .next
+        let face = Self.returnFace(state.search ? .done : state.returnKey)
         let enabled = state.returnEnabled
-        let ink: UIColor = !enabled ? KeyboardTheme.disabledInk : (primary ? .white : KeyboardTheme.ink)
+        let ink: UIColor = !enabled ? KeyboardTheme.disabledInk : (face.blue ? .white : KeyboardTheme.ink)
         cap.setColors(
-            resting: primary && enabled ? KeyboardTheme.primaryKey : KeyboardTheme.key,
-            held: primary && enabled ? KeyboardTheme.primaryKey.withAlphaComponent(0.8) : KeyboardTheme.functionHeld
+            resting: face.blue && enabled ? KeyboardTheme.primaryKey : KeyboardTheme.key,
+            held: face.blue && enabled ? KeyboardTheme.primaryKey.withAlphaComponent(0.8) : KeyboardTheme.functionHeld
         )
-        if let title = Self.returnTitle(state.returnKey) {
-            cap.setText(title, font: .systemFont(ofSize: 16 * scale, weight: .regular), color: ink)
-            cap.accessibilityLabel = title
-        } else {
-            cap.setSymbol("return.left", pointSize: 19 * scale, offset: CGVector(dx: 0.48 * scale, dy: -0.99 * scale), color: ink)
-            cap.accessibilityLabel = String(localized: "Return")
-        }
+        let offset = CGVector(dx: face.offset.dx * scale, dy: face.offset.dy * scale)
+        cap.setSymbol(face.symbol, pointSize: 19 * scale, weight: face.weight, offset: offset, color: ink)
+        cap.accessibilityLabel = face.name
         cap.accessibilityTraits = enabled ? .keyboardKey : [.keyboardKey, .notEnabled]
     }
 
-    static func returnTitle(_ key: FieldTraits.ReturnKey) -> String? {
+    /// How Apple's return key looks for a return type: its icon, the icon's offset from the key's
+    /// center, and whether the key is blue.
+    private struct ReturnFace {
+        let symbol: String
+        var weight = UIImage.SymbolWeight.regular
+        let offset: CGVector
+        var blue = true
+        let name: String
+    }
+
+    private static func returnFace(_ key: FieldTraits.ReturnKey) -> ReturnFace {
         switch key {
-        case .default: nil
-        case .go: String(localized: "go")
-        case .join: String(localized: "join")
-        case .next: String(localized: "next")
-        case .route: String(localized: "route")
-        case .search: String(localized: "search")
-        case .send: String(localized: "send")
-        case .done: String(localized: "done")
-        case .emergencyCall: String(localized: "Emergency call")
-        case .continue: String(localized: "continue")
+        case .default: ReturnFace(symbol: "return.left", offset: CGVector(dx: 0.19, dy: -0.6), blue: false, name: String(localized: "Return"))
+        case .go: ReturnFace(symbol: "arrow.right", offset: CGVector(dx: 0.1, dy: -1.6), name: String(localized: "Go"))
+        case .join: ReturnFace(symbol: "arrow.right", offset: CGVector(dx: 0.1, dy: -1.6), name: String(localized: "Join"))
+        case .route: ReturnFace(symbol: "arrow.right", offset: CGVector(dx: 0.1, dy: -1.6), name: String(localized: "Route"))
+        case .search: ReturnFace(symbol: "magnifyingglass", offset: CGVector(dx: 0.19, dy: -1.6), name: String(localized: "Search"))
+        case .send: ReturnFace(symbol: "arrow.up", offset: CGVector(dx: 0.19, dy: -1.6), name: String(localized: "Send"))
+        case .done: ReturnFace(symbol: "checkmark", offset: CGVector(dx: 0.1, dy: -1.6), name: String(localized: "Done"))
+        case .emergencyCall: ReturnFace(symbol: "phone", offset: CGVector(dx: 0.19, dy: 6.33), name: String(localized: "Emergency call"))
+        // Apple's chevron matches no system symbol. This one has its stroke weight.
+        case .next: ReturnFace(symbol: "chevron.right", weight: .light, offset: CGVector(dx: -0.98, dy: -1.6), blue: false, name: String(localized: "Next"))
+        case .continue: ReturnFace(symbol: "chevron.right", weight: .light, offset: CGVector(dx: -0.98, dy: -1.6), blue: false, name: String(localized: "Continue"))
         }
     }
 

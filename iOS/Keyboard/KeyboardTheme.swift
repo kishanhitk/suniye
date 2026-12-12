@@ -14,9 +14,8 @@ enum KeyboardTheme {
     static let divider = dynamic(light: UIColor(rgb: 0xD0D2D7), dark: UIColor(white: 1, alpha: 0.14))
     static let wordHeld = dynamic(light: UIColor(rgb: 0xEBEDF0), dark: UIColor(white: 1, alpha: 0.1))
     static let disabledInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.3) : UIColor(white: 0, alpha: 0.3) }
-    static let primaryKey = UIColor.systemBlue
-    /// The emoji search's check key, the same blue in light and dark.
-    static let searchDone = UIColor(rgb: 0x007AFF)
+    /// The blue of Apple's return key, the same in light and dark. Increase Contrast makes it pure blue.
+    static let primaryKey = UIColor { $0.accessibilityContrast == .high ? UIColor(rgb: 0x0000FF) : UIColor(rgb: 0x007AFF) }
 
     static let keyRadius: CGFloat = 7.9
     static let bubbleRadius: CGFloat = 12
