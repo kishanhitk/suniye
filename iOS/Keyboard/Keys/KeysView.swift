@@ -1,0 +1,575 @@
+import SuniyeTyping
+import UIKit
+
+/// What a touch on the keys asks the keyboard to do.
+enum KeyAction {
+    case type(String)
+    case typeAccent(String)
+    case shiftDown
+    case shiftUp
+    case delete
+    case deleteWord
+    case show(TypingEngine.Layer)
+    case space
+    case returnKey
+    case emoji
+    case moveCursor(Int)
+    /// The view must be the one that gets the touches: the system ignores a globe tap
+    /// reported for a key's own view.
+    case nextKeyboard(UIView, UIEvent?)
+}
+
+/// What the keys show.
+struct KeysState: Equatable {
+    var layer: TypingEngine.Layer = .letters
+    var shift: TypingEngine.Shift = .off
+    var returnKey: FieldTraits.ReturnKey = .default
+    var returnEnabled = true
+    var needsGlobe = false
+}
+
+/// The four rows of keys. One view tracks every touch, so a press goes to the
+/// nearest key, a second finger finishes the first key, and a finger can
+/// slide between keys before it lifts.
+final class KeysView: UIView {
+    var onAction: ((KeyAction) -> Void)?
+    /// Every key press, for the key click.
+    var onKeyDown: (() -> Void)?
+    /// Pop-ups draw here, so the top row's balloon can cover the bar.
+    weak var overlay: UIView?
+
+    private(set) var metrics = KeyboardMetrics.initial
+    private(set) var state = KeysState()
+    private var caps: [KeyCap] = []
+    private var rows: [[KeyCap]] = [[], [], [], []]
+    private var touchesInProgress: [Press] = []
+
+    /// One finger on the keys.
+    private final class Press {
+        let touch: UITouch
+        var cap: KeyCap?
+        var popup: KeyPopup?
+        var accents: AccentPanel?
+        var timer: Task<Void, Never>?
+        var committed = false
+        /// Set while the space bar moves the cursor.
+        var cursorAnchor: CGFloat?
+        /// The finger went down on "123" or "ABC": a character typed on release goes back to letters.
+        var fromLayerKey = false
+        /// The finger can slide to another key: the character key under it on release is typed.
+        var slides = false
+        /// The finger holds shift down. It lets go of shift when it lifts or slides off the key.
+        var holdsShift = false
+
+        init(touch: UITouch) {
+            self.touch = touch
+        }
+    }
+
+    private static let cursorStep: CGFloat = 9
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = true
+        isExclusiveTouch = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func update(metrics: KeyboardMetrics, state: KeysState) {
+        guard metrics != self.metrics || state != self.state || caps.isEmpty else { return }
+        let rebuild = metrics != self.metrics || state.layer != self.state.layer || state.needsGlobe != self.state.needsGlobe || caps.isEmpty
+        self.metrics = metrics
+        self.state = state
+        if rebuild {
+            build()
+        } else {
+            applyLabels()
+        }
+    }
+
+    // MARK: - Layout
+
+    private func build() {
+        caps.forEach { $0.removeFromSuperview() }
+        caps = []
+        rows = [[], [], [], []]
+        let m = metrics
+        let characterRows = KeyboardLayout.rows(for: state.layer, currency: .system)
+        for row in 0..<2 {
+            let keys = characterRows[row]
+            let x0 = m.rowStart(keys: keys.count)
+            for (index, key) in keys.enumerated() {
+                add(.character(key), x: x0 + CGFloat(index) * m.pitch, width: m.letterWidth, row: row)
+            }
+        }
+        add(state.layer == .letters ? .shift : .moreSymbols, x: m.side, width: m.modifierWidth, row: 2)
+        let third = characterRows[2]
+        if state.layer == .letters {
+            let x0 = m.rowStart(keys: third.count)
+            for (index, key) in third.enumerated() {
+                add(.character(key), x: x0 + CGFloat(index) * m.pitch, width: m.letterWidth, row: 2)
+            }
+        } else {
+            let x0 = m.rowStart(keys: 7)
+            for (index, key) in third.enumerated() {
+                add(.character(key), x: x0 + CGFloat(index) * (m.punctuationWidth + m.gap), width: m.punctuationWidth, row: 2)
+            }
+        }
+        add(.delete, x: m.width - m.side - m.modifierWidth, width: m.modifierWidth, row: 2)
+
+        if m.landscape {
+            buildTurnedBottomRow()
+        } else {
+            buildBottomRow()
+        }
+        applyLabels()
+        remapPresses()
+    }
+
+    private func buildBottomRow() {
+        let m = metrics
+        var x = m.side
+        add(.layer, x: x, width: m.blockWidth, row: 3)
+        x += m.blockWidth + m.gap
+        if state.needsGlobe {
+            add(.nextKeyboard, x: x, width: m.blockWidth, row: 3)
+            x += m.blockWidth + m.gap
+        }
+        add(.emoji, x: x, width: m.blockWidth, row: 3)
+        x += m.blockWidth + m.gap
+        let returnX = m.width - m.side - m.returnWidth
+        add(.space, x: x, width: returnX - m.gap - x, row: 3)
+        add(.returnKey, x: returnX, width: m.returnWidth, row: 3)
+    }
+
+    /// Turned, Apple's row 4 keeps row 1's columns: one letter each for the page key, the globe
+    /// and emoji, space up to i, and return over o and p.
+    private func buildTurnedBottomRow() {
+        let m = metrics
+        var column = 0
+        add(.layer, x: m.columnX(column), width: m.letterWidth, row: 3)
+        column += 1
+        if state.needsGlobe {
+            add(.nextKeyboard, x: m.columnX(column), width: m.letterWidth, row: 3)
+            column += 1
+        }
+        add(.emoji, x: m.columnX(column), width: m.letterWidth, row: 3)
+        column += 1
+        let returnX = m.columnX(8)
+        add(.space, x: m.columnX(column), width: returnX - m.gap - m.columnX(column), row: 3)
+        add(.returnKey, x: returnX, width: m.width - m.side - returnX, row: 3)
+    }
+
+    private func add(_ kind: KeyKind, x: CGFloat, width: CGFloat, row: Int) {
+        let cap = KeyCap(kind: kind)
+        cap.frame = CGRect(x: x, y: metrics.rowY(row) - frameTop, width: width, height: metrics.keyHeight)
+        addSubview(cap)
+        caps.append(cap)
+        rows[row].append(cap)
+    }
+
+    /// The keys view starts below the bar; key rows are measured from the keyboard's top.
+    private var frameTop: CGFloat { metrics.barHeight }
+
+    private func applyLabels() {
+        let scale = metrics.glyphScale
+        let upper = state.shift != .off
+        for cap in caps {
+            switch cap.kind {
+            case .character(let key):
+                let letter = key.first?.isLetter == true
+                let text = shown(key)
+                let style = letter ? (upper ? Self.upperStyle : Self.lowerStyle) : Self.style(forSymbol: key)
+                cap.setText(Self.keyFaces[text] ?? text, font: KeyboardTheme.keycap(size: style.size * scale, caseForms: style.caseForms), offset: style.offset * scale)
+                cap.accessibilityLabel = text
+            case .shift:
+                let name = switch state.shift {
+                case .off: "shift"
+                case .on: "shift.fill"
+                case .locked: "capslock.fill"
+                }
+                cap.setSymbol(name, pointSize: 19 * scale)
+                cap.accessibilityLabel = state.shift == .locked ? String(localized: "Caps lock") : String(localized: "Shift")
+                cap.accessibilityValue = state.shift == .off ? nil : String(localized: "On")
+            case .moreSymbols:
+                cap.setText(state.layer == .numbers ? "#+=" : "123", font: KeyboardTheme.font(size: (state.layer == .numbers ? 15 : 16.5) * scale, cssWeight: 450), offset: -0.5)
+                cap.accessibilityLabel = state.layer == .numbers ? String(localized: "More symbols") : String(localized: "Numbers")
+            case .delete:
+                cap.setSymbol("delete.left", pointSize: 19 * scale)
+                cap.accessibilityLabel = String(localized: "Delete")
+            case .layer:
+                cap.setText(state.layer == .letters ? "123" : "ABC", font: KeyboardTheme.font(size: 17.75 * scale, cssWeight: 425), offset: -0.88)
+                cap.accessibilityLabel = state.layer == .letters ? String(localized: "Numbers") : String(localized: "Letters")
+            case .nextKeyboard:
+                cap.setSymbol("globe", pointSize: 19 * scale)
+                cap.accessibilityLabel = String(localized: "Next keyboard")
+            case .emoji:
+                cap.setSymbol("face.smiling", pointSize: 19 * scale)
+                cap.accessibilityLabel = String(localized: "Emoji")
+            case .space:
+                cap.setText("", font: .systemFont(ofSize: 16))
+                cap.accessibilityLabel = String(localized: "Space")
+            case .returnKey:
+                applyReturnLabel(cap, scale: scale)
+            }
+        }
+    }
+
+    private func applyReturnLabel(_ cap: KeyCap, scale: CGFloat) {
+        let primary = state.returnKey != .default && state.returnKey != .next
+        let enabled = state.returnEnabled
+        let ink: UIColor = !enabled ? KeyboardTheme.disabledInk : (primary ? .white : KeyboardTheme.ink)
+        cap.setColors(
+            resting: primary && enabled ? KeyboardTheme.primaryKey : KeyboardTheme.key,
+            held: primary && enabled ? KeyboardTheme.primaryKey.withAlphaComponent(0.8) : KeyboardTheme.functionHeld
+        )
+        if let title = Self.returnTitle(state.returnKey) {
+            cap.setText(title, font: .systemFont(ofSize: 16 * scale, weight: .regular), color: ink)
+            cap.accessibilityLabel = title
+        } else {
+            cap.setSymbol("return.left", pointSize: 19 * scale, color: ink)
+            cap.accessibilityLabel = String(localized: "Return")
+        }
+        cap.accessibilityTraits = enabled ? .keyboardKey : [.keyboardKey, .notEnabled]
+    }
+
+    static func returnTitle(_ key: FieldTraits.ReturnKey) -> String? {
+        switch key {
+        case .default: nil
+        case .go: String(localized: "go")
+        case .join: String(localized: "join")
+        case .next: String(localized: "next")
+        case .route: String(localized: "route")
+        case .search: String(localized: "search")
+        case .send: String(localized: "send")
+        case .done: String(localized: "done")
+        case .emergencyCall: String(localized: "Emergency call")
+        case .continue: String(localized: "continue")
+        }
+    }
+
+    /// Key glyph sizes and vertical offsets, fitted to Apple's keys.
+    private struct GlyphStyle {
+        let size: CGFloat
+        let offset: CGFloat
+        let caseForms: Bool
+
+        init(_ size: CGFloat, _ offset: CGFloat, caseForms: Bool = true) {
+            self.size = size
+            self.offset = offset
+            self.caseForms = caseForms
+        }
+    }
+
+    private static let lowerStyle = GlyphStyle(25, -2.1)
+    private static let upperStyle = GlyphStyle(23, -1)
+    private static let symbolStyle = GlyphStyle(23, -1.33)
+    private static let currencyStyle = GlyphStyle(23, -0.67)
+    private static let symbolStyles: [String: GlyphStyle] = [
+        ".": GlyphStyle(25.5, 1), ",": GlyphStyle(26.5, 0.33), ":": GlyphStyle(26.5, 1.77), ";": GlyphStyle(23, -0.67),
+        "(": GlyphStyle(23, -0.33), ")": GlyphStyle(23, -0.33), "-": GlyphStyle(23, -0.67), "@": GlyphStyle(23, -0.67),
+        "&": GlyphStyle(23, -0.33), "\"": GlyphStyle(23, -0.67), "'": GlyphStyle(23, -1), "?": GlyphStyle(23, -1),
+        "!": GlyphStyle(23, -1), "/": GlyphStyle(23, -0.57), "\\": GlyphStyle(23, -0.57), "|": GlyphStyle(23, -0.57),
+        "<": GlyphStyle(23, -0.5), ">": GlyphStyle(23, -0.5), "•": GlyphStyle(23, -0.67), "~": GlyphStyle(23, -0.67),
+        "_": GlyphStyle(26.5, 1.2), "#": GlyphStyle(27, -1.67, caseForms: false),
+    ]
+
+    private static func style(forSymbol key: String) -> GlyphStyle {
+        if let style = symbolStyles[key] { return style }
+        return key.unicodeScalars.first?.properties.generalCategory == .currencySymbol ? currencyStyle : symbolStyle
+    }
+
+    /// Apple's keys show the straight quotes as slanted marks. The keys still type the straight quotes.
+    private static let keyFaces = ["'": "\u{2019}", "\"": "\u{201D}"]
+
+    /// A letter in the case that shift gives it.
+    private func shown(_ key: String) -> String {
+        state.shift != .off && key.first?.isLetter == true ? key.uppercased() : key
+    }
+
+    // MARK: - Hit testing
+
+    /// The key nearest to `point`. Rows split the space between them, and a key owns
+    /// half of the gap on each side, so every point belongs to a key.
+    private func cap(at point: CGPoint) -> KeyCap? {
+        let y = point.y + frameTop
+        let m = metrics
+        let row = (0..<4).first { row in
+            row == 3 || y < m.rowY(row) + m.keyHeight + m.rowGap / 2
+        } ?? 3
+        return rows[row].min { distance(point.x, $0.frame) < distance(point.x, $1.frame) }
+    }
+
+    private func distance(_ x: CGFloat, _ frame: CGRect) -> CGFloat {
+        if x < frame.minX { return frame.minX - x }
+        if x > frame.maxX { return x - frame.maxX }
+        return 0
+    }
+
+    private func isInside(_ touch: UITouch, _ cap: KeyCap) -> Bool {
+        self.cap(at: touch.location(in: self)) === cap
+    }
+
+    // MARK: - Touches
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            touchesInProgress.forEach(commit)
+            guard let cap = cap(at: touch.location(in: self)) else { continue }
+            let press = Press(touch: touch)
+            press.cap = cap
+            touchesInProgress.append(press)
+            onKeyDown?()
+            switch cap.kind {
+            case .character:
+                press.slides = true
+                hold(press, on: cap)
+            case .shift:
+                press.slides = true
+                press.holdsShift = true
+                cap.isHeld = true
+                onAction?(.shiftDown)
+            case .delete:
+                cap.isHeld = true
+                onAction?(.delete)
+                press.timer = DeleteRepeat.start { [weak self] wholeWord in
+                    self?.onKeyDown?()
+                    self?.onAction?(wholeWord ? .deleteWord : .delete)
+                }
+            case .layer:
+                press.fromLayerKey = true
+                press.slides = true
+                onAction?(.show(state.layer == .letters ? .numbers : .letters))
+                press.cap?.isHeld = true
+            case .space:
+                cap.isHeld = true
+                scheduleCursorMode(press)
+            case .nextKeyboard:
+                cap.isHeld = true
+                onAction?(.nextKeyboard(self, event))
+            case .moreSymbols, .emoji:
+                cap.isHeld = true
+            case .returnKey:
+                cap.isHeld = state.returnEnabled
+            }
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            guard let press = press(for: touch) else { continue }
+            let point = touch.location(in: self)
+            if let anchor = press.cursorAnchor {
+                let steps = Int((point.x - anchor) / Self.cursorStep)
+                if steps != 0 {
+                    press.cursorAnchor = anchor + CGFloat(steps) * Self.cursorStep
+                    onAction?(.moveCursor(steps))
+                }
+                continue
+            }
+            if let accents = press.accents, let overlay {
+                accents.select(x: touch.location(in: overlay).x)
+                continue
+            }
+            if press.slides {
+                let under = cap(at: point)
+                guard under !== press.cap else { continue }
+                release(press)
+                press.cap = nil
+                switch under?.kind {
+                case .character?:
+                    press.cap = under
+                    if let under { hold(press, on: under) }
+                case .layer? where press.fromLayerKey:
+                    press.cap = under
+                    under?.isHeld = true
+                default:
+                    releaseShift(press)
+                }
+            } else if case .nextKeyboard? = press.cap?.kind {
+                onAction?(.nextKeyboard(self, event))
+            }
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            guard let press = press(for: touch) else { continue }
+            remove(press)
+            press.timer?.cancel()
+            let cap = press.cap
+            switch cap?.kind {
+            case .character(let key):
+                if !press.committed {
+                    onAction?(typing(press, key: key))
+                }
+                release(press)
+                if press.fromLayerKey {
+                    onAction?(.show(.letters))
+                }
+            case .space:
+                if press.cursorAnchor != nil {
+                    setGlyphsVisible(true)
+                } else if !press.committed, let cap, isInside(touch, cap) {
+                    onAction?(.space)
+                }
+            case .returnKey:
+                if !press.committed, let cap, state.returnEnabled, isInside(touch, cap) { onAction?(.returnKey) }
+            case .emoji:
+                if let cap, isInside(touch, cap) { onAction?(.emoji) }
+            case .moreSymbols:
+                if let cap, isInside(touch, cap) { onAction?(.show(state.layer == .numbers ? .symbols : .numbers)) }
+            case .nextKeyboard:
+                onAction?(.nextKeyboard(self, event))
+            case .shift, .delete, .layer, nil:
+                break
+            }
+            if press.holdsShift {
+                // Keys that went down while shift was down act now, with shift.
+                for other in touchesInProgress where other.accents == nil {
+                    commit(other)
+                }
+                releaseShift(press)
+            }
+            cap?.isHeld = false
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for touch in touches {
+            guard let press = press(for: touch) else { continue }
+            remove(press)
+            end(press)
+        }
+    }
+
+    /// Ends every press without typing, for a keyboard that leaves the screen with fingers down.
+    func cancelPresses() {
+        touchesInProgress.forEach(end)
+        touchesInProgress = []
+    }
+
+    private func press(for touch: UITouch) -> Press? {
+        touchesInProgress.first { $0.touch === touch }
+    }
+
+    private func remove(_ press: Press) {
+        touchesInProgress.removeAll { $0 === press }
+    }
+
+    /// Ends a press without typing.
+    private func end(_ press: Press) {
+        releaseShift(press)
+        release(press)
+        if press.cursorAnchor != nil {
+            setGlyphsVisible(true)
+        }
+    }
+
+    /// A press shows the balloon, and a long press offers accents.
+    private func hold(_ press: Press, on cap: KeyCap) {
+        guard case .character(let key) = cap.kind, let overlay else { return }
+        let text = shown(key)
+        let letter = key.first?.isLetter == true
+        let size: CGFloat = (letter && state.shift == .off ? 34 : 30) * metrics.glyphScale
+        let font = letter ? KeyboardTheme.keycap(size: size) : .systemFont(ofSize: size)
+        let popup = KeyPopup(text: Self.keyFaces[text] ?? text, font: font, key: convert(cap.frame, to: overlay), in: overlay)
+        overlay.addSubview(popup)
+        press.popup = popup
+        cap.isHeld = true
+        press.timer?.cancel()
+        let options = KeyboardLayout.variants(for: text)
+        guard options.count > 1 else { return }
+        press.timer = Task { [weak self, weak press] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, let self, let press, press.cap === cap else { return }
+            self.showAccents(options, for: press, on: cap)
+        }
+    }
+
+    private func showAccents(_ options: [String], for press: Press, on cap: KeyCap) {
+        guard let overlay else { return }
+        press.popup?.removeFromSuperview()
+        press.popup = nil
+        let size: CGFloat = 24 * metrics.glyphScale
+        let panel = AccentPanel(options: options, font: .systemFont(ofSize: size), key: convert(cap.frame, to: overlay), in: overlay)
+        overlay.addSubview(panel)
+        press.accents = panel
+    }
+
+    private func releaseShift(_ press: Press) {
+        guard press.holdsShift else { return }
+        press.holdsShift = false
+        onAction?(.shiftUp)
+    }
+
+    private func release(_ press: Press) {
+        press.timer?.cancel()
+        press.popup?.removeFromSuperview()
+        press.popup = nil
+        press.accents?.removeFromSuperview()
+        press.accents = nil
+        press.cap?.isHeld = false
+    }
+
+    /// What a character press types: the character picked on its accent panel, or its key.
+    private func typing(_ press: Press, key: String) -> KeyAction {
+        press.accents.map { .typeAccent($0.selectedText) } ?? .type(key)
+    }
+
+    /// A second finger came down: the first finger's key acts now, so keys act in the order they went down.
+    private func commit(_ press: Press) {
+        guard !press.committed, let cap = press.cap else { return }
+        switch cap.kind {
+        case .character(let key):
+            let action = typing(press, key: key)
+            press.committed = true
+            press.slides = false
+            press.fromLayerKey = false
+            release(press)
+            onAction?(action)
+            releaseShift(press)
+        case .space where press.cursorAnchor == nil:
+            press.committed = true
+            press.timer?.cancel()
+            onAction?(.space)
+        case .returnKey where state.returnEnabled:
+            press.committed = true
+            onAction?(.returnKey)
+        default:
+            break
+        }
+    }
+
+    private func scheduleCursorMode(_ press: Press) {
+        press.timer = Task { [weak self, weak press] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self, let press else { return }
+            press.cursorAnchor = press.touch.location(in: self).x
+            self.setGlyphsVisible(false)
+        }
+    }
+
+    private func setGlyphsVisible(_ visible: Bool) {
+        for cap in caps {
+            cap.showsGlyph = visible
+        }
+    }
+
+    /// After a layer change rebuilt the keys, a finger still down keeps its key.
+    private func remapPresses() {
+        for press in touchesInProgress {
+            guard let old = press.cap else { continue }
+            let replacement = cap(at: press.touch.location(in: self))
+            if replacement?.kind == old.kind {
+                press.cap = replacement
+                replacement?.isHeld = old.isHeld
+            } else {
+                release(press)
+                press.cap = nil
+            }
+        }
+    }
+}

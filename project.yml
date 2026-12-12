@@ -19,6 +19,8 @@ packages:
   CohereMetal:
     url: https://github.com/kishanhitk/cohere-metal
     revision: 5f97cd2e65839dbbebe52ef099fb23c096d7fcfb
+  SuniyeKit:
+    path: iOS/SuniyeKit
 schemes:
   Suniye:
     build:
@@ -29,6 +31,10 @@ schemes:
       targets:
         - name: SuniyeTests
         - package: SuniyeAnalytics/SuniyeAnalyticsTests
+  SuniyeiOS:
+    build:
+      targets:
+        SuniyeiOS: all
 settings:
   configs:
     Release:
@@ -47,6 +53,16 @@ settings:
     SUNIYE_BUILD_CHANNEL: stable
     SUNIYE_UPDATES_ENABLED: YES
     SUNIYE_STABLE_APPCAST_URL: https://suniye.kishans.in/appcast.xml
+settingGroups:
+  iOSTarget:
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    CODE_SIGN_STYLE: Automatic
 targets:
   Suniye:
     type: application
@@ -180,3 +196,62 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Suniye.app/Contents/MacOS/Suniye"
         BUNDLE_LOADER: "$(TEST_HOST)"
+  SuniyeiOS:
+    type: application
+    platform: iOS
+    productName: Suniye
+    sources:
+      - path: iOS/App
+      - path: iOS/Shared
+    info:
+      path: iOS/App/Info.plist
+      properties:
+        CFBundleDisplayName: Suniye
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      groups:
+        - iOSTarget
+      base:
+        PRODUCT_NAME: Suniye
+        # Not "Suniye": the Mac app's module has that name.
+        PRODUCT_MODULE_NAME: SuniyeMobile
+        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: SuniyeKeyboard
+  SuniyeKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: iOS/Keyboard
+      - path: iOS/Shared
+    info:
+      path: iOS/Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Suniye
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+    settings:
+      groups:
+        - iOSTarget
+      base:
+        PRODUCT_NAME: SuniyeKeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.ios.keyboard
+    dependencies:
+      - package: SuniyeKit
+        product: SuniyeTyping

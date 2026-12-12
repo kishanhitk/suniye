@@ -1,0 +1,129 @@
+import CoreText
+import UIKit
+
+/// Colors and sizes of Apple's keyboard. Dark fills are white over the keyboard's glass, so they
+/// follow the app behind it as Apple's do.
+enum KeyboardTheme {
+    static let key = dynamic(light: UIColor(rgb: 0xFFFFFF), dark: UIColor(white: 1, alpha: 0.16))
+    static let ink = dynamic(light: UIColor(rgb: 0x000000), dark: UIColor(rgb: 0xFFFFFF))
+    static let keyHeld = dynamic(light: UIColor(rgb: 0xDEDEDE), dark: UIColor(white: 1, alpha: 0.3))
+    static let functionHeld = dynamic(light: UIColor(rgb: 0xC5C5C9), dark: UIColor(white: 1, alpha: 0.3))
+    static let spaceHeld = dynamic(light: UIColor(rgb: 0xF2F2F7), dark: UIColor(white: 1, alpha: 0.22))
+    static let bubble = dynamic(light: UIColor(rgb: 0xFFFFFF), dark: UIColor(rgb: 0x606061))
+    static let word = dynamic(light: UIColor(rgb: 0x36383C), dark: UIColor(rgb: 0xD7D7D8))
+    static let divider = dynamic(light: UIColor(rgb: 0xD0D2D7), dark: UIColor(white: 1, alpha: 0.14))
+    static let wordHeld = dynamic(light: UIColor(rgb: 0xEBEDF0), dark: UIColor(white: 1, alpha: 0.1))
+    static let secondary = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.56) : UIColor(rgb: 0x5B5E66) }
+    static let disabledInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.3) : UIColor(white: 0, alpha: 0.3) }
+    static let primaryKey = UIColor.systemBlue
+
+    static let keyRadius: CGFloat = 7.9
+    static let bubbleRadius: CGFloat = 12
+    static let bubbleEdge = UIColor(white: 0, alpha: 0.08).cgColor
+
+    /// The shadow under a key balloon or an accent panel. Layer colors do not follow
+    /// the traits, so the caller passes the traits of the view the bubble shows in.
+    static func applyBubbleShadow(to layer: CALayer, traits: UITraitCollection) {
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = traits.userInterfaceStyle == .dark ? 0.35 : 0.14
+        layer.shadowRadius = 6
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+    }
+
+    nonisolated static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
+        UIColor { $0.userInterfaceStyle == .dark ? dark : light }
+    }
+
+    /// Apple's key glyphs are SF Compact, which iOS ships as a font file without a public name.
+    /// Without the file, keys use the system font.
+    private static let keycapFace: CTFontDescriptor? = {
+        let url = URL(fileURLWithPath: SystemFiles.root + "/System/Library/Fonts/Core/SFCompact.ttf")
+        let faces = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]
+        return faces?.first { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String == ".SFCompact-Regular" }
+    }()
+
+    /// Apple's keys show symbols in their case-sensitive forms, which sit at capital height.
+    /// The forms leave letters and digits as they are.
+    private static let keycapCaseFace = keycapFace.map {
+        let caseForms: [CFString: Any] = [kCTFontOpenTypeFeatureTag: "case", kCTFontOpenTypeFeatureValue: 1]
+        return CTFontDescriptorCreateCopyWithAttributes($0, [kCTFontFeatureSettingsAttribute: [caseForms]] as CFDictionary)
+    }
+
+    static func keycap(size: CGFloat, caseForms: Bool = true) -> UIFont {
+        guard let face = caseForms ? keycapCaseFace : keycapFace else { return .systemFont(ofSize: size) }
+        return CTFontCreateWithFontDescriptor(face, size, nil) as UIFont
+    }
+
+    /// CSS weights from the measured key glyphs, mapped onto the system font's weight axis.
+    static func font(size: CGFloat, cssWeight: CGFloat) -> UIFont {
+        let raw = cssWeight >= 400 ? (cssWeight - 400) / 100 * UIFont.Weight.medium.rawValue : (cssWeight - 400) / 100 * -UIFont.Weight.light.rawValue
+        return .systemFont(ofSize: size, weight: UIFont.Weight(rawValue: raw))
+    }
+}
+
+/// Key positions for one keyboard: Apple's rows for this iPhone size and orientation, measured
+/// on iOS 26.4 from screenshots of Apple's keyboard beside Suniye's in the same field.
+struct KeyboardMetrics: Equatable {
+    let width: CGFloat
+    let landscape: Bool
+    /// Row 1's top, from the top of the keyboard's view.
+    let rowTop: CGFloat
+    let keyHeight: CGFloat
+    let rowGap: CGFloat
+    let bottomInset: CGFloat
+    let side: CGFloat
+    /// The bar's words sit on Apple's prediction line, this far above row 1.
+    let barLineAboveRows: CGFloat
+    /// Turned, Apple's key letters are smaller.
+    let glyphScale: CGFloat
+    let gap: CGFloat = 6
+
+    /// - Parameter screenLength: the screen's long side, which picks Apple's key plane.
+    init(width: CGFloat, screenLength: CGFloat, landscape: Bool) {
+        self.width = width
+        self.landscape = landscape
+        if landscape {
+            rowTop = 50
+            (keyHeight, side) = switch screenLength {
+            case ..<700: (32, 72)
+            case ..<830: (28.75, 4)
+            default: (82.0 / 3, 4)
+            }
+            rowGap = 8
+            bottomInset = 4
+            barLineAboveRows = 76.0 / 3
+            glyphScale = 0.87
+        } else {
+            rowTop = 46
+            (keyHeight, rowGap, bottomInset) = switch screenLength {
+            case ..<700: (42, 12, 4)
+            case ..<830: (45, 11.22, 3)
+            case ..<900: (43, 10.89, 3)
+            default: (45, 10.89, 5)
+            }
+            side = 6.5
+            barLineAboveRows = 82.0 / 3
+            glyphScale = 1
+        }
+    }
+
+    /// Before the keyboard has a window: an iPhone 17, upright.
+    static let initial = KeyboardMetrics(width: 402, screenLength: 874, landscape: false)
+
+    var height: CGFloat { rowTop + 4 * keyHeight + 3 * rowGap + bottomInset }
+    /// The bar is centered on the prediction line, and the keys take the touches below it.
+    var barHeight: CGFloat { 2 * (rowTop - barLineAboveRows) }
+    var letterWidth: CGFloat { (width - 2 * side - 9 * gap) / 10 }
+    var pitch: CGFloat { letterWidth + gap }
+    /// Shift and delete: Apple's portrait rule, and 1.33 letters wide when turned.
+    var modifierWidth: CGFloat { landscape ? 1.33 * letterWidth : 1.227 * pitch - 3 }
+    var blockWidth: CGFloat { (2.5 * pitch - 2 * gap) / 2 }
+    var returnWidth: CGFloat { 2.5 * pitch - gap }
+    var punctuationWidth: CGFloat { (7 * letterWidth + 2 * gap) / 5 }
+
+    func rowY(_ row: Int) -> CGFloat { rowTop + CGFloat(row) * (keyHeight + rowGap) }
+    /// The left edge of a column of row 1, the q to p row.
+    func columnX(_ column: Int) -> CGFloat { side + CGFloat(column) * pitch }
+    /// The left edge of a centered row as wide as `count` letter keys.
+    func rowStart(keys count: Int) -> CGFloat { (width - (CGFloat(count) * letterWidth + CGFloat(count - 1) * gap)) / 2 }
+}
