@@ -100,7 +100,7 @@ def main(emoji_test: str, annotations: str, derived: str, folder: str) -> None:
     table = keywords(read(annotations, "annotations.json"), read(derived, "annotationsDerived.json"))
     ordered = [character for name in ORDER for character in emoji[name]]
 
-    unnamed = [character for character in ordered if character not in table and character.replace("️", "") not in table]
+    unnamed = [character for character in ordered if character not in table and character.replace("\ufe0f", "") not in table]
     if unnamed:
         sys.exit(f"no English keywords for {unnamed}")
 
@@ -109,7 +109,7 @@ def main(emoji_test: str, annotations: str, derived: str, folder: str) -> None:
             file.write(name + "\t" + " ".join(emoji[name]) + "\n")
     with open(f"{folder}/emoji-search.txt", "w", encoding="utf-8") as file:
         for character in ordered:
-            name, other = table.get(character) or table[character.replace("️", "")]
+            name, other = table.get(character) or table[character.replace("\ufe0f", "")]
             file.write(f"{character}\t{versions[character]}\t{' '.join(name)}\t{' '.join(other)}\n")
     print({name: len(emoji[name]) for name in ORDER})
 
