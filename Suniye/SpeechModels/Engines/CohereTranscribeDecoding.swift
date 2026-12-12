@@ -1,118 +1,16 @@
 import Accelerate
 import Foundation
 
-/// Model-free parts of the Cohere Transcribe engines: vocabulary, decoder
-/// prompt, long-audio chunking, the decode pipeline both engines run, the ONNX
-/// engine's token search, loop rule v2, and text assembly. Mirrors the
-/// `transformers` `cohere_asr_v2` processor and `generate()`, except where a
-/// text is a loop: the token limit, and `CohereLoopRule`.
-enum CohereTranscribe {
+/// Model-free parts of the Cohere Transcribe engines on the Mac and on iOS:
+/// vocabulary, decoder prompt, token search, loop rule v2, and text assembly.
+/// Mirrors the `transformers` `cohere_asr_v2` processor and `generate()`,
+/// except where a text is a loop: the token limit, and `CohereLoopRule`.
+nonisolated enum CohereTranscribe {
     static let sampleRate = 16_000
-    /// The encoder takes at most 35 s per call.
-    static let chunker = AudioChunker(maxChunkSamples: 35 * sampleRate)
     /// A transcript has fewer tokens than this per encoder frame (80 ms).
     static let maxTokensPerEncoderFrame = 2
     static let beamWidth = 4
-    static let supportedLanguages: Set<String> = [
-        "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"
-    ]
     private static let noSpaceLanguages: Set<String> = ["ja", "zh"]
-
-    enum ServiceError: LocalizedError {
-        case notLoaded
-        case emptyAudio
-        case invalidConfiguration
-        case missingModelFile(String)
-
-        var errorDescription: String? {
-            switch self {
-            case .notLoaded:
-                return "Cohere Transcribe is not loaded"
-            case .emptyAudio:
-                return "No audio captured"
-            case .invalidConfiguration:
-                return "The selected model files are incomplete"
-            case let .missingModelFile(path):
-                return "Required model file is missing: \(path)"
-            }
-        }
-    }
-
-    /// Picks the prompt language: an explicit supported hint wins, then the
-    /// system language, then English. The model's own language detection is
-    /// not used: it is less accurate on clips shorter than 4 s.
-    static func resolveLanguage(hint: String) -> String {
-        let trimmed = hint.trimmingCharacters(in: .whitespaces)
-        if supportedLanguages.contains(trimmed) {
-            return trimmed
-        }
-        if let code = Locale.current.language.languageCode?.identifier, supportedLanguages.contains(code) {
-            return code
-        }
-        return "en"
-    }
-
-    /// The decode both Cohere engines run: resamples `samples` to 16 kHz, splits
-    /// them with `chunker`, skips the chunks without speech, and joins the texts
-    /// that `decodeChunk` gives for the rest, in order. A canceled decode gives no
-    /// text, also when its last chunk had already started.
-    static func transcribe(
-        _ samples: [Float],
-        sampleRate: Int,
-        purpose: TranscriptionPurpose,
-        language: String,
-        speechDetector: SpeechDetecting,
-        onProgress: (TranscriptionProgress) -> Void,
-        isolation: isolated (any Actor)? = #isolation,
-        decodeChunk: ([Float]) async throws -> (text: String, tokens: Int)
-    ) async throws -> String {
-        guard !samples.isEmpty else {
-            throw ServiceError.emptyAudio
-        }
-        // Capture runs at the device's native rate (typically 48 kHz); the encoder's
-        // baked-in frontend assumes 16 kHz.
-        let audio = try AudioResampler.resample(samples, from: max(8_000, sampleRate), to: Self.sampleRate)
-        let allChunks = chunker.split(audio)
-        let chunks = allChunks.filter { speechDetector.containsSpeech(Array(audio[$0])) }
-        if purpose.writesDecodeLog {
-            AppLogger.shared.log(
-                .info,
-                String(
-                    format: "cohere transcribe start duration=%.2fs chunks=%d skipped=%d",
-                    Double(audio.count) / Double(Self.sampleRate),
-                    chunks.count,
-                    allChunks.count - chunks.count
-                )
-            )
-        }
-
-        var texts: [String] = []
-        for (index, chunk) in chunks.enumerated() {
-            try Task.checkCancellation()
-            onProgress(TranscriptionProgress(chunk: index + 1, totalChunks: chunks.count))
-            let started = DispatchTime.now()
-            let decoded = try await decodeChunk(Array(audio[chunk]))
-            texts.append(decoded.text)
-            if purpose.writesDecodeLog {
-                AppLogger.shared.log(
-                    .info,
-                    String(
-                        format: "cohere chunk done seconds=%.2f tokens=%d in %.2fs",
-                        Double(chunk.count) / Double(Self.sampleRate),
-                        decoded.tokens,
-                        Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1e9
-                    )
-                )
-            }
-        }
-        try Task.checkCancellation()
-
-        let text = joinChunkTexts(texts, language: language)
-        if purpose.writesDecodeLog {
-            AppLogger.shared.log(.info, "cohere transcribe done chars=\(text.count)")
-        }
-        return text
-    }
 
     /// Joins per-chunk transcripts the way the reference processor does: drop
     /// empty chunks, single space between chunks, no separator for ja/zh.
@@ -132,7 +30,7 @@ enum CohereTranscribe {
 /// times in a row. Words are runs of letters, digits and apostrophes; Chinese
 /// and Japanese have no spaces, so there a word runs from one punctuation mark
 /// to the next.
-enum CohereLoopRule {
+nonisolated enum CohereLoopRule {
     static let repeatLimit = 8
     static let longestPhraseWords = 4
     private static let samplesPerEncoderFrame = 1_280
@@ -243,7 +141,7 @@ enum CohereLoopRule {
 
 /// `tokens.txt`: one `piece id` per line, SentencePiece pieces with `▁` word
 /// boundaries and `<0xNN>` byte fallbacks.
-struct CohereVocabulary {
+nonisolated struct CohereVocabulary {
     struct ParseError: LocalizedError {
         let reason: String
 
@@ -347,7 +245,7 @@ struct CohereVocabulary {
     }
 }
 
-struct CohereGreedySearch {
+nonisolated struct CohereGreedySearch {
     let endOfTextID: Int64
     /// The most tokens that a text can have, end of text included.
     let tokenLimit: Int
@@ -398,7 +296,7 @@ struct CohereGreedySearch {
 ///   when they are shorter than `tokenLimit`;
 /// - stops when there are `width` results and the mean of the best beam is not
 ///   above the mean of the worst result.
-struct CohereBeamSearch {
+nonisolated struct CohereBeamSearch {
     private struct Beam<Cache> {
         let tokens: [Int64]
         /// The sum of the tokens' log-probabilities.

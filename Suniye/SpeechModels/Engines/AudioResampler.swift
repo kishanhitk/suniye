@@ -2,7 +2,7 @@ import AVFoundation
 
 /// Audio buffer helpers (build, convert, split) for engines whose model wants a
 /// fixed input format while capture runs at the device's native rate.
-enum AudioResampler {
+nonisolated enum AudioResampler {
     struct ResampleError: LocalizedError {
         var errorDescription: String? {
             "Failed to resample audio"
@@ -110,7 +110,7 @@ enum AudioResampler {
 /// Converts a live mono stream to another rate piece by piece. The converter
 /// keeps its filter state from one piece to the next, so the pieces join
 /// without a seam. Not thread-safe.
-final class StreamingResampler {
+nonisolated final class StreamingResampler {
     private let converter: AVAudioConverter?
     private let sourceRate: Int
 
