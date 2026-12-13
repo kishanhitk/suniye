@@ -13,13 +13,16 @@ public struct DictationMetrics: Sendable, Equatable {
     public var destination: DictationDestination
     public var asrModel: SafeLabel
     public var asrFamily: SafeLabel
+    /// Nil when the expected speech model wrote the text.
+    public var asrFallback: ASRFallback?
     public var language: SafeLabel
     public var wasLLMPolished: Bool
     public var cleanupProvider: CleanupProvider?
     public var cleanupModel: SafeLabel?
     public var cleanupFallbackReason: CleanupFallbackReason?
     public var insertionMethod: InsertionMethod
-    public var targetCategory: TargetCategory
+    /// Nil on iOS: a keyboard cannot see the app that it types in.
+    public var targetCategory: TargetCategory?
 
     /// Per-stage latency breakdown (milliseconds). All optional — a stage that
     /// didn't run (e.g. no Magic Format) is omitted rather than zeroed.
@@ -133,11 +136,11 @@ public struct DictationMetrics: Sendable, Equatable {
     public init(
         wordCount: Int, charCount: Int, audioDurationMs: Int,
         source: DictationSource, destination: DictationDestination,
-        asrModel: SafeLabel, asrFamily: SafeLabel, language: SafeLabel,
+        asrModel: SafeLabel, asrFamily: SafeLabel, asrFallback: ASRFallback? = nil, language: SafeLabel,
         wasLLMPolished: Bool,
         cleanupProvider: CleanupProvider? = nil, cleanupModel: SafeLabel? = nil,
         cleanupFallbackReason: CleanupFallbackReason? = nil,
-        insertionMethod: InsertionMethod, targetCategory: TargetCategory,
+        insertionMethod: InsertionMethod, targetCategory: TargetCategory?,
         latency: Latency, audio: AudioQuality = AudioQuality(),
         pauseDecode: PauseDecode? = nil
     ) {
@@ -148,6 +151,7 @@ public struct DictationMetrics: Sendable, Equatable {
         self.destination = destination
         self.asrModel = asrModel
         self.asrFamily = asrFamily
+        self.asrFallback = asrFallback
         self.language = language
         self.wasLLMPolished = wasLLMPolished
         self.cleanupProvider = cleanupProvider
@@ -171,9 +175,10 @@ public struct DictationMetrics: Sendable, Equatable {
             "asr_family": .label(asrFamily),
             "language": .label(language),
             "was_llm_polished": .bool(wasLLMPolished),
-            "insertion_method": .label(insertionMethod),
-            "target_category": .label(targetCategory)
+            "insertion_method": .label(insertionMethod)
         ]
+        if let targetCategory { out["target_category"] = .label(targetCategory) }
+        if let asrFallback { out["asr_fallback"] = .label(asrFallback) }
         if let cleanupProvider { out["cleanup_provider"] = .label(cleanupProvider) }
         if let cleanupModel { out["cleanup_model"] = .label(cleanupModel) }
         if let cleanupFallbackReason { out["cleanup_fallback_reason"] = .label(cleanupFallbackReason) }

@@ -232,6 +232,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Suniye turns what you say into text on this iPhone.
+        SuniyeAnalyticsEndpointURL: https://ingest.suniye.kishans.in/api/v1/events
         UILaunchScreen: {}
         UIBackgroundModes:
           - audio
@@ -254,6 +255,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: SuniyeKeyboard
+      - package: SuniyeAnalytics
+        product: SuniyeAnalytics
   SuniyeKeyboard:
     type: app-extension
     platform: iOS
@@ -289,3 +292,5 @@ targets:
     dependencies:
       - package: SuniyeKit
         product: SuniyeTyping
+      - package: SuniyeAnalytics
+        product: SuniyeAnalytics

@@ -1,9 +1,24 @@
 import FoundationModels
+import SuniyeAnalytics
 import os
 
 /// Corrects and formats a transcript with Apple Intelligence, with the prompt and the checks of
 /// the Mac app's Apple Intelligence engine. One time limit covers all of its attempts.
 enum MagicFormat {
+    enum Outcome {
+        case formatted(String)
+        /// The text stays as it was dictated.
+        case kept(because: CleanupFallbackReason)
+
+        var text: String? {
+            if case .formatted(let text) = self { text } else { nil }
+        }
+
+        var fallback: CleanupFallbackReason? {
+            if case .kept(let reason) = self { reason } else { nil }
+        }
+    }
+
     private nonisolated static let log = Logger(category: "magic-format")
     /// The time that a format gets before the part for the length of its text.
     private static let timeFloor: Double = 12
@@ -21,9 +36,9 @@ enum MagicFormat {
         model.availability == .available
     }
 
-    /// The formatted text, or nil to keep `text` when Apple Intelligence fails or runs out of
+    /// The formatted text, or why `text` stays as it is: Apple Intelligence failed, or ran out of
     /// time. At the time limit it returns without waiting for the model to stop.
-    static func format(_ text: String) async -> String? {
+    static func format(_ text: String) async -> Outcome {
         let start = ContinuousClock.now
         let seconds = MagicFormatGenerationBudget.timeoutSeconds(floor: timeFloor, inputCharacterCount: text.count)
         let model = model
@@ -42,10 +57,19 @@ enum MagicFormat {
                 }
             }
             log.notice("Formatted \(text.count) characters in \(ContinuousClock.now - start, privacy: .public)")
-            return formatted
+            return .formatted(formatted)
         } catch {
             log.error("The transcript stays as it is: \(error, privacy: .public)")
-            return nil
+            return .kept(because: reason(error))
+        }
+    }
+
+    private static func reason(_ error: any Error) -> CleanupFallbackReason {
+        switch error {
+        case is TimeoutError: .timeout
+        case is CancellationError: .skipped
+        case let error as LLMPostProcessorError: CleanupFallbackReason(error)
+        default: .providerError
         }
     }
 

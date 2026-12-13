@@ -31,7 +31,7 @@ final class RemoteRecorder {
         }
         RemoteDictation.setWaiting(nil)
         dictation.cancel()
-        Task { await dictation.start() }
+        Task { await dictation.start(for: .keyboard) }
     }
 
     func done() {

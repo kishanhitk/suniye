@@ -1,3 +1,4 @@
+import SuniyeAnalytics
 import SwiftUI
 import UIKit
 
@@ -5,7 +6,9 @@ struct SettingsView: View {
     let library: TranscriptLibrary
     let installer: NanoInstaller?
     @Environment(\.openURL) private var openURL
+    @Environment(\.analytics) private var analytics
     @AppStorage(.magicFormat) private var magicFormat: Bool
+    @State private var sharesAnalytics = AnalyticsStorage.store?.peek()?.enabled ?? true
     @State private var confirmsDeleteAll = false
 
     var body: some View {
@@ -26,7 +29,7 @@ struct SettingsView: View {
 
             Section {
                 let available = MagicFormat.isAvailable
-                Toggle(isOn: Binding(get: { magicFormat && available }, set: { magicFormat = $0 })) {
+                Toggle(isOn: Binding(get: { magicFormat && available }, set: setMagicFormat)) {
                     Text("Magic Format")
                     Text("Corrects and formats your text before it’s inserted.")
                 }
@@ -40,6 +43,11 @@ struct SettingsView: View {
                     confirmsDeleteAll = true
                 }
                 .disabled(library.transcripts.isEmpty)
+            }
+
+            Section {
+                Toggle("Share anonymous analytics", isOn: $sharesAnalytics)
+                    .onChange(of: sharesAnalytics) { _, on in analytics.setEnabled(on) }
             }
 
             Section {
@@ -58,6 +66,11 @@ struct SettingsView: View {
         } message: {
             Text("This can’t be undone.")
         }
+    }
+
+    private func setMagicFormat(_ on: Bool) {
+        magicFormat = on
+        analytics.track(.featureToggled(feature: .magicFormat, enabled: on))
     }
 
     private static var version: String {

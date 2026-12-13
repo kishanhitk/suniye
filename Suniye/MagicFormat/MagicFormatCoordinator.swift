@@ -31,21 +31,6 @@ struct MagicFormatPolishOutcome {
     }
 }
 
-extension CleanupFallbackReason {
-    init(_ error: LLMPostProcessorError) {
-        switch error {
-        case .invalidConfiguration: self = .invalidConfig
-        case .timeout: self = .timeout
-        case .unauthorized: self = .unauthorized
-        case .provider: self = .providerError
-        case .malformedResponse: self = .malformedResponse
-        case .emptyOutput: self = .emptyOutput
-        case .outputTruncated: self = .outputTruncated
-        case .network: self = .network
-        }
-    }
-}
-
 enum MagicFormatRewriteError: LocalizedError, Equatable {
     case providerNotConfigured
 

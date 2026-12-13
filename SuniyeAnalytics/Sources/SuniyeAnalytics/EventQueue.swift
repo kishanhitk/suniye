@@ -42,11 +42,17 @@ public final class EventQueue: @unchecked Sendable {
     }
 
     public func append(_ event: EncodedEvent, now: Date = Date()) {
+        append(contentsOf: [event], now: now)
+    }
+
+    /// Adds the events in order, with one write to disk.
+    public func append(contentsOf events: [EncodedEvent], now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        guard let line = try? encoder.encode(event) else { return }
-        appendLineLocked(line)
-        cachedCount += 1
+        let lines = events.compactMap { try? encoder.encode($0) }
+        guard !lines.isEmpty else { return }
+        appendLinesLocked(lines)
+        cachedCount += lines.count
         if cachedCount > Limits.maxEvents + pruneMargin {
             pruneLocked(now: now)
         }
@@ -95,9 +101,12 @@ public final class EventQueue: @unchecked Sendable {
 
     // MARK: - Locked helpers (caller holds `lock`)
 
-    private func appendLineLocked(_ line: Data) {
-        var blob = line
-        blob.append(UInt8(ascii: "\n"))
+    private func appendLinesLocked(_ lines: [Data]) {
+        var blob = Data()
+        for line in lines {
+            blob.append(line)
+            blob.append(UInt8(ascii: "\n"))
+        }
         if let handle = try? FileHandle(forWritingTo: fileURL) {
             defer { try? handle.close() }
             _ = try? handle.seekToEnd()

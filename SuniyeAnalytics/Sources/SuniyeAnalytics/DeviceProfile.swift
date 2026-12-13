@@ -12,9 +12,11 @@ import Foundation
 public struct DeviceProfile: Sendable, Equatable {
     public let osVersion: SafeLabel      // major.minor, e.g. "15.5"
     public let arch: SafeLabel           // "arm64" / "x86_64"
-    public let macModel: SafeLabel       // e.g. "mac15-3" (bucketed if rare)
-    public let chip: SafeLabel           // e.g. "apple-m3-pro"
-    public let ramGB: Int                // bucketed tier (8/16/24/32/36/48/64/96/128)
+    /// The hardware model, e.g. "mac153" or "iphone14-4". Sent as `mac_model`, the name of its
+    /// slot from before iOS.
+    public let model: SafeLabel
+    public let chip: SafeLabel?          // e.g. "apple-m3-pro"; nil on iOS, which does not name it
+    public let ramGB: Int                // rounded to a memory size that the platform ships with
     public let cpuCores: Int             // total physical
     public let perfCores: Int?           // P-cores (nil on Intel)
     public let effCores: Int?            // E-cores (nil on Intel)
@@ -23,8 +25,8 @@ public struct DeviceProfile: Sendable, Equatable {
     public init(
         osVersion: SafeLabel,
         arch: SafeLabel,
-        macModel: SafeLabel,
-        chip: SafeLabel,
+        model: SafeLabel,
+        chip: SafeLabel?,
         ramGB: Int,
         cpuCores: Int,
         perfCores: Int?,
@@ -33,7 +35,7 @@ public struct DeviceProfile: Sendable, Equatable {
     ) {
         self.osVersion = osVersion
         self.arch = arch
-        self.macModel = macModel
+        self.model = model
         self.chip = chip
         self.ramGB = ramGB
         self.cpuCores = cpuCores
@@ -46,12 +48,12 @@ public struct DeviceProfile: Sendable, Equatable {
         var out: [String: AnalyticsValue] = [
             "os_version": .label(osVersion),
             "arch": .label(arch),
-            "mac_model": .label(macModel),
-            "chip": .label(chip),
+            "mac_model": .label(model),
             "ram_gb": .int(ramGB),
             "cpu_cores": .int(cpuCores),
             "language": .label(language)
         ]
+        if let chip { out["chip"] = .label(chip) }
         if let perfCores { out["perf_cores"] = .int(perfCores) }
         if let effCores { out["eff_cores"] = .int(effCores) }
         return out

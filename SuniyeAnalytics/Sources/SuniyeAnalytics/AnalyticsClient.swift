@@ -9,14 +9,14 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
         /// Max events per upload request (also stays under AE's 250/invocation).
         static let maxBatchSize = 25
         static let flushInterval: TimeInterval = 60
-        /// New session id after this much inactivity.
-        static let sessionGap: TimeInterval = 5 * 60
     }
 
     private let identity: AnalyticsIdentity
     private let store: AnalyticsSettingsStore
     private let queue: EventQueue
     private let uploader: AnalyticsUploader
+    /// The events of another process of the app, which go out with this client's events.
+    private let spool: AnalyticsSpool?
     /// Runs queue persistence (disk I/O) off the caller thread. `track` is called
     /// from the main actor during dictation, so the fsync'd append must not block
     /// it. Serial → FIFO event order.
@@ -27,10 +27,7 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
     private let lock = NSLock()
     private var enabled: Bool
     private var directive: KillSwitchDirective?
-    private var sessionID: String
-    private var lastActivityAt: Date
-    private var sessionEventCount = 0
-    private var sessionStartedAt: Date
+    private var session = AnalyticsSession(now: Date())
     private var uploadFailures = 0
     private var isFlushing = false
     private var timerTask: Task<Void, Never>?
@@ -39,20 +36,18 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
         identity: AnalyticsIdentity,
         store: AnalyticsSettingsStore,
         queue: EventQueue,
-        uploader: AnalyticsUploader
+        uploader: AnalyticsUploader,
+        spool: AnalyticsSpool? = nil
     ) {
         self.identity = identity
         self.store = store
         self.queue = queue
         self.uploader = uploader
+        self.spool = spool
 
         let settings = store.loadOrCreate()
         self.enabled = settings.enabled
         self.directive = store.loadDirective()
-        let start = Date()
-        self.sessionID = UUID().uuidString
-        self.lastActivityAt = start
-        self.sessionStartedAt = start
     }
 
     // MARK: - Analytics
@@ -65,19 +60,12 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
         }
 
         let current = Date()
-        if current.timeIntervalSince(lastActivityAt) > Limits.sessionGap {
-            sessionID = UUID().uuidString
-            sessionStartedAt = current
-            sessionEventCount = 0
-        }
-        lastActivityAt = current
-        sessionEventCount += 1
-        let session = sessionID
+        let sessionID = session.record(at: current)
         let encoded = EncodedEvent(
             event: event,
             eventID: UUID().uuidString,
             eventTS: Int64(current.timeIntervalSince1970 * 1000),
-            sessionID: session
+            sessionID: sessionID
         )
         lock.unlock()
 
@@ -85,7 +73,7 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
         Self.persistQueue.async { [self] in
             queue.append(encoded, now: current)
             if queue.count >= Limits.flushThreshold {
-                Task { await self.flush() }
+                Task { await self.send() }
             }
         }
     }
@@ -98,11 +86,22 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
         if !enabled {
             // Route through `persist` so the drop happens-after any queued
             // appends (FIFO) — an opt-out clears events still in flight too.
-            Self.persistQueue.async { [self] in queue.removeAll() }
+            Self.persistQueue.async { [self] in
+                queue.removeAll()
+                _ = spool?.takeAll()
+            }
         }
     }
 
+    /// Takes the spool first. Call it only while the process is in front or holds background time:
+    /// the take locks a file in a shared container, and iOS ends a suspended process that holds
+    /// that lock.
     public func flush() async {
+        await collectSpool()
+        await send()
+    }
+
+    private func send() async {
         guard beginFlush() else { return }
         defer { endFlush() }
 
@@ -138,7 +137,7 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 if Task.isCancelled { break }
                 self.emitHealthIfNeeded()
-                await self.flush()
+                await self.send()
             }
         }
     }
@@ -182,7 +181,26 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
 
     private func sessionSummary() -> (durationMs: Int, eventCount: Int) {
         lock.lock(); defer { lock.unlock() }
-        return (Int(Date().timeIntervalSince(sessionStartedAt) * 1000), sessionEventCount)
+        return (Int(Date().timeIntervalSince(session.startedAt) * 1000), session.eventCount)
+    }
+
+    /// Moves the spool's events into the queue, or drops them when nothing may go out. Runs on
+    /// `persistQueue`, so that an opt-out's drop of the queue cannot come between the check and
+    /// the move.
+    private func collectSpool() async {
+        guard let spool else { return }
+        await withCheckedContinuation { continuation in
+            Self.persistQueue.async { [self] in
+                let events = spool.takeAll()
+                lock.lock()
+                let emitting = emittingLocked()
+                lock.unlock()
+                if emitting {
+                    queue.append(contentsOf: events)
+                }
+                continuation.resume()
+            }
+        }
     }
 
     private func makeBatch(_ events: [EncodedEvent]) -> AnalyticsBatch {

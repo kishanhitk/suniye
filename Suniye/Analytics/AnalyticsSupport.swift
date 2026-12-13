@@ -10,7 +10,7 @@ enum DeviceProfileReader {
         return DeviceProfile(
             osVersion: SafeLabel("\(os.majorVersion).\(os.minorVersion)"),
             arch: SafeLabel(ProcessInfo.suniyeArchitecture),
-            macModel: SafeLabel(sysctlString("hw.model") ?? "unknown"),
+            model: SafeLabel(sysctlString("hw.model") ?? "unknown"),
             chip: SafeLabel(sysctlString("machdep.cpu.brand_string") ?? "unknown"),
             ramGB: bucketRAM(sysctlUInt64("hw.memsize")),
             cpuCores: Int(sysctlUInt32("hw.physicalcpu") ?? 0),

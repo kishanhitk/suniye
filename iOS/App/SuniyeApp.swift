@@ -1,4 +1,5 @@
 import os
+import SuniyeAnalytics
 import SwiftUI
 
 @main
@@ -17,6 +18,10 @@ struct SuniyeApp: App {
 
 /// What the app's screens share. Built once, at launch.
 final class AppModel {
+    let analytics: any Analytics
+    /// Whether the app runs for the first time, until `recordLaunch()` sends it. Nil in a build
+    /// without analytics.
+    private var firstLaunch: Bool?
     let library = TranscriptLibrary()
     let speech = SpeechAssets()
     /// Nil only in a build without the App Group.
@@ -31,9 +36,20 @@ final class AppModel {
         if store == nil {
             Logger(subsystem: "dev.suniye.ios", category: "nano-install").error("No App Group container, so Nano does not download")
         }
-        installer = store.map(NanoInstaller.init)
-        dictation = AppDictation(library: library, speech: speech, nano: store.map(AppNano.init))
+        let (analytics, firstLaunch) = AppAnalytics.start()
+        self.analytics = analytics
+        self.firstLaunch = firstLaunch
+        installer = store.map { NanoInstaller(store: $0, analytics: analytics) }
+        dictation = AppDictation(library: library, speech: speech, nano: store.map(AppNano.init), analytics: analytics)
         recorder = RemoteRecorder(dictation: dictation)
+    }
+
+    /// Records `app_launch` the first time this process comes to the front. iOS also launches the
+    /// app in the background for the model download, and that is not a use of the app.
+    func recordLaunch() {
+        guard let firstLaunch else { return }
+        self.firstLaunch = nil
+        analytics.track(AppAnalytics.launch(firstLaunch: firstLaunch, nanoReady: installer?.state == .ready))
     }
 }
 
@@ -53,23 +69,33 @@ private struct AppRoot: View {
                 .transition(.opacity)
             }
         }
+        .environment(\.analytics, model.analytics)
         .onOpenURL { url in
             if url == RemoteDictation.recordURL {
                 model.recorder.open()
             }
         }
-        .task { await model.library.reload() }
         .task { await model.speech.install() }
         .task { await model.installer?.start() }
         .onReceive(NotificationCenter.default.publisher(for: DarwinSignal.transcriptsChanged.notification)) { _ in
             Task { await model.library.reload() }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background, !model.recorder.isPresented {
-                // Only the recorder that the keyboard opens records in the background.
-                model.dictation.cancelListening()
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .background {
+                if !model.recorder.isPresented {
+                    // Only the recorder that the keyboard opens records in the background.
+                    model.dictation.cancelListening()
+                }
+                let work = BackgroundWork(name: "Analytics")
+                Task {
+                    await model.analytics.flush()
+                    work.end()
+                }
             }
             guard phase == .active else { return }
+            model.recordLaunch()
+            // The keyboard's events wait in the spool for the app.
+            Task { await model.analytics.flush() }
             Task { await model.library.reload() }
             if model.speech.status == .failed {
                 Task { await model.speech.install() }
