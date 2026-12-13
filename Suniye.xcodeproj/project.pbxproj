@@ -2376,7 +2376,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.suniye.ios.keyboard;
 				PRODUCT_NAME = SuniyeKeyboard;
 				SDKROOT = iphoneos;
@@ -2485,7 +2485,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.suniye.ios;
 				PRODUCT_MODULE_NAME = SuniyeMobile;
 				PRODUCT_NAME = Suniye;
@@ -2511,7 +2511,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.suniye.ios;
 				PRODUCT_MODULE_NAME = SuniyeMobile;
 				PRODUCT_NAME = Suniye;
@@ -2618,7 +2618,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.suniye.ios.keyboard;
 				PRODUCT_NAME = SuniyeKeyboard;
 				SDKROOT = iphoneos;
