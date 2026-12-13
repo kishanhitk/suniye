@@ -45,7 +45,7 @@ final class EmojiPanel: UIView {
     private static let restInset: CGFloat = 6.83
     private static let titleBaseline: CGFloat = 21.9
     private static let gridTop: CGFloat = 28.65
-    private static let barHeight: CGFloat = 41.5
+    private static let barHeight = PanelControls.barHeight
     private static let tabPitch: CGFloat = 31
     private static let selectionDiameter: CGFloat = 30
 
@@ -53,7 +53,7 @@ final class EmojiPanel: UIView {
     private let collection: UICollectionView
     private let layout = UICollectionViewFlowLayout()
     private var titles: [UILabel] = []
-    private let lettersButton = UIButton(type: .system)
+    private let lettersButton = PanelControls.lettersButton()
     private let deleteButton = UIButton(type: .custom)
     private var tabButtons: [UIButton] = []
     private let selection = UIView()
@@ -84,15 +84,6 @@ final class EmojiPanel: UIView {
         collection.register(EmojiCell.self, forCellWithReuseIdentifier: EmojiCell.reuseIdentifier)
         addSubview(collection)
 
-        var letters = UIButton.Configuration.plain()
-        var title = AttributedString("ABC")
-        title.uiKit.font = .systemFont(ofSize: 15)
-        letters.attributedTitle = title
-        letters.baseForegroundColor = EmojiColors.letters
-        letters.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 10.9, bottom: 0, trailing: 0)
-        lettersButton.configuration = letters
-        lettersButton.contentHorizontalAlignment = .leading
-        lettersButton.accessibilityLabel = String(localized: "Letters")
         lettersButton.addAction(UIAction { [weak self] _ in self?.onLetters?() }, for: .touchUpInside)
         addSubview(lettersButton)
 
@@ -169,10 +160,7 @@ final class EmojiPanel: UIView {
         titles.forEach { $0.removeFromSuperview() }
         titles = categories.map { category in
             let label = UILabel()
-            label.font = .systemFont(ofSize: 12, weight: .semibold)
-            label.textColor = EmojiColors.title
-            label.text = category.title.localizedUppercase
-            label.accessibilityTraits = .header
+            PanelControls.styleTitle(label, category.title)
             label.sizeToFit()
             addSubview(label)
             return label
@@ -348,15 +336,13 @@ final class EmojiPanel: UIView {
     }
 }
 
-/// Apple's emoji keyboard colors over the keyboard's glass: black or white at an opacity, except
-/// the titles, which are one gray in both modes. Apple blends the tab icons and the selection
-/// circle with the glass; the dark values give its colors over a dark app.
+/// Apple's emoji keyboard colors over the keyboard's glass: black or white at an opacity. Apple
+/// blends the tab icons and the selection circle with the glass; the dark values give its colors
+/// over a dark app.
 private enum EmojiColors {
-    static let title = UIColor(rgb: 0xA5A6A9)
     static let tab = KeyboardTheme.dynamic(light: UIColor(white: 0, alpha: 0.5), dark: UIColor(white: 1, alpha: 0.28))
     static let selectedTab = KeyboardTheme.dynamic(light: UIColor(white: 0, alpha: 1), dark: UIColor(white: 1, alpha: 0.47))
     static let selection = KeyboardTheme.dynamic(light: UIColor(rgb: 0xBDC1CA), dark: UIColor(white: 1, alpha: 0.06))
-    static let letters = KeyboardTheme.dynamic(light: UIColor(white: 0, alpha: 0.9), dark: UIColor(white: 1, alpha: 0.85))
     static let delete = KeyboardTheme.dynamic(light: UIColor(white: 0, alpha: 0.81), dark: UIColor(white: 1, alpha: 0.72))
 }
 
