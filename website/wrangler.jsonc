@@ -11,7 +11,9 @@
   "name": "suniye",
   "compatibility_date": "2026-04-15",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
+  // Invocation logs keep the headers of each request, which include the client IP address.
+  // The privacy page says that the website never stores IP addresses.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // First-party web-analytics dataset (marketing site). Auto-provisions on first write.
   "analytics_engine_datasets": [{ "binding": "WEB_EVENTS", "dataset": "suniye_web" }]
 }

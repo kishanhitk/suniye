@@ -551,7 +551,7 @@ async function checkRateLimit(
     return await withRateLimitKeyLock(key, async () => {
       const current = parseRateLimitRecord(await store.get(key), now, windowSeconds);
       if (current.count >= maxRequests) {
-        console.warn("Issue report rate limit exceeded", { key, resetAt: current.resetAt });
+        console.warn("Issue report rate limit exceeded", { resetAt: current.resetAt });
         return jsonResponse(errorResponse("rate_limited", "Too many issue reports. Please try again later."), 429);
       }
 
