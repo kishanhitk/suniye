@@ -193,7 +193,7 @@ final class KeyboardViewController: UIInputViewController {
         searching = true
         keyboard.showSearch(searchView)
         query.clear()
-        searchEngine.begin(FieldTraits(capitalization: .none, autocorrects: false, smartQuotes: false, smartDashes: false), settings: engine.settings)
+        searchEngine.begin(FieldTraits(capitalization: .none, autocorrects: false, suggests: false, smartQuotes: false, smartDashes: false), settings: engine.settings)
         showSearchResults()
         render()
         UIAccessibility.post(notification: .layoutChanged, argument: searchView.field.fieldElement)
