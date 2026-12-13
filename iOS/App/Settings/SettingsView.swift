@@ -47,6 +47,8 @@ struct SettingsView: View {
                 NavigationLink("Licenses") {
                     LicensesView()
                 }
+                Link("Privacy policy", destination: .privacyPolicy)
+                    .foregroundStyle(.primary)
             }
         }
         .navigationTitle("Settings")
@@ -195,4 +197,5 @@ private struct LicenseText: View {
 extension URL {
     /// Suniye's page in the Settings app.
     static let settings = URL(string: UIApplication.openSettingsURLString)!
+    static let privacyPolicy = URL(string: "https://suniye.app/privacy/ios")!
 }
