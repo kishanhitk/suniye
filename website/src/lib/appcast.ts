@@ -23,11 +23,13 @@ export async function handleAppcastRequest(
         "User-Agent": "Suniye-Appcast-Proxy",
       },
     });
-  } catch {
+  } catch (error) {
+    console.error("Failed to fetch the appcast", appcastURL, error);
     return new Response("Appcast unavailable", { status: 502 });
   }
 
   if (!upstream.ok || !upstream.body) {
+    console.error("Failed to fetch the appcast", appcastURL, { status: upstream.status, hasBody: upstream.body !== null });
     return new Response("Appcast unavailable", { status: 502 });
   }
 
