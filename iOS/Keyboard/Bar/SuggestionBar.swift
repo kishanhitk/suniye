@@ -2,13 +2,26 @@ import SuniyeTyping
 import UIKit
 
 /// Three word cells above the keys, as on iOS, with a divider after each. The cell that the
-/// space key applies sits in the middle on a key-colored capsule.
+/// space key applies sits in the middle on a key-colored capsule. With clipboard history on, the
+/// bar shows the clipboard button and the newest copy while it has no words.
 final class SuggestionBar: UIView {
+    /// What the bar shows of the clipboard history.
+    struct Clipboard {
+        /// The newest copy, which a tap types.
+        var offer: Clip?
+    }
+
     var onPick: ((Suggestion) -> Void)?
+    var onClipboard: (() -> Void)?
+    var onOffer: ((Clip) -> Void)?
 
     private var cells: [WordCell] = []
     private var dividers: [UIView] = []
     private var suggestions: [Suggestion] = []
+    private let clipboardButton = UIButton(type: .system)
+    private let offerButton = OfferButton()
+    private var offer: Clip?
+    private static let clipboardWidth: CGFloat = 48
     private static let dividerHeight: CGFloat = 70.0 / 3
     fileprivate static let wordFont = UIFont.systemFont(ofSize: 17)
 
@@ -30,17 +43,34 @@ final class SuggestionBar: UIView {
             addSubview(divider)
             dividers.append(divider)
         }
+        clipboardButton.setImage(UIImage(systemName: "clipboard", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18)), for: .normal)
+        clipboardButton.tintColor = KeyboardTheme.word
+        clipboardButton.accessibilityLabel = String(localized: "Clipboard")
+        clipboardButton.addAction(UIAction { [weak self] _ in self?.onClipboard?() }, for: .touchUpInside)
+        clipboardButton.isHidden = true
+        addSubview(clipboardButton)
+        offerButton.addAction(UIAction { [weak self] _ in
+            guard let self, let offer else { return }
+            onOffer?(offer)
+        }, for: .touchUpInside)
+        offerButton.isHidden = true
+        addSubview(offerButton)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func show(_ suggestions: [Suggestion]) {
+    /// - Parameter clipboard: nil while clipboard history is off, and in password and code fields.
+    func show(_ suggestions: [Suggestion], clipboard: Clipboard?) {
         self.suggestions = Array(suggestions.prefix(3))
         for (index, cell) in cells.enumerated() {
             let suggestion = index < self.suggestions.count ? self.suggestions[index] : nil
             cell.show(suggestion)
         }
+        let shown = self.suggestions.isEmpty ? clipboard : nil
+        clipboardButton.isHidden = shown == nil
+        offer = shown?.offer
+        offerButton.show(offer)
         setNeedsLayout()
     }
 
@@ -57,6 +87,10 @@ final class SuggestionBar: UIView {
             let besideHighlight = highlighted.map { index == $0 || index + 1 == $0 } ?? false
             divider.isHidden = besideHighlight || suggestions.isEmpty
         }
+        clipboardButton.frame = CGRect(x: 0, y: 0, width: Self.clipboardWidth, height: bounds.height)
+        let offerHeight = min(32, bounds.height - 6)
+        let offerWidth = min(offerButton.width(height: offerHeight), bounds.width - Self.clipboardWidth - 8)
+        offerButton.frame = CGRect(x: Self.clipboardWidth, y: (bounds.height - offerHeight) / 2, width: max(offerWidth, 0), height: offerHeight)
     }
 
     private func pick(_ index: Int) {
@@ -113,5 +147,53 @@ private final class WordCell: UIControl {
 
     private func updateCapsule() {
         capsule.backgroundColor = isHighlighted ? KeyboardTheme.wordHeld : (isDefault ? KeyboardTheme.key : .clear)
+    }
+}
+
+/// The newest copy on a key-colored capsule, on one line.
+private final class OfferButton: UIControl {
+    private let capsule = UIView()
+    private let label = UILabel()
+    private static let padding: CGFloat = 13
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        capsule.isUserInteractionEnabled = false
+        capsule.backgroundColor = KeyboardTheme.key
+        capsule.layer.cornerCurve = .continuous
+        label.font = .systemFont(ofSize: 15)
+        label.textColor = KeyboardTheme.ink
+        label.lineBreakMode = .byTruncatingTail
+        addSubview(capsule)
+        addSubview(label)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityLabel = String(localized: "Paste copied text")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func show(_ clip: Clip?) {
+        isHidden = clip == nil
+        // The start of the text is enough for one line, and a long copy would slow the layout.
+        let start = clip.map { String($0.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)) } ?? ""
+        label.text = start.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        accessibilityValue = label.text
+    }
+
+    func width(height: CGFloat) -> CGFloat {
+        ceil(label.sizeThatFits(CGSize(width: .greatestFiniteMagnitude, height: height)).width) + 2 * Self.padding
+    }
+
+    override var isHighlighted: Bool {
+        didSet { capsule.backgroundColor = isHighlighted ? KeyboardTheme.wordHeld : KeyboardTheme.key }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        capsule.frame = bounds
+        capsule.layer.cornerRadius = bounds.height / 2
+        label.frame = bounds.insetBy(dx: Self.padding, dy: 0)
     }
 }

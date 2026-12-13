@@ -25,6 +25,9 @@ final class KeyboardViewController: UIInputViewController {
     /// The model store in the App Group container needs Full Access.
     private var nano: NanoEngine? { hasFullAccess ? NanoEngine.shared : nil }
     private var heightConstraint: NSLayoutConstraint?
+    /// Nil while clipboard history is off, and without Full Access.
+    private var clipboard: KeyboardClipboard?
+    private lazy var clipboardPanel = makeClipboardPanel()
 
     // iOS can make a new controller for each time the keyboard shows, in the same process.
     isolated deinit {
@@ -57,7 +60,15 @@ final class KeyboardViewController: UIInputViewController {
             self?.feedback.keyDown()
             self?.keyboard.hasPressedKey = true
         }
-        keyboard.bar.onPick = { [weak self] suggestion in self?.engine.pick(suggestion) }
+        keyboard.bar.onPick = { [weak self] suggestion in
+            self?.clipboard?.dismissOffer()
+            self?.engine.pick(suggestion)
+        }
+        keyboard.bar.onClipboard = { [weak self] in self?.showClipboard() }
+        keyboard.bar.onOffer = { [weak self] clip in
+            self?.feedback.keyDown()
+            self?.insert(clip)
+        }
         engine.onChange = { [weak self] in self?.render() }
         searchEngine.onChange = { [weak self] in self?.render() }
         query.onChange = { [weak self] in self?.showSearchResults() }
@@ -74,7 +85,9 @@ final class KeyboardViewController: UIInputViewController {
         endSearch()
         keyboard.hasPressedKey = false
         keyboard.keys.showsCharacterPreview = SharedSetting.characterPreview.isOn
+        updateClipboard()
         engine.begin(FieldTraits(textDocumentProxy), settings: .stored)
+        clipboard?.keyboardWillAppear()
         isShown = true
         syncRemoteIfShown()
         renderDictation(dictation.state)
@@ -96,13 +109,15 @@ final class KeyboardViewController: UIInputViewController {
         dictation.reset()
         keyboard.cancelTouches()
         nano?.keyboardWillHide()
+        clipboard?.keyboardWillHide()
     }
 
-    /// The search ends only after the keyboard slides away, because ending it changes the keys
-    /// and the height.
+    /// The search and the clipboard end only after the keyboard slides away, because ending them
+    /// changes the keys, and the search changes the height.
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         endSearch()
+        keyboard.hideClipboard()
     }
 
     override func didReceiveMemoryWarning() {
@@ -154,6 +169,7 @@ final class KeyboardViewController: UIInputViewController {
     private func perform(_ action: KeyAction) {
         if action.edits, !searching {
             dictation.typed()
+            clipboard?.dismissOffer()
         }
         let typing = searching ? searchEngine : engine
         switch action {
@@ -230,7 +246,10 @@ final class KeyboardViewController: UIInputViewController {
             return await AppOpener.open(RemoteDictation.recordURL, from: view)
         }
         dictation.onChange = { [weak self] state in self?.renderDictation(state) }
-        dictation.onEdit = { [weak self] in self?.engine.contextDidChange() }
+        dictation.onEdit = { [weak self] in
+            self?.clipboard?.dismissOffer()
+            self?.engine.contextDidChange()
+        }
         dictation.onPreview = { [weak self] preview in self?.keyboard.preview.show(preview) }
         keyboard.preview.onFinish = { [weak self] in self?.dictation.finish() ?? false }
         if hasFullAccess {
@@ -305,12 +324,83 @@ final class KeyboardViewController: UIInputViewController {
             )
             keyboard.keys.update(metrics: keyboard.metrics, state: state)
             keyboard.keys.letterOdds = typing.letterOdds
-            keyboard.bar.show(engine.suggestions)
+            let clipboardInBar = barClipboard
+            keyboard.bar.show(engine.suggestions, clipboard: clipboardInBar)
+            if clipboardInBar == nil, keyboard.showsClipboard {
+                hideClipboard()
+            }
             height = keyboard.height
         }
         if heightConstraint?.constant != height {
             heightConstraint?.constant = height
         }
+    }
+
+    /// The user can turn clipboard history on or off in the app while the keyboard is off screen.
+    private func updateClipboard() {
+        guard hasFullAccess, SharedSetting.clipboardHistory.isOn, let store = ClipboardStore() else {
+            clipboard = nil
+            return
+        }
+        guard clipboard == nil else { return }
+        let clipboard = KeyboardClipboard(store: store) { [weak self] in self?.fieldTakesSecrets ?? true }
+        clipboard.onChange = { [weak self] in self?.clipboardDidChange() }
+        self.clipboard = clipboard
+    }
+
+    /// Password, code and card fields show no clipboard, and the keyboard reads no copy that is new
+    /// while one has focus.
+    private var fieldTakesSecrets: Bool {
+        if textDocumentProxy.isSecureTextEntry == true { return true }
+        guard let type = textDocumentProxy.textContentType ?? nil else { return false }
+        let secrets: [UITextContentType] = [.password, .newPassword, .oneTimeCode, .creditCardNumber, .creditCardSecurityCode]
+        return secrets.contains(type)
+    }
+
+    private var barClipboard: SuggestionBar.Clipboard? {
+        guard let clipboard, !fieldTakesSecrets else { return nil }
+        return SuggestionBar.Clipboard(offer: clipboard.offer)
+    }
+
+    private func clipboardDidChange() {
+        render()
+        if keyboard.showsClipboard, let clipboard {
+            clipboardPanel.show(clipboard.history)
+        }
+    }
+
+    private func showClipboard() {
+        guard let clipboard else { return }
+        clipboardPanel.show(clipboard.history)
+        keyboard.showClipboard(clipboardPanel)
+        clipboard.opened()
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    private func hideClipboard() {
+        keyboard.hideClipboard()
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    private func insert(_ clip: Clip) {
+        dictation.typed()
+        clipboard?.dismissOffer()
+        engine.insert(clip.text)
+    }
+
+    private func makeClipboardPanel() -> ClipboardPanel {
+        let panel = ClipboardPanel()
+        panel.onPick = { [weak self] clip in
+            guard let self else { return }
+            feedback.keyDown()
+            insert(clip)
+            hideClipboard()
+        }
+        panel.onPin = { [weak self] clip in self?.clipboard?.pin(clip) }
+        panel.onUnpin = { [weak self] clip in self?.clipboard?.unpin(clip) }
+        panel.onDelete = { [weak self] clip in self?.clipboard?.delete(clip) }
+        panel.onLetters = { [weak self] in self?.hideClipboard() }
+        return panel
     }
 
     private func makeNumberPad() -> NumberPadView {
@@ -324,10 +414,12 @@ final class KeyboardViewController: UIInputViewController {
         let panel = EmojiPanel()
         panel.onEmoji = { [weak self] emoji in
             self?.feedback.keyDown()
+            self?.clipboard?.dismissOffer()
             self?.engine.insert(emoji)
         }
         panel.onDelete = { [weak self] wholeWord in
             self?.feedback.keyDown()
+            self?.clipboard?.dismissOffer()
             if wholeWord {
                 self?.engine.deleteWordBackward()
             } else {
@@ -349,6 +441,7 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             feedback.keyDown()
             frequent.remember(emoji)
+            clipboard?.dismissOffer()
             engine.insert(emoji)
         }
         view.field.onClear = { [weak self] in
