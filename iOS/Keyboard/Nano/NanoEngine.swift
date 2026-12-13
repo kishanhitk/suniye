@@ -5,7 +5,7 @@ import os
 /// Core ML Nano in the keyboard process. It loads the model when the keyboard appears, gates
 /// loads and decodes on free memory, counts the processes of this build that ended while Nano was
 /// in memory, and runs one load or decode at a time off the main actor.
-final class NanoEngine {
+final class NanoEngine: NanoDecoding {
     /// One for the keyboard process: a view controller of the keyboard can come and go while the
     /// model stays loaded. Nil when the keyboard cannot reach the App Group container, or its
     /// image has no UUID.
@@ -18,25 +18,6 @@ final class NanoEngine {
         /// A load or decode failed in this process with no memory warning or cancel before it, or
         /// two processes of this build ended while Nano was in memory.
         case aside
-    }
-
-    /// Why Nano does not decode a dictation.
-    enum Refusal: CustomStringConvertible {
-        case absent
-        case loading
-        case aside
-        case busy
-        case memory(available: Int)
-
-        var description: String {
-            switch self {
-            case .absent: "not loaded"
-            case .loading: "loading"
-            case .aside: "set aside"
-            case .busy: "a decode runs"
-            case .memory(let available): "\(available >> 20) MiB free"
-            }
-        }
     }
 
     private(set) var phase = Phase.absent
@@ -74,7 +55,7 @@ final class NanoEngine {
     private var dropsLoad = false
 
     private init?() {
-        guard let store = NanoStore(), let defaults = UserDefaults(suiteName: NanoStore.appGroup),
+        guard let store = NanoStore(), let defaults = AppGroup.defaults,
               let build = Self.imageUUID()
         else { return nil }
         self.store = store
@@ -97,7 +78,7 @@ final class NanoEngine {
     var wantsSamples: Bool { phase == .loading || phase == .ready }
 
     /// Why Nano cannot decode now, or nil when it can.
-    var refusal: Refusal? {
+    var refusal: NanoRefusal? {
         switch phase {
         case .absent: return .absent
         case .loading: return .loading
@@ -111,7 +92,7 @@ final class NanoEngine {
 
     /// Nil when Nano can decode now, or why not. A refusal for memory also unloads Nano, so that
     /// Apple Speech has the memory.
-    func admitDecode() -> Refusal? {
+    func admitDecode() -> NanoRefusal? {
         let refusal = refusal
         if case .memory = refusal {
             unload()
@@ -171,10 +152,7 @@ final class NanoEngine {
         }
         let seconds = Double(samples.count) / Double(CohereTranscribe.sampleRate)
         Self.log.notice("Nano decoded \(seconds, format: .fixed(precision: 1)) s in \(ContinuousClock.now - started, privacy: .public): \(search, privacy: .public), \(decoded.tokens) tokens, \(os_proc_available_memory() >> 20) MiB free")
-        if case .halves = decoded.search {
-            return nil
-        }
-        return decoded.text
+        return decoded.wholeText
     }
 
     /// Loads Nano, then runs one decode of silence so that the first dictation is not slow.
@@ -261,31 +239,5 @@ final class NanoEngine {
         }
         log.error("The keyboard's image has no UUID")
         return nil
-    }
-}
-
-/// Holds the model on its own serial queue, so that a load of minutes or a decode of seconds
-/// never holds a thread of the shared pool.
-private actor NanoWorker {
-    private let queue = DispatchSerialQueue(label: "dev.suniye.ios.keyboard.nano")
-    private var model: NanoModel?
-
-    nonisolated var unownedExecutor: UnownedSerialExecutor {
-        queue.asUnownedSerialExecutor()
-    }
-
-    func load(folder: URL) throws {
-        let model = try NanoModel(folder: folder, compiled: NanoStore.compiledFolder(in: folder))
-        _ = try model.transcribe([Float](repeating: 0, count: CohereTranscribe.sampleRate))
-        self.model = model
-    }
-
-    func unload() {
-        model = nil
-    }
-
-    /// Nil when no model is loaded.
-    func transcribe(_ samples: [Int16]) throws -> CohereLoopRule.Decoded? {
-        try model?.transcribe(samples.map { Float($0) / 32_768 })
     }
 }

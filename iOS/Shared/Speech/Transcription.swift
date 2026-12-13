@@ -1,12 +1,23 @@
 import Foundation
 import os
 
-/// The text of one dictation. Nano gives it when Nano is ready at the stop and has all of the
-/// audio, and Apple Speech gives it otherwise.
+/// The speech models of one dictation. The microphone starts first, and its samples wait until
+/// Apple Speech is ready, so that the first words are not lost. Apple Speech gives the live words.
+/// Nano gives the text when Nano is ready at the stop and has all of the audio, and Apple Speech
+/// gives it otherwise.
 final class Transcription {
-    private static let log = Logger(subsystem: "dev.suniye.ios.keyboard", category: "dictation")
+    /// The microphone records a little after the stop, so that the last word is whole.
+    static let captureTail: Duration = .milliseconds(200)
+    private static let log = Logger(category: "dictation")
 
-    private let nano: NanoEngine?
+    private let nano: (any NanoDecoding)?
+    /// Starts Apple Speech and gives it the samples that came first. Nil when it did not start.
+    private var speechStart: Task<AppleSpeechSession?, Never>?
+    /// Set when Apple Speech has the samples that came before it was ready.
+    private var speech: AppleSpeechSession?
+    private var sampleRate: Double?
+    /// Samples that came before Apple Speech was ready.
+    private var pending: [Data] = []
     /// The audio for Nano, while Nano can be ready at the stop.
     private var audio: KeptSamples?
     /// Why there is no audio for Nano.
@@ -17,12 +28,16 @@ final class Transcription {
     private var decode: Task<String?, any Error>?
     private var isCancelled = false
 
-    init(nano: NanoEngine?) {
+    /// Starts Apple Speech. `onFailure` runs when it does not start, unless the dictation was
+    /// cancelled first.
+    init(nano: (any NanoDecoding)?, onPreview: @escaping (DictationPreview) -> Void, onFailure: @escaping () -> Void) {
         self.nano = nano
+        speechStart = Task { await startSpeech(onPreview: onPreview, onFailure: onFailure) }
     }
 
     /// The microphone started at `sampleRate`.
     func begin(sampleRate: Double) {
+        self.sampleRate = sampleRate
         guard nano?.wantsSamples == true else { return }
         do {
             audio = try KeptSamples(sampleRate: sampleRate)
@@ -32,7 +47,14 @@ final class Transcription {
         }
     }
 
+    /// Mono 16-bit samples from the microphone, after `begin`.
     func append(_ samples: Data) {
+        guard let sampleRate else { return }
+        if let speech {
+            speech.append(samples, sampleRate: sampleRate)
+        } else {
+            pending.append(samples)
+        }
         guard audio != nil else { return }
         do {
             try audio?.append(samples)
@@ -52,18 +74,23 @@ final class Transcription {
         decode?.cancel()
     }
 
-    /// The dictation ended before its text came.
+    /// The dictation ended before its text came: the audio goes, and Apple Speech stops.
     func cancel() {
         isCancelled = true
+        pending = []
         audio = nil
         decode?.cancel()
+        let speechStart = speechStart
+        Task { await speechStart?.value?.cancel() }
     }
 
-    /// The text, or nil when the speech models failed. On the Nano path, Apple Speech's fast
-    /// analyzer finishes first. Its text is the fallback, and a dictation in which it heard no
-    /// words is not decoded: Cohere writes text for some room noise. Free memory can change while
-    /// the fast analyzer finishes, so Nano admits the decode again.
-    func text(from session: AppleSpeechSession) async -> String? {
+    /// The text after the microphone's last samples, or nil when Apple Speech did not start or the
+    /// speech models failed. On the Nano path, Apple Speech's fast analyzer finishes first. Its
+    /// text is the fallback, and a dictation in which it heard no words is not decoded: Cohere
+    /// writes text for some room noise. Free memory can change while the fast analyzer finishes,
+    /// so Nano admits the decode again.
+    func text() async -> String? {
+        guard let session = await speechStart?.value, !isCancelled else { return nil }
         if let reason = appleReason() {
             Self.log.notice("Apple Speech text: \(reason, privacy: .public)")
             do {
@@ -93,6 +120,28 @@ final class Transcription {
         let text = try? await decode.value
         Self.log.notice("Nano path in \(ContinuousClock.now - started, privacy: .public): \(text?.isEmpty == false ? "Nano text" : "no Nano text", privacy: .public)")
         return text?.isEmpty == false ? text : fallback
+    }
+
+    private func startSpeech(onPreview: @escaping (DictationPreview) -> Void, onFailure: () -> Void) async -> AppleSpeechSession? {
+        let session: AppleSpeechSession
+        do {
+            session = try await AppleSpeechSession.start(onPreview: onPreview)
+        } catch {
+            Self.log.error("Apple Speech did not start: \(error, privacy: .public)")
+            if !isCancelled {
+                onFailure()
+            }
+            return nil
+        }
+        guard !isCancelled else { return session }
+        if let sampleRate {
+            for samples in pending {
+                session.append(samples, sampleRate: sampleRate)
+            }
+        }
+        pending = []
+        speech = session
+        return session
     }
 
     /// Nil when Nano takes the dictation.

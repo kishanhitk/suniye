@@ -9,6 +9,7 @@ final class ProxyTarget: TextTarget {
         self.proxy = proxy
     }
 
+    var documentIdentifier: UUID { proxy.documentIdentifier }
     var textBeforeCursor: String { proxy.documentContextBeforeInput ?? "" }
     var textAfterCursor: String { proxy.documentContextAfterInput ?? "" }
     var hasSelection: Bool { !(proxy.selectedText ?? "").isEmpty }

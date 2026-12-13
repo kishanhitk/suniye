@@ -16,20 +16,22 @@ enum DictationMotion {
     static func pillDuration(to state: DictationState, reduceMotion: Bool) -> TimeInterval {
         if reduceMotion { return 0.18 }
         return switch state {
-        case .listening, .transcribing: 0.3
+        case .listening, .transcribing, .formatting, .remote: 0.3
         case .ready: 0.16
-        case .inserted, .message: 0.2
+        case .inserted, .message, .offer, .waiting: 0.2
         }
     }
 }
 
-/// The dictation part of the bar: the Suniye key at the right end, and the pill, Undo or a
-/// message in the place of the words.
+/// The dictation part of the bar: the Suniye key at the right end, and the pill, Undo, a message
+/// or an offer of the app in the place of the words.
 final class DictationBar: UIView {
     var onKeyDown: (() -> Void)?
     var onKeyUp: (() -> Void)?
     var onCancel: (() -> Void)?
     var onUndo: (() -> Void)?
+    /// Open or Insert in an offer of the app.
+    var onChip: (() -> Void)?
     let wave = DictationWaveModel()
 
     static let keyWidth: CGFloat = 59
@@ -40,6 +42,10 @@ final class DictationBar: UIView {
     private static let chip = KeyboardTheme.dynamic(light: UIColor(white: 0, alpha: 0.065), dark: UIColor(white: 1, alpha: 0.11))
     private static let warning = KeyboardTheme.dynamic(light: UIColor(rgb: 0x8A4A00), dark: UIColor(rgb: 0xFFB866))
     private static let secondary = KeyboardTheme.dynamic(light: UIColor(rgb: 0x5B5E66), dark: UIColor(white: 1, alpha: 0.56))
+    private static let strong = KeyboardTheme.dynamic(light: UIColor(rgb: 0x171717), dark: UIColor(rgb: 0xF5F5F5))
+    private static let strongInk = KeyboardTheme.dynamic(light: .white, dark: UIColor(rgb: 0x171717))
+    /// Where the wave starts in the pill, and where the label of the app's dictation starts.
+    private static let pillInset: CGFloat = 10
 
     private let key = DictationKey()
     private let pill = UIView()
@@ -49,6 +55,12 @@ final class DictationBar: UIView {
     private let undoButton = UIButton(configuration: .plain())
     private let messageLabel = UILabel()
     private let detailLabel = UILabel()
+    private let offerLabel = UILabel()
+    private let chipButton = UIButton(configuration: .filled())
+    /// "Recording in Suniye" and the time, while the app records.
+    private let remoteLabel = UILabel()
+    private var remoteSince: Date?
+    private var clock: Task<Void, Never>?
     private var isPillOpen = false
     private var pillAnimators: [UIViewPropertyAnimator] = []
     private var cancelIn: UIViewPropertyAnimator?
@@ -67,6 +79,8 @@ final class DictationBar: UIView {
         pillMask.layer.cornerCurve = .continuous
         pill.mask = pillMask
         addSubview(pill)
+        remoteLabel.alpha = 0
+        pill.addSubview(remoteLabel)
 
         let xmark = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold))
         cancelButton.setImage(xmark, for: .normal)
@@ -99,6 +113,19 @@ final class DictationBar: UIView {
         detailLabel.alpha = 0
         addSubview(messageLabel)
         addSubview(detailLabel)
+
+        offerLabel.font = .systemFont(ofSize: 15)
+        offerLabel.lineBreakMode = .byTruncatingTail
+        offerLabel.alpha = 0
+        addSubview(offerLabel)
+        chipButton.configuration?.baseBackgroundColor = Self.strong
+        chipButton.configuration?.baseForegroundColor = Self.strongInk
+        chipButton.configuration?.cornerStyle = .capsule
+        chipButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
+        chipButton.alpha = 0
+        chipButton.isUserInteractionEnabled = false
+        chipButton.addAction(UIAction { [weak self] _ in self?.onChip?() }, for: .touchUpInside)
+        addSubview(chipButton)
 
         key.addAction(UIAction { [weak self] _ in self?.onKeyDown?() }, for: .touchDown)
         key.addAction(UIAction { [weak self] _ in self?.onKeyUp?() }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
@@ -136,8 +163,9 @@ final class DictationBar: UIView {
             pill.frame = pillFrame
             pillMask.frame = isPillOpen ? pill.bounds : closedMaskFrame
         }
-        waveView?.frame = CGRect(x: 40, y: 0, width: pillFrame.width - 50, height: Self.pillHeight)
-        cancelButton.frame = CGRect(x: pillFrame.minX + 19 - 22, y: 0, width: 44, height: bounds.height)
+        remoteLabel.frame = CGRect(x: Self.pillInset + 2, y: 0, width: remoteLabelWidth, height: Self.pillHeight)
+        waveView?.frame = CGRect(x: Self.pillInset + remoteLabelWidth, y: 0, width: waveWidth, height: Self.pillHeight)
+        cancelButton.frame = CGRect(x: pillFrame.maxX - 19 - 22, y: 0, width: 44, height: bounds.height)
 
         let words = CGRect(x: 0, y: 0, width: keyX, height: bounds.height)
         let undoSize = undoButton.systemLayoutSizeFitting(CGSize(width: words.width, height: Self.pillHeight))
@@ -149,12 +177,33 @@ final class DictationBar: UIView {
             messageLabel.frame = CGRect(x: 12, y: midY - 17, width: textWidth, height: 18)
             detailLabel.frame = CGRect(x: 12, y: midY + 1, width: textWidth, height: 16)
         }
+        let chipSize = chipButton.systemLayoutSizeFitting(CGSize(width: words.width, height: Self.pillHeight))
+        chipButton.frame = CGRect(x: words.maxX - 4 - chipSize.width, y: midY - Self.pillHeight / 2, width: chipSize.width, height: Self.pillHeight)
+        offerLabel.frame = CGRect(x: 16, y: midY - 10, width: max(chipButton.frame.minX - 10 - 16, 0), height: 20)
+    }
+
+    /// The wave fills the pill up to the cancel button, after the label of the app's dictation.
+    private var waveWidth: CGFloat {
+        max(pill.bounds.width - 50 - remoteLabelWidth, 0)
+    }
+
+    private var remoteLabelWidth: CGFloat {
+        remoteSince == nil ? 0 : remoteLabel.intrinsicContentSize.width + 8
     }
 
     func apply(_ next: DictationState, fullAccess: Bool) {
-        let listening = next == .listening
-        let onPill = listening || next == .transcribing
+        var remote: RemoteDictation.Recording?
+        if case .remote(let recording) = next { remote = recording }
+        let listening = next == .listening || remote?.phase == .recording
+        let formatting = next == .formatting || remote?.phase == .formatting
+        let working = formatting || next == .transcribing || remote?.phase == .transcribing
+        let onPill = listening || working
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        // A closing pill keeps its label until it is gone.
+        var labelChanged = false
+        if onPill {
+            labelChanged = setRemoteLabel(since: remote?.phase == .recording ? remote?.since : nil)
+        }
 
         key.mode = listening ? .done : .dictate
         key.accessibilityLabel = if listening {
@@ -164,11 +213,15 @@ final class DictationBar: UIView {
         } else {
             String(localized: "Dictate. Full Access is off.")
         }
-        key.isEnabled = next != .transcribing
+        key.isEnabled = !working
         cancelButton.isUserInteractionEnabled = listening
         undoButton.isUserInteractionEnabled = isInserted(next)
         cancelButton.accessibilityElementsHidden = !listening
         undoButton.accessibilityElementsHidden = !isInserted(next)
+        let offer = setOffer(for: next)
+        chipButton.isUserInteractionEnabled = offer
+        offerLabel.accessibilityElementsHidden = !offer
+        chipButton.accessibilityElementsHidden = !offer
 
         if case .message(let message) = next {
             messageLabel.text = message.text
@@ -179,7 +232,7 @@ final class DictationBar: UIView {
             layoutIfNeeded()
         }
 
-        let keyAlpha: CGFloat = next == .transcribing || !fullAccess ? 0.35 : 1
+        let keyAlpha: CGFloat = working || !fullAccess ? 0.35 : 1
         cancelIn?.stopAnimation(true)
         cancelIn = nil
         let fade = DictationMotion.ease(duration: 0.18) { [self] in
@@ -188,6 +241,8 @@ final class DictationBar: UIView {
             let showsMessage = if case .message = next { true } else { false }
             messageLabel.alpha = showsMessage ? 1 : 0
             detailLabel.alpha = showsMessage ? 1 : 0
+            offerLabel.alpha = offer ? 1 : 0
+            chipButton.alpha = offer ? 1 : 0
             if !listening { cancelButton.alpha = 0 }
         }
         fade.startAnimation()
@@ -202,14 +257,86 @@ final class DictationBar: UIView {
         }
 
         if onPill, !isPillOpen {
-            wave.begin(width: pill.bounds.width - 50)
+            wave.begin(width: waveWidth)
             setPill(open: true, duration: DictationMotion.pillDuration(to: next, reduceMotion: reduceMotion), reduceMotion: reduceMotion)
+        } else if onPill, labelChanged {
+            wave.begin(width: waveWidth)
         } else if !onPill, isPillOpen {
             setPill(open: false, duration: DictationMotion.pillDuration(to: next, reduceMotion: reduceMotion), reduceMotion: reduceMotion)
         }
-        if next == .transcribing {
-            wave.stage = .working
+        if working {
+            wave.stage = formatting ? .formatting : .working
         }
+    }
+
+    /// Shows the label of the app's dictation from `since`, or hides it with nil. Returns true
+    /// when the wave's width changed.
+    private func setRemoteLabel(since: Date?) -> Bool {
+        guard since != remoteSince else { return false }
+        let widthChanged = (since == nil) != (remoteSince == nil)
+        remoteSince = since
+        clock?.cancel()
+        clock = nil
+        remoteLabel.alpha = since == nil ? 0 : 1
+        if let since {
+            updateRemoteLabel()
+            clock = Task { [weak self] in
+                while !Task.isCancelled {
+                    let elapsed = Date.now.timeIntervalSince(since)
+                    try? await Task.sleep(for: .seconds(elapsed.rounded(.down) + 1 - elapsed))
+                    guard let self, !Task.isCancelled else { return }
+                    let width = remoteLabelWidth
+                    updateRemoteLabel()
+                    // At 10:00 the time gets a digit.
+                    if remoteLabelWidth != width {
+                        setNeedsLayout()
+                        layoutIfNeeded()
+                        wave.begin(width: waveWidth)
+                    }
+                }
+            }
+        }
+        if widthChanged {
+            setNeedsLayout()
+            layoutIfNeeded()
+        }
+        return widthChanged
+    }
+
+    private func updateRemoteLabel() {
+        guard let remoteSince else { return }
+        let seconds = max(Int(Date.now.timeIntervalSince(remoteSince)), 0)
+        let time = Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+        let text = NSMutableAttributedString(string: String(localized: "Recording in Suniye"), attributes: [
+            .font: UIFont.systemFont(ofSize: 13, weight: .semibold),
+            .foregroundColor: Self.pillInk.withAlphaComponent(0.86),
+        ])
+        text.append(NSAttributedString(string: "  " + time, attributes: [
+            .font: UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),
+            .foregroundColor: Self.pillInk.withAlphaComponent(0.66),
+        ]))
+        remoteLabel.attributedText = text
+    }
+
+    /// Fills the offer row for an offer of the app. Returns false when the state has none.
+    private func setOffer(for state: DictationState) -> Bool {
+        let title: String
+        switch state {
+        case .offer:
+            offerLabel.text = String(localized: "Records in the Suniye app")
+            offerLabel.textColor = Self.secondary
+            title = String(localized: "Open")
+        case .waiting(let waiting):
+            offerLabel.text = "\u{201C}" + waiting.text + "\u{201D}"
+            offerLabel.textColor = KeyboardTheme.ink
+            title = String(localized: "Insert")
+        case .ready, .listening, .transcribing, .formatting, .inserted, .message, .remote:
+            return false
+        }
+        chipButton.configuration?.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .semibold)]))
+        setNeedsLayout()
+        layoutIfNeeded()
+        return true
     }
 
     /// The pill fades with the CSS `ease` curve while its mask grows or shrinks with the ease-out
@@ -226,6 +353,7 @@ final class DictationBar: UIView {
         fade.addCompletion { [weak self] position in
             guard let self, position == .end, !open else { return }
             wave.stage = nil
+            _ = setRemoteLabel(since: nil)
         }
         pillAnimators = [fade]
         if !reduceMotion {

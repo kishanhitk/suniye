@@ -16,12 +16,20 @@ final class KeyboardViewController: UIInputViewController {
     /// The keys type into the emoji search. Held keys end before this changes, so that a key held
     /// through the change does not act on the other text.
     private var searching = false
+    /// Between viewWillAppear and viewWillDisappear.
+    private var isShown = false
+    private var observers: [any NSObjectProtocol] = []
     private lazy var numberPad = makeNumberPad()
     private lazy var feedback = KeyFeedback(view: view)
     private lazy var dictation = DictationController(target: target, view: view, nano: nano)
     /// The model store in the App Group container needs Full Access.
     private var nano: NanoEngine? { hasFullAccess ? NanoEngine.shared : nil }
     private var heightConstraint: NSLayoutConstraint?
+
+    // iOS can make a new controller for each time the keyboard shows, in the same process.
+    isolated deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
 
     override func loadView() {
         let input = KeyboardInputView(frame: .zero, inputViewStyle: .keyboard)
@@ -66,6 +74,8 @@ final class KeyboardViewController: UIInputViewController {
         endSearch()
         keyboard.hasPressedKey = false
         engine.begin(FieldTraits(textDocumentProxy))
+        isShown = true
+        syncRemoteIfShown()
         renderDictation(dictation.state)
     }
 
@@ -81,6 +91,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        isShown = false
         dictation.reset()
         keyboard.cancelTouches()
         nano?.keyboardWillHide()
@@ -110,6 +121,7 @@ final class KeyboardViewController: UIInputViewController {
         if traits != engine.traits {
             endSearch()
             engine.begin(traits)
+            syncRemoteIfShown()
         } else {
             engine.contextDidChange()
         }
@@ -139,7 +151,9 @@ final class KeyboardViewController: UIInputViewController {
     /// While a dictation is busy, its preview covers the keys, so no key acts. While the emoji
     /// search shows, the keys type into its field.
     private func perform(_ action: KeyAction) {
-        dictation.keyPressed()
+        if action.edits, !searching {
+            dictation.typed()
+        }
         let typing = searching ? searchEngine : engine
         switch action {
         case .type(let key): typing.type(key)
@@ -209,12 +223,25 @@ final class KeyboardViewController: UIInputViewController {
         bar.onKeyUp = { [weak self] in self?.dictation.keyUp() }
         bar.onCancel = { [weak self] in self?.dictation.cancel() }
         bar.onUndo = { [weak self] in self?.dictation.undo() }
+        bar.onChip = { [weak self] in self?.dictation.chip() }
+        dictation.openApp = { [weak self] in
+            guard let self else { return false }
+            return await AppOpener.open(RemoteDictation.recordURL, from: view)
+        }
         dictation.onChange = { [weak self] state in self?.renderDictation(state) }
         dictation.onEdit = { [weak self] in self?.engine.contextDidChange() }
         dictation.onPreview = { [weak self] preview in self?.keyboard.preview.show(preview) }
         keyboard.preview.onFinish = { [weak self] in self?.dictation.finish() ?? false }
         if hasFullAccess {
             dictation.prepare()
+            DarwinSignal.listen()
+            // The user comes back from the app, where the keyboard may have opened a dictation.
+            let names = [DarwinSignal.recordingChanged.notification, DarwinSignal.waitingChanged.notification, .NSExtensionHostDidBecomeActive]
+            observers = names.map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.syncRemoteIfShown() }
+                }
+            }
         }
         let wave = UIHostingController(rootView: DictationWave(model: bar.wave, voice: dictation.voice))
         wave.sizingOptions = []
@@ -224,7 +251,24 @@ final class KeyboardViewController: UIInputViewController {
         wave.didMove(toParent: self)
     }
 
+    /// The app's dictation shows only while the keyboard and its dictation controls do.
+    private func syncRemoteIfShown() {
+        guard isShown, hasFullAccess, !showsNumberPad else { return }
+        dictation.syncRemote()
+    }
+
+    /// Apple's number pad covers the dictation controls.
+    private var showsNumberPad: Bool {
+        switch engine.traits.kind {
+        case .numberPad, .decimalPad: true
+        case .text, .url, .email, .number: false
+        }
+    }
+
     private func renderDictation(_ state: DictationState) {
+        if dictation.isBusy {
+            keyboard.preview.state = state
+        }
         keyboard.dictationBar.apply(state, fullAccess: hasFullAccess)
         keyboard.showWords(state == .ready)
         keyboard.showPreview(dictation.isBusy, duration: DictationMotion.pillDuration(to: state, reduceMotion: UIAccessibility.isReduceMotionEnabled))

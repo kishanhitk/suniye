@@ -15,7 +15,7 @@ struct DictationPreview: Equatable {
 /// One dictation through Apple's on-device speech model: audio goes in while the user speaks,
 /// the preview comes as the model hears the words, and the text is final after the last audio.
 final class AppleSpeechSession {
-    private nonisolated static let log = Logger(subsystem: "dev.suniye.ios.keyboard", category: "speech")
+    private nonisolated static let log = Logger(category: "speech")
 
     enum Failure: Error {
         /// The phone has no English model for Apple Speech.

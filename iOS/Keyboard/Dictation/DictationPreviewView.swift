@@ -6,6 +6,13 @@ import UIKit
 final class DictationPreviewView: UIView, UIGestureRecognizerDelegate {
     /// Returns false when the dictation no longer listens.
     var onFinish: (() -> Bool)?
+    /// The busy dictation. It sets the text of an empty preview, and what a tap does.
+    var state = DictationState.listening {
+        didSet {
+            guard state != oldValue else { return }
+            render()
+        }
+    }
 
     var metrics = KeyboardMetrics.initial {
         didSet {
@@ -36,7 +43,6 @@ final class DictationPreviewView: UIView, UIGestureRecognizerDelegate {
         layer.mask = fade
         isAccessibilityElement = true
         accessibilityTraits = .staticText
-        accessibilityHint = String(localized: "Finishes the dictation.")
         let tap = UITapGestureRecognizer(target: self, action: #selector(finish))
         tap.delegate = self
         addGestureRecognizer(tap)
@@ -90,7 +96,7 @@ final class DictationPreviewView: UIView, UIGestureRecognizerDelegate {
         paragraph.maximumLineHeight = paragraph.minimumLineHeight
         let string = NSMutableAttributedString()
         if preview.isEmpty {
-            string.append(NSAttributedString(string: String(localized: "Listening…"), attributes: [.foregroundColor: Self.muted]))
+            string.append(NSAttributedString(string: placeholder, attributes: [.foregroundColor: Self.muted]))
         } else {
             string.append(NSAttributedString(string: preview.settled, attributes: [.foregroundColor: KeyboardTheme.ink]))
             let gap = preview.settled.isEmpty || preview.tentative.isEmpty ? "" : " "
@@ -99,6 +105,24 @@ final class DictationPreviewView: UIView, UIGestureRecognizerDelegate {
         string.addAttributes([.font: UIFont.systemFont(ofSize: size), .paragraphStyle: paragraph], range: NSRange(location: 0, length: string.length))
         text.set(string)
         accessibilityLabel = string.string
+        accessibilityHint = hint
+    }
+
+    private var placeholder: String {
+        switch state {
+        case .transcribing: String(localized: "Transcribing…")
+        case .formatting: String(localized: "Formatting…")
+        case .ready, .listening, .inserted, .message, .offer, .remote, .waiting: String(localized: "Listening…")
+        }
+    }
+
+    /// What a tap does: `DictationController.finish()`.
+    private var hint: String? {
+        switch state {
+        case .listening: String(localized: "Finishes the dictation.")
+        case .formatting: String(localized: "Inserts the text without Magic Format.")
+        case .ready, .transcribing, .inserted, .message, .offer, .remote, .waiting: nil
+        }
     }
 
     /// The text starts at the left edge of the keys. While it fits, it starts under the fade band.

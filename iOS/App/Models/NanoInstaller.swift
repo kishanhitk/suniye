@@ -325,6 +325,13 @@ final class NanoInstaller {
     }
 }
 
+extension NanoInstaller.Failure {
+    /// The button that runs the installer again.
+    var retry: LocalizedStringResource {
+        self == .install ? "Try again" : "Retry download"
+    }
+}
+
 /// Only the app downloads and prepares releases.
 private nonisolated extension NanoStore {
     static let modelNames = [encoderName, decoderName]

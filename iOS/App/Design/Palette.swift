@@ -12,6 +12,12 @@ enum Palette {
     static let background = dynamic(light: 0xFFFFFF, dark: 0x000000)
     static let primary = dynamic(light: 0x171717, dark: 0xF5F5F5)
     static let onPrimary = dynamic(light: 0xFFFFFF, dark: 0x171717)
+    static let field = dynamic(light: 0xF7F7F7, dark: 0x1C1C1C)
+    static let fieldEdge = dynamic(light: 0xD9D9D9, dark: 0x2E2E2E)
+    /// The dark plate of the dictation wave, in both modes.
+    static let plate = Color(uiColor: UIColor(rgb: 0x141414))
+    static let onPlate = Color(uiColor: UIColor(rgb: 0xFAF5EB))
+    static let onPlateSecondary = Color(uiColor: UIColor(rgb: 0xA8A8A8))
 
     nonisolated private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in

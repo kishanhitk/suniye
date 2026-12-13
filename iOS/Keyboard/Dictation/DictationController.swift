@@ -8,9 +8,17 @@ enum DictationState: Equatable {
     case ready
     case listening
     case transcribing
+    /// Apple Intelligence corrects and formats the text before it goes in.
+    case formatting
     /// The text went in, and Undo can take it out.
     case inserted(String)
     case message(DictationMessage)
+    /// The keyboard cannot record in this app, and the Suniye app can.
+    case offer
+    /// The app records, or makes the text of what it recorded.
+    case remote(RemoteDictation.Recording)
+    /// The text of the app's last dictation waits for Insert.
+    case waiting(RemoteDictation.Waiting)
 }
 
 enum DictationMessage: Equatable {
@@ -19,6 +27,9 @@ enum DictationMessage: Equatable {
     case microphoneDenied
     case interrupted
     case setupNeeded
+    case openFailed
+    /// The app's dictation that the user stopped from the keyboard ended with no text.
+    case noRemoteText
 
     var text: String {
         switch self {
@@ -27,6 +38,8 @@ enum DictationMessage: Equatable {
         case .microphoneDenied: String(localized: "Microphone access was denied.")
         case .interrupted: String(localized: "Audio capture was interrupted. Try again.")
         case .setupNeeded: String(localized: "Open Suniye to set up dictation.")
+        case .openFailed: String(localized: "Open the Suniye app to record.")
+        case .noRemoteText: String(localized: "No text came back. Try again.")
         }
     }
 
@@ -37,12 +50,25 @@ enum DictationMessage: Equatable {
     var isWarning: Bool { self != .noFullAccess }
 }
 
+/// The field, and the text on the two sides of the cursor.
+private struct TextAround: Equatable {
+    let document: UUID
+    let before: String
+    let after: String
+}
+
 /// One dictation at a time: the Suniye key starts it on touch-down, a hold of 300 ms or more stops
 /// it on release, and a shorter tap leaves it listening until the check mark. The text goes in at
 /// the cursor, and Undo takes it out again. Apple Speech gives the live words. Nano gives the text
 /// of a dictation that it can take when it is ready at the stop, and Apple Speech otherwise.
+///
+/// Where the keyboard cannot record, the Suniye app records for it: the bar follows the app's
+/// dictation, and the app's text goes in with Insert, or by itself when the user stopped the
+/// dictation from the keyboard.
 final class DictationController {
     var onChange: ((DictationState) -> Void)?
+    /// Opens the app to record. Returns false when iOS did not open it.
+    var openApp: (() async -> Bool)?
     /// After the controller has changed the text, so that the typing engine reads it again.
     var onEdit: (() -> Void)?
     /// The preview of a busy dictation. Each dictation starts with an empty one.
@@ -54,35 +80,36 @@ final class DictationController {
     }
 
     /// A dictation listens or its text is on its way.
-    var isBusy: Bool { state == .listening || state == .transcribing }
+    var isBusy: Bool { state == .listening || state == .transcribing || state == .formatting }
     let voice = DotScopeVoice()
 
     private static let holdToStop: Duration = .milliseconds(300)
-    /// The capture runs on after the stop, so that the last word is not cut.
-    private static let captureTail: Duration = .milliseconds(200)
     /// The preview covers the keys until the text comes, so a speech model that never answers
     /// must not keep it there.
     private static let transcriptionLimit: Duration = .seconds(15)
     private nonisolated static let log = Logger(subsystem: "dev.suniye.ios.keyboard", category: "dictation")
 
-    private let target: TextTarget
+    private let target: ProxyTarget
     private unowned let host: UIView
     private lazy var microphone = makeMicrophone()
     private let tap: UIImpactFeedbackGenerator
     private let alert: UINotificationFeedbackGenerator
     private var dictation = 0
     private var pressedAt: ContinuousClock.Instant?
-    /// Starts the speech session of the current dictation and gives it the samples that came first.
-    private var speechStart: Task<AppleSpeechSession?, Never>?
-    /// Set when `speechStart` has given the session its first samples.
-    private var speech: AppleSpeechSession?
-    private var sampleRate: Double?
-    /// Samples that came before the speech session was ready.
-    private var pending: [Data] = []
     private let nano: NanoEngine?
     private var transcription: Transcription?
+    /// Magic Format's run on the dictated text, which goes in as it is when the user taps the
+    /// preview.
+    private var formatting: (text: String, task: Task<Void, Never>)?
+    private let transcripts = TranscriptStore()
+    /// The field and the text around the cursor when the user stopped the app's dictation from the
+    /// keyboard. The app's text goes in when it comes, if the field, the text and the cursor are
+    /// still the same.
+    private var remoteInsertion: TextAround?
+    /// Reads the app's record while the bar shows it, so that the bar learns when the app ended.
+    private var remoteWatch: Task<Void, Never>?
 
-    init(target: TextTarget, view: UIView, nano: NanoEngine?) {
+    init(target: ProxyTarget, view: UIView, nano: NanoEngine?) {
         self.target = target
         self.nano = nano
         host = view
@@ -98,15 +125,20 @@ final class DictationController {
     /// Touch-down on the Suniye key, or on the check mark in its place.
     func keyDown(hasFullAccess: Bool) {
         switch state {
-        case .transcribing:
+        case .transcribing, .formatting:
             return
         case .listening:
             stop()
-        case .ready, .inserted, .message:
+        case .remote(let recording):
+            if recording.phase == .recording {
+                stopRemote()
+            }
+        case .ready, .inserted, .message, .offer, .waiting:
             guard hasFullAccess else {
                 show(.noFullAccess)
                 return
             }
+            dismissWaiting()
             start()
         }
     }
@@ -119,18 +151,91 @@ final class DictationController {
         }
     }
 
-    /// A tap on the preview: the dictation stops as with the check mark. Returns false when it
-    /// no longer listens.
+    /// A tap on the preview: the dictation stops as with the check mark, and during Magic Format
+    /// the text goes in as it was dictated. Returns false when there is nothing to finish.
     func finish() -> Bool {
-        guard state == .listening else { return false }
-        stop()
-        return true
+        switch state {
+        case .listening:
+            stop()
+            return true
+        case .formatting:
+            guard let formatting else { return false }
+            self.formatting = nil
+            formatting.task.cancel()
+            insert(formatting.text)
+            return true
+        case .ready, .transcribing, .inserted, .message, .offer, .remote, .waiting:
+            return false
+        }
     }
 
     func cancel() {
+        if case .remote = state {
+            remoteInsertion = nil
+            remoteWatch?.cancel()
+            remoteWatch = nil
+            DarwinSignal.cancelRecording.post()
+            state = .ready
+            return
+        }
         guard isBusy else { return }
         end()
         state = .ready
+    }
+
+    /// The chip in the place of the words: Open in the offer, Insert for the app's text.
+    func chip() {
+        switch state {
+        case .offer:
+            state = .ready
+            Task {
+                guard await openApp?() != true, state == .ready else { return }
+                fail(.openFailed)
+            }
+        case .waiting(let waiting):
+            RemoteDictation.clearWaiting(waiting.id)
+            insert(waiting.text)
+        case .ready, .listening, .transcribing, .formatting, .inserted, .message, .remote:
+            break
+        }
+    }
+
+    /// Shows what the app's dictation does, or the text that it left. Call it when the keyboard
+    /// appears and when the app signals a change.
+    func syncRemote() {
+        guard !isBusy else { return }
+        if let recording = RemoteDictation.recording {
+            let phaseChanged = if case .remote(let shown) = state { shown.phase != recording.phase } else { true }
+            state = .remote(recording)
+            if phaseChanged {
+                VoiceOver.announce(Self.announcement(of: recording.phase))
+            }
+            watchRemote()
+            return
+        }
+        remoteWatch?.cancel()
+        remoteWatch = nil
+        if let waiting = RemoteDictation.waiting {
+            let insertsHere = remoteInsertion == textAround
+            remoteInsertion = nil
+            if insertsHere {
+                RemoteDictation.clearWaiting(waiting.id)
+                insert(waiting.text)
+            } else if state != .waiting(waiting) {
+                state = .waiting(waiting)
+                VoiceOver.announce(String(localized: "Text ready to insert"))
+            }
+            return
+        }
+        if remoteInsertion != nil {
+            remoteInsertion = nil
+            fail(.noRemoteText)
+            return
+        }
+        switch state {
+        case .remote, .waiting: state = .ready
+        case .ready, .listening, .transcribing, .formatting, .inserted, .message, .offer: break
+        }
     }
 
     func undo() {
@@ -142,11 +247,17 @@ final class DictationController {
         state = .ready
     }
 
-    /// Another key: a message or the Undo offer goes away.
-    func keyPressed() {
+    /// A key changed the text: a message, the Undo offer or the app's offers go away. The app's
+    /// text stays in Transcripts.
+    func typed() {
         switch state {
-        case .inserted, .message: state = .ready
-        case .ready, .listening, .transcribing: break
+        case .inserted, .message, .offer:
+            state = .ready
+        case .waiting:
+            dismissWaiting()
+            state = .ready
+        case .ready, .listening, .transcribing, .formatting, .remote:
+            break
         }
     }
 
@@ -162,11 +273,14 @@ final class DictationController {
         transcription?.memoryWarning()
     }
 
-    /// The keyboard is going away, or its dictation controls are.
+    /// The keyboard is going away, or its dictation controls are. The app's dictation goes on.
     func reset() {
         if isBusy {
             end()
         }
+        remoteWatch?.cancel()
+        remoteWatch = nil
+        remoteInsertion = nil
         state = .ready
     }
 
@@ -174,37 +288,19 @@ final class DictationController {
         dictation += 1
         let current = dictation
         pressedAt = .now
-        speech = nil
-        pending = []
-        sampleRate = nil
-        transcription = Transcription(nano: nano)
+        transcription = Transcription(nano: nano) { [weak self] preview in
+            self?.publish(preview, of: current)
+        } onFailure: { [weak self] in
+            guard let self, current == dictation else { return }
+            end()
+            fail(.setupNeeded)
+        }
         voice.loudness = AudioLevelMeter.silentLoudness
         onPreview?(DictationPreview())
         state = .listening
         tap.impactOccurred()
-        announce(String(localized: "Listening"))
+        VoiceOver.announce(String(localized: "Listening"))
         microphone.start()
-        let publishPreview: (DictationPreview) -> Void = { [weak self] preview in self?.publish(preview, of: current) }
-        speechStart = Task {
-            let session: AppleSpeechSession
-            do {
-                session = try await AppleSpeechSession.start(onPreview: publishPreview)
-            } catch {
-                Self.log.error("Apple Speech did not start: \(error, privacy: .public)")
-                if current == dictation {
-                    end()
-                    fail(.setupNeeded)
-                }
-                return nil
-            }
-            guard current == dictation else { return session }
-            if let sampleRate {
-                for samples in pending { session.append(samples, sampleRate: sampleRate) }
-            }
-            pending = []
-            speech = session
-            return session
-        }
     }
 
     /// The microphone stops after the tail, and the text comes when its last samples are in.
@@ -212,15 +308,15 @@ final class DictationController {
         pressedAt = nil
         state = .transcribing
         tap.impactOccurred()
-        announce(String(localized: "Transcribing"))
+        VoiceOver.announce(String(localized: "Transcribing"))
         let current = dictation
         Task {
-            try? await Task.sleep(for: Self.captureTail)
+            try? await Task.sleep(for: Transcription.captureTail)
             guard current == dictation else { return }
             microphone.stop()
         }
         Task {
-            try? await Task.sleep(for: Self.captureTail + Self.transcriptionLimit)
+            try? await Task.sleep(for: Transcription.captureTail + Self.transcriptionLimit)
             guard current == dictation, state == .transcribing else { return }
             if let fallback = transcription?.fallback, !fallback.isEmpty {
                 Self.log.error("Nano gave no text in time")
@@ -234,9 +330,9 @@ final class DictationController {
     }
 
     private func transcribe(_ current: Int) async {
-        // Without a session, the task in start() reports the failure.
-        guard let session = await speechStart?.value, let transcription, current == dictation, state == .transcribing else { return }
-        let text = await transcription.text(from: session)
+        guard let transcription, current == dictation, state == .transcribing else { return }
+        let text = await transcription.text()
+        // When Apple Speech did not start, its failure has ended the dictation.
         guard current == dictation, state == .transcribing else { return }
         if let text {
             complete(with: text)
@@ -246,14 +342,39 @@ final class DictationController {
         }
     }
 
-    /// The text goes in, or the message says that there was no speech.
+    /// The text goes in, after Magic Format when it is on, or the message says that there was no
+    /// speech. Transcripts gets the dictated text before Magic Format runs, so that the text stays
+    /// when iOS ends the keyboard meanwhile.
     private func complete(with text: String) {
         dropSpeech()
-        if text.isEmpty {
+        guard !text.isEmpty else {
             fail(.noSpeech)
-        } else {
-            insert(text)
+            return
         }
+        let transcript = Transcript(text: text)
+        guard MagicFormat.isOn else {
+            insert(text)
+            save(transcript)
+            return
+        }
+        state = .formatting
+        VoiceOver.announce(String(localized: "Formatting"))
+        let current = dictation
+        let transcripts = transcripts
+        // When the keyboard goes away first, the formatted text still goes to Transcripts.
+        let task = Task {
+            await Self.write(transcript, to: transcripts)
+            let formatted = transcript.formatted(await MagicFormat.format(text))
+            guard !Task.isCancelled else { return }
+            if current == dictation, state == .formatting {
+                formatting = nil
+                insert(formatted.text)
+            }
+            if formatted != transcript {
+                await Self.write(formatted, to: transcripts)
+            }
+        }
+        formatting = (text, task)
     }
 
     private func insert(_ transcript: String) {
@@ -261,12 +382,63 @@ final class DictationController {
         target.insert(text)
         onEdit?()
         state = .inserted(text)
-        announce(transcript)
+        VoiceOver.announce(transcript)
+    }
+
+    private func stopRemote() {
+        remoteInsertion = textAround
+        tap.impactOccurred()
+        DarwinSignal.stopRecording.post()
+    }
+
+    /// The app writes its record every heartbeat. When it stops, the record times out, and the
+    /// bar follows within a second.
+    private func watchRemote() {
+        guard remoteWatch == nil else { return }
+        remoteWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled else { return }
+                if RemoteDictation.recording == nil {
+                    remoteWatch = nil
+                    syncRemote()
+                    return
+                }
+            }
+        }
+    }
+
+    private func dismissWaiting() {
+        if case .waiting(let waiting) = state {
+            RemoteDictation.clearWaiting(waiting.id)
+        }
+    }
+
+    /// Each dictation goes to the app's transcripts.
+    private func save(_ transcript: Transcript) {
+        let transcripts = transcripts
+        Task(priority: .utility) { await Self.write(transcript, to: transcripts) }
+    }
+
+    /// Writes off the main actor, and tells the app. A second write of a transcript replaces the
+    /// first.
+    @concurrent private nonisolated static func write(_ transcript: Transcript, to transcripts: TranscriptStore?) async {
+        guard let transcripts else { return }
+        do {
+            try transcripts.add(transcript)
+            DarwinSignal.transcriptsChanged.post()
+        } catch {
+            log.error("The transcript was not saved: \(error, privacy: .public)")
+        }
     }
 
     private func publish(_ preview: DictationPreview, of current: Int) {
         guard current == dictation, isBusy else { return }
         onPreview?(preview)
+    }
+
+    private var textAround: TextAround {
+        TextAround(document: target.documentIdentifier, before: target.textBeforeCursor, after: target.textAfterCursor)
     }
 
     private func canUndo(_ text: String) -> Bool {
@@ -276,25 +448,25 @@ final class DictationController {
     private func handle(_ event: WebMicrophone.Event) {
         switch event {
         case .started(let rate):
-            sampleRate = rate
             transcription?.begin(sampleRate: rate)
         case .samples(let samples):
-            guard isBusy, let sampleRate else { return }
+            guard isBusy else { return }
             if state == .listening {
                 voice.loudness = Self.loudness(samples)
             }
             transcription?.append(samples)
-            if let speech {
-                speech.append(samples, sampleRate: sampleRate)
-            } else {
-                pending.append(samples)
-            }
         case .failed(let failure):
             guard isBusy else { return }
             end()
-            if failure == .denied {
+            switch failure {
+            case .denied:
                 fail(.microphoneDenied)
-            } else {
+            case .unavailable:
+                Task { await Self.letOtherAudioResume() }
+                alert.notificationOccurred(.warning)
+                state = .offer
+                VoiceOver.announce(String(localized: "Records in the Suniye app"))
+            case .interrupted:
                 Task { await Self.letOtherAudioResume() }
                 fail(.interrupted)
             }
@@ -307,22 +479,18 @@ final class DictationController {
         }
     }
 
-    /// Stops the microphone and drops the speech session.
+    /// Stops the microphone and the speech models.
     private func end() {
         dictation += 1
         pressedAt = nil
         microphone.stop()
         voice.loudness = AudioLevelMeter.silentLoudness
-        let starting = speechStart
         dropSpeech()
-        pending = []
-        Task { await starting?.value?.cancel() }
+        // Magic Format runs on, so that Transcripts gets its text.
+        formatting = nil
     }
 
-    /// Drops the speech session and the transcription.
     private func dropSpeech() {
-        speech = nil
-        speechStart = nil
         transcription?.cancel()
         transcription = nil
     }
@@ -334,12 +502,7 @@ final class DictationController {
 
     private func show(_ message: DictationMessage) {
         state = .message(message)
-        announce(message.text)
-    }
-
-    private func announce(_ text: String) {
-        let announcement = NSAttributedString(string: text, attributes: [.accessibilitySpeechQueueAnnouncement: true])
-        UIAccessibility.post(notification: .announcement, argument: announcement)
+        VoiceOver.announce(message.text)
     }
 
     /// Players that the recording stopped resume only when an app ends its own audio session
@@ -351,6 +514,14 @@ final class DictationController {
             try session.setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
             log.error("The audio session did not let other audio resume: \(error, privacy: .public)")
+        }
+    }
+
+    private static func announcement(of phase: RemoteDictation.Recording.Phase) -> String {
+        switch phase {
+        case .recording: String(localized: "Recording in Suniye")
+        case .transcribing: String(localized: "Transcribing")
+        case .formatting: String(localized: "Formatting")
         }
     }
 

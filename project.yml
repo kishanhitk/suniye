@@ -63,6 +63,21 @@ settingGroups:
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 1
     CODE_SIGN_STYLE: Automatic
+targetTemplates:
+  # The code that the iOS app and its keyboard share.
+  iOSShared:
+    sources:
+      - path: iOS/Shared
+      - path: Suniye/Dictation/Views/DotScope.swift
+      - path: Suniye/Audio/AudioLevelMeter.swift
+      - path: Suniye/SpeechModels/Engines/CohereTranscribeDecoding.swift
+      - path: Suniye/SpeechModels/Engines/AudioResampler.swift
+      - path: Suniye/MagicFormat/AppleMagicFormatPrompt.swift
+      - path: Suniye/MagicFormat/LLMPostProcessorError.swift
+      - path: Suniye/MagicFormat/MagicFormatOutputPolicy.swift
+      - path: Suniye/MagicFormat/MagicFormatParagraphBreaks.swift
+      - path: Suniye/Shared/Timeout.swift
+
 targets:
   Suniye:
     type: application
@@ -200,9 +215,10 @@ targets:
     type: application
     platform: iOS
     productName: Suniye
+    templates:
+      - iOSShared
     sources:
       - path: iOS/App
-      - path: iOS/Shared
       - path: Suniye/Shared/ModelDownloadSupport.swift
     entitlements:
       path: iOS/App/Suniye.entitlements
@@ -217,6 +233,12 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Suniye turns what you say into text on this iPhone.
         UILaunchScreen: {}
+        UIBackgroundModes:
+          - audio
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.suniye.ios
+            CFBundleURLSchemes:
+              - suniye
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
@@ -235,13 +257,10 @@ targets:
   SuniyeKeyboard:
     type: app-extension
     platform: iOS
+    templates:
+      - iOSShared
     sources:
       - path: iOS/Keyboard
-      - path: iOS/Shared
-      - path: Suniye/Dictation/Views/DotScope.swift
-      - path: Suniye/Audio/AudioLevelMeter.swift
-      - path: Suniye/SpeechModels/Engines/CohereTranscribeDecoding.swift
-      - path: Suniye/SpeechModels/Engines/AudioResampler.swift
     entitlements:
       path: iOS/Keyboard/SuniyeKeyboard.entitlements
       properties:

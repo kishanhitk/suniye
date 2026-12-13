@@ -17,6 +17,14 @@ enum KeyAction {
     /// The view must be the one that gets the touches: the system ignores a globe tap
     /// reported for a key's own view.
     case nextKeyboard(UIView, UIEvent?)
+
+    /// The key changes the text. Shift, the pages, the emoji key, the cursor and the globe do not.
+    var edits: Bool {
+        switch self {
+        case .type, .typeAccent, .delete, .deleteWord, .space, .returnKey: true
+        case .shiftDown, .shiftUp, .show, .emoji, .moveCursor, .nextKeyboard: false
+        }
+    }
 }
 
 /// What the keys show.
