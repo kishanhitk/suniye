@@ -1,7 +1,7 @@
 import Foundation
 
 /// The typing behavior of the keyboard: shift, layers, automatic capitals,
-/// the two-space period, autocorrection and the suggestion bar.
+/// the two-space period, smart punctuation, autocorrection and the suggestion bar.
 @MainActor
 public final class TypingEngine {
     public enum Shift: Equatable, Sendable {
@@ -19,6 +19,7 @@ public final class TypingEngine {
     /// Up to three cells, in bar order.
     public private(set) var suggestions: [Suggestion] = []
     public private(set) var traits = FieldTraits()
+    public private(set) var settings = TypingSettings()
     /// Called after shift, layer, suggestions or letter odds change.
     public var onChange: (@MainActor () -> Void)?
 
@@ -60,9 +61,10 @@ public final class TypingEngine {
         self.lexicon = lexicon
     }
 
-    /// A new field, or the same field with new traits.
-    public func begin(_ traits: FieldTraits) {
+    /// A new field, or the same field with new traits or settings.
+    public func begin(_ traits: FieldTraits, settings: TypingSettings) {
         self.traits = traits
+        self.settings = settings
         layer = traits.kind == .number ? .numbers : .letters
         shift = .off
         shiftByUser = false
@@ -82,16 +84,16 @@ public final class TypingEngine {
 
     /// A character key. Letters come in lowercase; the engine applies shift.
     public func type(_ key: String) {
-        insertCharacter(key, from: key, smartQuotes: traits.smartQuotes)
+        insertCharacter(key, from: key, allowsSmartPunctuation: true)
     }
 
     /// A character picked on the accent panel of `key`. It goes in as the panel shows it,
     /// so a straight quote stays straight.
     public func typeAccent(_ character: String, from key: String) {
-        insertCharacter(character, from: key, smartQuotes: false)
+        insertCharacter(character, from: key, allowsSmartPunctuation: false)
     }
 
-    private func insertCharacter(_ character: String, from key: String, smartQuotes: Bool) {
+    private func insertCharacter(_ character: String, from key: String, allowsSmartPunctuation: Bool) {
         guard let first = character.first else { return }
         correction = nil
         var text = character
@@ -105,8 +107,11 @@ public final class TypingEngine {
             target.deleteBackward()
             spaceToAdd = Self.spaceAfter.contains(first)
         }
-        if smartQuotes, first == "\"" || first == "'" {
+        if allowsSmartPunctuation, smartQuotes, first == "\"" || first == "'" {
             text = TextRules.smartQuote(first, after: target.textBeforeCursor)
+        } else if allowsSmartPunctuation, smartDashes, first == "-", !target.hasSelection, target.textBeforeCursor.last == "-" {
+            target.deleteBackward()
+            text = "\u{2014}"
         }
         target.insert(spaceToAdd ? text + " " : text)
         addedSpace = spaceToAdd
@@ -123,7 +128,7 @@ public final class TypingEngine {
     }
 
     public func space() {
-        if lastKeyWasSpace, traits.kind == .text, TextRules.endsWithWordAndSpace(target.textBeforeCursor) {
+        if lastKeyWasSpace, settings.periodShortcut, traits.kind == .text, TextRules.endsWithWordAndSpace(target.textBeforeCursor) {
             target.deleteBackward()
             target.insert(". ")
             lastKeyWasSpace = false
@@ -163,11 +168,11 @@ public final class TypingEngine {
         finishKey()
     }
 
-    /// The shift key went down, and shift stays on while the key is down. Two presses
-    /// within the double-tap time lock capitals.
+    /// The shift key went down, and shift stays on while the key is down. When the setting allows
+    /// caps lock, two presses within the double-tap time lock capitals.
     public func pressShift() {
         let now = ProcessInfo.processInfo.systemUptime
-        let doubleTap = now - lastShiftTap < Self.doubleTapInterval
+        let doubleTap = settings.enablesCapsLock && now - lastShiftTap < Self.doubleTapInterval
         shiftPress = (tapTurnsOff: shift != .off && !doubleTap, typed: false)
         if doubleTap {
             shift = .locked
@@ -294,7 +299,7 @@ public final class TypingEngine {
     /// that is down keep their state.
     private func updateShift(_ before: String) {
         guard shift != .locked, shiftPress == nil else { return }
-        let capital = switch traits.capitalization {
+        let capital = switch settings.autoCapitalization ? traits.capitalization : .none {
         case .none: false
         case .words: TextRules.startsWord(before)
         case .sentences: TextRules.startsSentence(before)
@@ -308,7 +313,7 @@ public final class TypingEngine {
     }
 
     private func applyAutocorrection() {
-        guard let word = correctableWord(target.textBeforeCursor), let fix = correctionText(for: word), fix != word else { return }
+        guard settings.autoCorrection, let word = correctableWord(target.textBeforeCursor), let fix = correctionText(for: word), fix != word else { return }
         replaceWord(word, with: fix)
         correction = (word, fix)
     }
@@ -332,8 +337,11 @@ public final class TypingEngine {
 
     private func correctionText(for word: String) -> String? {
         guard let fix = lexicon.autocorrection(for: word) else { return nil }
-        return traits.smartQuotes ? fix : fix.replacingOccurrences(of: "\u{2019}", with: "'")
+        return smartQuotes ? fix : fix.replacingOccurrences(of: "\u{2019}", with: "'")
     }
+
+    private var smartQuotes: Bool { traits.smartQuotes && settings.smartPunctuation }
+    private var smartDashes: Bool { traits.smartDashes && settings.smartPunctuation }
 
     /// Replaces the word before the cursor, deleting only the part that differs.
     private func replaceWord(_ word: String, with text: String) {
@@ -346,17 +354,15 @@ public final class TypingEngine {
 
     private func makeSuggestions(_ before: String, word: String, completions: [String]) -> [Suggestion] {
         guard !word.isEmpty else { return [] }
+        let words = settings.predictiveText ? completions.prefix(3).map { Self.matchCase($0, to: word) } : []
         if let correction, word == correction.corrected {
-            let more = completions.prefix(2).map { Suggestion(kind: .word, text: Self.matchCase($0, to: word)) }
-            return [Suggestion(kind: .revert, text: correction.original)] + more
+            return [Suggestion(kind: .revert, text: correction.original)] + words.prefix(2).map { Suggestion(kind: .word, text: $0) }
         }
-        let fix = correctableWord(before).flatMap(correctionText)
-        var words = completions.prefix(3).map { Self.matchCase($0, to: word) }
-        if let fix {
-            words.removeAll { $0 == fix }
-            return [Suggestion(kind: .literal, text: word), Suggestion(kind: .word, text: fix, isDefault: true)]
-                + words.prefix(1).map { Suggestion(kind: .word, text: $0) }
+        if settings.predictiveText || settings.autoCorrection, let fix = correctableWord(before).flatMap(correctionText), fix != word {
+            return [Suggestion(kind: .literal, text: word), Suggestion(kind: .word, text: fix, isDefault: settings.autoCorrection)]
+                + words.filter { $0 != fix }.prefix(1).map { Suggestion(kind: .word, text: $0) }
         }
+        guard settings.predictiveText else { return [] }
         return [Suggestion(kind: .literal, text: word)] + words.prefix(2).map { Suggestion(kind: .word, text: $0) }
     }
 

@@ -460,7 +460,7 @@ private struct TryKeyboardStep: View {
 
 private struct MoreStep: View {
     let finish: () -> Void
-    @AppStorage(SharedSetting.magicFormat, store: AppGroup.defaults) private var magicFormat = SharedSetting.magicFormatDefault
+    @AppStorage(.magicFormat) private var magicFormat: Bool
 
     private struct Feature: Identifiable {
         let symbol: String

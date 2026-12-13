@@ -59,6 +59,7 @@ extension FieldTraits {
             capitalization: capitalization,
             autocorrects: proxy.autocorrectionType != .no && proxy.spellCheckingType != .no,
             smartQuotes: proxy.smartQuotesType == .yes || (proxy.smartQuotesType != .no && kind == .text),
+            smartDashes: proxy.smartDashesType == .yes || (proxy.smartDashesType != .no && kind == .text),
             kind: kind,
             returnKey: returnKey,
             returnNeedsText: proxy.enablesReturnKeyAutomatically ?? false

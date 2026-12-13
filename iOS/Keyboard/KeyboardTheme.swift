@@ -7,6 +7,8 @@ enum KeyboardTheme {
     static let key = dynamic(light: UIColor(rgb: 0xFFFFFF), dark: UIColor(white: 1, alpha: 0.16))
     static let ink = dynamic(light: UIColor(rgb: 0x000000), dark: UIColor(rgb: 0xFFFFFF))
     static let keyHeld = dynamic(light: UIColor(rgb: 0xDEDEDE), dark: UIColor(white: 1, alpha: 0.3))
+    /// A character key under the finger when the balloon is off.
+    static let keyPressed = dynamic(light: UIColor(rgb: 0xC4C5C8), dark: UIColor(white: 1, alpha: 0.44))
     static let functionHeld = dynamic(light: UIColor(rgb: 0xC5C5C9), dark: UIColor(white: 1, alpha: 0.3))
     static let spaceHeld = dynamic(light: UIColor(rgb: 0xF2F2F7), dark: UIColor(white: 1, alpha: 0.22))
     static let bubble = dynamic(light: UIColor(rgb: 0xFFFFFF), dark: UIColor(rgb: 0x505050))

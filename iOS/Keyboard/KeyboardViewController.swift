@@ -73,7 +73,8 @@ final class KeyboardViewController: UIInputViewController {
         // In case a hide turned back before viewDidDisappear.
         endSearch()
         keyboard.hasPressedKey = false
-        engine.begin(FieldTraits(textDocumentProxy))
+        keyboard.keys.showsCharacterPreview = SharedSetting.characterPreview.isOn
+        engine.begin(FieldTraits(textDocumentProxy), settings: .stored)
         isShown = true
         syncRemoteIfShown()
         renderDictation(dictation.state)
@@ -120,7 +121,7 @@ final class KeyboardViewController: UIInputViewController {
         let traits = FieldTraits(textDocumentProxy)
         if traits != engine.traits {
             endSearch()
-            engine.begin(traits)
+            engine.begin(traits, settings: engine.settings)
             syncRemoteIfShown()
         } else {
             engine.contextDidChange()
@@ -192,7 +193,7 @@ final class KeyboardViewController: UIInputViewController {
         searching = true
         keyboard.showSearch(searchView)
         query.clear()
-        searchEngine.begin(FieldTraits(capitalization: .none, autocorrects: false, smartQuotes: false))
+        searchEngine.begin(FieldTraits(capitalization: .none, autocorrects: false, smartQuotes: false, smartDashes: false), settings: engine.settings)
         showSearchResults()
         render()
         UIAccessibility.post(notification: .layoutChanged, argument: searchView.field.fieldElement)

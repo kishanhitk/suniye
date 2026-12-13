@@ -5,16 +5,17 @@ struct SettingsView: View {
     let library: TranscriptLibrary
     let installer: NanoInstaller?
     @Environment(\.openURL) private var openURL
-    @AppStorage(SharedSetting.keyHaptics, store: AppGroup.defaults) private var keyHaptics = SharedSetting.keyHapticsDefault
-    @AppStorage(SharedSetting.magicFormat, store: AppGroup.defaults) private var magicFormat = SharedSetting.magicFormatDefault
+    @AppStorage(.magicFormat) private var magicFormat: Bool
     @State private var confirmsDeleteAll = false
 
     var body: some View {
         Form {
             Section {
+                NavigationLink("Typing") {
+                    TypingSettingsView()
+                }
                 Button("Keyboard settings") { openURL(.settings) }
                 .foregroundStyle(.primary)
-                Toggle("Haptic feedback", isOn: $keyHaptics)
             } footer: {
                 Text("Full Access lets Suniye use the microphone in other apps.")
             }

@@ -52,6 +52,16 @@ final class KeysView: UIView {
     var letterOdds = NextLetterOdds.even
     /// Pop-ups draw here, so the top row's balloon can cover the bar.
     weak var overlay: UIView?
+    /// A press shows the key in a balloon above the finger. Without it, the key darkens, and it
+    /// stays dark under the accent panel.
+    var showsCharacterPreview = true {
+        didSet {
+            guard showsCharacterPreview != oldValue else { return }
+            for cap in caps {
+                if case .character = cap.kind { cap.setColors(resting: KeyboardTheme.key, held: heldColor(for: cap.kind)) }
+            }
+        }
+    }
 
     private(set) var metrics = KeyboardMetrics.initial
     private(set) var state = KeysState()
@@ -253,12 +263,20 @@ final class KeysView: UIView {
     }
 
     private func add(_ kind: KeyKind, x: CGFloat, width: CGFloat, row: Int) {
-        let cap = KeyCap(kind: kind)
+        let cap = KeyCap(kind: kind, heldColor: heldColor(for: kind))
         cap.exactFrame = CGRect(x: x, y: metrics.rowY(row) - frameTop, width: width, height: metrics.keyHeight)
         cap.frame = cap.exactFrame
         addSubview(cap)
         caps.append(cap)
         rows[row].append(cap)
+    }
+
+    private func heldColor(for kind: KeyKind) -> UIColor {
+        switch kind {
+        case .space: KeyboardTheme.spaceHeld
+        case .character: showsCharacterPreview ? KeyboardTheme.keyHeld : KeyboardTheme.keyPressed
+        default: KeyboardTheme.functionHeld
+        }
     }
 
     /// The keys view starts below the bar; key rows are measured from the keyboard's top.
@@ -319,7 +337,7 @@ final class KeysView: UIView {
         let ink: UIColor = !enabled ? KeyboardTheme.disabledInk : (face.blue ? .white : KeyboardTheme.ink)
         cap.setColors(
             resting: face.blue && enabled ? KeyboardTheme.primaryKey : KeyboardTheme.key,
-            held: face.blue && enabled ? KeyboardTheme.primaryKey.withAlphaComponent(0.8) : KeyboardTheme.functionHeld
+            held: face.blue && enabled ? KeyboardTheme.primaryKey.withAlphaComponent(0.8) : heldColor(for: .returnKey)
         )
         let offset = metrics.landscape ? face.turnedOffset ?? face.offset : face.offset
         cap.setSymbol(face.symbol, pointSize: 19, weight: face.weight, offset: offset, color: ink)
@@ -630,14 +648,16 @@ final class KeysView: UIView {
         }
     }
 
-    /// A press shows the balloon, and a long press offers accents.
+    /// A press shows the balloon or darkens the key, and a long press offers accents.
     private func hold(_ press: Press, on cap: KeyCap) {
         guard case .character(let key) = cap.kind, let overlay else { return }
         let text = shown(key)
-        let font = KeyboardTheme.keycap(size: 38 * metrics.glyphScale, caseForms: !Self.balloonPlainForms.contains(text))
-        let popup = KeyPopup(text: Self.keyFaces[text] ?? text, font: font, key: convert(cap.frame, to: overlay), in: overlay)
-        overlay.addSubview(popup)
-        press.popup = popup
+        if showsCharacterPreview {
+            let font = KeyboardTheme.keycap(size: 38 * metrics.glyphScale, caseForms: !Self.balloonPlainForms.contains(text))
+            let popup = KeyPopup(text: Self.keyFaces[text] ?? text, font: font, key: convert(cap.frame, to: overlay), in: overlay)
+            overlay.addSubview(popup)
+            press.popup = popup
+        }
         cap.isHeld = true
         press.timer?.cancel()
         let currency = state.layer == .numbers && key == CurrencySigns.system.main
@@ -657,7 +677,7 @@ final class KeysView: UIView {
         let panel = AccentPanel(list: list, font: font, key: convert(cap.frame, to: overlay), in: overlay)
         overlay.addSubview(panel)
         press.accents = panel
-        cap.isHeld = false
+        cap.isHeld = !showsCharacterPreview
     }
 
     private func releaseShift(_ press: Press) {

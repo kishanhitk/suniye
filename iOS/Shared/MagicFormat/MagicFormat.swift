@@ -14,7 +14,7 @@ enum MagicFormat {
     }
 
     static var isChosen: Bool {
-        SharedSetting.isOn(SharedSetting.magicFormat, default: SharedSetting.magicFormatDefault)
+        SharedSetting.magicFormat.isOn
     }
 
     static var isAvailable: Bool {

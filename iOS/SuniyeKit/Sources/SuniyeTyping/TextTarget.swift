@@ -29,6 +29,7 @@ public struct FieldTraits: Equatable, Sendable {
     public var capitalization: Capitalization
     public var autocorrects: Bool
     public var smartQuotes: Bool
+    public var smartDashes: Bool
     public var kind: Kind
     public var returnKey: ReturnKey
     /// The return key is off while the field is empty.
@@ -38,6 +39,7 @@ public struct FieldTraits: Equatable, Sendable {
         capitalization: Capitalization = .sentences,
         autocorrects: Bool = true,
         smartQuotes: Bool = true,
+        smartDashes: Bool = true,
         kind: Kind = .text,
         returnKey: ReturnKey = .default,
         returnNeedsText: Bool = false
@@ -45,6 +47,7 @@ public struct FieldTraits: Equatable, Sendable {
         self.capitalization = capitalization
         self.autocorrects = autocorrects
         self.smartQuotes = smartQuotes
+        self.smartDashes = smartDashes
         self.kind = kind
         self.returnKey = returnKey
         self.returnNeedsText = returnNeedsText

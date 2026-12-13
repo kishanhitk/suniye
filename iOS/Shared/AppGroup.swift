@@ -15,17 +15,30 @@ nonisolated enum AppGroup {
     }
 }
 
-/// The settings that the app writes and the keyboard reads.
-nonisolated enum SharedSetting {
-    /// The keyboard taps the Taptic Engine on each key press. iOS gives a keyboard no way to read
-    /// the iOS keyboard haptics setting, so Suniye has its own.
-    static let keyHaptics = "keyHaptics"
-    static let keyHapticsDefault = true
+/// The settings that the app writes and the keyboard reads. iOS gives a keyboard no way to read
+/// the iOS keyboard settings, so Suniye has its own typing settings.
+nonisolated enum SharedSetting: String {
+    case characterPreview
+    /// The keyboard taps the Taptic Engine on each key press.
+    case keyHaptics
+    case autoCapitalization
+    case autoCorrection
+    case enablesCapsLock
+    case smartPunctuation
+    case periodShortcut
+    case predictiveText
     /// Apple Intelligence corrects and formats each dictation before it goes in.
-    static let magicFormat = "magicFormat"
-    static let magicFormatDefault = false
+    case magicFormat
 
-    static func isOn(_ key: String, default value: Bool) -> Bool {
-        AppGroup.defaults?.object(forKey: key) as? Bool ?? value
+    var defaultValue: Bool {
+        switch self {
+        case .magicFormat: false
+        case .characterPreview, .keyHaptics, .autoCapitalization, .autoCorrection, .enablesCapsLock,
+             .smartPunctuation, .periodShortcut, .predictiveText: true
+        }
+    }
+
+    var isOn: Bool {
+        AppGroup.defaults?.object(forKey: rawValue) as? Bool ?? defaultValue
     }
 }

@@ -26,7 +26,7 @@ final class KeyCap: UIView {
     private var labelOffset: CGFloat = 0
     private var iconOffset = CGVector.zero
     private var restingColor = KeyboardTheme.key
-    private var heldColor = KeyboardTheme.keyHeld
+    private var heldColor: UIColor
 
     var isHeld = false {
         didSet { if isHeld != oldValue { updateColor() } }
@@ -40,8 +40,9 @@ final class KeyCap: UIView {
         }
     }
 
-    init(kind: KeyKind) {
+    init(kind: KeyKind, heldColor: UIColor) {
         self.kind = kind
+        self.heldColor = heldColor
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         layer.cornerRadius = KeyboardTheme.keyRadius
@@ -52,14 +53,6 @@ final class KeyCap: UIView {
         icon.contentMode = .center
         addSubview(label)
         addSubview(icon)
-        switch kind {
-        case .space:
-            heldColor = KeyboardTheme.spaceHeld
-        case .character:
-            heldColor = KeyboardTheme.keyHeld
-        default:
-            heldColor = KeyboardTheme.functionHeld
-        }
         isAccessibilityElement = true
         accessibilityTraits = .keyboardKey
         updateColor()
