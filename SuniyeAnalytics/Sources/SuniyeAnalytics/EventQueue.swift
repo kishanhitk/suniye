@@ -12,7 +12,9 @@ import Foundation
 public final class EventQueue: @unchecked Sendable {
     private enum Limits {
         static let maxEvents = 5_000
-        static let maxAgeSeconds: TimeInterval = 7 * 24 * 60 * 60
+        /// Measured from the event's time. An iPhone keyboard's events reach the queue only when
+        /// the app next opens, which can be weeks later.
+        static let maxAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
     }
 
     private let fileURL: URL
