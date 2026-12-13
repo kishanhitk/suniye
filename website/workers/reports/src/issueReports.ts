@@ -174,6 +174,7 @@ export async function handleIssueReportRequest(
   }
 
   if (!config.linearApiKey || !config.linearTeamId) {
+    console.error("Issue reporting is not configured: LINEAR_API_KEY or LINEAR_TEAM_ID is missing.");
     return jsonResponse(errorResponse("server_not_configured", "Issue reporting is not configured."), 503);
   }
 
