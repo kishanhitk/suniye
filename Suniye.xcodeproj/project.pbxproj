@@ -44,6 +44,7 @@
 		1A77EC67B9063BD6FA363455 /* MeetingSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC1E39FABAADF5375B7FCBE4 /* MeetingSummary.swift */; };
 		1AC9E98831E9B346D26EB260 /* UIColor+RGB.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D389DF41EC990ED542ED6D4 /* UIColor+RGB.swift */; };
 		1B139F36247E5210EC26D9DF /* MeetingTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25B5132E0DDBD5E70394A0D7 /* MeetingTextView.swift */; };
+		1BD648B8F6165E4DA183ABFE /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7FD1126C7A9627A2071065BA /* PrivacyInfo.xcprivacy */; };
 		1EDA8298D81DA5BD9DED0306 /* MeetingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF6D0B3F348990D4948F8255 /* MeetingModels.swift */; };
 		1F59D9C535E11C6DFEA551AD /* LLMSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4901A0952A8BEE627C73C1B /* LLMSettingsStore.swift */; };
 		20DA1FF8237E00FA6FD9448D /* ControlRouter+Meetings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F15823D4CDA08568D5C338C6 /* ControlRouter+Meetings.swift */; };
@@ -134,6 +135,7 @@
 		5C6405958A1086DA5D1C89B7 /* Output.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6089DE98C37A6E5F3F8AEA27 /* Output.swift */; };
 		5CDB226F021E5E16C16FD940 /* Timeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FA534F7CE17705702C8E337 /* Timeout.swift */; };
 		5CEBE7C5B635C70620A16FF3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D0D96966D22AF827757DB24D /* Assets.xcassets */; };
+		60B01A4212CD7E8DFA521074 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3146C940FDF4FEC7372387B7 /* PrivacyInfo.xcprivacy */; };
 		61986F04977EB71320143584 /* Qwen3ASRTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8598B79F810A504CC068E2B /* Qwen3ASRTranscriptionService.swift */; };
 		6329C02CD614904D6633427B /* KeychainItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF8C0ED2269D418244020BF /* KeychainItem.swift */; };
 		6415322519C76DC11B5098D8 /* AccessibilityOnboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B9324F23E0707C4D71A016 /* AccessibilityOnboarding.swift */; };
@@ -489,6 +491,7 @@
 		2DD93649BF3CC7AE2644ECE6 /* Suniye.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Suniye.entitlements; sourceTree = "<group>"; };
 		2DE383F17A2274536C6C36D7 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		3059612FDCE6A77403F95FD9 /* LaunchAtLoginService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginService.swift; sourceTree = "<group>"; };
+		3146C940FDF4FEC7372387B7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		315B4600A9A5DA396E53352C /* MagicFormatParagraphBreaks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicFormatParagraphBreaks.swift; sourceTree = "<group>"; };
 		3195A9261B172F86FCD6465C /* AppleSpeechTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSpeechTranscriptionService.swift; sourceTree = "<group>"; };
 		328A8FC8B248CF670F88244A /* UpdateRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateRow.swift; sourceTree = "<group>"; };
@@ -600,6 +603,7 @@
 		7E5B7826AE30DE223A95B24A /* LearningToastPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningToastPresenter.swift; sourceTree = "<group>"; };
 		7F09D034E4849D8EAB301949 /* Guide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guide.swift; sourceTree = "<group>"; };
 		7F09EA2F8A787A2D0C2A858D /* SuniyeControl */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SuniyeControl; path = SuniyeControl; sourceTree = SOURCE_ROOT; };
+		7FD1126C7A9627A2071065BA /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		8055B5C3266A7BECF8EC90AE /* SuniyeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuniyeApp.swift; sourceTree = "<group>"; };
 		80B8D19C419311C0C038E019 /* ControlSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlSettings.swift; sourceTree = "<group>"; };
 		82A0E18B3840338008C19C79 /* MagicFormatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicFormatComponents.swift; sourceTree = "<group>"; };
@@ -911,6 +915,7 @@
 				77D4DFDCA5A942761069B0CB /* KeyboardView.swift */,
 				359A5888C3C2B472680EC856 /* KeyboardViewController.swift */,
 				50FA03F5256C063C31CDBA50 /* KeyFeedback.swift */,
+				7FD1126C7A9627A2071065BA /* PrivacyInfo.xcprivacy */,
 				EEFAF0D1608BCE8729DA7BE9 /* ProxyTarget.swift */,
 				FF862FBD5B334EA34E29DC06 /* StoredTypingSettings.swift */,
 				AD5642DD4F1E129EC2073149 /* SuniyeKeyboard.entitlements */,
@@ -1122,6 +1127,7 @@
 			children = (
 				1319F75380012350C75B0C0F /* Assets.xcassets */,
 				092B11BD9A1588A16E6FFD8B /* Info.plist */,
+				3146C940FDF4FEC7372387B7 /* PrivacyInfo.xcprivacy */,
 				13E74C6B8DDD354830B808F9 /* Suniye.entitlements */,
 				8055B5C3266A7BECF8EC90AE /* SuniyeApp.swift */,
 				4247B6ED8BDEE3BD1958F91C /* Design */,
@@ -1813,6 +1819,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1BD648B8F6165E4DA183ABFE /* PrivacyInfo.xcprivacy in Resources */,
 				2EA00C247D0942027A95ED84 /* emoji-search.txt in Resources */,
 				80C292D30BC7BCA4DD915158 /* emoji.txt in Resources */,
 			);
@@ -1825,6 +1832,7 @@
 				7DEBA7F3720A9D8BCB213CC5 /* Apache-2.0.txt in Resources */,
 				CA61AB8BD23E27537A78A436 /* Assets.xcassets in Resources */,
 				9BE5C9F0CF28F945BE8028E6 /* MIT.txt in Resources */,
+				60B01A4212CD7E8DFA521074 /* PrivacyInfo.xcprivacy in Resources */,
 				5ADBE88B3119F5D219C38EF5 /* Unicode-3.0.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
