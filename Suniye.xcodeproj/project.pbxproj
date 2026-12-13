@@ -54,6 +54,7 @@
 		285744AC4BEEC35E53B2BD5D /* NanoEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E9E7755FEBCC5FB868F5A8A /* NanoEngine.swift */; };
 		2991D382BE3903D4A54B410F /* MeetingCallDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13ACF72C7948DE8F723CC8A /* MeetingCallDetector.swift */; };
 		29B01134D7E821C030944C56 /* NanoRelease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0842C81FA484C4CA5424306E /* NanoRelease.swift */; };
+		2A1D9EBAD71401D9484EB7F4 /* LLMPostProcessorError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E22DEAA1714DE9E101D5C0D /* LLMPostProcessorError.swift */; };
 		2B0B7D437144FBFC2A9D762A /* StubURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365ADA0A472B7D01E1B0F9A9 /* StubURLProtocol.swift */; };
 		2B0F9C60E19426EA3C588688 /* ControlServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F0FBF00CAEEA5B48C78C95 /* ControlServer.swift */; };
 		2BB5E3932215625BAF576391 /* MarkdownTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9CF123B04FB8DC08F0D12B0 /* MarkdownTextEditor.swift */; };
@@ -244,6 +245,7 @@
 		CFAE4F8DF470544033072CF3 /* ASRModelComparisonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09900DB72F300BBB0FD974BA /* ASRModelComparisonTests.swift */; };
 		D104608DF067DBE64BBA2DA0 /* MeetingsSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6D02598D9FB53F732660C78 /* MeetingsSettingsPane.swift */; };
 		D1A8C37AC9ECF17E6031AB9C /* AudioCaptureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B7E6651CF9466C7AB1093D2 /* AudioCaptureModels.swift */; };
+		D1C565E1C24DB4DC053631CA /* AppleMagicFormatPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76DF29C06A1409F375637F6C /* AppleMagicFormatPrompt.swift */; };
 		D1F68AE64F5891F4B8C65F71 /* MeetingActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E7E98092FEEB8B708837D07 /* MeetingActions.swift */; };
 		D250A7E27E67270B79859FF5 /* IssueReportForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38501303B4ACED0039E19214 /* IssueReportForm.swift */; };
 		D32FBD7D3B9F89DEC5738585 /* MeetingTextSaves.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE22A88F0E4793B5EB5C139A /* MeetingTextSaves.swift */; };
@@ -401,6 +403,7 @@
 		1CFAB7513B81E240B5071AB2 /* AudioCaptureDrivers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureDrivers.swift; sourceTree = "<group>"; };
 		1D389DF41EC990ED542ED6D4 /* UIColor+RGB.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIColor+RGB.swift"; sourceTree = "<group>"; };
 		1E009E289B5FD5E9CE2E7DE3 /* LocalLLMModelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalLLMModelManager.swift; sourceTree = "<group>"; };
+		1E22DEAA1714DE9E101D5C0D /* LLMPostProcessorError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMPostProcessorError.swift; sourceTree = "<group>"; };
 		1EB3AB48DF02340A42D55343 /* GlobeTouchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobeTouchView.swift; sourceTree = "<group>"; };
 		1FA4E4F646B105C303B9B706 /* SuniyeKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SuniyeKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		203CE5AF9C8281C658A20BDE /* CohereMetalTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereMetalTranscriptionService.swift; sourceTree = "<group>"; };
@@ -512,6 +515,7 @@
 		75E6194F3E61C3D677F93DA9 /* libsherpa-onnx-c-api.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libsherpa-onnx-c-api.dylib"; path = "Suniye/Frameworks/libsherpa-onnx-c-api.dylib"; sourceTree = "<group>"; };
 		75FEADDDD9AE9FE7B36B23D3 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
 		76A56E40784DC5E6BD0C6FB2 /* CohereTranscribePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereTranscribePipeline.swift; sourceTree = "<group>"; };
+		76DF29C06A1409F375637F6C /* AppleMagicFormatPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleMagicFormatPrompt.swift; sourceTree = "<group>"; };
 		77043ED812C1556CCCC09429 /* ASRModelBannerState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ASRModelBannerState.swift; sourceTree = "<group>"; };
 		7724E3E21E81F5F48274F641 /* ModelDownloadFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelDownloadFlowTests.swift; sourceTree = "<group>"; };
 		778C3F4BA67F5BF8643B0057 /* PermisoPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermisoPanel.swift; sourceTree = "<group>"; };
@@ -895,9 +899,11 @@
 		1AE26A71B929C94568BB7FCD /* MagicFormat */ = {
 			isa = PBXGroup;
 			children = (
+				76DF29C06A1409F375637F6C /* AppleMagicFormatPrompt.swift */,
 				8540E0D83B2556BDEBE870A5 /* AppPromptBinding.swift */,
 				5AA48F120C5EA26E01C1DDA0 /* KeychainService.swift */,
 				EA85018741AA6759EA4673CE /* LLMPostProcessor.swift */,
+				1E22DEAA1714DE9E101D5C0D /* LLMPostProcessorError.swift */,
 				5DE28518E01082E1EF26C541 /* LLMSettings.swift */,
 				F9122528F45442768623E1E9 /* LLMSettingsPromptMigration.swift */,
 				A4901A0952A8BEE627C73C1B /* LLMSettingsStore.swift */,
@@ -1703,6 +1709,7 @@
 				91225518D983BB73C4B66CCE /* AppSupportDirectory.swift in Sources */,
 				4EDAFF9D93C588083E235E66 /* AppVersion.swift in Sources */,
 				084CFC3D74DA86A8CC8F7FDF /* AppleFoundationModelsPostProcessor.swift in Sources */,
+				D1C565E1C24DB4DC053631CA /* AppleMagicFormatPrompt.swift in Sources */,
 				3151668534725B6DC98F82E7 /* AppleMeetingSummaryModel.swift in Sources */,
 				D9596E4A242074ACA9AFDD0E /* AppleSpeechTranscriptionService.swift in Sources */,
 				760FB4D8C4D99B14685BCED5 /* AudioCaptureDrivers.swift in Sources */,
@@ -1763,6 +1770,7 @@
 				6329C02CD614904D6633427B /* KeychainItem.swift in Sources */,
 				B41367E69D55F36D6503ACC9 /* KeychainService.swift in Sources */,
 				F51AB85283295FEEB0FA0866 /* LLMPostProcessor.swift in Sources */,
+				2A1D9EBAD71401D9484EB7F4 /* LLMPostProcessorError.swift in Sources */,
 				14ABF89F63C4BD2E9C27D242 /* LLMSettings.swift in Sources */,
 				6E6B2AB2F9AD0CE1A728E64A /* LLMSettingsPromptMigration.swift in Sources */,
 				1F59D9C535E11C6DFEA551AD /* LLMSettingsStore.swift in Sources */,

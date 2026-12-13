@@ -1,6 +1,6 @@
 import Foundation
 
-enum MagicFormatOutputSanitizer {
+nonisolated enum MagicFormatOutputSanitizer {
     static func sanitize(_ raw: String) -> String {
         raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -51,12 +51,22 @@ enum MagicFormatOutputSanitizer {
     }
 }
 
-struct MagicFormatGenerationRequest {
+/// Wall-clock budget for one uncapped generation: the configured floor plus one
+/// second per 80 input characters (~20 tokens, a slow Mac's decode rate), so a
+/// legitimate long polish finishes and a runaway is still bounded near twice
+/// the legitimate decode. Timing out falls back to the untouched input.
+nonisolated enum MagicFormatGenerationBudget {
+    static func timeoutSeconds(floor: Double, inputCharacterCount: Int) -> Double {
+        floor + Double(inputCharacterCount) / 80
+    }
+}
+
+nonisolated struct MagicFormatGenerationRequest {
     let instructions: String
     let prompt: String
 }
 
-enum MagicFormatPipeline {
+nonisolated enum MagicFormatPipeline {
     static func polish(
         text: String,
         systemPrompt: String,
@@ -161,7 +171,7 @@ enum MagicFormatPipeline {
     }
 }
 
-enum MagicFormatFormattingIntent: Equatable {
+nonisolated enum MagicFormatFormattingIntent: Equatable {
     case singleLine
     case multilineList
     case multilineListWithLeadIn
@@ -176,7 +186,7 @@ enum MagicFormatFormattingIntent: Equatable {
     }
 }
 
-enum MagicFormatFormattingIntentDetector {
+nonisolated enum MagicFormatFormattingIntentDetector {
     static func detect(in input: String) -> MagicFormatFormattingIntent {
         let lowercased = input.lowercased()
         if hasLikelyItemListLeadIn(for: lowercased) {
@@ -275,7 +285,7 @@ enum MagicFormatFormattingIntentDetector {
     }
 }
 
-enum MagicFormatPromptComposer {
+nonisolated enum MagicFormatPromptComposer {
     static func makeInstructions(
         systemPrompt: String,
         keywords: [String],
