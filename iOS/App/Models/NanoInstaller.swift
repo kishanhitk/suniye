@@ -1,6 +1,7 @@
 import CoreML
 import Foundation
 import Network
+import SuniyeAnalytics
 import os
 
 /// Downloads the Core ML Nano release into the shared container, checks each file against the
@@ -30,10 +31,12 @@ final class NanoInstaller {
         case install
     }
 
-    static let sessionIdentifier = "dev.suniye.ios.nano"
-    private nonisolated static let log = Logger(subsystem: "dev.suniye.ios", category: "nano-install")
+    static let sessionIdentifier = "\(BuildIdentity.appBundleIdentifier).nano"
+    private nonisolated static let log = Logger(category: "nano-install")
 
-    private(set) var state: State
+    private(set) var state: State {
+        didSet { reportOutcome() }
+    }
 
     private enum FileState: Equatable {
         case missing
@@ -43,6 +46,7 @@ final class NanoInstaller {
 
     private let release = NanoRelease.current
     private let store: NanoStore
+    @ObservationIgnored private let analytics: any Analytics
     @ObservationIgnored private var session: URLSession?
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var pause: Pause?
@@ -52,8 +56,9 @@ final class NanoInstaller {
     /// The session gave all of its events before the wake that they belong to asked for them.
     @ObservationIgnored private var eventsFinished = false
 
-    init(store: NanoStore) {
+    init(store: NanoStore, analytics: any Analytics) {
         self.store = store
+        self.analytics = analytics
         state = store.isReady(release) ? .ready : .downloading(0)
         files = filesOnDisk()
         network.pathUpdateHandler = { @Sendable [weak self] path in
@@ -103,6 +108,7 @@ final class NanoInstaller {
             }
         }
         if files.allSatisfy({ $0 == .stored }) {
+            reportStart()
             await prepare()
             return
         }
@@ -111,12 +117,16 @@ final class NanoInstaller {
             state = .failed(.storage(shortfall))
             return
         }
-        for index in files.indices where files[index] == .missing {
+        let missing = files.indices.filter { files[$0] == .missing }
+        for index in missing {
             let task = resumeData(for: index).map(session.downloadTask(withResumeData:))
                 ?? session.downloadTask(with: release.url.appending(path: release.files[index].path))
             task.taskDescription = release.taskDescription(of: index)
             files[index] = .downloading(task: task.taskIdentifier, bytes: 0)
             task.resume()
+        }
+        if !missing.isEmpty {
+            reportStart()
         }
         showProgress()
     }
@@ -163,6 +173,7 @@ final class NanoInstaller {
                 Task { await prepare() }
             } else {
                 showProgress()
+                reportOutcome()
             }
         case .failed(let index, let task, let resumeData):
             keep(resumeData, for: index)
@@ -176,6 +187,42 @@ final class NanoInstaller {
             eventWaiters = []
             waiters.forEach { $0.resume() }
         }
+    }
+
+    private static let downloadStartedKey = "nanoDownloadStarted"
+
+    /// When the download that the next outcome event reports began. The app defaults keep it,
+    /// because a download goes on after iOS ends the process that started it.
+    private var downloadStarted: Date? {
+        get { UserDefaults.standard.object(forKey: Self.downloadStartedKey) as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: Self.downloadStartedKey) }
+    }
+
+    /// Sends `started` when no download is open: the first download, or a retry after an outcome
+    /// ended the download before it.
+    private func reportStart() {
+        guard downloadStarted == nil else { return }
+        downloadStarted = .now
+        analytics.track(.modelDownload(kind: .asr, model: .nanoModel, outcome: .started, durationMs: nil))
+    }
+
+    /// One outcome event for each download that sent `started`, when that download ends: the
+    /// release is ready, or it failed and no file still downloads. A failure before any download
+    /// began, such as too little storage, sends none: `start()` meets it again each time the app
+    /// comes to the front.
+    private func reportOutcome() {
+        let outcome: ModelDownloadOutcome
+        switch state {
+        case .failed:
+            guard !files.contains(where: { if case .downloading = $0 { true } else { false } }) else { return }
+            outcome = .failed
+        case .ready: outcome = .completed
+        case .downloading, .paused, .preparing: return
+        }
+        guard let started = downloadStarted else { return }
+        downloadStarted = nil
+        let duration = Int(Date.now.timeIntervalSince(started) * 1000)
+        analytics.track(.modelDownload(kind: .asr, model: .nanoModel, outcome: outcome, durationMs: duration))
     }
 
     private func networkChanged(_ pause: Pause?) {
@@ -387,7 +434,7 @@ private nonisolated final class NanoDownloadDelegate: NSObject, URLSessionDownlo
         case finishedEvents
     }
 
-    private static let log = Logger(subsystem: "dev.suniye.ios", category: "nano-install")
+    private static let log = Logger(category: "nano-install")
 
     private let release: NanoRelease
     private let folder: URL

@@ -12,7 +12,9 @@ import Foundation
 public final class EventQueue: @unchecked Sendable {
     private enum Limits {
         static let maxEvents = 5_000
-        static let maxAgeSeconds: TimeInterval = 7 * 24 * 60 * 60
+        /// Measured from the event's time. An iPhone keyboard's events reach the queue only when
+        /// the app next opens, which can be weeks later.
+        static let maxAgeSeconds: TimeInterval = 30 * 24 * 60 * 60
     }
 
     private let fileURL: URL
@@ -42,11 +44,17 @@ public final class EventQueue: @unchecked Sendable {
     }
 
     public func append(_ event: EncodedEvent, now: Date = Date()) {
+        append(contentsOf: [event], now: now)
+    }
+
+    /// Adds the events in order, with one write to disk.
+    public func append(contentsOf events: [EncodedEvent], now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        guard let line = try? encoder.encode(event) else { return }
-        appendLineLocked(line)
-        cachedCount += 1
+        let lines = events.compactMap { try? encoder.encode($0) }
+        guard !lines.isEmpty else { return }
+        appendLinesLocked(lines)
+        cachedCount += lines.count
         if cachedCount > Limits.maxEvents + pruneMargin {
             pruneLocked(now: now)
         }
@@ -95,9 +103,12 @@ public final class EventQueue: @unchecked Sendable {
 
     // MARK: - Locked helpers (caller holds `lock`)
 
-    private func appendLineLocked(_ line: Data) {
-        var blob = line
-        blob.append(UInt8(ascii: "\n"))
+    private func appendLinesLocked(_ lines: [Data]) {
+        var blob = Data()
+        for line in lines {
+            blob.append(line)
+            blob.append(UInt8(ascii: "\n"))
+        }
         if let handle = try? FileHandle(forWritingTo: fileURL) {
             defer { try? handle.close() }
             _ = try? handle.seekToEnd()

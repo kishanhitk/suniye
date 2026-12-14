@@ -11,7 +11,7 @@ final class AppNano: NanoDecoding {
         case failed
     }
 
-    private static let log = Logger(subsystem: "dev.suniye.ios", category: "nano")
+    private static let log = Logger(category: "nano")
     private let store: NanoStore
     private let release = NanoRelease.current
     private let worker = NanoWorker()

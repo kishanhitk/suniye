@@ -1,4 +1,5 @@
 import Foundation
+import SuniyeAnalytics
 
 nonisolated enum LLMPostProcessorError: LocalizedError {
     case invalidConfiguration(String)
@@ -57,6 +58,21 @@ nonisolated enum LLMPostProcessorError: LocalizedError {
             return "output_truncated"
         case .network:
             return "network"
+        }
+    }
+}
+
+extension CleanupFallbackReason {
+    init(_ error: LLMPostProcessorError) {
+        switch error {
+        case .invalidConfiguration: self = .invalidConfig
+        case .timeout: self = .timeout
+        case .unauthorized: self = .unauthorized
+        case .provider: self = .providerError
+        case .malformedResponse: self = .malformedResponse
+        case .emptyOutput: self = .emptyOutput
+        case .outputTruncated: self = .outputTruncated
+        case .network: self = .network
         }
     }
 }

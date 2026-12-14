@@ -111,7 +111,7 @@ struct RecorderView: View {
             EmptyView()
         case .failed:
             Button {
-                Task { await dictation.start() }
+                Task { await dictation.start(for: .keyboard) }
             } label: {
                 plateButtonLabel("Try again")
             }
