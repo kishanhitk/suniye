@@ -6,15 +6,15 @@ import SwiftUI
 /// The app's analytics client. It also sends the keyboard's events.
 enum AppAnalytics {
     /// Starts the client, and tells whether the app runs for the first time: it has no analytics
-    /// settings yet, and setup has not finished. A `NoopAnalytics` and nil when the build has no
-    /// endpoint or no App Group.
-    static func start(setupFinished: Bool) -> (analytics: any Analytics, firstLaunch: Bool?) {
+    /// settings yet, and setup has not finished. A `NoopAnalytics` when the build has no endpoint or
+    /// no App Group.
+    static func start(setupFinished: Bool) -> (analytics: any Analytics, firstLaunch: Bool) {
         guard
             let raw = Bundle.main.object(forInfoDictionaryKey: "SuniyeAnalyticsEndpointURL") as? String,
             let endpoint = URL(string: raw),
             let store = AnalyticsStorage.store
         else {
-            return (NoopAnalytics(), nil)
+            return (NoopAnalytics(), false)
         }
         let firstLaunch = store.peek() == nil && !setupFinished
         let info = Bundle.main.infoDictionary

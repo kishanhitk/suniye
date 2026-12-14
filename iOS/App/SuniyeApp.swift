@@ -19,8 +19,7 @@ struct SuniyeApp: App {
 /// What the app's screens share. Built once, at launch.
 final class AppModel {
     let analytics: any Analytics
-    /// Whether the app runs for the first time, until `recordLaunch()` sends it. Nil in a build
-    /// without analytics.
+    /// Whether the app runs for the first time. Nil after `recordLaunch()` sent it.
     private var firstLaunch: Bool?
     let library = TranscriptLibrary()
     let speech = SpeechAssets()
