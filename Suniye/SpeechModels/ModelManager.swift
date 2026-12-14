@@ -351,6 +351,7 @@ final class ModelManager {
                         tracker: tracker
                     )
                 } catch {
+                    Self.logFailure(error, host: file.remoteURL, file: file.destinationRelativePath)
                     guard !file.fallbackParts.isEmpty, Self.isHostFailure(error) else {
                         throw error
                     }
@@ -360,10 +361,43 @@ final class ModelManager {
                 }
             }
             if useFallbackHost {
-                try await Self.downloadParts(of: file, to: destinationURL, configuration: urlSessionConfiguration, tracker: tracker)
+                try await downloadFromFallbackHost(file, to: destinationURL, tracker: tracker)
             }
             tracker.finishFile(bytes: file.expectedSizeBytes)
         }
+    }
+
+    private func downloadFromFallbackHost(
+        _ file: ASRModelRemoteFile,
+        to destinationURL: URL,
+        tracker: DownloadProgressTracker
+    ) async throws {
+        do {
+            try await Self.downloadParts(of: file, to: destinationURL, configuration: urlSessionConfiguration, tracker: tracker)
+        } catch {
+            Self.logFailure(error, host: file.fallbackParts[0].url, file: file.destinationRelativePath)
+            throw error
+        }
+    }
+
+    /// Logs each failed file with its host. The error that reaches the caller does not
+    /// name the host of a network error, and a failure that the fallback host recovers
+    /// from does not reach the caller.
+    private static func logFailure(_ error: Error, host url: URL, file: String) {
+        let detail: String
+        switch error {
+        case is CancellationError:
+            return
+        case let urlError as URLError where urlError.code == .cancelled:
+            return
+        case let ModelError.httpStatus(status, responseHost):
+            detail = "status=\(status) responseHost=\(responseHost)"
+        case let urlError as URLError:
+            detail = "urlError=\(urlError.code.rawValue)"
+        default:
+            detail = "error=\(error.localizedDescription)"
+        }
+        AppLogger.shared.log(.warning, "model file download failed host=\(url.host() ?? url.absoluteString) file=\(file) \(detail)")
     }
 
     @concurrent
