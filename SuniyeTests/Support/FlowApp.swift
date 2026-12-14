@@ -43,19 +43,22 @@ final class FlowApp {
     private(set) var appState: AppState!
     private let appSupport: URL
     private let speech: Speech
+    private let modelCatalog: [ASRModelCatalogEntry]
 
     init(
         _ testCase: XCTestCase,
         speech: Speech = .stub,
         general: GeneralSettings = GeneralSettings(onboardingProgress: .finished),
         chosenModelInstalled: Bool = true,
-        llm: LLMSettings = LLMSettings()
+        llm: LLMSettings = LLMSettings(),
+        modelCatalog: [ASRModelCatalogEntry] = ASRModelCatalog.entries
     ) throws {
         let suiteName = "suniye-flow-\(UUID().uuidString)"
         root = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
         defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         appSupport = root.appendingPathComponent("Application Support", isDirectory: true)
         self.speech = speech
+        self.modelCatalog = modelCatalog
         testCase.addTeardownBlock { [root] in
             UserDefaults().removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: root)
@@ -63,7 +66,7 @@ final class FlowApp {
 
         try installParakeet(linkingTheRealModel: speech == .parakeet)
         if general.selectedASRModelID != .parakeetV3, chosenModelInstalled {
-            try installEmptyFiles(of: ASRModelCatalog.entry(for: general.selectedASRModelID))
+            try installEmptyFiles(of: catalogEntry(for: general.selectedASRModelID))
         }
         GeneralSettingsStore(userDefaults: defaults).save(general)
         LLMSettingsStore(userDefaults: defaults).save(llm)
@@ -75,7 +78,11 @@ final class FlowApp {
         let engine: TranscriptionServiceProtocol = speech == .parakeet ? RoutingTranscriptionService() : stubEngine
         let llmRoot = appSupport.appendingPathComponent("llm", isDirectory: true)
         appState = AppState(
-            modelManager: ModelManager(applicationSupportDirectory: appSupport, urlSessionConfiguration: StubURLProtocol.sessionConfiguration()),
+            modelManager: ModelManager(
+                applicationSupportDirectory: appSupport,
+                urlSessionConfiguration: StubURLProtocol.sessionConfiguration(),
+                entries: modelCatalog
+            ),
             transcriptionService: engine,
             audioCaptureService: microphone,
             textInsertionService: focusedApp.insertionService,
@@ -160,6 +167,15 @@ final class FlowApp {
             }
             try FileManager.default.createSymbolicLink(at: directory.appendingPathComponent(path), withDestinationURL: source)
         }
+    }
+
+    /// Where the app installs a model's files.
+    func modelDirectory(for modelID: ASRModelID) throws -> URL {
+        Self.modelDirectory(try catalogEntry(for: modelID), in: appSupport)
+    }
+
+    private func catalogEntry(for modelID: ASRModelID) throws -> ASRModelCatalogEntry {
+        try XCTUnwrap(modelCatalog.first { $0.id == modelID })
     }
 
     /// Enough for the app to count the model as installed; the scripted engine never reads the files.

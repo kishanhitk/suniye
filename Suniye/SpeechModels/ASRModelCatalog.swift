@@ -89,18 +89,36 @@ enum ASRModelBadge: String, Codable, Hashable {
     case multilingual = "Multilingual"
 }
 
+/// One piece of a model file on the fallback host. A GitHub release file can be at
+/// most 2 GiB, so a larger file is split into parts that join in order.
+struct ASRModelFilePart: Equatable {
+    let url: URL
+    let sizeBytes: Int64
+    let sha256: String
+}
+
 struct ASRModelRemoteFile: Equatable {
     let remoteURL: URL
     let destinationRelativePath: String
-    let expectedSizeBytes: Int64?
-    /// Lowercase hex SHA-256 the downloaded file must match; `nil` skips the check.
-    let sha256: String?
+    let expectedSizeBytes: Int64
+    /// Lowercase hex SHA-256 the downloaded file must match.
+    let sha256: String
+    /// The same file on a second host, for networks that block the host of `remoteURL`.
+    /// Empty when the file has no second host.
+    let fallbackParts: [ASRModelFilePart]
 
-    init(remoteURL: URL, destinationRelativePath: String, expectedSizeBytes: Int64?, sha256: String? = nil) {
+    init(
+        remoteURL: URL,
+        destinationRelativePath: String,
+        expectedSizeBytes: Int64,
+        sha256: String,
+        fallbackParts: [ASRModelFilePart] = []
+    ) {
         self.remoteURL = remoteURL
         self.destinationRelativePath = destinationRelativePath
         self.expectedSizeBytes = expectedSizeBytes
         self.sha256 = sha256
+        self.fallbackParts = fallbackParts
     }
 }
 
@@ -217,13 +235,6 @@ enum ASRModelCatalog {
         .cohereTranscribe2Nano,
         .cohereTranscribe2
     ]
-
-    /// Catalog entries usable on the current device. Entries the device can't run
-    /// (Apple SpeechTranscriber before macOS 26, Qwen3-ASR on Intel) are filtered
-    /// out, which cascades through installed-model discovery, fallback, and the UI.
-    static var availableEntries: [ASRModelCatalogEntry] {
-        entries.filter(\.isAvailableOnThisDevice)
-    }
 
     static let entries: [ASRModelCatalogEntry] = [
         ASRModelCatalogEntry(
@@ -515,9 +526,18 @@ enum ASRModelCatalog {
         qualityLabel: "Highest",
         estimatedSizeBytes: 2_200_751_272,
         files: [
-            suniyeModelsFile(cohereTranscribe2GPUFiles, "index.json", bytes: 176_715, sha256: "b22d92c6a1ead450c4023e902a03ebbe71a86d80ff8f600fdd2bacc9ebe0f8db"),
-            suniyeModelsFile(cohereTranscribe2GPUFiles, "vocab.json", bytes: 170_589, sha256: "71fdbd5e26b07d5310d59ab46e3dda6e2bc9f143e9ed21a4c47b14ab1604517e"),
-            suniyeModelsFile(cohereTranscribe2GPUFiles, "weights.bin", bytes: 2_200_403_968, sha256: "d41b964af96ea417d3314201cd0508470ccbb2113db6c526f87b5526dabb8ea8")
+            gpuFile(cohereTranscribe2GPURelease, "index.json", bytes: 176_715, sha256: "b22d92c6a1ead450c4023e902a03ebbe71a86d80ff8f600fdd2bacc9ebe0f8db"),
+            gpuFile(cohereTranscribe2GPURelease, "vocab.json", bytes: 170_589, sha256: "71fdbd5e26b07d5310d59ab46e3dda6e2bc9f143e9ed21a4c47b14ab1604517e"),
+            gpuFile(
+                cohereTranscribe2GPURelease,
+                "weights.bin",
+                bytes: 2_200_403_968,
+                sha256: "d41b964af96ea417d3314201cd0508470ccbb2113db6c526f87b5526dabb8ea8",
+                githubParts: [
+                    githubPart(cohereTranscribe2GPURelease, "weights.bin.part0", bytes: 1_100_201_984, sha256: "92d0943e8f1e16cf383b891636c0364878cd1a4daf5ce8e0db8bd852ce617501"),
+                    githubPart(cohereTranscribe2GPURelease, "weights.bin.part1", bytes: 1_100_201_984, sha256: "667a913ce18865357d7d5d08ecfba2ec3a3e6457edd1d08d77cb2d34fd4292cd")
+                ]
+            )
         ],
         directoryName: "cohere-transcribe-2.0-metal-q8",
         manifest: cohereMetalManifest
@@ -533,9 +553,9 @@ enum ASRModelCatalog {
         qualityLabel: "Best",
         estimatedSizeBytes: 513_722_007,
         files: [
-            suniyeModelsFile(cohereTranscribe2NanoGPUFiles, "index.json", bytes: 93_242, sha256: "4c2ceed56c5cab0450c5d59cef5cd7e1a35548027b1ea4a29993f41ffb3fca70"),
-            suniyeModelsFile(cohereTranscribe2NanoGPUFiles, "vocab.json", bytes: 170_589, sha256: "71fdbd5e26b07d5310d59ab46e3dda6e2bc9f143e9ed21a4c47b14ab1604517e"),
-            suniyeModelsFile(cohereTranscribe2NanoGPUFiles, "weights.bin", bytes: 513_458_176, sha256: "0d252be1eeaaeaea032457023511e88ed053184cd8dd44a7c508f72a9303a018")
+            gpuFile(cohereTranscribe2NanoGPURelease, "index.json", bytes: 93_242, sha256: "4c2ceed56c5cab0450c5d59cef5cd7e1a35548027b1ea4a29993f41ffb3fca70"),
+            gpuFile(cohereTranscribe2NanoGPURelease, "vocab.json", bytes: 170_589, sha256: "71fdbd5e26b07d5310d59ab46e3dda6e2bc9f143e9ed21a4c47b14ab1604517e"),
+            gpuFile(cohereTranscribe2NanoGPURelease, "weights.bin", bytes: 513_458_176, sha256: "0d252be1eeaaeaea032457023511e88ed053184cd8dd44a7c508f72a9303a018")
         ],
         directoryName: "cohere-transcribe-2.0-nano-metal-q8",
         manifest: cohereMetalManifest
@@ -549,22 +569,52 @@ enum ASRModelCatalog {
         sidecars: ["index.json"]
     )
 
+    private static let suniyeModelsReleases = URL(string: "https://github.com/kishanhitk/suniye-models/releases/download")!
+    private static let suniyeModelsBucket = URL(string: "https://models.suniye.app")!
+
     /// Suniye's int8 ONNX conversions of the Cohere Transcribe 2 checkpoints
     /// (scripts/cohere_transcribe_export). A GitHub release never changes, so the
     /// files behind the hashes cannot move under us.
-    private static let cohereTranscribe2Files = URL(string: "https://github.com/kishanhitk/suniye-models/releases/download/cohere-transcribe-2.0-int8-48365bd7-r1")!
-    private static let cohereTranscribe2NanoFiles = URL(string: "https://github.com/kishanhitk/suniye-models/releases/download/cohere-transcribe-2.0-nano-int8-5c711e69-r1")!
+    private static let cohereTranscribe2Files = suniyeModelsReleases.appendingPathComponent("cohere-transcribe-2.0-int8-48365bd7-r1")
+    private static let cohereTranscribe2NanoFiles = suniyeModelsReleases.appendingPathComponent("cohere-transcribe-2.0-nano-int8-5c711e69-r1")
     /// Suniye's cohere-metal exports (8-bit encoder and decoder) of the same
-    /// checkpoints. The bucket locks every object, so the files behind the hashes
-    /// cannot move under us.
-    private static let cohereTranscribe2GPUFiles = URL(string: "https://models.suniye.app/cohere-transcribe-2.0-metal-q8-48365bd7-r1")!
-    private static let cohereTranscribe2NanoGPUFiles = URL(string: "https://models.suniye.app/cohere-transcribe-2.0-nano-metal-q8-5c711e69-r1")!
+    /// checkpoints. The bucket locks every object and a GitHub release never changes,
+    /// so the files behind the hashes cannot move under us. Each release name is the
+    /// same on both hosts.
+    private static let cohereTranscribe2GPURelease = "cohere-transcribe-2.0-metal-q8-48365bd7-r1"
+    private static let cohereTranscribe2NanoGPURelease = "cohere-transcribe-2.0-nano-metal-q8-5c711e69-r1"
 
     private static func suniyeModelsFile(_ release: URL, _ name: String, bytes: Int64, sha256: String) -> ASRModelRemoteFile {
         ASRModelRemoteFile(
             remoteURL: release.appendingPathComponent(name),
             destinationRelativePath: name,
             expectedSizeBytes: bytes,
+            sha256: sha256
+        )
+    }
+
+    /// A GPU model file from the bucket, with GitHub as the fallback host. `githubParts`
+    /// is needed only when GitHub holds the file as more than one part.
+    private static func gpuFile(
+        _ release: String,
+        _ name: String,
+        bytes: Int64,
+        sha256: String,
+        githubParts: [ASRModelFilePart]? = nil
+    ) -> ASRModelRemoteFile {
+        ASRModelRemoteFile(
+            remoteURL: suniyeModelsBucket.appendingPathComponent(release).appendingPathComponent(name),
+            destinationRelativePath: name,
+            expectedSizeBytes: bytes,
+            sha256: sha256,
+            fallbackParts: githubParts ?? [githubPart(release, name, bytes: bytes, sha256: sha256)]
+        )
+    }
+
+    private static func githubPart(_ release: String, _ name: String, bytes: Int64, sha256: String) -> ASRModelFilePart {
+        ASRModelFilePart(
+            url: suniyeModelsReleases.appendingPathComponent(release).appendingPathComponent(name),
+            sizeBytes: bytes,
             sha256: sha256
         )
     }
