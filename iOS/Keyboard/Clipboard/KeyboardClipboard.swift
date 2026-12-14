@@ -46,8 +46,10 @@ final class KeyboardClipboard {
         watch = nil
     }
 
-    /// The user opened the clipboard, so a new copy is read now, even if iOS asks first.
+    /// The user opened the clipboard, so a new copy is read now, even if iOS asks first. The
+    /// reload drops the clips that expired while the keyboard showed.
     func opened() {
+        update()
         opensPending = true
         Task { await check() }
     }

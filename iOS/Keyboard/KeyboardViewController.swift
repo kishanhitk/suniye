@@ -375,9 +375,9 @@ final class KeyboardViewController: UIInputViewController {
 
     private func showClipboard() {
         guard let clipboard else { return }
+        clipboard.opened()
         clipboardPanel.show(clipboard.history)
         keyboard.showClipboard(clipboardPanel)
-        clipboard.opened()
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
     }
 
