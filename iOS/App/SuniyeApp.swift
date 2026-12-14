@@ -29,7 +29,7 @@ final class AppModel {
         DarwinSignal.listen()
         let store = NanoStore()
         if store == nil {
-            Logger(subsystem: "dev.suniye.ios", category: "nano-install").error("No App Group container, so Nano does not download")
+            Logger(category: "nano-install").error("No App Group container, so Nano does not download")
         }
         installer = store.map(NanoInstaller.init)
         dictation = AppDictation(library: library, speech: speech, nano: store.map(AppNano.init))

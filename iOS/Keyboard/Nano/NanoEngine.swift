@@ -22,7 +22,7 @@ final class NanoEngine: NanoDecoding {
 
     private(set) var phase = Phase.absent
 
-    private static let log = Logger(subsystem: "dev.suniye.ios.keyboard", category: "nano")
+    private static let log = Logger(category: "nano")
     /// Free memory that a load needs: the first Neural Engine compile holds the most, and the
     /// keyboard must stay usable at that peak.
     private static let loadNeed = 50 << 20
