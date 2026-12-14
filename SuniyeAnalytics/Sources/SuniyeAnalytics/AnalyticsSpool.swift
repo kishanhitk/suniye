@@ -77,13 +77,22 @@ public final class SpoolingAnalytics: @unchecked Sendable {
     private let spool: AnalyticsSpool
     private let store: AnalyticsSettingsStore
     private let isDebug: Bool
+    private let write: @Sendable (@escaping @Sendable () -> Void) -> Void
     private let lock = NSLock()
     private var session = AnalyticsSession(now: Date())
 
-    public init(spool: AnalyticsSpool, store: AnalyticsSettingsStore, isDebug: Bool) {
+    /// `write` runs each spool write, for example inside work that iOS lets finish before it
+    /// suspends an extension. The default runs the write at once.
+    public init(
+        spool: AnalyticsSpool,
+        store: AnalyticsSettingsStore,
+        isDebug: Bool,
+        write: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void = { $0() }
+    ) {
         self.spool = spool
         self.store = store
         self.isDebug = isDebug
+        self.write = write
     }
 
     /// Records the event. Does nothing when sharing is off, in a debug build, or when the server
@@ -94,35 +103,6 @@ public final class SpoolingAnalytics: @unchecked Sendable {
         lock.lock()
         let encoded = session.stamp(event, at: Date())
         lock.unlock()
-        #if os(macOS)
-        spool.append(encoded)
-        #else
-        // A keyboard records its last events as iOS suspends it, and iOS ends a suspended process
-        // that holds a lock on a file in a shared container.
-        let write = ExpiringWrite()
-        ProcessInfo.processInfo.performExpiringActivity(withReason: "Record an analytics event") { [spool] expired in
-            write.run(expired: expired) { spool.append(encoded) }
-        }
-        #endif
+        write { [spool] in spool.append(encoded) }
     }
 }
-
-#if !os(macOS)
-/// One write in an expiring activity. Before iOS suspends the process, it calls the activity's
-/// block again with `expired` true. That call waits for a write that runs, and stops a write that
-/// has not started.
-private final class ExpiringWrite: @unchecked Sendable {
-    private let lock = NSLock()
-    private var expired = false
-
-    func run(expired: Bool, _ write: () -> Void) {
-        lock.lock()
-        defer { lock.unlock() }
-        if expired {
-            self.expired = true
-        } else if !self.expired {
-            write()
-        }
-    }
-}
-#endif
