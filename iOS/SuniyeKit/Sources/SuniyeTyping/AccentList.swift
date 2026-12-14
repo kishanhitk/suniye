@@ -1,6 +1,6 @@
 /// The characters a key offers on a long press, as Apple's keyboard files list them.
 public struct AccentList: Equatable, Sendable {
-    /// The key's own character first, then the others in Apple's order.
+    /// The character over the key first (the key's own, or a top-row digit), then the others in Apple's order.
     public let characters: [String]
     /// The others go to the left of the key when they fit there.
     public let opensLeft: Bool
@@ -10,6 +10,12 @@ public struct AccentList: Equatable, Sendable {
         let others = strings.split(separator: " ").map(String.init).filter { $0 != key }
         characters = [key] + others
         opensLeft = direction.hasSuffix("left")
+    }
+
+    /// A top-row key's list: its digit over the key, then `list`, or only the key when it has no list.
+    public init(digit: String, key: String, list: AccentList?) {
+        characters = [digit] + (list?.characters ?? [key])
+        opensLeft = list?.opensLeft ?? false
     }
 
     /// iOS 26.4's US English lists: Apple's English and US keyboard files, and UIKit's file for

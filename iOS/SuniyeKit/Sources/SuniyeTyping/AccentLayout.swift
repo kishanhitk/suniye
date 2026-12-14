@@ -1,7 +1,7 @@
 /// Where a long-press panel goes and which character each cell shows, as Apple's keyboard
 /// arranges them.
 ///
-/// The key's own character sits over the key and the others follow the list's direction.
+/// The list's first character sits over the key and the others follow the list's direction.
 /// When the panel must move more than half a cell to stay on screen, the key's character
 /// takes the cell over the key and the others alternate right and left of it, starting on
 /// the right. When one side is full, the rest go to the other side.
@@ -15,7 +15,7 @@ public struct AccentLayout: Equatable, Sendable {
     public let cellWidth: Double
     /// The characters from left to right.
     public let characters: [String]
-    /// Where the key's own character is in `characters`.
+    /// Where the character over the key is in `characters`.
     public let baseIndex: Int
 
     public var width: Double { cellWidth * Double(characters.count) + 2 * Self.padding }

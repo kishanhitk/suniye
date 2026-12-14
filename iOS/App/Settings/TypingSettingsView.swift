@@ -7,6 +7,7 @@ struct TypingSettingsView: View {
             Section {
                 SettingToggle("Character preview", .characterPreview)
                 SettingToggle("Haptic feedback", .keyHaptics)
+                SettingToggle("Long-press for numbers", .topRowNumbers)
             }
             Section {
                 SettingToggle("Auto-capitalization", .autoCapitalization)
