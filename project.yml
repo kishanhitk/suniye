@@ -96,6 +96,7 @@ targetTemplates:
       - path: Suniye/MagicFormat/LLMPostProcessorError.swift
       - path: Suniye/MagicFormat/MagicFormatOutputPolicy.swift
       - path: Suniye/MagicFormat/MagicFormatParagraphBreaks.swift
+      - path: Suniye/Shared/DictationWordCount.swift
       - path: Suniye/Shared/Timeout.swift
 
 targets:

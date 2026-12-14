@@ -57,7 +57,7 @@ struct DictationRecord {
     func completed(_ text: String) -> AnalyticsEvent {
         let nano = appleReason == nil
         return .dictationCompleted(DictationMetrics(
-            wordCount: Self.words(in: text),
+            wordCount: text.dictationWordCount,
             charCount: text.count,
             audioDurationMs: Self.milliseconds(from: started, to: stopped) ?? 0,
             source: source,
@@ -77,14 +77,6 @@ struct DictationRecord {
                 endToEndMs: Self.milliseconds(from: stopped, to: .now)
             )
         ))
-    }
-
-    private static func words(in text: String) -> Int {
-        var count = 0
-        text.enumerateSubstrings(in: text.startIndex..., options: [.byWords, .localized]) { _, _, _, _ in
-            count += 1
-        }
-        return count
     }
 
     private static func milliseconds(from start: ContinuousClock.Instant?, to end: ContinuousClock.Instant?) -> Int? {
