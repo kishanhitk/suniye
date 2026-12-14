@@ -2440,7 +2440,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = iOS/Keyboard/SuniyeKeyboard.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				INFOPLIST_FILE = iOS/Keyboard/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2448,7 +2448,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SUNIYE_IOS_BUNDLE_IDENTIFIER).keyboard";
 				PRODUCT_NAME = SuniyeKeyboard;
 				SDKROOT = iphoneos;
@@ -2555,14 +2555,14 @@
 				CODE_SIGN_ENTITLEMENTS = iOS/App/Suniye.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				INFOPLIST_FILE = iOS/App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
 				PRODUCT_MODULE_NAME = SuniyeMobile;
 				PRODUCT_NAME = Suniye;
@@ -2586,14 +2586,14 @@
 				CODE_SIGN_ENTITLEMENTS = iOS/App/Suniye.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				INFOPLIST_FILE = iOS/App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
 				PRODUCT_MODULE_NAME = SuniyeMobile;
 				PRODUCT_NAME = Suniye;
@@ -2697,7 +2697,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = iOS/Keyboard/SuniyeKeyboard.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				INFOPLIST_FILE = iOS/Keyboard/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2705,7 +2705,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1;
+				MARKETING_VERSION = 1.2;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SUNIYE_IOS_BUNDLE_IDENTIFIER).keyboard";
 				PRODUCT_NAME = SuniyeKeyboard;
 				SDKROOT = iphoneos;
