@@ -71,9 +71,7 @@ nonisolated struct ClipboardHistory: Codable, Equatable, Sendable {
             return
         }
         clips.append(Clip(id: UUID(), text: text, copied: date, keptSince: date))
-        // By keptSince, not by copy time, so that a clip that the user unpinned keeps its hour.
-        let extra = clips.filter { $0.pinned == nil }.sorted { $0.keptSince > $1.keptSince }.dropFirst(Self.maxRecent).map(\.id)
-        clips.removeAll { extra.contains($0.id) }
+        trimRecent()
     }
 
     mutating func pin(_ id: Clip.ID, at date: Date) {
@@ -85,6 +83,7 @@ nonisolated struct ClipboardHistory: Codable, Equatable, Sendable {
         guard let index = clips.firstIndex(where: { $0.id == id }), clips[index].pinned != nil else { return }
         clips[index].pinned = nil
         clips[index].keptSince = date
+        trimRecent()
     }
 
     mutating func delete(_ id: Clip.ID) {
@@ -102,5 +101,11 @@ nonisolated struct ClipboardHistory: Codable, Equatable, Sendable {
 
     mutating func removeExpired(now: Date) {
         clips.removeAll { $0.pinned == nil && now.timeIntervalSince($0.keptSince) >= Self.lifetime }
+    }
+
+    /// By keptSince, not by copy time, so that a clip that the user unpinned keeps its hour.
+    private mutating func trimRecent() {
+        let extra = clips.filter { $0.pinned == nil }.sorted { $0.keptSince > $1.keptSince }.dropFirst(Self.maxRecent).map(\.id)
+        clips.removeAll { extra.contains($0.id) }
     }
 }
