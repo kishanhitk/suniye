@@ -177,7 +177,7 @@ private struct WelcomeStep: View {
     }
 }
 
-/// The Mac welcome screen's line about anonymous stats, with a way to turn them off.
+/// The line about anonymous stats on the welcome screen, with a button that turns them off.
 private struct AnalyticsLine: View {
     @State private var shares = AnalyticsStorage.store?.isEnabled ?? true
     @AccessibilityFocusState private var lineFocused: Bool

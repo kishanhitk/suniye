@@ -12,8 +12,8 @@ import Foundation
 public struct DeviceProfile: Sendable, Equatable {
     public let osVersion: SafeLabel      // major.minor, e.g. "15.5"
     public let arch: SafeLabel           // "arm64" / "x86_64"
-    /// The hardware model, e.g. "mac153" or "iphone14-4". Sent as `mac_model`, the name of its
-    /// slot from before iOS.
+    /// The hardware model, e.g. "mac153" or "iphone14-4". Sent as `mac_model`, the key that the
+    /// ingest Worker reads.
     public let model: SafeLabel
     public let chip: SafeLabel?          // e.g. "apple-m3-pro"; nil on iOS, which does not name it
     public let ramGB: Int                // rounded to a memory size that the platform ships with
