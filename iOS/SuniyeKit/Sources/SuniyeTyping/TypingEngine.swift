@@ -44,7 +44,8 @@ public final class TypingEngine {
     private var addedSpace = false
     private var correction: (original: String, corrected: String)?
     /// The text before the cursor right after `insert(_:)`. The user did not type the word that
-    /// ends it, so autocorrection leaves that word.
+    /// ends it, so autocorrection leaves that word. A delete clears it, because the user can type
+    /// the same text again.
     private var insertedBefore: String?
     /// The text before the cursor after the engine's last edit. A different
     /// text in `contextDidChange` means the host app or the user changed it.
@@ -157,6 +158,7 @@ public final class TypingEngine {
         target.deleteBackward()
         lastKeyWasSpace = false
         addedSpace = false
+        insertedBefore = nil
         finishKey()
     }
 
@@ -168,6 +170,7 @@ public final class TypingEngine {
         }
         lastKeyWasSpace = false
         addedSpace = false
+        insertedBefore = nil
         finishKey()
     }
 
