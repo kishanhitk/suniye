@@ -58,6 +58,7 @@ private struct AppRoot: View {
     let model: AppModel
     @AppStorage(AppRoot.setupFinishedKey) private var setupFinished = false
     @Environment(\.scenePhase) private var scenePhase
+    @State private var clipboardChangeAtFront = 0
 
     var body: some View {
         Group {
@@ -81,6 +82,15 @@ private struct AppRoot: View {
         .task { await model.installer?.start() }
         .onReceive(NotificationCenter.default.publisher(for: DarwinSignal.transcriptsChanged.notification)) { _ in
             Task { await model.library.reload() }
+        }
+        .onChange(of: scenePhase, initial: true) { old, phase in
+            if phase == .active {
+                clipboardChangeAtFront = UIPasteboard.general.changeCount
+                AppCopies.appCameToFront()
+                Task { await ClipboardStore.removeExpired() }
+            } else if old == .active {
+                AppCopies.appLeftFront(changeAtFront: clipboardChangeAtFront)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, !model.recorder.isPresented {

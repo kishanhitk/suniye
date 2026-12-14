@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.analytics) private var analytics
     @AppStorage(.magicFormat) private var magicFormat: Bool
+    @AppStorage(.clipboardHistory) private var clipboardHistory: Bool
     @State private var sharesAnalytics = AnalyticsStorage.store?.isEnabled ?? true
     @State private var confirmsDeleteAll = false
 
@@ -16,6 +17,11 @@ struct SettingsView: View {
             Section {
                 NavigationLink("Typing") {
                     TypingSettingsView()
+                }
+                NavigationLink {
+                    ClipboardSettingsView()
+                } label: {
+                    LabeledContent("Clipboard history", value: clipboardHistory ? String(localized: "On") : String(localized: "Off"))
                 }
                 Button("Keyboard settings") { openURL(.settings) }
                 .foregroundStyle(.primary)

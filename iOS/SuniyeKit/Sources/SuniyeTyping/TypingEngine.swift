@@ -43,6 +43,10 @@ public final class TypingEngine {
     /// The engine put a space after a picked suggestion.
     private var addedSpace = false
     private var correction: (original: String, corrected: String)?
+    /// The text before the cursor right after `insert(_:)`. The user did not type the word that
+    /// ends it, so autocorrection leaves that word. A delete clears it, because the user can type
+    /// the same text again.
+    private var insertedBefore: String?
     /// The text before the cursor after the engine's last edit. A different
     /// text in `contextDidChange` means the host app or the user changed it.
     private var expectedBefore: String?
@@ -154,6 +158,7 @@ public final class TypingEngine {
         target.deleteBackward()
         lastKeyWasSpace = false
         addedSpace = false
+        insertedBefore = nil
         finishKey()
     }
 
@@ -165,6 +170,7 @@ public final class TypingEngine {
         }
         lastKeyWasSpace = false
         addedSpace = false
+        insertedBefore = nil
         finishKey()
     }
 
@@ -240,10 +246,11 @@ public final class TypingEngine {
         finishKey()
     }
 
-    /// Text from the emoji panel.
+    /// Text that the user picked in a panel. Autocorrection leaves its last word.
     public func insert(_ text: String) {
         correction = nil
         target.insert(text)
+        insertedBefore = target.textBeforeCursor
         lastKeyWasSpace = false
         addedSpace = false
         finishKey()
@@ -262,6 +269,7 @@ public final class TypingEngine {
         lastKeyWasSpace = false
         addedSpace = false
         correction = nil
+        insertedBefore = nil
     }
 
     private func refresh() {
@@ -319,10 +327,10 @@ public final class TypingEngine {
     }
 
     /// The word before the cursor, unless autocorrection must leave it: the cursor is
-    /// inside the word, or the word ends a hashtag, a handle, a path, an email address
-    /// or a domain name.
+    /// inside the word, the word ends a hashtag, a handle, a path, an email address
+    /// or a domain name, or it ends inserted text.
     private func correctableWord(_ before: String) -> String? {
-        guard traits.autocorrects, traits.kind == .text, !cursorInsideWord else { return nil }
+        guard traits.autocorrects, traits.kind == .text, !cursorInsideWord, before != insertedBefore else { return nil }
         let word = TextRules.currentWord(in: before)
         guard !word.isEmpty else { return nil }
         let tokenStart = before.dropLast(word.count).reversed().prefix { !$0.isWhitespace }

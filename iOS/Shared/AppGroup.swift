@@ -27,10 +27,12 @@ nonisolated enum SharedSetting: String, CaseIterable {
     case predictiveText
     /// Apple Intelligence corrects and formats each dictation before it goes in.
     case magicFormat
+    /// The keyboard keeps the text that the user copies.
+    case clipboardHistory
 
     var defaultValue: Bool {
         switch self {
-        case .magicFormat: false
+        case .magicFormat, .clipboardHistory: false
         case .characterPreview, .keyHaptics, .autoCapitalization, .autoCorrection, .enablesCapsLock,
              .smartPunctuation, .periodShortcut, .predictiveText: true
         }
