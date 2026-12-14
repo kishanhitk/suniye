@@ -95,6 +95,8 @@ final class KeyboardClipboard {
         let read = await ClipboardRead.read()
         let now = Date.now
         setChecked(read.change) { history in
+            // The user can turn history off while the read waits for the paste prompt.
+            guard SharedSetting.clipboardHistory.isOn else { return }
             if case .text(let text) = read.content {
                 history.add(text, at: now)
             }
