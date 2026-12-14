@@ -100,9 +100,9 @@ private struct AppRoot: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
+                // No send here. The first send waits for the timer or the background, so that Turn
+                // off on the first setup screen can still stop it.
                 model.recordLaunch()
-                // The keyboard's events wait in the spool for the app.
-                Task { await model.analytics.flush() }
             case .background:
                 let work = BackgroundWork(name: "Analytics")
                 Task {
