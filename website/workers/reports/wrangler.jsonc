@@ -14,6 +14,7 @@
   "name": "suniye-reports",
   "main": "src/index.ts",
   "compatibility_date": "2026-04-15",
-  "observability": { "enabled": true },
+  // Invocation logs keep the headers of each request, which include the client IP address.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "routes": [{ "pattern": "suniye.app/api/issue-reports*", "zone_name": "suniye.app" }]
 }

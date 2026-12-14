@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   handleIssueReportRequest,
   issueReportConfigFromEnv,
@@ -237,6 +237,35 @@ describe("issue report endpoint", () => {
     ]);
 
     expect(responses.map((response) => response.status).sort()).toEqual([415, 429]);
+  });
+
+  test("rate limit warning logs neither the client IP nor its key", async () => {
+    const store = new MemoryRateLimitStore();
+    const config = linearConfig({
+      rateLimit: {
+        store,
+        maxRequests: 1,
+        windowSeconds: 60,
+      },
+    });
+    await handleIssueReportRequest(makeRateLimitedProbeRequest("203.0.113.4", "Suniye/1.0"), config, failingFetch);
+    const [key] = store.values.keys();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const response = await handleIssueReportRequest(
+        makeRateLimitedProbeRequest("203.0.113.4", "Suniye/1.0"),
+        config,
+        failingFetch
+      );
+
+      expect(response.status).toBe(429);
+      expect(warn).toHaveBeenCalled();
+      const logged = Bun.inspect(warn.mock.calls);
+      expect(logged).not.toContain("203.0.113.4");
+      expect(logged).not.toContain(key);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("rejects malformed nested metadata as invalid payload", async () => {

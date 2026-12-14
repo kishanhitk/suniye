@@ -70,7 +70,7 @@ nonisolated enum RemoteDictation {
         setWaiting(nil)
     }
 
-    /// Nil when the App Group container is out of reach.
+    /// Nil when the build has no App Group.
     private static func file(_ name: String) -> URL? {
         AppGroup.container?.appending(path: "Library/Application Support/Remote/\(name).json")
     }

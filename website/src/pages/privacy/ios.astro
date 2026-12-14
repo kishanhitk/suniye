@@ -1,0 +1,60 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Navbar from "../../components/Navbar.astro";
+import Footer from "../../components/Footer.astro";
+import { emphasisToHtml } from "../../lib/content/privacy";
+import {
+  IPHONE_PRIVACY_META,
+  IPHONE_PRIVACY_HEADLINE,
+  IPHONE_PRIVACY_INTRO,
+  IPHONE_PRIVACY_SECTIONS,
+  IPHONE_PRIVACY_UPDATED,
+  KEPT_ON_IPHONE,
+  KEPT_ON_IPHONE_HEADING,
+} from "../../lib/content/iphonePrivacy";
+
+// On demand so `Accept: text/markdown` reaches the middleware (see index.astro).
+export const prerender = false;
+---
+
+<Layout title={IPHONE_PRIVACY_META.title} description={IPHONE_PRIVACY_META.description} canonicalPath="/privacy/ios">
+  <Navbar variant="subpage" />
+
+  <main class="mx-auto max-w-3xl px-6 pb-24 pt-28">
+    <h1 class="font-display text-3xl tracking-tight sm:text-4xl">{IPHONE_PRIVACY_HEADLINE}</h1>
+    <p class="mt-4 text-lg text-muted" set:html={emphasisToHtml(IPHONE_PRIVACY_INTRO)} />
+
+    <section class="mt-12">
+      <h2 class="font-display text-xl tracking-tight">{KEPT_ON_IPHONE_HEADING}</h2>
+      <dl class="mt-5 space-y-4">
+        {KEPT_ON_IPHONE.map(([term, detail]) => (
+          <div class="rounded-xl border border-border/60 bg-white/40 p-5">
+            <dt class="text-base text-ink">{term}</dt>
+            <dd class="mt-1 text-sm text-muted">{detail}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+
+    {IPHONE_PRIVACY_SECTIONS.map(({ heading, paragraphs }) => (
+      <section class="mt-12 space-y-4 text-sm text-muted">
+        <h2 class="font-display text-xl tracking-tight text-ink">{heading}</h2>
+        {paragraphs.map((paragraph) => (
+          <p set:html={emphasisToHtml(paragraph)} />
+        ))}
+      </section>
+    ))}
+
+    <section class="mt-12 space-y-2 text-sm text-muted">
+      <p>Last updated {IPHONE_PRIVACY_UPDATED}.</p>
+      <p>
+        Suniye for Mac and this website:
+        <a href="/privacy" class="underline decoration-border underline-offset-2 hover:text-ink">Privacy</a>.
+        Questions about this policy:
+        <a href="/contact" class="underline decoration-border underline-offset-2 hover:text-ink">Contact</a>.
+      </p>
+    </section>
+  </main>
+
+  <Footer />
+</Layout>

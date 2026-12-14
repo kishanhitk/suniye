@@ -90,6 +90,7 @@
 		35715C3CE839511EC94DD8DC /* SidebarAccessories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69C08F58DBE7F7647B5E578E /* SidebarAccessories.swift */; };
 		3637951B14EDD4C05DFF8947 /* NanoWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37764BA81D3CE6D82A445FC4 /* NanoWorker.swift */; };
 		36A1EE30528C0905D0D80868 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF497A148363ACCF2F1F98B0 /* SettingsView.swift */; };
+		3857F19DCD054FE9D07A5FCA /* SettingsGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF93C2E571FD85135DE08B11 /* SettingsGuide.swift */; };
 		386AC9235954D14C8CBDB808 /* CohereTranscribePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76A56E40784DC5E6BD0C6FB2 /* CohereTranscribePipeline.swift */; };
 		3AABFE54D7F8B6DA23587114 /* MagicFormatParagraphBreaks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 315B4600A9A5DA396E53352C /* MagicFormatParagraphBreaks.swift */; };
 		3B79381DB8A5845E08F0E70B /* MeetingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56E59BDD897A666261E4B200 /* MeetingsPage.swift */; };
@@ -736,6 +737,7 @@
 		DF497A148363ACCF2F1F98B0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		DF775EC5F6F2BD0812D0AC2F /* MeetingListText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingListText.swift; sourceTree = "<group>"; };
 		DF7BDF65F365AB35456DFD34 /* EmojiCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiCell.swift; sourceTree = "<group>"; };
+		DF93C2E571FD85135DE08B11 /* SettingsGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsGuide.swift; sourceTree = "<group>"; };
 		E15BFE11380E7E0196A046F1 /* MagicFormatNudgeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicFormatNudgeCard.swift; sourceTree = "<group>"; };
 		E16E6414482BBDADF94A91F6 /* NanoStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NanoStore.swift; sourceTree = "<group>"; };
 		E1B6793CA61C59C61C1D601F /* LocalGemmaPostProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalGemmaPostProcessor.swift; sourceTree = "<group>"; };
@@ -923,6 +925,7 @@
 			isa = PBXGroup;
 			children = (
 				A1E5EFF3E1F7E96907318A53 /* AddKeyboardStep.swift */,
+				DF93C2E571FD85135DE08B11 /* SettingsGuide.swift */,
 				1E161BBC33650C5F9379B8CE /* SetupFlow.swift */,
 				D07335E6CDA57F759E879991 /* TryKeyboardView.swift */,
 			);
@@ -1975,6 +1978,7 @@
 				111A7113DDCADF18C0911A43 /* RemoteDictation.swift in Sources */,
 				F85209BEF20082BFC1497FA4 /* RemoteRecorder.swift in Sources */,
 				34B51CE4E005C4257FDF11F0 /* SettingStorage.swift in Sources */,
+				3857F19DCD054FE9D07A5FCA /* SettingsGuide.swift in Sources */,
 				36A1EE30528C0905D0D80868 /* SettingsView.swift in Sources */,
 				94B686D63557C4A78E6B2DAA /* SetupFlow.swift in Sources */,
 				B42EF1D830611652EAB7CC66 /* SpeechAssets.swift in Sources */,
