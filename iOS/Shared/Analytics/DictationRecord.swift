@@ -74,7 +74,7 @@ struct DictationRecord {
             latency: DictationMetrics.Latency(
                 asrProcessingMs: Self.milliseconds(from: transcribing, to: transcribed),
                 llmTotalMs: Self.milliseconds(from: formatting, to: formatted),
-                endToEndMs: Self.milliseconds(from: stopped, to: .now)
+                endToEndMs: insertion == .notInserted ? nil : Self.milliseconds(from: stopped, to: .now)
             )
         ))
     }
