@@ -30,7 +30,7 @@ export const IPHONE_PRIVACY_SECTIONS: readonly { heading: string; paragraphs: re
   {
     heading: "Usage data",
     paragraphs: [
-      "The Suniye app sends usage data to us, so that we can find problems and see which features people use. To stop it, open the Suniye app, tap the gear button on the Transcripts screen, and turn off **Share anonymous analytics**. The app then sends nothing more, and it deletes the usage data that waits to be sent. Setup has no such switch, so the app can send usage data from setup before you turn it off.",
+      "The Suniye app sends usage data to us, so that we can find problems and see which features people use. To stop it, tap **Turn off** on the first setup screen. After setup, open the Suniye app, tap the gear button on the Transcripts screen, and turn off **Share anonymous analytics**. The app then sends nothing more, and it deletes the usage data that waits to be sent. The app can send usage data from its first launch before you turn it off.",
       "For each dictation, usage data contains the number of words and characters, how long you spoke, how long each step took, whether you dictated in the keyboard or in the app, which speech model wrote the text, and why Apple's model took over. It also tells whether Magic Format formatted the text, or why it did not.",
       "Usage data also contains when you open the app and whether it is the first time, the setup steps that you reach, and how long each step took. It contains when the speech model download starts, how it ends, and how long it took. It contains why a dictation was empty, stopped or blocked, microphone problems, and error types without messages. It contains the settings that are on, when you turn Magic Format on or off, whether your iPhone can run Magic Format, whether the speech model is ready, the dictation language, and the time of each event. It also counts the events that wait to be sent, the sends that failed, and the events that the app dropped.",
       "Usage data **never contains your audio, the text that you dictate or type, your transcripts, the text around the cursor, or the app that you type in**.",
@@ -57,7 +57,7 @@ export const IPHONE_PRIVACY_SECTIONS: readonly { heading: string; paragraphs: re
     heading: "Keeping and deleting your data",
     paragraphs: [
       "Apart from usage data, Suniye does not send the data that it keeps on your iPhone to us or to anyone else. It keeps your transcripts until you delete them. Delete them in the app, or delete the app to remove all of its data. An iCloud or computer backup of your iPhone includes the data that Suniye keeps, as it does for other apps.",
-      "Usage data has no name, email address or account, and we do not link it to you. You can turn off usage data after setup, and the microphone or Full Access at any time.",
+      "Usage data has no name, email address or account, and we do not link it to you. You can turn off usage data on the first setup screen or in the app's settings, and the microphone or Full Access at any time.",
       "Suniye contains no advertising or tracking code.",
     ],
   },
