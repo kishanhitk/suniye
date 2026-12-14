@@ -205,11 +205,13 @@ final class AppDictation {
         self.transcription = nil
         feed = nil
         guard let heard else {
+            record = nil
             state = .failed(.interrupted)
             analytics.track(.error(type: .transcription, code: .unknown))
             return
         }
         guard let text = heard.text else {
+            record = nil
             state = .failed(.noSpeech)
             analytics.track(.dictationEmpty(reason: .noSpeech))
             return
