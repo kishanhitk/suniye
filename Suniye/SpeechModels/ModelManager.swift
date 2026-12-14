@@ -305,13 +305,13 @@ final class ModelManager {
         try FileManager.default.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
 
         let totalExpectedBytes = files.reduce(Int64(0)) { partial, file in
-            partial + (file.expectedSizeBytes ?? 0)
+            partial + file.expectedSizeBytes
         }
         var completedBytes: Int64 = 0
 
         for (index, file) in files.enumerated() {
             try Task.checkCancellation()
-            let fallbackBytes = file.expectedSizeBytes ?? max(1, totalExpectedBytes / Int64(max(files.count, 1)))
+            let fallbackBytes = file.expectedSizeBytes
             let completedBytesBeforeFile = completedBytes
             let downloader = DownloadDelegate(
                 progress: { value in
@@ -349,10 +349,8 @@ final class ModelManager {
             guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else {
                 throw ModelError.invalidResponse
             }
-            if let expected = file.sha256 {
-                guard try ModelDownloadSupport.sha256Hex(of: downloadedURL) == expected.lowercased() else {
-                    throw ModelError.checksumMismatch(file.destinationRelativePath)
-                }
+            guard try ModelDownloadSupport.sha256Hex(of: downloadedURL) == file.sha256 else {
+                throw ModelError.checksumMismatch(file.destinationRelativePath)
             }
             try Task.checkCancellation()
 
