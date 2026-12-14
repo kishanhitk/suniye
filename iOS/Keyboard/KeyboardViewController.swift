@@ -90,6 +90,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.hasPressedKey = false
         keyboard.keys.showsCharacterPreview = SharedSetting.characterPreview.isOn
         keyboard.keys.showsTopRowNumbers = SharedSetting.topRowNumbers.isOn
+        keyboard.metrics.numberRow = SharedSetting.numberRow.isOn
         updateClipboard()
         engine.begin(FieldTraits(textDocumentProxy), settings: .stored)
         clipboard?.keyboardWillAppear()
@@ -157,11 +158,12 @@ final class KeyboardViewController: UIInputViewController {
     private func updateMetrics() {
         let width = view.bounds.width
         guard width > 0, let screen = view.window?.windowScene?.screen.bounds.size else { return }
-        let metrics = KeyboardMetrics(
+        var metrics = KeyboardMetrics(
             width: width,
             screenLength: max(screen.width, screen.height),
             landscape: traitCollection.verticalSizeClass == .compact
         )
+        metrics.numberRow = keyboard.metrics.numberRow
         guard metrics != keyboard.metrics else { return }
         keyboard.metrics = metrics
         // Turned, Suniye offers no emoji search yet.

@@ -2,7 +2,8 @@ import UIKit
 
 /// Apple's number pad on the iPhone 13 mini simulator (iOS 26.4): three columns 124 pt apart from
 /// 1.67 pt, keys 50 pt tall, and a 6.33 pt gap above each row and right of each key. Turned, the
-/// four rows share the letters keyboard's height; Apple's turned pad is not measured.
+/// four rows share the height of the letters keyboard without its number row; Apple's turned pad
+/// is not measured.
 struct NumberPadMetrics: Equatable {
     static let gap: CGFloat = 19.0 / 3
     static let side: CGFloat = 5.0 / 3
@@ -12,8 +13,10 @@ struct NumberPadMetrics: Equatable {
     let glyphScale: CGFloat
 
     init(keyboard: KeyboardMetrics) {
+        var letters = keyboard
+        letters.numberRow = false
         width = keyboard.width
-        keyHeight = keyboard.landscape ? keyboard.height / 4 - Self.gap : 50
+        keyHeight = keyboard.landscape ? letters.height / 4 - Self.gap : 50
         glyphScale = keyboard.glyphScale
     }
 

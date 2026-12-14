@@ -65,6 +65,7 @@ private extension SharedSetting {
         case .periodShortcut: "period_shortcut"
         case .predictiveText: "predictive_text"
         case .topRowNumbers: "top_row_numbers"
+        case .numberRow: "number_row"
         case .magicFormat: "magic_format_enabled"
         case .clipboardHistory: "clipboard_history"
         }

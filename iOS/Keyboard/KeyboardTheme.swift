@@ -91,6 +91,8 @@ struct KeyboardMetrics: Equatable {
     /// function key labels do not use it.
     let glyphScale: CGFloat
     let gap: CGFloat = 6
+    /// A row with the digits 1 to 0 sits above Apple's four rows.
+    var numberRow = false
 
     /// - Parameter screenLength: the screen's long side, which picks Apple's key plane.
     init(width: CGFloat, screenLength: CGFloat, landscape: Bool) {
@@ -123,7 +125,8 @@ struct KeyboardMetrics: Equatable {
     /// Before the keyboard has a window: an iPhone 17, upright.
     static let initial = KeyboardMetrics(width: 402, screenLength: 874, landscape: false)
 
-    var height: CGFloat { rowTop + 4 * keyHeight + 3 * rowGap + bottomInset }
+    var rowCount: Int { numberRow ? 5 : 4 }
+    var height: CGFloat { rowTop + CGFloat(rowCount) * keyHeight + CGFloat(rowCount - 1) * rowGap + bottomInset }
     /// The bar is centered on the prediction line, and the keys take the touches below it.
     var barHeight: CGFloat { 2 * (rowTop - barLineAboveRows) }
     var letterWidth: CGFloat { (width - 2 * side - 9 * gap) / 10 }
