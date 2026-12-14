@@ -27,7 +27,7 @@ extension LLMSettings {
             appleSystemPrompt: Self.loadedProviderPrompt(
                 explicitPrompt: composedAppleSystemPrompt,
                 hasExplicitPrompt: hasExplicitAppleSystemPrompt,
-                defaultPrompt: LLMDefaults.defaultAppleMagicFormatPrompt,
+                defaultPrompt: AppleMagicFormatPrompt.standard,
                 migrationPrompt: providerPromptMigration
             ),
             gemmaSystemPrompt: Self.loadedProviderPrompt(

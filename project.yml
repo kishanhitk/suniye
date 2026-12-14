@@ -19,6 +19,8 @@ packages:
   CohereMetal:
     url: https://github.com/kishanhitk/cohere-metal
     revision: 5f97cd2e65839dbbebe52ef099fb23c096d7fcfb
+  SuniyeKit:
+    path: iOS/SuniyeKit
 schemes:
   Suniye:
     build:
@@ -29,6 +31,10 @@ schemes:
       targets:
         - name: SuniyeTests
         - package: SuniyeAnalytics/SuniyeAnalyticsTests
+  SuniyeiOS:
+    build:
+      targets:
+        SuniyeiOS: all
 settings:
   configs:
     Release:
@@ -47,6 +53,31 @@ settings:
     SUNIYE_BUILD_CHANNEL: stable
     SUNIYE_UPDATES_ENABLED: YES
     SUNIYE_STABLE_APPCAST_URL: https://suniye.kishans.in/appcast.xml
+settingGroups:
+  iOSTarget:
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 1
+    CODE_SIGN_STYLE: Automatic
+targetTemplates:
+  # The code that the iOS app and its keyboard share.
+  iOSShared:
+    sources:
+      - path: iOS/Shared
+      - path: Suniye/Dictation/Views/DotScope.swift
+      - path: Suniye/Audio/AudioLevelMeter.swift
+      - path: Suniye/SpeechModels/Engines/CohereTranscribeDecoding.swift
+      - path: Suniye/SpeechModels/Engines/AudioResampler.swift
+      - path: Suniye/MagicFormat/AppleMagicFormatPrompt.swift
+      - path: Suniye/MagicFormat/LLMPostProcessorError.swift
+      - path: Suniye/MagicFormat/MagicFormatOutputPolicy.swift
+      - path: Suniye/MagicFormat/MagicFormatParagraphBreaks.swift
+      - path: Suniye/Shared/Timeout.swift
+
 targets:
   Suniye:
     type: application
@@ -180,3 +211,81 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Suniye.app/Contents/MacOS/Suniye"
         BUNDLE_LOADER: "$(TEST_HOST)"
+  SuniyeiOS:
+    type: application
+    platform: iOS
+    productName: Suniye
+    templates:
+      - iOSShared
+    sources:
+      - path: iOS/App
+      - path: Suniye/Shared/ModelDownloadSupport.swift
+    entitlements:
+      path: iOS/App/Suniye.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.suniye.ios]
+    info:
+      path: iOS/App/Info.plist
+      properties:
+        CFBundleDisplayName: Suniye
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: Suniye turns what you say into text on this iPhone.
+        UILaunchScreen: {}
+        UIBackgroundModes:
+          - audio
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.suniye.ios
+            CFBundleURLSchemes:
+              - suniye
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      groups:
+        - iOSTarget
+      base:
+        PRODUCT_NAME: Suniye
+        # Not "Suniye": the Mac app's module has that name.
+        PRODUCT_MODULE_NAME: SuniyeMobile
+        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: SuniyeKeyboard
+  SuniyeKeyboard:
+    type: app-extension
+    platform: iOS
+    templates:
+      - iOSShared
+    sources:
+      - path: iOS/Keyboard
+    entitlements:
+      path: iOS/Keyboard/SuniyeKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.suniye.ios]
+    info:
+      path: iOS/Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Suniye
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSMicrophoneUsageDescription: Suniye turns what you say into text on this iPhone.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+    settings:
+      groups:
+        - iOSTarget
+      base:
+        PRODUCT_NAME: SuniyeKeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.ios.keyboard
+    dependencies:
+      - package: SuniyeKit
+        product: SuniyeTyping

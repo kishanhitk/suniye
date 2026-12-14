@@ -2,7 +2,7 @@ import Foundation
 
 /// The spoken "new paragraph" command. Kept free of app types: the Apple eval
 /// harness (evals/apple-magic-eval) compiles this file through a symlink.
-enum MagicFormatParagraphBreaks {
+nonisolated enum MagicFormatParagraphBreaks {
     /// After one of these words, "new paragraph" is a noun phrase ("add a new
     /// paragraph"), not a command.
     private static let nounPhraseWords = [
