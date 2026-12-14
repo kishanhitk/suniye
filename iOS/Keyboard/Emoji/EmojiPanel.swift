@@ -16,6 +16,16 @@ final class EmojiPanel: UIView {
     var numberRow = false {
         didSet { if numberRow != oldValue { setNeedsLayout() } }
     }
+    /// The keyboard height setting's scale. The emoji and the space between columns grow with the rows.
+    var scale: CGFloat = 1 {
+        didSet {
+            guard scale != oldValue else { return }
+            // Also the cells that the grid made ahead of a scroll.
+            collection.reloadData()
+            setNeedsLayout()
+        }
+    }
+    private var emojiSize: CGFloat { 33 * scale }
 
     private struct Category {
         let title: String
@@ -119,7 +129,7 @@ final class EmojiPanel: UIView {
         let turned = traitCollection.verticalSizeClass == .compact
         let rows: CGFloat = (turned ? 3 : 5) + (numberRow ? 1 : 0)
         // Rounded down so that float error cannot push the last row into a new column.
-        let itemSize = CGSize(width: turned ? 40 : 46, height: (gridHeight / rows * 1000).rounded(.down) / 1000)
+        let itemSize = CGSize(width: (turned ? 40 : 46) * scale, height: (gridHeight / rows * 1000).rounded(.down) / 1000)
         let resized = layout.itemSize != itemSize
         if resized { settleFling() }
         collection.frame = CGRect(x: 0, y: fieldBand + Self.gridTop, width: bounds.width, height: gridHeight)
@@ -361,7 +371,10 @@ extension EmojiPanel: UICollectionViewDataSource, UICollectionViewDelegate {
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: EmojiCell.reuseIdentifier, for: indexPath)
-        (cell as? EmojiCell)?.emoji = categories[indexPath.section].emoji[indexPath.item]
+        if let cell = cell as? EmojiCell {
+            cell.emoji = categories[indexPath.section].emoji[indexPath.item]
+            cell.pointSize = emojiSize
+        }
         return cell
     }
 

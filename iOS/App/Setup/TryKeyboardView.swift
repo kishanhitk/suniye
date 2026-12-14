@@ -3,6 +3,7 @@ import SwiftUI
 /// A practice field for the Suniye keyboard.
 struct PracticeField: View {
     @Binding var text: String
+    var contentType: UITextContentType?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -10,6 +11,7 @@ struct PracticeField: View {
             .font(.system(size: 17))
             .lineLimit(3...6)
             .focused($focused)
+            .textContentType(contentType)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .frame(minHeight: 104, alignment: .topLeading)

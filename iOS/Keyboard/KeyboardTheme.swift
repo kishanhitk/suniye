@@ -81,18 +81,20 @@ struct KeyboardMetrics: Equatable {
     let landscape: Bool
     /// Row 1's top, from the top of the keyboard's view.
     let rowTop: CGFloat
-    let keyHeight: CGFloat
-    let rowGap: CGFloat
+    private let appleKeyHeight: CGFloat
+    private let appleRowGap: CGFloat
     let bottomInset: CGFloat
     let side: CGFloat
     /// The bar's words sit on Apple's prediction line, this far above row 1.
     let barLineAboveRows: CGFloat
-    /// Turned, Apple draws key characters this much smaller. The letter keyboard's icons and
-    /// function key labels do not use it.
-    let glyphScale: CGFloat
+    /// Turned, Apple draws key characters this much smaller.
+    private let appleGlyphScale: CGFloat
     let gap: CGFloat = 6
     /// A row with the digits 1 to 0 sits above Apple's four rows.
     var numberRow = false
+    /// The user's keyboard height, as a multiple of Apple's, in steps of 1 percent.
+    var heightSetting: CGFloat = 1
+    static let heightSettings: ClosedRange<CGFloat> = 0.8...1.3
 
     /// - Parameter screenLength: the screen's long side, which picks Apple's key plane.
     init(width: CGFloat, screenLength: CGFloat, landscape: Bool) {
@@ -100,17 +102,17 @@ struct KeyboardMetrics: Equatable {
         self.landscape = landscape
         if landscape {
             rowTop = 50
-            (keyHeight, side) = switch screenLength {
+            (appleKeyHeight, side) = switch screenLength {
             case ..<700: (32, 72)
             case ..<830: (28.75, 4)
             default: (82.0 / 3, 4)
             }
-            rowGap = 8
+            appleRowGap = 8
             bottomInset = 4
             barLineAboveRows = 76.0 / 3
-            glyphScale = 0.87
+            appleGlyphScale = 0.87
         } else {
-            (rowTop, keyHeight, rowGap, bottomInset) = switch screenLength {
+            (rowTop, appleKeyHeight, appleRowGap, bottomInset) = switch screenLength {
             case ..<700: (46, 42, 12, 4)
             case ..<830: (137.0 / 3, 45.25, 11, 3)
             case ..<900: (137.0 / 3, 43, 11, 3)
@@ -118,15 +120,31 @@ struct KeyboardMetrics: Equatable {
             }
             side = 6.5
             barLineAboveRows = 82.0 / 3
-            glyphScale = 1
+            appleGlyphScale = 1
         }
     }
 
     /// Before the keyboard has a window: an iPhone 17, upright.
     static let initial = KeyboardMetrics(width: 402, screenLength: 874, landscape: false)
 
+    /// The setting nearest to `value`: in the range, in steps of 1 percent.
+    static func heightSetting(nearest value: CGFloat) -> CGFloat {
+        min(max((value * 100).rounded() / 100, heightSettings.lowerBound), heightSettings.upperBound)
+    }
+
+    /// The key rows, the gaps between them, and what the keys show scale by this. The bar and the
+    /// gaps between keys in a row keep their size. Turned, the keyboard keeps Apple's height,
+    /// because the app's Keyboard height screen does not turn.
+    var scale: CGFloat { landscape ? 1 : heightSetting }
+    var keyHeight: CGFloat { appleKeyHeight * scale }
+    var rowGap: CGFloat { appleRowGap * scale }
+    /// Key characters draw at this multiple of Apple's upright size. The letter keyboard's icons
+    /// and function key labels use `scale` alone, because Apple does not draw them smaller turned.
+    var glyphScale: CGFloat { appleGlyphScale * scale }
     var rowCount: Int { numberRow ? 5 : 4 }
-    var height: CGFloat { rowTop + CGFloat(rowCount) * keyHeight + CGFloat(rowCount - 1) * rowGap + bottomInset }
+    /// The rows and the gaps between them at Apple's height.
+    var appleRowsHeight: CGFloat { CGFloat(rowCount) * appleKeyHeight + CGFloat(rowCount - 1) * appleRowGap }
+    var height: CGFloat { rowTop + appleRowsHeight * scale + bottomInset }
     /// The bar is centered on the prediction line, and the keys take the touches below it.
     var barHeight: CGFloat { 2 * (rowTop - barLineAboveRows) }
     var letterWidth: CGFloat { (width - 2 * side - 9 * gap) / 10 }
