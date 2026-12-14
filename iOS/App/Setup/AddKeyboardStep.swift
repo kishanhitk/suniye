@@ -1,26 +1,47 @@
 import SwiftUI
 
+/// The steps in Settings that turn on the Suniye keyboard, in order.
+enum SettingsStep: CaseIterable {
+    case tapKeyboards
+    case turnOnKeyboard
+    case turnOnFullAccess
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .tapKeyboards: "Tap Keyboards"
+        case .turnOnKeyboard: "Turn on Suniye"
+        case .turnOnFullAccess: "Turn on Allow Full Access"
+        }
+    }
+}
+
 /// Setup: add the Suniye keyboard with Full Access in Settings.
 struct AddKeyboardStep: View {
     let openSettings: () -> Void
 
-    private let steps: [LocalizedStringResource] = ["Tap Keyboards", "Turn on Suniye", "Turn on Allow Full Access"]
+    @State private var shownStep: SettingsStep?
 
     var body: some View {
         VStack(spacing: 0) {
             SetupTitle("Dictate anywhere", detail: "Add the Suniye keyboard in Settings.")
+                .fixedSize(horizontal: false, vertical: true)
+
+            SettingsGuide(step: $shownStep)
+                .layoutPriority(1)
+                .padding(.top, 28)
 
             VStack(spacing: 0) {
-                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                ForEach(Array(SettingsStep.allCases.enumerated()), id: \.element) { index, step in
+                    let current = step == shownStep
                     HStack(spacing: 12) {
                         Text("\(index + 1)")
                             .font(.system(size: 15, weight: .semibold))
                             .monospacedDigit()
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(current ? Palette.onPrimary : Palette.ink)
                             .frame(width: 28, height: 28)
-                            .background(Palette.badge, in: Circle())
+                            .background(current ? Palette.primary : Palette.badge, in: Circle())
                             .accessibilityHidden(true)
-                        Text(step)
+                        Text(step.title)
                             .font(.system(size: 17))
                             .foregroundStyle(Palette.ink)
                         Spacer(minLength: 0)
@@ -35,13 +56,16 @@ struct AddKeyboardStep: View {
                     .accessibilityElement(children: .combine)
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: shownStep)
             .setupCard()
-            .padding(.top, 34)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 16)
 
             Text("Full Access lets Suniye use the microphone in other apps.")
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.tertiary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
 
