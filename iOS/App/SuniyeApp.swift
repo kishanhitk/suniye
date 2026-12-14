@@ -36,7 +36,7 @@ final class AppModel {
         if store == nil {
             Logger(subsystem: "dev.suniye.ios", category: "nano-install").error("No App Group container, so Nano does not download")
         }
-        let (analytics, firstLaunch) = AppAnalytics.start()
+        let (analytics, firstLaunch) = AppAnalytics.start(setupFinished: UserDefaults.standard.bool(forKey: AppRoot.setupFinishedKey))
         self.analytics = analytics
         self.firstLaunch = firstLaunch
         installer = store.map { NanoInstaller(store: $0, analytics: analytics) }
@@ -54,8 +54,10 @@ final class AppModel {
 }
 
 private struct AppRoot: View {
+    static let setupFinishedKey = "setupFinished"
+
     let model: AppModel
-    @AppStorage("setupFinished") private var setupFinished = false
+    @AppStorage(AppRoot.setupFinishedKey) private var setupFinished = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
