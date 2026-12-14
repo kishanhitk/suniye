@@ -7,8 +7,7 @@ import os
 /// in memory, and runs one load or decode at a time off the main actor.
 final class NanoEngine: NanoDecoding {
     /// One for the keyboard process: a view controller of the keyboard can come and go while the
-    /// model stays loaded. Nil when the keyboard cannot reach the App Group container, or its
-    /// image has no UUID.
+    /// model stays loaded. Nil when the build has no App Group, or its image has no UUID.
     static let shared = NanoEngine()
 
     enum Phase: Equatable {

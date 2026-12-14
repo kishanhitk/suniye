@@ -22,7 +22,8 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var numberPad = makeNumberPad()
     private lazy var feedback = KeyFeedback(view: view)
     private lazy var dictation = DictationController(target: target, view: view, nano: nano)
-    /// The model store in the App Group container needs Full Access.
+    /// Without Full Access, the keyboard has no microphone, and Nano cannot write its marker and
+    /// strikes to the App Group container.
     private var nano: NanoEngine? { hasFullAccess ? NanoEngine.shared : nil }
     private var heightConstraint: NSLayoutConstraint?
 
