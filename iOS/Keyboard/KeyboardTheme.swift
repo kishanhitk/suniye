@@ -13,6 +13,7 @@ enum KeyboardTheme {
     static let spaceHeld = dynamic(light: UIColor(rgb: 0xF2F2F7), dark: UIColor(white: 1, alpha: 0.22))
     static let bubble = dynamic(light: UIColor(rgb: 0xFFFFFF), dark: UIColor(rgb: 0x505050))
     static let word = dynamic(light: UIColor(rgb: 0x36383C), dark: UIColor(rgb: 0xD7D7D8))
+    static let barIcon = UIColor { word.resolvedColor(with: $0).withAlphaComponent(0.7) }
     static let divider = dynamic(light: UIColor(rgb: 0xD0D2D7), dark: UIColor(white: 1, alpha: 0.14))
     static let wordHeld = dynamic(light: UIColor(rgb: 0xEBEDF0), dark: UIColor(white: 1, alpha: 0.1))
     static let disabledInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.3) : UIColor(white: 0, alpha: 0.3) }

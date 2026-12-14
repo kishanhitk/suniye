@@ -43,8 +43,8 @@ final class SuggestionBar: UIView {
             addSubview(divider)
             dividers.append(divider)
         }
-        clipboardButton.setImage(UIImage(systemName: "clipboard", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18)), for: .normal)
-        clipboardButton.tintColor = KeyboardTheme.word
+        clipboardButton.setImage(UIImage(systemName: "clipboard", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)), for: .normal)
+        clipboardButton.tintColor = KeyboardTheme.barIcon
         clipboardButton.accessibilityLabel = String(localized: "Clipboard")
         clipboardButton.addAction(UIAction { [weak self] _ in self?.onClipboard?() }, for: .touchUpInside)
         clipboardButton.isHidden = true
