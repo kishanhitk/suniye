@@ -59,7 +59,9 @@ nonisolated struct ClipboardRead: Sendable {
         if !pasteboard.hasStrings || pasteboard.contains(pasteboardTypes: secretTypes, inItemSet: nil) {
             content = .noText
         } else if let text = pasteboard.string {
-            content = .text(text)
+            // A copy that arrives between the check and the read, as from another device, skipped
+            // the check above.
+            content = pasteboard.changeCount == change ? .text(text) : .noText
         } else {
             content = .refused
         }
