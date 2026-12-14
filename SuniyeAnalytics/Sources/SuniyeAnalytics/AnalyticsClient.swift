@@ -54,19 +54,9 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
 
     public func track(_ event: AnalyticsEvent) {
         lock.lock()
-        guard emittingLocked() else { lock.unlock(); return }
-        if let rate = directive?.sampleRate, Double.random(in: 0..<1) >= rate {
-            lock.unlock(); return
-        }
-
+        guard policyLocked().recordsEvent() else { lock.unlock(); return }
         let current = Date()
-        let sessionID = session.record(at: current)
-        let encoded = EncodedEvent(
-            event: event,
-            eventID: UUID().uuidString,
-            eventTS: Int64(current.timeIntervalSince1970 * 1000),
-            sessionID: sessionID
-        )
+        let encoded = session.stamp(event, at: current)
         lock.unlock()
 
         // The append fsyncs, and `track` runs on the main actor during dictation.
@@ -162,15 +152,15 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
 
     // MARK: - Internals
 
-    private func emittingLocked() -> Bool {
-        enabled && !identity.isDebug && !(directive?.disabled ?? false)
+    private func policyLocked() -> EmissionPolicy {
+        EmissionPolicy(enabled: enabled, isDebug: identity.isDebug, directive: directive)
     }
 
     /// Acquires the flush slot (no-op if disabled or already flushing).
     /// Synchronous so the lock is never held across an `await`.
     private func beginFlush() -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard emittingLocked(), !isFlushing else { return false }
+        guard policyLocked().emits, !isFlushing else { return false }
         isFlushing = true
         return true
     }
@@ -193,7 +183,7 @@ public final class AnalyticsClient: Analytics, @unchecked Sendable {
             Self.persistQueue.async { [self] in
                 let events = spool.takeAll()
                 lock.lock()
-                let emitting = emittingLocked()
+                let emitting = policyLocked().emits
                 lock.unlock()
                 if emitting {
                     queue.append(contentsOf: events)

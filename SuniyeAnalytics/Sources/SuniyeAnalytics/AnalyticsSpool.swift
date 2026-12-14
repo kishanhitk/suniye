@@ -89,20 +89,11 @@ public final class SpoolingAnalytics: @unchecked Sendable {
     /// Records the event. Does nothing when sharing is off, in a debug build, or when the server
     /// stopped analytics. Sharing is on before the app first runs, as it is by default.
     public func track(_ event: AnalyticsEvent) {
-        guard !isDebug, store.peek()?.enabled ?? true else { return }
-        let directive = store.loadDirective()
-        guard directive?.disabled != true else { return }
-        if let rate = directive?.sampleRate, Double.random(in: 0..<1) >= rate { return }
-        let now = Date()
+        let policy = EmissionPolicy(enabled: store.peek()?.enabled ?? true, isDebug: isDebug, directive: store.loadDirective())
+        guard policy.recordsEvent() else { return }
         lock.lock()
-        let sessionID = session.record(at: now)
+        let encoded = session.stamp(event, at: Date())
         lock.unlock()
-        let encoded = EncodedEvent(
-            event: event,
-            eventID: UUID().uuidString,
-            eventTS: Int64(now.timeIntervalSince1970 * 1000),
-            sessionID: sessionID
-        )
         #if os(macOS)
         spool.append(encoded)
         #else

@@ -14,8 +14,8 @@ struct AnalyticsSession {
         lastEventAt = now
     }
 
-    /// Counts an event at `now`, and returns the id of its session.
-    mutating func record(at now: Date) -> String {
+    /// Counts the event at `now`, and returns it with a new event ID, its time and its session.
+    mutating func stamp(_ event: AnalyticsEvent, at now: Date) -> EncodedEvent {
         if now.timeIntervalSince(lastEventAt) > Self.gap {
             id = UUID().uuidString
             startedAt = now
@@ -23,6 +23,11 @@ struct AnalyticsSession {
         }
         lastEventAt = now
         eventCount += 1
-        return id
+        return EncodedEvent(
+            event: event,
+            eventID: UUID().uuidString,
+            eventTS: Int64(now.timeIntervalSince1970 * 1000),
+            sessionID: id
+        )
     }
 }
