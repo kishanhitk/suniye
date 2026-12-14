@@ -2387,6 +2387,7 @@
 				PRODUCT_NAME = SuniyeKeyboard;
 				SDKROOT = iphoneos;
 				SUNIYE_IOS_APP_GROUP = "group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
+				SUNIYE_IOS_APP_ICON = AppIcon;
 				SUNIYE_IOS_BUNDLE_IDENTIFIER = dev.suniye.ios;
 				SUNIYE_IOS_DISPLAY_NAME = Suniye;
 				SUNIYE_IOS_URL_SCHEME = suniye;
@@ -2484,7 +2485,7 @@
 		6C93D06922EFD0D8836679DD /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "$(SUNIYE_IOS_APP_ICON)";
 				CODE_SIGN_ENTITLEMENTS = iOS/App/Suniye.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
@@ -2501,6 +2502,7 @@
 				PRODUCT_NAME = Suniye;
 				SDKROOT = iphoneos;
 				SUNIYE_IOS_APP_GROUP = "group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
+				SUNIYE_IOS_APP_ICON = AppIconPreview;
 				SUNIYE_IOS_BUNDLE_IDENTIFIER = dev.suniye.ios.preview;
 				SUNIYE_IOS_DISPLAY_NAME = "Suniye Preview";
 				SUNIYE_IOS_URL_SCHEME = "suniye-preview";
@@ -2514,7 +2516,7 @@
 		9108909ED65F2AF9CC7DD5FE /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "$(SUNIYE_IOS_APP_ICON)";
 				CODE_SIGN_ENTITLEMENTS = iOS/App/Suniye.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
@@ -2531,6 +2533,7 @@
 				PRODUCT_NAME = Suniye;
 				SDKROOT = iphoneos;
 				SUNIYE_IOS_APP_GROUP = "group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
+				SUNIYE_IOS_APP_ICON = AppIcon;
 				SUNIYE_IOS_BUNDLE_IDENTIFIER = dev.suniye.ios;
 				SUNIYE_IOS_DISPLAY_NAME = Suniye;
 				SUNIYE_IOS_URL_SCHEME = suniye;
@@ -2641,6 +2644,7 @@
 				PRODUCT_NAME = SuniyeKeyboard;
 				SDKROOT = iphoneos;
 				SUNIYE_IOS_APP_GROUP = "group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
+				SUNIYE_IOS_APP_ICON = AppIconPreview;
 				SUNIYE_IOS_BUNDLE_IDENTIFIER = dev.suniye.ios.preview;
 				SUNIYE_IOS_DISPLAY_NAME = "Suniye Preview";
 				SUNIYE_IOS_URL_SCHEME = "suniye-preview";

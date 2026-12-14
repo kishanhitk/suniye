@@ -68,12 +68,15 @@ settingGroups:
       SUNIYE_IOS_APP_GROUP: group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)
       SUNIYE_IOS_DISPLAY_NAME: Suniye
       SUNIYE_IOS_URL_SCHEME: suniye
+      SUNIYE_IOS_APP_ICON: AppIcon
     configs:
       # Debug builds are Suniye Preview. Their own IDs let them install next to the App Store app.
       Debug:
         SUNIYE_IOS_BUNDLE_IDENTIFIER: dev.suniye.ios.preview
         SUNIYE_IOS_DISPLAY_NAME: Suniye Preview
         SUNIYE_IOS_URL_SCHEME: suniye-preview
+        # scripts/make_ios_preview_icon.swift makes it from AppIcon.
+        SUNIYE_IOS_APP_ICON: AppIconPreview
 targetTemplates:
   # The code that the iOS app and its keyboard share.
   iOSShared:
@@ -268,7 +271,7 @@ targets:
         # Not "Suniye": the Mac app's module has that name.
         PRODUCT_MODULE_NAME: SuniyeMobile
         PRODUCT_BUNDLE_IDENTIFIER: $(SUNIYE_IOS_BUNDLE_IDENTIFIER)
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: $(SUNIYE_IOS_APP_ICON)
     dependencies:
       - target: SuniyeKeyboard
   SuniyeKeyboard:
