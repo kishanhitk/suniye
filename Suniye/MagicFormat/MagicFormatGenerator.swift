@@ -1,15 +1,5 @@
 import Foundation
 
-/// Wall-clock budget for one uncapped generation: the configured floor plus one
-/// second per 80 input characters (~20 tokens, a slow Mac's decode rate), so a
-/// legitimate long polish finishes and a runaway is still bounded near twice
-/// the legitimate decode. Timing out falls back to the untouched input.
-enum MagicFormatGenerationBudget {
-    static func timeoutSeconds(floor: Double, inputCharacterCount: Int) -> Double {
-        floor + Double(inputCharacterCount) / 80
-    }
-}
-
 /// One Magic Format engine as the pipeline uses it: a ready check, its output
 /// cleanup, and one generation request. The extension is the pipeline that
 /// every engine shares: ready check first, request shape, time budget,
