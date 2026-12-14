@@ -8,7 +8,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.analytics) private var analytics
     @AppStorage(.magicFormat) private var magicFormat: Bool
-    @State private var sharesAnalytics = AnalyticsStorage.store?.peek()?.enabled ?? true
+    @State private var sharesAnalytics = AnalyticsStorage.store?.isEnabled ?? true
     @State private var confirmsDeleteAll = false
 
     var body: some View {
