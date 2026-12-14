@@ -14,7 +14,7 @@ export const IPHONE_PRIVACY_HEADLINE = "What Suniye for iPhone collects";
 export const IPHONE_PRIVACY_INTRO =
   "The Suniye app and the Suniye keyboard turn your speech into text **on your iPhone**. They send **no audio and no text** to us or to anyone else. To help us make Suniye better, the app sends **usage data**: counts, times and the type of iPhone. It is on by default, and you can turn it off in the app. There is no account and no advertising.";
 
-export const IPHONE_PRIVACY_UPDATED = "December 13, 2026";
+export const IPHONE_PRIVACY_UPDATED = "December 14, 2026";
 
 export const KEPT_ON_IPHONE_HEADING = "What stays on your iPhone";
 
