@@ -43,6 +43,9 @@ final class ClipboardPanel: UIView {
 
         collection.backgroundColor = .clear
         collection.alwaysBounceVertical = true
+        // Nothing covers the list's edges, so they get no scroll edge effect.
+        collection.topEdgeEffect.isHidden = true
+        collection.bottomEdgeEffect.isHidden = true
         collection.delegate = self
         addSubview(collection)
         dataSource = makeDataSource()
