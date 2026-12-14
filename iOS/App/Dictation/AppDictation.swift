@@ -50,7 +50,7 @@ final class AppDictation {
     /// Also while the app is in the background, where its views do not update.
     @ObservationIgnored var onChange: ((State) -> Void)?
 
-    private static let log = Logger(subsystem: "dev.suniye.ios", category: "dictation")
+    private static let log = Logger(category: "dictation")
     /// A dictation stops by itself after it listened this long, as on the Mac.
     private static let listeningLimit: Duration = .seconds(10 * 60)
 

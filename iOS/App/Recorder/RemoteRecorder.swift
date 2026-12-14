@@ -1,8 +1,8 @@
 import Foundation
 
-/// The open-the-app path in the app: it records when the keyboard opens `suniye://record`, goes
-/// on in the background after the user goes back, tells the keyboard how far it is, and leaves the
-/// text for the keyboard to insert.
+/// The open-the-app path in the app: it records when the keyboard opens
+/// `RemoteDictation.recordURL`, goes on in the background after the user goes back, tells the
+/// keyboard how far it is, and leaves the text for the keyboard to insert.
 final class RemoteRecorder {
     private(set) var isPresented = false
     let dictation: AppDictation

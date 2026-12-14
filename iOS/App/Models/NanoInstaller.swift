@@ -31,8 +31,8 @@ final class NanoInstaller {
         case install
     }
 
-    static let sessionIdentifier = "dev.suniye.ios.nano"
-    private nonisolated static let log = Logger(subsystem: "dev.suniye.ios", category: "nano-install")
+    static let sessionIdentifier = "\(BuildIdentity.appBundleIdentifier).nano"
+    private nonisolated static let log = Logger(category: "nano-install")
 
     private(set) var state: State {
         didSet { reportOutcome() }
@@ -434,7 +434,7 @@ private nonisolated final class NanoDownloadDelegate: NSObject, URLSessionDownlo
         case finishedEvents
     }
 
-    private static let log = Logger(subsystem: "dev.suniye.ios", category: "nano-install")
+    private static let log = Logger(category: "nano-install")
 
     private let release: NanoRelease
     private let folder: URL

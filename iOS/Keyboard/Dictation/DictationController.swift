@@ -88,7 +88,7 @@ final class DictationController {
     /// The preview covers the keys until the text comes, so a speech model that never answers
     /// must not keep it there.
     private static let transcriptionLimit: Duration = .seconds(15)
-    private nonisolated static let log = Logger(subsystem: "dev.suniye.ios.keyboard", category: "dictation")
+    private nonisolated static let log = Logger(category: "dictation")
 
     private let target: ProxyTarget
     private unowned let host: UIView

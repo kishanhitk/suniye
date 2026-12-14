@@ -34,7 +34,7 @@ final class AppModel {
         DarwinSignal.listen()
         let store = NanoStore()
         if store == nil {
-            Logger(subsystem: "dev.suniye.ios", category: "nano-install").error("No App Group container, so Nano does not download")
+            Logger(category: "nano-install").error("No App Group container, so Nano does not download")
         }
         let (analytics, firstLaunch) = AppAnalytics.start(setupFinished: UserDefaults.standard.bool(forKey: AppRoot.setupFinishedKey))
         self.analytics = analytics
