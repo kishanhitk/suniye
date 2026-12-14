@@ -236,13 +236,6 @@ enum ASRModelCatalog {
         .cohereTranscribe2
     ]
 
-    /// Catalog entries usable on the current device. Entries the device can't run
-    /// (Apple SpeechTranscriber before macOS 26, Qwen3-ASR on Intel) are filtered
-    /// out, which cascades through installed-model discovery, fallback, and the UI.
-    static var availableEntries: [ASRModelCatalogEntry] {
-        entries.filter(\.isAvailableOnThisDevice)
-    }
-
     static let entries: [ASRModelCatalogEntry] = [
         ASRModelCatalogEntry(
             id: .parakeetV3,
