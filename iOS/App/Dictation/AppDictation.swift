@@ -1,5 +1,6 @@
 import AVFAudio
 import Observation
+import SuniyeAnalytics
 import UIKit
 import os
 
@@ -15,6 +16,13 @@ final class AppDictation {
         case formatting
         case done(Transcript)
         case failed(Failure)
+    }
+
+    enum Origin {
+        /// The first dictation in setup.
+        case setup
+        /// The recorder that the keyboard opens.
+        case keyboard
     }
 
     enum Failure: Equatable {
@@ -42,13 +50,15 @@ final class AppDictation {
     /// Also while the app is in the background, where its views do not update.
     @ObservationIgnored var onChange: ((State) -> Void)?
 
-    private static let log = Logger(subsystem: "dev.suniye.ios", category: "dictation")
+    private static let log = Logger(category: "dictation")
     /// A dictation stops by itself after it listened this long, as on the Mac.
     private static let listeningLimit: Duration = .seconds(10 * 60)
 
     private let library: TranscriptLibrary
     private let speech: SpeechAssets
     private let nano: AppNano?
+    private let analytics: any Analytics
+    private var record: DictationRecord?
     private let microphone = AppMicrophone()
     private var recording: AppMicrophone.Recording?
     private var transcription: Transcription?
@@ -57,10 +67,11 @@ final class AppDictation {
     /// Counts dictations, so that the work of one that ended does nothing.
     private var dictation = 0
 
-    init(library: TranscriptLibrary, speech: SpeechAssets, nano: AppNano?) {
+    init(library: TranscriptLibrary, speech: SpeechAssets, nano: AppNano?, analytics: any Analytics) {
         self.library = library
         self.speech = speech
         self.nano = nano
+        self.analytics = analytics
     }
 
     var isBusy: Bool {
@@ -89,7 +100,7 @@ final class AppDictation {
     }
 
     /// The microphone starts first, and Apple Speech catches up with its samples.
-    func start() async {
+    func start(for origin: Origin) async {
         guard !isBusy else { return }
         dictation += 1
         let current = dictation
@@ -101,6 +112,7 @@ final class AppDictation {
         guard current == dictation else { return }
         guard allowed else {
             state = .failed(.microphoneDenied)
+            analytics.track(.dictationBlocked(reason: .micDenied))
             return
         }
         let recording: AppMicrophone.Recording
@@ -110,6 +122,7 @@ final class AppDictation {
             Self.log.error("The microphone did not start: \(error, privacy: .public)")
             if current == dictation {
                 state = .failed(.interrupted)
+                analytics.track(.audioCaptureFailed(outcome: .unknown))
             }
             return
         }
@@ -124,13 +137,19 @@ final class AppDictation {
         } onFailure: { [weak self] in
             guard let self, current == dictation else { return }
             end()
-            state = .failed(speechFailure)
+            let failure = speechFailure
+            state = .failed(failure)
+            analytics.track(.error(type: .transcription, code: failure == .interrupted ? .unknown : .notFound))
             if speech.status == .failed {
                 Task { await speech.install() }
             }
         }
         transcription.begin(sampleRate: recording.sampleRate)
         self.transcription = transcription
+        record = switch origin {
+        case .setup: DictationRecord(source: .app, destination: .onboardingPractice, insertion: .notInserted)
+        case .keyboard: DictationRecord(source: .openApp, destination: .keyboard, insertion: .notInserted)
+        }
         state = .listening(since: .now)
         limit = Task { [weak self] in
             do { try await Task.sleep(for: Self.listeningLimit) } catch { return }
@@ -138,6 +157,7 @@ final class AppDictation {
             Task { await self.stop() }
         }
         feed = Task { [weak self] in
+            var interrupted = false
             for await event in recording.events {
                 guard let self else { return }
                 switch event {
@@ -148,6 +168,11 @@ final class AppDictation {
                     }
                 case .interrupted:
                     Self.log.notice("The microphone was interrupted")
+                    // An interruption and an engine change can come together, and during the tail
+                    // after stop().
+                    guard !interrupted, case .listening = state else { continue }
+                    interrupted = true
+                    analytics.track(.audioCaptureInterrupted(reason: .unknown))
                     Task { await self.stop() }
                 }
             }
@@ -164,6 +189,7 @@ final class AppDictation {
         let work = BackgroundWork(name: "Transcription")
         defer { work.end() }
         let current = dictation
+        record?.stop()
         state = .transcribing
         voice.loudness = AudioLevelMeter.silentLoudness
         try? await Task.sleep(for: Transcription.captureTail)
@@ -172,38 +198,56 @@ final class AppDictation {
         await microphone.stop(recording)
         await feed?.value
         guard current == dictation, let transcription else { return }
-        let text = await transcription.text()
+        record?.startTranscribing()
+        let heard = await transcription.text()
         // When Apple Speech did not start, its failure has ended the dictation.
         guard current == dictation else { return }
         self.transcription = nil
         feed = nil
-        guard let text else {
+        guard let heard else {
+            record = nil
             state = .failed(.interrupted)
+            analytics.track(.error(type: .transcription, code: .unknown))
             return
         }
-        guard !text.isEmpty else {
+        guard let text = heard.text else {
+            record = nil
             state = .failed(.noSpeech)
+            analytics.track(.dictationEmpty(reason: .noSpeech))
             return
         }
+        record?.transcribed(appleReason: heard.appleReason)
         let transcript = Transcript(text: text)
         await library.save(transcript)
         guard current == dictation else { return }
         guard MagicFormat.isOn else {
-            state = .done(transcript)
+            complete(transcript)
             return
         }
         state = .formatting
-        let formatted = transcript.formatted(await MagicFormat.format(text))
+        record?.startFormatting()
+        let outcome = await MagicFormat.format(text)
         guard current == dictation else { return }
+        record?.formatted(fallback: outcome.fallback)
+        let formatted = transcript.formatted(outcome.text)
         if formatted != transcript {
             await library.save(formatted)
             guard current == dictation else { return }
         }
-        state = .done(formatted)
+        complete(formatted)
     }
 
     /// Ends the dictation and drops its audio.
     func cancel() {
+        let stage: DictationCancelStage? = switch state {
+        case .starting, .listening: .recording
+        case .transcribing: .transcribing
+        case .formatting: .formatting
+        case .ready, .done, .failed: nil
+        }
+        if let stage {
+            analytics.track(.dictationCancelled(stage: stage))
+        }
         end()
         state = .ready
     }
@@ -246,10 +290,19 @@ final class AppDictation {
         }
     }
 
+    private func complete(_ transcript: Transcript) {
+        if let record {
+            analytics.track(record.completed(transcript.text))
+        }
+        record = nil
+        state = .done(transcript)
+    }
+
     /// Stops the microphone and the speech models. The work of the dictation that ran does nothing
     /// after this.
     private func end() {
         dictation += 1
+        record = nil
         if let recording {
             self.recording = nil
             Task { [microphone] in await microphone.stop(recording) }
@@ -273,20 +326,5 @@ extension AppDictation.Failure {
         case .noSpeech: "No speech heard. Try again."
         case .interrupted: "The dictation stopped. Try again."
         }
-    }
-}
-
-/// Time in the background to finish a task. iOS ends the time when it runs out.
-private final class BackgroundWork {
-    private var identifier = UIBackgroundTaskIdentifier.invalid
-
-    init(name: String) {
-        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in self?.end() }
-    }
-
-    func end() {
-        guard identifier != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(identifier)
-        identifier = .invalid
     }
 }

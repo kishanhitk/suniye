@@ -8,7 +8,7 @@ import PackageDescription
 // (see docs/superpowers/specs/2026-07-05-privacy-analytics-design.md §11).
 let package = Package(
     name: "SuniyeAnalytics",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "SuniyeAnalytics", targets: ["SuniyeAnalytics"])
     ],

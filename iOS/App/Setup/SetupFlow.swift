@@ -1,3 +1,4 @@
+import SuniyeAnalytics
 import SwiftUI
 import UIKit
 
@@ -20,8 +21,10 @@ struct SetupFlow: View {
     @State private var step = Step.welcome
     /// Settings opened from the keyboard step. The next return to the app goes on to the practice field.
     @State private var inSettings = false
+    @State private var shownAt = ContinuousClock.now
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.analytics) private var analytics
 
     var body: some View {
         ZStack {
@@ -45,7 +48,10 @@ struct SetupFlow: View {
             case .tryKeyboard:
                 TryKeyboardStep(library: library, openSettings: openSettings) { go(to: .more) }
             case .more:
-                MoreStep(finish: finish)
+                MoreStep {
+                    track(.completed)
+                    finish()
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -57,10 +63,23 @@ struct SetupFlow: View {
                 go(to: .tryKeyboard)
             }
         }
+        .onAppear { track(.welcome) }
     }
 
     private func go(to next: Step) {
         withAnimation(.smooth(duration: 0.35)) { step = next }
+        let name: OnboardingStepName = switch next {
+        case .welcome: .welcome
+        case .speak: .speak
+        case .addKeyboard: .addKeyboard
+        case .tryKeyboard: .tryKeyboard
+        case .more: .more
+        }
+        track(name)
+    }
+
+    private func track(_ step: OnboardingStepName) {
+        analytics.track(.onboardingStep(step: step, granted: nil, resumed: nil, elapsedMs: (ContinuousClock.now - shownAt).milliseconds))
     }
 
     private func openSettings() {
@@ -152,8 +171,40 @@ private struct WelcomeStep: View {
             Spacer(minLength: 24)
             Button("Try your first dictation", action: next)
                 .buttonStyle(PrimaryButtonStyle())
-                .padding(.bottom, SetupLayout.bottomInset + 44)
+            AnalyticsLine()
+                .padding(.bottom, SetupLayout.bottomInset)
         }
+    }
+}
+
+/// The line about anonymous stats on the welcome screen, with a button that turns them off.
+private struct AnalyticsLine: View {
+    @State private var shares = AnalyticsStorage.store?.isEnabled ?? true
+    @AccessibilityFocusState private var lineFocused: Bool
+    @Environment(\.analytics) private var analytics
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(shares ? "Anonymous stats ·" : "Anonymous stats are off")
+                .accessibilityFocused($lineFocused)
+            if shares {
+                Button {
+                    analytics.setEnabled(false)
+                    shares = false
+                    lineFocused = true
+                } label: {
+                    Text("Turn off")
+                        .underline()
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Turn off anonymous usage stats")
+            }
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(Palette.tertiary)
+        .frame(minHeight: 44)
     }
 }
 
@@ -326,7 +377,7 @@ struct DictationPlate: View {
                 pressedAt = .now
                 pressStarted = !dictation.isBusy
                 if pressStarted {
-                    Task { await dictation.start() }
+                    Task { await dictation.start(for: .setup) }
                 }
             }
             .onEnded { _ in
@@ -345,7 +396,7 @@ struct DictationPlate: View {
         if isListening {
             Task { await dictation.stop() }
         } else if !dictation.isBusy {
-            Task { await dictation.start() }
+            Task { await dictation.start(for: .setup) }
         }
     }
 }
@@ -461,6 +512,7 @@ private struct TryKeyboardStep: View {
 private struct MoreStep: View {
     let finish: () -> Void
     @AppStorage(.magicFormat) private var magicFormat: Bool
+    @Environment(\.analytics) private var analytics
 
     private struct Feature: Identifiable {
         let symbol: String
@@ -492,7 +544,7 @@ private struct MoreStep: View {
                 ForEach(Array(features.enumerated()), id: \.element.id) { index, feature in
                     Group {
                         if feature.isMagicFormat {
-                            Toggle(isOn: $magicFormat) { label(of: feature) }
+                            Toggle(isOn: Binding(get: { magicFormat }, set: setMagicFormat)) { label(of: feature) }
                         } else {
                             HStack(spacing: 0) {
                                 label(of: feature)
@@ -520,6 +572,11 @@ private struct MoreStep: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .padding(.bottom, SetupLayout.bottomInset + 44)
         }
+    }
+
+    private func setMagicFormat(_ on: Bool) {
+        magicFormat = on
+        analytics.track(.featureToggled(feature: .magicFormat, enabled: on))
     }
 
     private func label(of feature: Feature) -> some View {

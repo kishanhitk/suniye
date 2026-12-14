@@ -1,3 +1,4 @@
+import SuniyeAnalytics
 import SuniyeTyping
 import SwiftUI
 import UIKit
@@ -21,10 +22,12 @@ final class KeyboardViewController: UIInputViewController {
     private var observers: [any NSObjectProtocol] = []
     private lazy var numberPad = makeNumberPad()
     private lazy var feedback = KeyFeedback(view: view)
-    private lazy var dictation = DictationController(target: target, view: view, nano: nano)
+    private lazy var dictation = DictationController(target: target, view: view, nano: nano, analytics: analytics)
     /// Without Full Access, the keyboard has no microphone, and Nano cannot write its marker and
     /// strikes to the App Group container.
     private var nano: NanoEngine? { hasFullAccess ? NanoEngine.shared : nil }
+    /// The spool in the App Group container needs Full Access.
+    private var analytics: SpoolingAnalytics? { hasFullAccess ? SpoolingAnalytics.shared : nil }
     private var heightConstraint: NSLayoutConstraint?
 
     // iOS can make a new controller for each time the keyboard shows, in the same process.

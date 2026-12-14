@@ -1,4 +1,5 @@
 import AVFAudio
+import SuniyeAnalytics
 import SuniyeTyping
 import UIKit
 import os
@@ -87,7 +88,7 @@ final class DictationController {
     /// The preview covers the keys until the text comes, so a speech model that never answers
     /// must not keep it there.
     private static let transcriptionLimit: Duration = .seconds(15)
-    private nonisolated static let log = Logger(subsystem: "dev.suniye.ios.keyboard", category: "dictation")
+    private nonisolated static let log = Logger(category: "dictation")
 
     private let target: ProxyTarget
     private unowned let host: UIView
@@ -97,6 +98,8 @@ final class DictationController {
     private var dictation = 0
     private var pressedAt: ContinuousClock.Instant?
     private let nano: NanoEngine?
+    private let analytics: SpoolingAnalytics?
+    private var record: DictationRecord?
     private var transcription: Transcription?
     /// Magic Format's run on the dictated text, which goes in as it is when the user taps the
     /// preview.
@@ -109,9 +112,10 @@ final class DictationController {
     /// Reads the app's record while the bar shows it, so that the bar learns when the app ended.
     private var remoteWatch: Task<Void, Never>?
 
-    init(target: ProxyTarget, view: UIView, nano: NanoEngine?) {
+    init(target: ProxyTarget, view: UIView, nano: NanoEngine?, analytics: SpoolingAnalytics?) {
         self.target = target
         self.nano = nano
+        self.analytics = analytics
         host = view
         tap = UIImpactFeedbackGenerator(style: .light, view: view)
         alert = UINotificationFeedbackGenerator(view: view)
@@ -162,7 +166,9 @@ final class DictationController {
             guard let formatting else { return false }
             self.formatting = nil
             formatting.task.cancel()
+            record?.formatted(fallback: .skipped)
             insert(formatting.text)
+            trackCompleted(formatting.text)
             return true
         case .ready, .transcribing, .inserted, .message, .offer, .remote, .waiting:
             return false
@@ -179,6 +185,7 @@ final class DictationController {
             return
         }
         guard isBusy else { return }
+        trackCancel()
         end()
         state = .ready
     }
@@ -276,6 +283,7 @@ final class DictationController {
     /// The keyboard is going away, or its dictation controls are. The app's dictation goes on.
     func reset() {
         if isBusy {
+            trackCancel()
             end()
         }
         remoteWatch?.cancel()
@@ -293,8 +301,10 @@ final class DictationController {
         } onFailure: { [weak self] in
             guard let self, current == dictation else { return }
             end()
+            analytics?.track(.error(type: .transcription, code: .notFound))
             fail(.setupNeeded)
         }
+        record = DictationRecord(source: .keyboard, destination: .systemInsertion, insertion: .textDocumentProxy)
         voice.loudness = AudioLevelMeter.silentLoudness
         onPreview?(DictationPreview())
         state = .listening
@@ -306,6 +316,7 @@ final class DictationController {
     /// The microphone stops after the tail, and the text comes when its last samples are in.
     private func stop() {
         pressedAt = nil
+        record?.stop()
         state = .transcribing
         tap.impactOccurred()
         VoiceOver.announce(String(localized: "Transcribing"))
@@ -320,10 +331,11 @@ final class DictationController {
             guard current == dictation, state == .transcribing else { return }
             if let fallback = transcription?.fallback, !fallback.isEmpty {
                 Self.log.error("Nano gave no text in time")
-                complete(with: fallback)
+                complete(with: .apple(fallback, because: .timeout))
             } else {
                 Self.log.error("No text in time")
                 end()
+                analytics?.track(.error(type: .transcription, code: .timeout))
                 fail(.interrupted)
             }
         }
@@ -331,13 +343,16 @@ final class DictationController {
 
     private func transcribe(_ current: Int) async {
         guard let transcription, current == dictation, state == .transcribing else { return }
-        let text = await transcription.text()
+        record?.startTranscribing()
+        let heard = await transcription.text()
         // When Apple Speech did not start, its failure has ended the dictation.
         guard current == dictation, state == .transcribing else { return }
-        if let text {
-            complete(with: text)
+        if let heard {
+            complete(with: heard)
         } else {
             dropSpeech()
+            record = nil
+            analytics?.track(.error(type: .transcription, code: .unknown))
             fail(.interrupted)
         }
     }
@@ -345,30 +360,38 @@ final class DictationController {
     /// The text goes in, after Magic Format when it is on, or the message says that there was no
     /// speech. Transcripts gets the dictated text before Magic Format runs, so that the text stays
     /// when iOS ends the keyboard meanwhile.
-    private func complete(with text: String) {
+    private func complete(with heard: Transcription.Heard) {
         dropSpeech()
-        guard !text.isEmpty else {
+        guard let text = heard.text else {
+            record = nil
+            analytics?.track(.dictationEmpty(reason: .noSpeech))
             fail(.noSpeech)
             return
         }
+        record?.transcribed(appleReason: heard.appleReason)
         let transcript = Transcript(text: text)
         guard MagicFormat.isOn else {
             insert(text)
+            trackCompleted(text)
             save(transcript)
             return
         }
         state = .formatting
+        record?.startFormatting()
         VoiceOver.announce(String(localized: "Formatting"))
         let current = dictation
         let transcripts = transcripts
         // When the keyboard goes away first, the formatted text still goes to Transcripts.
         let task = Task {
             await Self.write(transcript, to: transcripts)
-            let formatted = transcript.formatted(await MagicFormat.format(text))
+            let outcome = await MagicFormat.format(text)
+            let formatted = transcript.formatted(outcome.text)
             guard !Task.isCancelled else { return }
             if current == dictation, state == .formatting {
                 formatting = nil
+                record?.formatted(fallback: outcome.fallback)
                 insert(formatted.text)
+                trackCompleted(formatted.text)
             }
             if formatted != transcript {
                 await Self.write(formatted, to: transcripts)
@@ -449,6 +472,7 @@ final class DictationController {
         switch event {
         case .started(let rate):
             transcription?.begin(sampleRate: rate)
+            record?.listening()
         case .samples(let samples):
             guard isBusy else { return }
             if state == .listening {
@@ -460,13 +484,16 @@ final class DictationController {
             end()
             switch failure {
             case .denied:
+                analytics?.track(.dictationBlocked(reason: .micDenied))
                 fail(.microphoneDenied)
             case .unavailable:
+                analytics?.track(.dictationBlocked(reason: .micUnavailable))
                 Task { await Self.letOtherAudioResume() }
                 alert.notificationOccurred(.warning)
                 state = .offer
                 VoiceOver.announce(String(localized: "Records in the Suniye app"))
             case .interrupted:
+                analytics?.track(.audioCaptureInterrupted(reason: .unknown))
                 Task { await Self.letOtherAudioResume() }
                 fail(.interrupted)
             }
@@ -482,12 +509,33 @@ final class DictationController {
     /// Stops the microphone and the speech models.
     private func end() {
         dictation += 1
+        record = nil
         pressedAt = nil
         microphone.stop()
         voice.loudness = AudioLevelMeter.silentLoudness
         dropSpeech()
         // Magic Format runs on, so that Transcripts gets its text.
         formatting = nil
+    }
+
+    /// The text of the dictation went in.
+    private func trackCompleted(_ text: String) {
+        if let record {
+            analytics?.track(record.completed(text))
+        }
+        record = nil
+    }
+
+    private func trackCancel() {
+        let stage: DictationCancelStage? = switch state {
+        case .listening: .recording
+        case .transcribing: .transcribing
+        case .formatting: .formatting
+        case .ready, .inserted, .message, .offer, .remote, .waiting: nil
+        }
+        if let stage {
+            analytics?.track(.dictationCancelled(stage: stage))
+        }
     }
 
     private func dropSpeech() {
