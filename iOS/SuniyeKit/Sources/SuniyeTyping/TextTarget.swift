@@ -28,6 +28,8 @@ public struct FieldTraits: Equatable, Sendable {
 
     public var capitalization: Capitalization
     public var autocorrects: Bool
+    /// The suggestion bar shows words.
+    public var suggests: Bool
     public var smartQuotes: Bool
     public var smartDashes: Bool
     public var kind: Kind
@@ -38,6 +40,7 @@ public struct FieldTraits: Equatable, Sendable {
     public init(
         capitalization: Capitalization = .sentences,
         autocorrects: Bool = true,
+        suggests: Bool = true,
         smartQuotes: Bool = true,
         smartDashes: Bool = true,
         kind: Kind = .text,
@@ -46,6 +49,7 @@ public struct FieldTraits: Equatable, Sendable {
     ) {
         self.capitalization = capitalization
         self.autocorrects = autocorrects
+        self.suggests = suggests
         self.smartQuotes = smartQuotes
         self.smartDashes = smartDashes
         self.kind = kind
