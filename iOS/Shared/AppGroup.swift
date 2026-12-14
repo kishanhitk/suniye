@@ -15,7 +15,7 @@ nonisolated enum AppGroup {
 
 /// The settings that the app writes and the keyboard reads. iOS gives a keyboard no way to read
 /// the iOS keyboard settings, so Suniye has its own typing settings.
-nonisolated enum SharedSetting: String {
+nonisolated enum SharedSetting: String, CaseIterable {
     case characterPreview
     /// The keyboard taps the Taptic Engine on each key press.
     case keyHaptics

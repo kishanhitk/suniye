@@ -35,6 +35,8 @@
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Suniye turns what you say into text on this iPhone.</string>
+	<key>SuniyeAnalyticsEndpointURL</key>
+	<string>https://ingest.suniye.kishans.in/api/v1/events</string>
 	<key>SuniyeAppBundleIdentifier</key>
 	<string>$(SUNIYE_IOS_BUNDLE_IDENTIFIER)</string>
 	<key>SuniyeAppGroup</key>

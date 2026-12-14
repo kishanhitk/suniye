@@ -96,6 +96,7 @@ targetTemplates:
       - path: Suniye/MagicFormat/LLMPostProcessorError.swift
       - path: Suniye/MagicFormat/MagicFormatOutputPolicy.swift
       - path: Suniye/MagicFormat/MagicFormatParagraphBreaks.swift
+      - path: Suniye/Shared/DictationWordCount.swift
       - path: Suniye/Shared/Timeout.swift
 
 targets:
@@ -252,6 +253,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Suniye turns what you say into text on this iPhone.
+        SuniyeAnalyticsEndpointURL: https://ingest.suniye.kishans.in/api/v1/events
         UILaunchScreen: {}
         UIBackgroundModes:
           - audio
@@ -274,6 +276,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: $(SUNIYE_IOS_APP_ICON)
     dependencies:
       - target: SuniyeKeyboard
+      - package: SuniyeAnalytics
+        product: SuniyeAnalytics
   SuniyeKeyboard:
     type: app-extension
     platform: iOS
@@ -309,3 +313,5 @@ targets:
     dependencies:
       - package: SuniyeKit
         product: SuniyeTyping
+      - package: SuniyeAnalytics
+        product: SuniyeAnalytics
