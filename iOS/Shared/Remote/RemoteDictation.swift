@@ -6,7 +6,7 @@ import os
 /// file in the App Group container, and a Darwin signal follows each change.
 nonisolated enum RemoteDictation {
     /// The app opens on this URL and starts to record.
-    static let recordURL = URL(string: "suniye://record")!
+    static let recordURL = URL(string: "\(BuildIdentity.urlScheme)://record")!
 
     /// The app's dictation, while the user can be back in the other app.
     struct Recording: Codable, Equatable, Sendable {

@@ -183,6 +183,7 @@
 		81C475C8CB38315402BF6943 /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6993C888B94665EF5BE169A7 /* MainWindowView.swift */; };
 		820273F503630AEE8C6E60AF /* MagicFormatSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C656E29E7635F0953759B9DC /* MagicFormatSheets.swift */; };
 		842BB1B6A3DF6FD46259E789 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E421363C186B7131167A58BD /* HistoryStore.swift */; };
+		84EBEEE4F1D610E8B8961F70 /* BuildIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE114068E845C11734FE6070 /* BuildIdentity.swift */; };
 		84FE189819D5EC2D18B88E21 /* NanoInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF488EE8048933C7CFF99280 /* NanoInstaller.swift */; };
 		850981627CAF224BDAB0F516 /* AudioResampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB227835A717081DA5C7133E /* AudioResampler.swift */; };
 		8699D3268BF8686D204B9315 /* Guide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F09D034E4849D8EAB301949 /* Guide.swift */; };
@@ -311,6 +312,7 @@
 		DBC9493A82BDB3A0B9D10FE3 /* MeetingMicCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DC4B5E09C956EA3CFADBBA7 /* MeetingMicCapture.swift */; };
 		DC6AD7241349E1DF04E1E73C /* DictationWave.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91FDB1CF161BA58E6BB2B00F /* DictationWave.swift */; };
 		DC8532A515E87705B0F4BFC5 /* SherpaOnnx.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3471ED7BC0D817AF7D5C516 /* SherpaOnnx.swift */; };
+		DCBE0545F342CD716874AF84 /* BuildIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE114068E845C11734FE6070 /* BuildIdentity.swift */; };
 		DD2DF879055EDA81608657AF /* MainWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7DB7B5C04B89DA04AF3EE0 /* MainWindowController.swift */; };
 		DE27EBB40CC9C5582F5F8903 /* TranscriptsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A8D283991C077D914391E0A /* TranscriptsView.swift */; };
 		DE701F50F2477D0155DC9DB2 /* EditLearning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2576076B16BE118CCFA0390B /* EditLearning.swift */; };
@@ -720,6 +722,7 @@
 		DC2879BBD54F536AA9A09125 /* PartialTranscriptionScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartialTranscriptionScheduler.swift; sourceTree = "<group>"; };
 		DC9D651364894FCB41754AF4 /* SystemAudioTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemAudioTap.swift; sourceTree = "<group>"; };
 		DD6E1EDC5B31EA538B56BE46 /* MIT.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = MIT.txt; sourceTree = "<group>"; };
+		DE114068E845C11734FE6070 /* BuildIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildIdentity.swift; sourceTree = "<group>"; };
 		DF497A148363ACCF2F1F98B0 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		DF775EC5F6F2BD0812D0AC2F /* MeetingListText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingListText.swift; sourceTree = "<group>"; };
 		DF7BDF65F365AB35456DFD34 /* EmojiCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiCell.swift; sourceTree = "<group>"; };
@@ -1009,6 +1012,7 @@
 			isa = PBXGroup;
 			children = (
 				6FAA5BF0F4E27551ABF09C77 /* AppGroup.swift */,
+				DE114068E845C11734FE6070 /* BuildIdentity.swift */,
 				51948889117D06C8BB76F689 /* DarwinSignal.swift */,
 				4FB8499E8EF0B1F3C8D9028C /* Log.swift */,
 				1D389DF41EC990ED542ED6D4 /* UIColor+RGB.swift */,
@@ -1900,6 +1904,7 @@
 				2323CA563142ACF28D63A953 /* AppleSpeechSession.swift in Sources */,
 				8D7ED595873DA8B117422F2D /* AudioLevelMeter.swift in Sources */,
 				A79793B37B59442901940488 /* AudioResampler.swift in Sources */,
+				DCBE0545F342CD716874AF84 /* BuildIdentity.swift in Sources */,
 				15D4D33DEF6311FB09D5C4E1 /* CohereTranscribeDecoding.swift in Sources */,
 				AEEF175D1A9B74D6FC1C7DBA /* DarwinSignal.swift in Sources */,
 				31524D26E0E849CDDEFCA4ED /* DictationField.swift in Sources */,
@@ -2190,6 +2195,7 @@
 				45A9A906FCAE209D66C58209 /* AppleSpeechSession.swift in Sources */,
 				B86B373F19E6EA64A7194D35 /* AudioLevelMeter.swift in Sources */,
 				850981627CAF224BDAB0F516 /* AudioResampler.swift in Sources */,
+				84EBEEE4F1D610E8B8961F70 /* BuildIdentity.swift in Sources */,
 				AF12754FEF497239E90E88B3 /* CohereTranscribeDecoding.swift in Sources */,
 				F213EAA96F9553190CA062A6 /* DarwinSignal.swift in Sources */,
 				B58049CDB04E4FF7DCB78A13 /* DeleteRepeat.swift in Sources */,
@@ -2377,9 +2383,13 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.suniye.ios.keyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUNIYE_IOS_BUNDLE_IDENTIFIER).keyboard";
 				PRODUCT_NAME = SuniyeKeyboard;
 				SDKROOT = iphoneos;
+				SUNIYE_IOS_APP_GROUP = "group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
+				SUNIYE_IOS_BUNDLE_IDENTIFIER = dev.suniye.ios;
+				SUNIYE_IOS_DISPLAY_NAME = Suniye;
+				SUNIYE_IOS_URL_SCHEME = suniye;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_VERSION = 6.0;
@@ -2486,10 +2496,14 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.suniye.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
 				PRODUCT_MODULE_NAME = SuniyeMobile;
 				PRODUCT_NAME = Suniye;
 				SDKROOT = iphoneos;
+				SUNIYE_IOS_APP_GROUP = "group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
+				SUNIYE_IOS_BUNDLE_IDENTIFIER = dev.suniye.ios.preview;
+				SUNIYE_IOS_DISPLAY_NAME = "Suniye Preview";
+				SUNIYE_IOS_URL_SCHEME = "suniye-preview";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_VERSION = 6.0;
@@ -2512,10 +2526,14 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.suniye.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
 				PRODUCT_MODULE_NAME = SuniyeMobile;
 				PRODUCT_NAME = Suniye;
 				SDKROOT = iphoneos;
+				SUNIYE_IOS_APP_GROUP = "group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
+				SUNIYE_IOS_BUNDLE_IDENTIFIER = dev.suniye.ios;
+				SUNIYE_IOS_DISPLAY_NAME = Suniye;
+				SUNIYE_IOS_URL_SCHEME = suniye;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_VERSION = 6.0;
@@ -2619,9 +2637,13 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.suniye.ios.keyboard;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUNIYE_IOS_BUNDLE_IDENTIFIER).keyboard";
 				PRODUCT_NAME = SuniyeKeyboard;
 				SDKROOT = iphoneos;
+				SUNIYE_IOS_APP_GROUP = "group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)";
+				SUNIYE_IOS_BUNDLE_IDENTIFIER = dev.suniye.ios.preview;
+				SUNIYE_IOS_DISPLAY_NAME = "Suniye Preview";
+				SUNIYE_IOS_URL_SCHEME = "suniye-preview";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_VERSION = 6.0;

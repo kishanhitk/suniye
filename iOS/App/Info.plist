@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Suniye</string>
+	<string>$(SUNIYE_IOS_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -22,10 +22,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>dev.suniye.ios</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>suniye</string>
+				<string>$(SUNIYE_IOS_URL_SCHEME)</string>
 			</array>
 		</dict>
 	</array>
@@ -35,6 +35,12 @@
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Suniye turns what you say into text on this iPhone.</string>
+	<key>SuniyeAppBundleIdentifier</key>
+	<string>$(SUNIYE_IOS_BUNDLE_IDENTIFIER)</string>
+	<key>SuniyeAppGroup</key>
+	<string>$(SUNIYE_IOS_APP_GROUP)</string>
+	<key>SuniyeURLScheme</key>
+	<string>$(SUNIYE_IOS_URL_SCHEME)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

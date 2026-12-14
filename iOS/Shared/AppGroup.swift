@@ -3,15 +3,13 @@ import Foundation
 /// The container and the settings that the app and the keyboard share. The keyboard reaches them
 /// only with Full Access.
 nonisolated enum AppGroup {
-    static let identifier = "group.dev.suniye.ios"
-
     /// Nil when the build has no App Group, or the keyboard has no Full Access.
     static var container: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: BuildIdentity.appGroup)
     }
 
     static var defaults: UserDefaults? {
-        UserDefaults(suiteName: identifier)
+        UserDefaults(suiteName: BuildIdentity.appGroup)
     }
 }
 

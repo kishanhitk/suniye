@@ -30,7 +30,7 @@ final class NanoInstaller {
         case install
     }
 
-    static let sessionIdentifier = "dev.suniye.ios.nano"
+    static let sessionIdentifier = "\(BuildIdentity.appBundleIdentifier).nano"
     private nonisolated static let log = Logger(category: "nano-install")
 
     private(set) var state: State
