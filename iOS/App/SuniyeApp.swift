@@ -75,33 +75,40 @@ private struct AppRoot: View {
                 model.recorder.open()
             }
         }
+        .task { await model.library.reload() }
         .task { await model.speech.install() }
         .task { await model.installer?.start() }
         .onReceive(NotificationCenter.default.publisher(for: DarwinSignal.transcriptsChanged.notification)) { _ in
             Task { await model.library.reload() }
         }
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .background {
-                if !model.recorder.isPresented {
-                    // Only the recorder that the keyboard opens records in the background.
-                    model.dictation.cancelListening()
-                }
-                let work = BackgroundWork(name: "Analytics")
-                Task {
-                    await model.analytics.flush()
-                    work.end()
-                }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, !model.recorder.isPresented {
+                // Only the recorder that the keyboard opens records in the background.
+                model.dictation.cancelListening()
             }
             guard phase == .active else { return }
-            model.recordLaunch()
-            // The keyboard's events wait in the spool for the app.
-            Task { await model.analytics.flush() }
             Task { await model.library.reload() }
             if model.speech.status == .failed {
                 Task { await model.speech.install() }
             }
             if let installer = model.installer, case .failed = installer.state {
                 Task { await installer.start() }
+            }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            switch phase {
+            case .active:
+                model.recordLaunch()
+                // The keyboard's events wait in the spool for the app.
+                Task { await model.analytics.flush() }
+            case .background:
+                let work = BackgroundWork(name: "Analytics")
+                Task {
+                    await model.analytics.flush()
+                    work.end()
+                }
+            default:
+                break
             }
         }
     }
