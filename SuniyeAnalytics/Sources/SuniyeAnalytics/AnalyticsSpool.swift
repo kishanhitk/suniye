@@ -65,7 +65,9 @@ public final class AnalyticsSpool: Sendable {
         guard descriptor >= 0 else { return }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         guard flock(descriptor, LOCK_EX) == 0 else { return }
-        defer { flock(descriptor, LOCK_UN) }
+        // The close releases the lock, and it keeps `handle` alive until then. An unlock by
+        // `descriptor` can run after ARC has closed it, on a number that another open reuses.
+        defer { try? handle.close() }
         try? body(handle)
     }
 }
