@@ -8,7 +8,6 @@ final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
 
 /// The bar, the keys, and the layer for key pop-ups above both. The emoji search takes the bar's
 /// place, and the emoji panel, the clipboard panel and the number pad cover the bar and the keys.
-/// The height editor takes the bar's place and covers the keys.
 final class KeyboardView: UIView {
     let bar = SuggestionBar()
     let dictationBar = DictationBar()
@@ -19,14 +18,8 @@ final class KeyboardView: UIView {
     private var clipboard: ClipboardPanel?
     private var search: EmojiSearchView?
     private var numberPad: NumberPadView?
-    private var heightEditor: KeyboardHeightEditor?
     var metrics = KeyboardMetrics.initial {
-        didSet {
-            guard metrics != oldValue else { return }
-            // Before the next layout, because VoiceOver reads the editor's value right after a step.
-            heightEditor?.metrics = metrics
-            setNeedsLayout()
-        }
+        didSet { if metrics != oldValue { setNeedsLayout() } }
     }
     /// Set when the user presses a key, and cleared when the keyboard appears.
     var hasPressedKey = false
@@ -51,17 +44,11 @@ final class KeyboardView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// The height for the keys, the emoji panel or the emoji search. The number pad has its own.
-    /// The height editor holds the keyboard at its largest height, so that iOS resizes nothing
-    /// during a drag.
-    var height: CGFloat {
-        guard heightEditor != nil else { return contentHeight }
-        var largest = metrics
-        largest.heightSetting = KeyboardMetrics.heightSettings.upperBound
-        return largest.height
-    }
-
-    private var contentHeight: CGFloat {
+    /// The height for the keys, the emoji panel or the emoji search at a height setting. The number
+    /// pad has its own.
+    func height(heightSetting: CGFloat) -> CGFloat {
+        var metrics = self.metrics
+        metrics.heightSetting = heightSetting
         if search != nil { return metrics.height + metrics.searchBand }
         if emoji != nil { return metrics.height + metrics.emojiFieldBand }
         return metrics.height
@@ -69,26 +56,22 @@ final class KeyboardView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // The keys sit at the bottom. The view is taller than they need under the height editor,
-        // and until iOS takes a smaller height.
-        let keyboardTop = max(bounds.height - contentHeight, 0)
-        let top = keyboardTop + (search == nil ? 0 : metrics.searchBand)
-        bar.frame = CGRect(x: 0, y: keyboardTop, width: bounds.width - DictationBar.keyWidth, height: metrics.barHeight)
-        dictationBar.frame = CGRect(x: 0, y: keyboardTop, width: bounds.width, height: metrics.barHeight)
+        let top = search == nil ? 0 : metrics.searchBand
+        bar.frame = CGRect(x: 0, y: 0, width: bounds.width - DictationBar.keyWidth, height: metrics.barHeight)
+        dictationBar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: metrics.barHeight)
         keys.frame = CGRect(x: 0, y: top + metrics.barHeight, width: bounds.width, height: bounds.height - top - metrics.barHeight)
         // The keys put their edges on screen pixels, which depends on where they are.
         keys.setNeedsLayout()
         preview.frame = keys.frame
         preview.metrics = metrics
         overlay.frame = bounds
-        search?.frame = CGRect(x: 0, y: keyboardTop, width: bounds.width, height: EmojiSearchView.height)
+        search?.frame = CGRect(x: 0, y: 0, width: bounds.width, height: EmojiSearchView.height)
         emoji?.fieldBand = metrics.emojiFieldBand
         emoji?.numberRow = metrics.numberRow
         emoji?.scale = metrics.scale
         emoji?.frame = bounds
         clipboard?.frame = bounds
         numberPad?.frame = bounds
-        heightEditor?.frame = bounds
     }
 
     /// After the first key press, a touch that the words would get below their text goes to the
@@ -174,31 +157,10 @@ final class KeyboardView: UIView {
         updateKeysVisibility()
     }
 
-    var showsHeightEditor: Bool { heightEditor != nil }
-
-    /// Shows the height editor over the keys and the bar. The emoji search must end first.
-    func showHeightEditor(_ editor: KeyboardHeightEditor) {
-        guard heightEditor == nil else { return }
-        hideEmoji()
-        hideClipboard()
-        heightEditor = editor
-        editor.metrics = metrics
-        editor.frame = bounds
-        insertSubview(editor, belowSubview: overlay)
-        updateKeysVisibility()
-    }
-
-    func hideHeightEditor() {
-        heightEditor?.removeFromSuperview()
-        heightEditor = nil
-        updateKeysVisibility()
-    }
-
     private func updateKeysVisibility() {
         let covered = emoji != nil || clipboard != nil || numberPad != nil
-        let barCovered = covered || search != nil || heightEditor != nil
-        bar.isHidden = barCovered
-        dictationBar.isHidden = barCovered
+        bar.isHidden = covered || search != nil
+        dictationBar.isHidden = covered || search != nil
         keys.isHidden = covered
     }
 

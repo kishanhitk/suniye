@@ -46,3 +46,20 @@ nonisolated enum SharedSetting: String, CaseIterable {
         AppGroup.defaults?.object(forKey: rawValue) as? Bool ?? defaultValue
     }
 }
+
+/// The user's keyboard height, which the app writes and the keyboard reads: a multiple of Apple's
+/// key rows and row gaps, for an upright iPhone.
+nonisolated enum KeyboardHeightSetting {
+    static let key = "keyboardHeight"
+    private static let range: ClosedRange<CGFloat> = 0.8...1.3
+
+    static func value(in defaults: UserDefaults?) -> CGFloat {
+        guard let stored = defaults?.object(forKey: key) as? Double else { return 1 }
+        return nearest(stored)
+    }
+
+    /// The setting nearest to `value`: in the range, in steps of 1 percent.
+    static func nearest(_ value: CGFloat) -> CGFloat {
+        min(max((value * 100).rounded() / 100, range.lowerBound), range.upperBound)
+    }
+}

@@ -260,6 +260,7 @@
 		AEEF175D1A9B74D6FC1C7DBA /* DarwinSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51948889117D06C8BB76F689 /* DarwinSignal.swift */; };
 		AF12754FEF497239E90E88B3 /* CohereTranscribeDecoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C9096A76DF0F31897E428C4 /* CohereTranscribeDecoding.swift */; };
 		AF8A05ED5C8B49D218C73A8A /* CohereMetalTranscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 203CE5AF9C8281C658A20BDE /* CohereMetalTranscriptionService.swift */; };
+		AFD309FE6D780BBDB52EAA90 /* KeyboardMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6302909D4FC7C3C344B275D0 /* KeyboardMetrics.swift */; };
 		B0DE52ADBBD309BB2E8C34D6 /* MeetingSpeechWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B84F0C66217B2EFFED5EA0 /* MeetingSpeechWatch.swift */; };
 		B244E3C4761C6E586DB1670D /* MeetingSegmenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93693DE6F2D98B6A5F69C833 /* MeetingSegmenter.swift */; };
 		B2A2BB3BDF5AC695E3DE225C /* VoiceOver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FBBB5DB9FA757761AF66BD4 /* VoiceOver.swift */; };
@@ -292,7 +293,6 @@
 		C423BD02C44EA116BC65D987 /* APIEndpointMeetingSummaryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED00AFE9182736436D9F3768 /* APIEndpointMeetingSummaryModel.swift */; };
 		C50DE35AC8182B62AB4B980F /* ASRModelBannerState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77043ED812C1556CCCC09429 /* ASRModelBannerState.swift */; };
 		C5712C944BD1B40268D4DB18 /* TranscriptBrowsing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F02A73ADB04B9EA2A05504E /* TranscriptBrowsing.swift */; };
-		C5BB0D153B59C567FC90596E /* KeyboardHeightEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C3CF64820FCD5982AAE1ED0 /* KeyboardHeightEditor.swift */; };
 		C6785DC49CDC81B5DB8F7212 /* AudioChunker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9B3F7A8B4330D36BCD6D2DD /* AudioChunker.swift */; };
 		C785A46C2DC90C015E0E5602 /* MeetingListText.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF775EC5F6F2BD0812D0AC2F /* MeetingListText.swift */; };
 		C79F08D9E09856E5D95D0A00 /* AppNameList.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10BACBE15A48D7E24366A6D /* AppNameList.swift */; };
@@ -313,7 +313,6 @@
 		CECE38D35CE20E48B5E0C805 /* DotScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088D2D25B4952E9FCF34E245 /* DotScope.swift */; };
 		CF396D9A633EC0A03B8D1722 /* SettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2156271D33BD46D7EE25856B /* SettingsPane.swift */; };
 		CFAE4F8DF470544033072CF3 /* ASRModelComparisonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09900DB72F300BBB0FD974BA /* ASRModelComparisonTests.swift */; };
-		D005E571193B47ACBD0F6896 /* KeyboardHeights.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDCEA07DD16AA37646125536 /* KeyboardHeights.swift */; };
 		D104608DF067DBE64BBA2DA0 /* MeetingsSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6D02598D9FB53F732660C78 /* MeetingsSettingsPane.swift */; };
 		D1A8C37AC9ECF17E6031AB9C /* AudioCaptureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B7E6651CF9466C7AB1093D2 /* AudioCaptureModels.swift */; };
 		D1C565E1C24DB4DC053631CA /* AppleMagicFormatPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76DF29C06A1409F375637F6C /* AppleMagicFormatPrompt.swift */; };
@@ -380,6 +379,7 @@
 		F481867540E39771F6CCED4D /* DictationWordCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03EC00CEABFA32D2B6C01295 /* DictationWordCount.swift */; };
 		F51AB85283295FEEB0FA0866 /* LLMPostProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA85018741AA6759EA4673CE /* LLMPostProcessor.swift */; };
 		F56F2FC182154C23A4AF5164 /* RecorderWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9087D74DF6D6039F24908BE5 /* RecorderWindow.swift */; };
+		F5DF29918768F3D31DBCE9EF /* KeyboardMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6302909D4FC7C3C344B275D0 /* KeyboardMetrics.swift */; };
 		F6578D0BF3417AB44ECE94CB /* MeetingTemplateEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E567D97F8020D5007B6F9689 /* MeetingTemplateEditor.swift */; };
 		F73C6419CC48B872BB7D93AD /* ChatGPTSummarySetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97ABFB0EFB575DA8BBE909D9 /* ChatGPTSummarySetup.swift */; };
 		F7D72761A285F6E9884B7ECD /* SpeechModelStatusColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6747D2B680B3915DA6F9B966 /* SpeechModelStatusColors.swift */; };
@@ -595,6 +595,7 @@
 		6089DE98C37A6E5F3F8AEA27 /* Output.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Output.swift; sourceTree = "<group>"; };
 		61DBB9B98A86545A152DECE7 /* FloatingIndicatorPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingIndicatorPlacement.swift; sourceTree = "<group>"; };
 		62A927CFCF7A31E17EA04A64 /* MeetingCallCardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingCallCardPanel.swift; sourceTree = "<group>"; };
+		6302909D4FC7C3C344B275D0 /* KeyboardMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardMetrics.swift; sourceTree = "<group>"; };
 		640D07E9F442CECD9CB71A62 /* CohereTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereTranscriptionService.swift; sourceTree = "<group>"; };
 		647571B86D18207C4FFE493A /* SystemFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemFiles.swift; sourceTree = "<group>"; };
 		649CE18130BD03BE32198BB9 /* SuniyeKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SuniyeKit; path = iOS/SuniyeKit; sourceTree = SOURCE_ROOT; };
@@ -609,7 +610,6 @@
 		6993C888B94665EF5BE169A7 /* MainWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowView.swift; sourceTree = "<group>"; };
 		69C08F58DBE7F7647B5E578E /* SidebarAccessories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarAccessories.swift; sourceTree = "<group>"; };
 		6B7E6651CF9466C7AB1093D2 /* AudioCaptureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCaptureModels.swift; sourceTree = "<group>"; };
-		6C3CF64820FCD5982AAE1ED0 /* KeyboardHeightEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHeightEditor.swift; sourceTree = "<group>"; };
 		6CE8327389246CFF18546464 /* RoutingTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutingTranscriptionService.swift; sourceTree = "<group>"; };
 		6DE0B14CEF4986527AAEA009 /* RecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecorderView.swift; sourceTree = "<group>"; };
 		6F02A73ADB04B9EA2A05504E /* TranscriptBrowsing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptBrowsing.swift; sourceTree = "<group>"; };
@@ -722,7 +722,6 @@
 		BB227835A717081DA5C7133E /* AudioResampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioResampler.swift; sourceTree = "<group>"; };
 		BB540CF90C63D7287B8D3F38 /* NumberPadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberPadView.swift; sourceTree = "<group>"; };
 		BD08DB352B6026FE74AB4BEB /* AppOpener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppOpener.swift; sourceTree = "<group>"; };
-		BDCEA07DD16AA37646125536 /* KeyboardHeights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardHeights.swift; sourceTree = "<group>"; };
 		BE1693ACD51019EB3762DDE9 /* BackgroundWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundWork.swift; sourceTree = "<group>"; };
 		C031D342DF8E616CDFE46A95 /* AsyncTestHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsyncTestHelpers.swift; sourceTree = "<group>"; };
 		C09D4C21F1350AF6A36EBE7C /* SuniyeMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuniyeMain.swift; sourceTree = "<group>"; };
@@ -973,8 +972,6 @@
 			children = (
 				BD08DB352B6026FE74AB4BEB /* AppOpener.swift */,
 				C39640911E6CA657BF4BA893 /* Info.plist */,
-				6C3CF64820FCD5982AAE1ED0 /* KeyboardHeightEditor.swift */,
-				BDCEA07DD16AA37646125536 /* KeyboardHeights.swift */,
 				E37B38905DDB5229ED2ADEDC /* KeyboardTheme.swift */,
 				77D4DFDCA5A942761069B0CB /* KeyboardView.swift */,
 				359A5888C3C2B472680EC856 /* KeyboardViewController.swift */,
@@ -1077,6 +1074,7 @@
 				6FAA5BF0F4E27551ABF09C77 /* AppGroup.swift */,
 				DE114068E845C11734FE6070 /* BuildIdentity.swift */,
 				51948889117D06C8BB76F689 /* DarwinSignal.swift */,
+				6302909D4FC7C3C344B275D0 /* KeyboardMetrics.swift */,
 				4FB8499E8EF0B1F3C8D9028C /* Log.swift */,
 				1D389DF41EC990ED542ED6D4 /* UIColor+RGB.swift */,
 				65D2776E2756ADF0F4C7B62A /* UITextContentType+KeyboardHeight.swift */,
@@ -2031,6 +2029,7 @@
 				D660A0108DA2EEF14DB16785 /* DotScope.swift in Sources */,
 				BEB33A03FEB09897B4FF0809 /* KeptSamples.swift in Sources */,
 				93DDB88E1C1115E2E78C37D7 /* KeyboardHeightView.swift in Sources */,
+				F5DF29918768F3D31DBCE9EF /* KeyboardMetrics.swift in Sources */,
 				B59DF3234F7539754C702595 /* LLMPostProcessorError.swift in Sources */,
 				F8534970CCE31A6E420F1B23 /* Log.swift in Sources */,
 				E8BBC500F0801E1E949827A7 /* LogMelFrontEnd.swift in Sources */,
@@ -2349,8 +2348,7 @@
 				F360D823B857BCCD0EBECF58 /* KeyPopup.swift in Sources */,
 				482FCA8B1ED97C91F736386B /* KeyboardAnalytics.swift in Sources */,
 				4662F83CDF59AD7DF104D62E /* KeyboardClipboard.swift in Sources */,
-				C5BB0D153B59C567FC90596E /* KeyboardHeightEditor.swift in Sources */,
-				D005E571193B47ACBD0F6896 /* KeyboardHeights.swift in Sources */,
+				AFD309FE6D780BBDB52EAA90 /* KeyboardMetrics.swift in Sources */,
 				90A6D53483F692A5EE974A99 /* KeyboardTheme.swift in Sources */,
 				897C64F1212E58D42391550A /* KeyboardView.swift in Sources */,
 				5154DD2A82E432250E060A8C /* KeyboardViewController.swift in Sources */,
