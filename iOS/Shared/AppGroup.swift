@@ -1,23 +1,21 @@
 import Foundation
 
-/// The container and the settings that the app and the keyboard share. The keyboard reaches them
-/// only with Full Access.
+/// The container and the settings that the app and the keyboard share. Without Full Access, the
+/// keyboard can read them but not write them.
 nonisolated enum AppGroup {
-    static let identifier = "group.dev.suniye.ios"
-
-    /// Nil when the build has no App Group, or the keyboard has no Full Access.
+    /// Nil when the build has no App Group.
     static var container: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: BuildIdentity.appGroup)
     }
 
     static var defaults: UserDefaults? {
-        UserDefaults(suiteName: identifier)
+        UserDefaults(suiteName: BuildIdentity.appGroup)
     }
 }
 
 /// The settings that the app writes and the keyboard reads. iOS gives a keyboard no way to read
 /// the iOS keyboard settings, so Suniye has its own typing settings.
-nonisolated enum SharedSetting: String {
+nonisolated enum SharedSetting: String, CaseIterable {
     case characterPreview
     /// The keyboard taps the Taptic Engine on each key press.
     case keyHaptics

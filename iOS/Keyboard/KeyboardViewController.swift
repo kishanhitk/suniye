@@ -1,3 +1,4 @@
+import SuniyeAnalytics
 import SuniyeTyping
 import SwiftUI
 import UIKit
@@ -21,9 +22,12 @@ final class KeyboardViewController: UIInputViewController {
     private var observers: [any NSObjectProtocol] = []
     private lazy var numberPad = makeNumberPad()
     private lazy var feedback = KeyFeedback(view: view)
-    private lazy var dictation = DictationController(target: target, view: view, nano: nano)
-    /// The model store in the App Group container needs Full Access.
+    private lazy var dictation = DictationController(target: target, view: view, nano: nano, analytics: analytics)
+    /// Without Full Access, the keyboard has no microphone, and Nano cannot write its marker and
+    /// strikes to the App Group container.
     private var nano: NanoEngine? { hasFullAccess ? NanoEngine.shared : nil }
+    /// The spool in the App Group container needs Full Access.
+    private var analytics: SpoolingAnalytics? { hasFullAccess ? SpoolingAnalytics.shared : nil }
     private var heightConstraint: NSLayoutConstraint?
     /// Nil while clipboard history is off, and without Full Access.
     private var clipboard: KeyboardClipboard?
@@ -209,7 +213,7 @@ final class KeyboardViewController: UIInputViewController {
         searching = true
         keyboard.showSearch(searchView)
         query.clear()
-        searchEngine.begin(FieldTraits(capitalization: .none, autocorrects: false, smartQuotes: false, smartDashes: false), settings: engine.settings)
+        searchEngine.begin(FieldTraits(capitalization: .none, autocorrects: false, suggests: false, smartQuotes: false, smartDashes: false), settings: engine.settings)
         showSearchResults()
         render()
         UIAccessibility.post(notification: .layoutChanged, argument: searchView.field.fieldElement)

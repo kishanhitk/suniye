@@ -93,7 +93,7 @@ struct TranscriptDay: Identifiable {
 /// The transcript files, changed and read off the main actor one at a time, in the order in which
 /// the calls start.
 private nonisolated final class TranscriptFiles: Sendable {
-    private static let log = Logger(subsystem: "dev.suniye.ios", category: "transcripts")
+    private static let log = Logger(category: "transcripts")
     private let store: TranscriptStore
     private let queue = DispatchQueue(label: "dev.suniye.ios.transcripts")
 

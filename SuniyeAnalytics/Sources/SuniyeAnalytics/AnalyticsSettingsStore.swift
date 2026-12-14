@@ -67,6 +67,11 @@ public final class AnalyticsSettingsStore: @unchecked Sendable {
         return try? decoder.decode(AnalyticsSettings.self, from: data)
     }
 
+    /// Whether sharing is on. It is on before the settings exist, as `loadOrCreate()` creates them.
+    public var isEnabled: Bool {
+        peek()?.enabled ?? true
+    }
+
     public func save(_ settings: AnalyticsSettings) {
         guard let data = try? encoder.encode(settings) else { return }
         userDefaults.set(data, forKey: settingsKey)

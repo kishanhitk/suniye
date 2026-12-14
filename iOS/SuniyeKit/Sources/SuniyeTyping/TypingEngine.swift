@@ -272,7 +272,7 @@ public final class TypingEngine {
     private func refresh() {
         let before = target.textBeforeCursor
         updateShift(before)
-        if traits.kind == .text, !target.hasSelection, !cursorInsideWord {
+        if traits.kind == .text, traits.suggests, !target.hasSelection, !cursorInsideWord {
             let word = String(TextRules.currentWord(in: before))
             let completions = word.isEmpty ? [] : lexicon.completions(for: word, limit: Self.completionLimit)
             suggestions = makeSuggestions(before, word: word, completions: completions)

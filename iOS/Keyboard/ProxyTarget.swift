@@ -58,6 +58,8 @@ extension FieldTraits {
         self.init(
             capitalization: capitalization,
             autocorrects: proxy.autocorrectionType != .no && proxy.spellCheckingType != .no,
+            // Apple's keyboard shows no words only when the field turns off both.
+            suggests: proxy.autocorrectionType != .no || proxy.spellCheckingType != .no,
             smartQuotes: proxy.smartQuotesType == .yes || (proxy.smartQuotesType != .no && kind == .text),
             smartDashes: proxy.smartDashesType == .yes || (proxy.smartDashesType != .no && kind == .text),
             kind: kind,

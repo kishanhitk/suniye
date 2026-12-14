@@ -8,10 +8,18 @@ public enum DictationSource: String, Sendable, CaseIterable {
     case hotkey, manual, floatingIndicator, unknown
     /// A double tap of the shortcut locked the recording. `hotkey` is a hold.
     case hotkeyLock = "hotkey_lock"
+    /// iOS: the Suniye key of the keyboard.
+    case keyboard
+    /// iOS: the record button of the app.
+    case app
+    /// iOS: the keyboard could not record in the other app, and opened the app to record.
+    case openApp = "open_app"
 }
 
 public enum DictationDestination: String, Sendable, CaseIterable {
     case systemInsertion, clipboard, onboardingPractice, unknown
+    /// iOS: the app leaves the text for the keyboard to insert.
+    case keyboard
 }
 
 /// What key up did with the pause decodes of a dictation.
@@ -28,6 +36,10 @@ public enum InsertionMethod: String, Sendable, CaseIterable {
     case directAX = "direct_ax"
     case clipboard
     case unknown
+    /// iOS: the keyboard inserted the text at the cursor.
+    case textDocumentProxy = "text_document_proxy"
+    /// iOS: the app did not insert the text.
+    case notInserted = "none"
 }
 
 /// Coarse category of the app text was inserted into. Derived locally from the
@@ -45,6 +57,8 @@ public enum DictationBlockedReason: String, Sendable, CaseIterable {
     /// The key came up while a permission prompt held the start open, so the
     /// recording was cancelled instead of starting with no key held.
     case releasedDuringPrompt = "released_during_prompt"
+    /// iOS: the keyboard cannot use the microphone in this app, and offers to record in the app.
+    case micUnavailable = "mic_unavailable"
 }
 
 /// Whether a fresh install could start on a built-in, download-free speech model.
@@ -96,6 +110,30 @@ public enum CleanupFallbackReason: String, Sendable, CaseIterable {
     case malformedResponse = "malformed_response"
     case providerUnavailable = "provider_unavailable"
     case timeout, network, unauthorized, unknown
+    /// The user took the text as dictated before Magic Format finished.
+    case skipped
+}
+
+/// Why Apple Speech wrote a dictation's text, on a phone where the Nano speech model writes it.
+public enum ASRFallback: String, Sendable, CaseIterable {
+    /// The build or the process has no Nano.
+    case noModel = "no_model"
+    case notLoaded = "not_loaded"
+    case loading
+    /// Nano failed in this process before, and stays unloaded.
+    case setAside = "set_aside"
+    /// Another decode ran.
+    case busy
+    /// Too little free memory for the decode.
+    case memory
+    /// Nano had none of the audio, or not all of it.
+    case noAudio = "no_audio"
+    /// The dictation was longer than Nano takes.
+    case tooLong = "too_long"
+    /// Nano ran and gave no text.
+    case noText = "no_text"
+    /// Nano gave no text in time.
+    case timeout
 }
 
 public enum AudioOutcome: String, Sendable, CaseIterable {
@@ -111,7 +149,7 @@ public enum InputStandInReason: String, Sendable, CaseIterable {
 }
 
 public enum DictationEmptyReason: String, Sendable, CaseIterable {
-    /// The speech detector found no speech, so no engine ran.
+    /// The speech detector found no speech, so no engine ran. On iOS, Apple Speech heard no words.
     case noSpeech = "no_speech"
     case emptyTranscript = "empty_transcript"
 }
@@ -156,6 +194,10 @@ public enum OnboardingStepName: String, Sendable, CaseIterable {
     case typeAnywhere = "type_anywhere"
     /// The closing screen that names Magic Format, Speech Model and edit-by-voice.
     case more
+    /// iOS: the screen that sends the user to Settings to add the keyboard.
+    case addKeyboard = "add_keyboard"
+    /// iOS: the first dictation with the keyboard.
+    case tryKeyboard = "try_keyboard"
 }
 
 /// Which UI surface initiated an explicit permission ask.

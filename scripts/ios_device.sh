@@ -14,6 +14,8 @@ usage() {
 Usage: scripts/ios_device.sh --device <udid> [Debug|Release] [--launch]
 
 Builds the iOS app and keyboard, signs them for the device, and installs them.
+Debug builds are Suniye Preview, which installs next to the App Store app.
+Release builds have the IDs of the App Store app.
 
 Options:
   --device <udid>   Target device (or set SUNIYE_IOS_DEVICE)
@@ -67,5 +69,6 @@ APP_PATH="${DERIVED_DATA_PATH}/Build/Products/${CONFIGURATION}-iphoneos/Suniye.a
 xcrun devicectl device install app --device "${DEVICE}" "${APP_PATH}"
 
 if [ "${SHOULD_LAUNCH}" = "1" ]; then
-  xcrun devicectl device process launch --device "${DEVICE}" --terminate-existing dev.suniye.ios
+  BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${APP_PATH}/Info.plist")"
+  xcrun devicectl device process launch --device "${DEVICE}" --terminate-existing "${BUNDLE_ID}"
 fi

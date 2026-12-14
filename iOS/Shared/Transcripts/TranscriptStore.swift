@@ -28,7 +28,7 @@ nonisolated struct Transcript: Codable, Identifiable, Hashable, Sendable {
 nonisolated struct TranscriptStore: Sendable {
     let folder: URL
 
-    /// Nil when the App Group container is out of reach.
+    /// Nil when the build has no App Group.
     init?() {
         guard let container = AppGroup.container else { return nil }
         folder = container.appending(path: "Library/Application Support/Transcripts", directoryHint: .isDirectory)

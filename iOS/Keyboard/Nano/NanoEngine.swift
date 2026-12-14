@@ -7,8 +7,7 @@ import os
 /// in memory, and runs one load or decode at a time off the main actor.
 final class NanoEngine: NanoDecoding {
     /// One for the keyboard process: a view controller of the keyboard can come and go while the
-    /// model stays loaded. Nil when the keyboard cannot reach the App Group container, or its
-    /// image has no UUID.
+    /// model stays loaded. Nil when the build has no App Group, or its image has no UUID.
     static let shared = NanoEngine()
 
     enum Phase: Equatable {
@@ -22,7 +21,7 @@ final class NanoEngine: NanoDecoding {
 
     private(set) var phase = Phase.absent
 
-    private static let log = Logger(subsystem: "dev.suniye.ios.keyboard", category: "nano")
+    private static let log = Logger(category: "nano")
     /// Free memory that a load needs: the first Neural Engine compile holds the most, and the
     /// keyboard must stay usable at that peak.
     private static let loadNeed = 50 << 20
