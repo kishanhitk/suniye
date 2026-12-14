@@ -7,7 +7,7 @@ Suniye is maintained by one person, and every channel below reaches them directl
 
 ## Report a bug or request a feature
 
-Open an issue on GitHub: [github.com/kishanhitk/suniye/issues](https://github.com/kishanhitk/suniye/issues). Include your macOS version, the Mac model, which speech model you had selected, and what you expected to happen. Issues are public, so leave out anything you would not want on the internet.
+Open an issue on GitHub: [github.com/kishanhitk/suniye/issues](https://github.com/kishanhitk/suniye/issues). Include your macOS version, the Mac model, which speech model you had selected, and what you expected to happen. For the iPhone app, include your iPhone model and iOS version. Issues are public, so leave out anything you would not want on the internet.
 
 The app also has a built-in reporter — **Report a Problem…** in Suniye's menu bar menu — which sends your description, the app and macOS version, the selected speech model, and optionally your email so the maintainer can follow up. Diagnostic logs are opt-in and you can review them before sending; they exclude audio, transcripts, clipboard contents, and API keys.
 

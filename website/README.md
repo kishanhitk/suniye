@@ -21,7 +21,7 @@ npm run build
 
 ## Content negotiation for agents
 
-Every content page (`/`, `/about`, `/contact`, `/privacy`, `/changelog`, the blog,
+Every content page (`/`, `/about`, `/contact`, `/privacy`, `/privacy/ios`, `/changelog`, the blog,
 and the 404) answers `Accept: text/markdown` with a Markdown version of itself,
 with `Vary: Accept` and an RFC 8288 `Link` header on both representations.
 `src/middleware.ts` does the negotiation (`src/lib/negotiation.ts`) and
