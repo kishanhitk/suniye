@@ -171,8 +171,40 @@ private struct WelcomeStep: View {
             Spacer(minLength: 24)
             Button("Try your first dictation", action: next)
                 .buttonStyle(PrimaryButtonStyle())
-                .padding(.bottom, SetupLayout.bottomInset + 44)
+            AnalyticsLine()
+                .padding(.bottom, SetupLayout.bottomInset)
         }
+    }
+}
+
+/// The Mac welcome screen's line about anonymous stats, with a way to turn them off.
+private struct AnalyticsLine: View {
+    @State private var shares = AnalyticsStorage.store?.peek()?.enabled ?? true
+    @AccessibilityFocusState private var lineFocused: Bool
+    @Environment(\.analytics) private var analytics
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(shares ? "Anonymous stats ·" : "Anonymous stats are off")
+                .accessibilityFocused($lineFocused)
+            if shares {
+                Button {
+                    analytics.setEnabled(false)
+                    shares = false
+                    lineFocused = true
+                } label: {
+                    Text("Turn off")
+                        .underline()
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Turn off anonymous usage stats")
+            }
+        }
+        .font(.system(size: 13))
+        .foregroundStyle(Palette.tertiary)
+        .frame(minHeight: 44)
     }
 }
 
