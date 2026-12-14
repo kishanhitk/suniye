@@ -28,7 +28,7 @@ actor AppMicrophone {
         fileprivate let id: Int
     }
 
-    private nonisolated static let log = Logger(subsystem: "dev.suniye.ios", category: "microphone")
+    private nonisolated static let log = Logger(category: "microphone")
     private let engine = AVAudioEngine()
     private var current: (id: Int, continuation: AsyncStream<Event>.Continuation)?
     private var lastID = 0

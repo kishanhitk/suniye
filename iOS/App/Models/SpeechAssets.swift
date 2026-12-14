@@ -15,7 +15,7 @@ final class SpeechAssets {
 
     private(set) var status = Status.checking
     @ObservationIgnored private var installing: Task<Void, Never>?
-    private static let log = Logger(subsystem: "dev.suniye.ios", category: "speech")
+    private static let log = Logger(category: "speech")
 
     /// Installs the model, or waits for the install that runs. Returns at once when the model is
     /// ready or the phone has none.

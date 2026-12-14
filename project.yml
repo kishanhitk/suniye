@@ -55,17 +55,37 @@ settings:
     SUNIYE_STABLE_APPCAST_URL: https://suniye.kishans.in/appcast.xml
 settingGroups:
   iOSTarget:
-    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
-    TARGETED_DEVICE_FAMILY: "1"
-    SWIFT_VERSION: "6.0"
-    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
-    SWIFT_APPROACHABLE_CONCURRENCY: YES
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: 1
-    CODE_SIGN_STYLE: Automatic
+    base:
+      IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+      TARGETED_DEVICE_FAMILY: "1"
+      SWIFT_VERSION: "6.0"
+      SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+      SWIFT_APPROACHABLE_CONCURRENCY: YES
+      MARKETING_VERSION: "1.0"
+      CURRENT_PROJECT_VERSION: 1
+      CODE_SIGN_STYLE: Automatic
+      SUNIYE_IOS_BUNDLE_IDENTIFIER: dev.suniye.ios
+      SUNIYE_IOS_APP_GROUP: group.$(SUNIYE_IOS_BUNDLE_IDENTIFIER)
+      SUNIYE_IOS_DISPLAY_NAME: Suniye
+      SUNIYE_IOS_URL_SCHEME: suniye
+      SUNIYE_IOS_APP_ICON: AppIcon
+    configs:
+      # Debug builds are Suniye Preview. Their own IDs let them install next to the App Store app.
+      Debug:
+        SUNIYE_IOS_BUNDLE_IDENTIFIER: dev.suniye.ios.preview
+        SUNIYE_IOS_DISPLAY_NAME: Suniye Preview
+        SUNIYE_IOS_URL_SCHEME: suniye-preview
+        # scripts/make_ios_preview_icon.swift makes it from AppIcon.
+        SUNIYE_IOS_APP_ICON: AppIconPreview
 targetTemplates:
   # The code that the iOS app and its keyboard share.
   iOSShared:
+    # BuildIdentity reads the IDs of the build from these keys.
+    info:
+      properties:
+        SuniyeAppBundleIdentifier: $(SUNIYE_IOS_BUNDLE_IDENTIFIER)
+        SuniyeAppGroup: $(SUNIYE_IOS_APP_GROUP)
+        SuniyeURLScheme: $(SUNIYE_IOS_URL_SCHEME)
     sources:
       - path: iOS/Shared
       - path: Suniye/Dictation/Views/DotScope.swift
@@ -223,11 +243,11 @@ targets:
     entitlements:
       path: iOS/App/Suniye.entitlements
       properties:
-        com.apple.security.application-groups: [group.dev.suniye.ios]
+        com.apple.security.application-groups: [$(SUNIYE_IOS_APP_GROUP)]
     info:
       path: iOS/App/Info.plist
       properties:
-        CFBundleDisplayName: Suniye
+        CFBundleDisplayName: $(SUNIYE_IOS_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
@@ -236,9 +256,9 @@ targets:
         UIBackgroundModes:
           - audio
         CFBundleURLTypes:
-          - CFBundleURLName: dev.suniye.ios
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
             CFBundleURLSchemes:
-              - suniye
+              - $(SUNIYE_IOS_URL_SCHEME)
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
@@ -250,8 +270,8 @@ targets:
         PRODUCT_NAME: Suniye
         # Not "Suniye": the Mac app's module has that name.
         PRODUCT_MODULE_NAME: SuniyeMobile
-        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.ios
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        PRODUCT_BUNDLE_IDENTIFIER: $(SUNIYE_IOS_BUNDLE_IDENTIFIER)
+        ASSETCATALOG_COMPILER_APPICON_NAME: $(SUNIYE_IOS_APP_ICON)
     dependencies:
       - target: SuniyeKeyboard
   SuniyeKeyboard:
@@ -264,11 +284,11 @@ targets:
     entitlements:
       path: iOS/Keyboard/SuniyeKeyboard.entitlements
       properties:
-        com.apple.security.application-groups: [group.dev.suniye.ios]
+        com.apple.security.application-groups: [$(SUNIYE_IOS_APP_GROUP)]
     info:
       path: iOS/Keyboard/Info.plist
       properties:
-        CFBundleDisplayName: Suniye
+        CFBundleDisplayName: $(SUNIYE_IOS_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSMicrophoneUsageDescription: Suniye turns what you say into text on this iPhone.
@@ -285,7 +305,7 @@ targets:
         - iOSTarget
       base:
         PRODUCT_NAME: SuniyeKeyboard
-        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.ios.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: $(SUNIYE_IOS_BUNDLE_IDENTIFIER).keyboard
     dependencies:
       - package: SuniyeKit
         product: SuniyeTyping
