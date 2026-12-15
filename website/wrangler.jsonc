@@ -15,5 +15,13 @@
   // The privacy page says that the website never stores IP addresses.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // First-party web-analytics dataset (marketing site). Auto-provisions on first write.
-  "analytics_engine_datasets": [{ "binding": "WEB_EVENTS", "dataset": "suniye_web" }]
+  "analytics_engine_datasets": [{ "binding": "WEB_EVENTS", "dataset": "suniye_web" }],
+  "d1_databases": [
+    {
+      "binding": "WAITLIST",
+      "database_name": "suniye-waitlist",
+      "database_id": "b890182a-c903-4d22-8747-cb97ea24de9f",
+      "migrations_dir": "migrations"
+    }
+  ]
 }

@@ -28,6 +28,7 @@ export interface SitePage {
 /** Every human-readable page, in the order an index should list them. */
 export const SITE_PAGES: readonly SitePage[] = [
   { path: "/", title: "Home", summary: "What Suniye is, how it works, speech models, install steps, and FAQ." },
+  { path: "/iphone", title: "Suniye for iPhone", summary: "Join the early access list for the Suniye iPhone keyboard." },
   { path: "/about", title: "About", summary: "Who builds Suniye, why it exists, and how the project is run." },
   { path: "/contact", title: "Contact", summary: "How to report bugs, ask questions, and reach the maintainer." },
   { path: "/blogs", title: "Blog", summary: "Comparisons and guides on dictation for macOS." },

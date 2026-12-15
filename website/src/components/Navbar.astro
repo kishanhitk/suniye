@@ -7,9 +7,14 @@ import { DOWNLOAD_URL, GITHUB_URL } from "../lib/site";
 
 interface Props {
   variant?: "over-art" | "subpage";
+  cta?: "download" | "early-access";
 }
-const { variant = "subpage" } = Astro.props;
+const { variant = "subpage", cta = "download" } = Astro.props;
 const overArt = variant === "over-art";
+const button =
+  cta === "early-access"
+    ? { href: "/iphone", track: "cta_click:nav_early_access", label: "Early access" }
+    : { href: DOWNLOAD_URL, track: "cta_click:nav_download", label: "Download" };
 ---
 
 <nav
@@ -39,11 +44,11 @@ const overArt = variant === "over-art";
         GitHub
       </a>
       <a
-        href={DOWNLOAD_URL}
-        data-track="cta_click:nav_download"
+        href={button.href}
+        data-track={button.track}
         class="nav-cta btn-press rounded-lg bg-ink px-4 py-2 text-sm text-bg hover:bg-ink/85"
       >
-        Download
+        {button.label}
       </a>
     </div>
   </div>

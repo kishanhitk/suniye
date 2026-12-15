@@ -12,8 +12,8 @@ describe("sitemap", () => {
     }
   });
 
-  test("covers the home, trust, blog, changelog, and privacy pages", () => {
-    expect(SITE_PAGES.map((p) => p.path)).toEqual(["/", "/about", "/contact", "/blogs", "/changelog", "/privacy"]);
+  test("covers the home, iPhone, trust, blog, changelog, and privacy pages", () => {
+    expect(SITE_PAGES.map((p) => p.path)).toEqual(["/", "/iphone", "/about", "/contact", "/blogs", "/changelog", "/privacy"]);
   });
 
   test("emits one <url> entry per page plus each extra entry, dating only the extras", () => {
