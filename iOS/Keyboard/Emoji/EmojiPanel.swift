@@ -12,7 +12,7 @@ final class EmojiPanel: UIView {
     var fieldBand: CGFloat = 0 {
         didSet { if fieldBand != oldValue { setNeedsLayout() } }
     }
-    /// The keys have a number row, so the grid gets one more row in the same row height.
+    /// The keys have a number row, so the panel is one key row taller and the grid gets one more row.
     var numberRow = false {
         didSet { if numberRow != oldValue { setNeedsLayout() } }
     }
