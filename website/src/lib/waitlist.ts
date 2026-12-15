@@ -33,13 +33,31 @@ function json(status: number, body: Record<string, unknown>): Response {
 const INSERT = `INSERT INTO waitlist (email, created_at) VALUES (?1, ?2)
 ON CONFLICT(email) DO NOTHING`;
 
+async function readCappedBody(request: Request): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 export async function handleWaitlistRequest(request: Request, env: WaitlistEnv, now = new Date()): Promise<Response> {
   if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
   if (!(request.headers.get("content-type") ?? "").startsWith("application/json")) {
     return json(415, { error: "unsupported_media_type" });
   }
-  const body = await request.text();
-  if (new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) return json(413, { error: "too_large" });
+  const body = await readCappedBody(request);
+  if (body === null) return json(413, { error: "too_large" });
 
   let raw: unknown;
   try {
