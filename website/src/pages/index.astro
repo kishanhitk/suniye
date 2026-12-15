@@ -44,8 +44,8 @@ export const prerender = false;
     slot="head"
     rel="preload"
     as="image"
-    imagesrcset="/hero-700.webp 700w, /hero-1100.webp 1100w, /hero-1672.webp 1672w"
-    imagesizes="100vw"
+    imagesrcset="/hero-700.webp 700w, /hero-1100.webp 1100w, /hero-1672.webp 1672w, /hero-2400.webp 2400w, /hero-3200.webp 3200w"
+    imagesizes="max(100vw, 178svh)"
     type="image/webp"
   />
 
@@ -67,16 +67,17 @@ export const prerender = false;
       <!-- An 853-byte blurred copy of the painting is inlined as the section's own
            background, so the first paint already has the right colour and shape
            under the headline. The real image fades over it once decoded — the
-           browser picks the width. The ladder stops at 1672 because that is the
-           painting's native size — anything wider is resampled, not sharper. -->
+           browser picks the width. -->
       <picture>
         <source
           srcset="
             /hero-700.webp   700w,
             /hero-1100.webp 1100w,
-            /hero-1672.webp 1672w
+            /hero-1672.webp 1672w,
+            /hero-2400.webp 2400w,
+            /hero-3200.webp 3200w
           "
-          sizes="100vw"
+          sizes="max(100vw, 178svh)"
           type="image/webp"
         />
         <img
@@ -255,7 +256,11 @@ export const prerender = false;
          closes on the same idea instead of trailing off into chrome. -->
     <section class="relative overflow-hidden bg-[#dfe9f4]">
       <picture>
-        <source srcset="/band-dawn.webp" type="image/webp" />
+        <source
+          srcset="/band-dawn.webp 1800w, /band-dawn-2400.webp 2400w, /band-dawn-3200.webp 3200w"
+          sizes="100vw"
+          type="image/webp"
+        />
         <img src="/band-dawn.jpg" alt="" loading="lazy" decoding="async" class="hero-art" />
       </picture>
 
