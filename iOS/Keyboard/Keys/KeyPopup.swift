@@ -19,6 +19,7 @@ private struct PopupMargins {
 /// into the key's sides from 17 pt above the key's top to 6 pt below it. It has no outline and no
 /// shadow, and it shows on touch-down with no animation. iOS does not show a keyboard extension's
 /// drawing above its view, so a row-1 bubble starts at the view's top and its glyph moves down to fit.
+/// The keyboard height setting scales the heights.
 final class KeyPopup: UIView {
     private static let extraWidth: CGFloat = 23.4
     private static let rise: CGFloat = 69.2
@@ -40,14 +41,14 @@ final class KeyPopup: UIView {
     }
 
     /// The layer colors come from the overlay's traits: a field can ask for a dark keyboard in light mode.
-    init(text: String, font: UIFont, key: CGRect, in overlay: UIView) {
+    init(text: String, font: UIFont, key: CGRect, scale: CGFloat, in overlay: UIView) {
         let area = overlay.bounds
         super.init(frame: area)
         isUserInteractionEnabled = false
-        let bubble = Self.bubble(for: key, in: area)
+        let bubble = Self.bubble(for: key, in: area, scale: scale)
         let shape = CAShapeLayer()
         shape.fillColor = KeyboardTheme.bubble.resolvedColor(with: overlay.traitCollection).cgColor
-        shape.path = Self.outline(of: bubble, key: key)
+        shape.path = Self.outline(of: bubble, key: key, scale: scale)
         layer.addSublayer(shape)
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (popup: KeyPopup, _: UITraitCollection) in
             shape.fillColor = KeyboardTheme.bubble.resolvedColor(with: popup.traitCollection).cgColor
@@ -55,7 +56,7 @@ final class KeyPopup: UIView {
 
         let glyph = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: KeyboardTheme.ink])
         let ink = CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(glyph), .useGlyphPathBounds)
-        let baseline = max(key.minY - Self.baselineAboveKey, bubble.frame.minY + Self.cutGlyphMargin + ink.maxY)
+        let baseline = max(key.minY - Self.baselineAboveKey * scale, bubble.frame.minY + Self.cutGlyphMargin * scale + ink.maxY)
         let label = UILabel()
         label.attributedText = glyph
         label.sizeToFit()
@@ -66,26 +67,27 @@ final class KeyPopup: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    static func bubble(for key: CGRect, in area: CGRect) -> Bubble {
+    static func bubble(for key: CGRect, in area: CGRect, scale: CGFloat) -> Bubble {
         let width = key.width + extraWidth
         let centered = key.midX - width / 2
         let margins = PopupMargins.balloon
         let limits = margins.limits(in: area)
         let minX = min(max(centered, limits.lowerBound), limits.upperBound - width)
-        let top = max(area.minY, key.minY - rise)
+        let top = max(area.minY, key.minY - rise * scale)
         let movedRight = minX > centered, movedLeft = minX < centered
         let left = movedRight ? key.minX : minX
         let right = movedLeft ? key.maxX : minX + width
-        let frame = CGRect(x: left, y: top, width: right - left, height: key.minY - neckTop - top)
+        let frame = CGRect(x: left, y: top, width: right - left, height: key.minY - neckTop * scale - top)
         return Bubble(frame: frame, curvesLeft: !movedRight, curvesRight: !movedLeft, glyphX: minX + width / 2)
     }
 
-    static func outline(of bubble: Bubble, key: CGRect) -> CGPath {
+    static func outline(of bubble: Bubble, key: CGRect, scale: CGFloat) -> CGPath {
         let r = KeyboardTheme.bubbleRadius
         let kr = KeyboardTheme.keyRadius
         let b = bubble.frame
-        let neckStart = key.minY - neckTop
-        let neckEnd = key.minY + neckBottom
+        let neckStart = key.minY - neckTop * scale
+        let neckEnd = key.minY + neckBottom * scale
+        let handles = (top: neckHandles.top * scale, bottom: neckHandles.bottom * scale)
         let path = CGMutablePath()
         path.move(to: CGPoint(x: b.minX, y: b.minY + r))
         path.addArc(tangent1End: CGPoint(x: b.minX, y: b.minY), tangent2End: CGPoint(x: b.minX + r, y: b.minY), radius: r)
@@ -94,8 +96,8 @@ final class KeyPopup: UIView {
             path.addLine(to: CGPoint(x: b.maxX, y: neckStart))
             path.addCurve(
                 to: CGPoint(x: key.maxX, y: neckEnd),
-                control1: CGPoint(x: b.maxX, y: neckStart + neckHandles.top),
-                control2: CGPoint(x: key.maxX, y: neckEnd - neckHandles.bottom)
+                control1: CGPoint(x: b.maxX, y: neckStart + handles.top),
+                control2: CGPoint(x: key.maxX, y: neckEnd - handles.bottom)
             )
         }
         path.addArc(tangent1End: CGPoint(x: key.maxX, y: key.maxY), tangent2End: CGPoint(x: key.maxX - kr, y: key.maxY), radius: kr)
@@ -104,8 +106,8 @@ final class KeyPopup: UIView {
             path.addLine(to: CGPoint(x: key.minX, y: neckEnd))
             path.addCurve(
                 to: CGPoint(x: b.minX, y: neckStart),
-                control1: CGPoint(x: key.minX, y: neckEnd - neckHandles.bottom),
-                control2: CGPoint(x: b.minX, y: neckStart + neckHandles.top)
+                control1: CGPoint(x: key.minX, y: neckEnd - handles.bottom),
+                control2: CGPoint(x: b.minX, y: neckStart + handles.top)
             )
         }
         path.closeSubpath()
@@ -115,11 +117,13 @@ final class KeyPopup: UIView {
 
 /// The row of characters that a long press offers. The finger picks one by sliding.
 /// Sizes are Apple's on iOS 26.4. iOS does not show a keyboard extension's drawing above its
-/// view, so a row-1 panel starts at the view's top and covers the top of the key.
+/// view, so a row-1 panel starts at the view's top and covers the top of the key. The keyboard
+/// height setting scales the heights.
 final class AccentPanel: UIView {
-    private static let inset: CGFloat = 10
+    private static let appleInset: CGFloat = 10
     private static let radius: CGFloat = 10
 
+    private let inset: CGFloat
     private let layout: AccentLayout
     private var cells: [UILabel] = []
     private let highlight = UIView()
@@ -127,13 +131,14 @@ final class AccentPanel: UIView {
 
     var selectedText: String { layout.characters[selected] }
 
-    init(list: AccentList, font: UIFont, key: CGRect, in overlay: UIView) {
+    init(list: AccentList, font: UIFont, key: CGRect, scale: CGFloat, in overlay: UIView) {
         let area = overlay.bounds
         let limits = PopupMargins.panel.limits(in: area)
         layout = AccentLayout(list: list, keyMidX: key.midX, keyWidth: key.width, limits: Double(limits.lowerBound)...Double(limits.upperBound))
         selected = layout.baseIndex
-        let height = key.height + 2.5 + 2 * Self.inset
-        let top = max(area.minY, key.minY - 5.2 - height)
+        inset = Self.appleInset * scale
+        let height = key.height + 2.5 * scale + 2 * inset
+        let top = max(area.minY, key.minY - 5.2 * scale - height)
         super.init(frame: CGRect(x: layout.minX, y: top, width: layout.width, height: height))
         isUserInteractionEnabled = false
         backgroundColor = KeyboardTheme.bubble
@@ -167,8 +172,8 @@ final class AccentPanel: UIView {
 
     private func cellFrame(_ index: Int) -> CGRect {
         CGRect(
-            x: AccentLayout.padding + CGFloat(index) * layout.cellWidth, y: Self.inset,
-            width: layout.cellWidth, height: bounds.height - 2 * Self.inset
+            x: AccentLayout.padding + CGFloat(index) * layout.cellWidth, y: inset,
+            width: layout.cellWidth, height: bounds.height - 2 * inset
         )
     }
 

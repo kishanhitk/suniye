@@ -3,30 +3,32 @@ import UIKit
 /// Apple's number pad on the iPhone 13 mini simulator (iOS 26.4): three columns 124 pt apart from
 /// 1.67 pt, keys 50 pt tall, and a 6.33 pt gap above each row and right of each key. Turned, the
 /// four rows share the height of the letters keyboard without its number row; Apple's turned pad
-/// is not measured.
+/// is not measured. The keyboard height setting scales the keys' height and the gap above each row.
 struct NumberPadMetrics: Equatable {
     static let gap: CGFloat = 19.0 / 3
     static let side: CGFloat = 5.0 / 3
 
     let width: CGFloat
     let keyHeight: CGFloat
+    let rowGap: CGFloat
     let glyphScale: CGFloat
 
     init(keyboard: KeyboardMetrics) {
         var letters = keyboard
         letters.numberRow = false
         width = keyboard.width
-        keyHeight = keyboard.landscape ? letters.height / 4 - Self.gap : 50
+        rowGap = Self.gap * keyboard.scale
+        keyHeight = keyboard.landscape ? letters.height / 4 - rowGap : 50 * keyboard.scale
         glyphScale = keyboard.glyphScale
     }
 
-    var height: CGFloat { 4 * (keyHeight + Self.gap) }
+    var height: CGFloat { 4 * (keyHeight + rowGap) }
     var pitch: CGFloat { (width - 2 * Self.side) / 3 }
 
     func keyFrame(row: Int, column: Int) -> CGRect {
         CGRect(
             x: Self.side + CGFloat(column) * pitch,
-            y: Self.gap + CGFloat(row) * (keyHeight + Self.gap),
+            y: rowGap + CGFloat(row) * (keyHeight + rowGap),
             width: pitch - Self.gap,
             height: keyHeight
         )
@@ -93,7 +95,7 @@ final class NumberPadView: UIView {
         super.layoutSubviews()
         guard let globe, let metrics = configuration?.metrics else { return }
         // The area that `key(at:)` gives the globe.
-        let top = 3 * (metrics.keyHeight + NumberPadMetrics.gap)
+        let top = 3 * (metrics.keyHeight + metrics.rowGap)
         let separator = keys.first { $0.row == 3 && $0.column == 0 && $0 !== globe }
         let right = separator.map { (globe.frame.midX + $0.frame.midX) / 2 } ?? NumberPadMetrics.side + metrics.pitch
         globeTouches.frame = CGRect(x: 0, y: top, width: right, height: max(bounds.height - top, 0))
@@ -154,7 +156,7 @@ final class NumberPadView: UIView {
     private func key(at point: CGPoint) -> PadKey? {
         guard let metrics = configuration?.metrics else { return nil }
         let column = min(max(Int(((point.x - NumberPadMetrics.side) / metrics.pitch).rounded(.down)), 0), 2)
-        let row = min(max(Int((point.y / (metrics.keyHeight + NumberPadMetrics.gap)).rounded(.down)), 0), 3)
+        let row = min(max(Int((point.y / (metrics.keyHeight + metrics.rowGap)).rounded(.down)), 0), 3)
         return keys
             .filter { $0.row == row && $0.column == column }
             .min { abs(point.x - $0.frame.midX) < abs(point.x - $1.frame.midX) }

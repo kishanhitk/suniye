@@ -291,16 +291,19 @@ final class KeysView: UIView {
 
     /// The keys view starts below the bar; key rows are measured from the keyboard's top.
     private var frameTop: CGFloat { metrics.barHeight }
+    /// Apple's 19 pt icons, at the keyboard height setting.
+    private var iconSize: CGFloat { 19 * metrics.scale }
 
     private func applyLabels() {
         let upper = state.shift != .off
+        let scale = metrics.scale
         for cap in caps {
             switch cap.kind {
             case .character(let key):
                 let letter = key.first?.isLetter == true
                 let text = shown(key)
                 let style = letter ? (upper ? Self.keycapStyle : Self.lowerStyle) : Self.largeSymbolStyles[key] ?? Self.keycapStyle
-                cap.setText(Self.keyFaces[text] ?? text, font: KeyboardTheme.keycap(size: style.size * metrics.glyphScale, caseForms: style.caseForms), offset: metrics.landscape ? style.turnedOffset : style.offset)
+                cap.setText(Self.keyFaces[text] ?? text, font: KeyboardTheme.keycap(size: style.size * metrics.glyphScale, caseForms: style.caseForms), offset: (metrics.landscape ? style.turnedOffset : style.offset) * scale)
                 cap.setHint(topRowDigit(for: key), font: KeyboardTheme.keycap(size: 11 * metrics.glyphScale, caseForms: false))
                 cap.accessibilityLabel = text
             case .shift:
@@ -309,29 +312,29 @@ final class KeysView: UIView {
                 case .on: "shift.fill"
                 case .locked: "capslock.fill"
                 }
-                cap.setSymbol(name, pointSize: 19, offset: CGVector(dx: metrics.landscape ? 0.1 : -0.57, dy: -0.11))
+                cap.setSymbol(name, pointSize: iconSize, offset: CGVector(dx: metrics.landscape ? 0.1 : -0.57, dy: -0.11).scaled(by: scale))
                 cap.accessibilityLabel = state.shift == .locked ? String(localized: "Caps lock") : String(localized: "Shift")
                 cap.accessibilityValue = state.shift == .off ? nil : String(localized: "On")
             case .moreSymbols:
                 if state.layer == .numbers {
-                    cap.setText("#+=", font: KeyboardTheme.gradedKeycap(size: 15), offset: metrics.landscape ? -5.0 / 3 : -4.0 / 3)
+                    cap.setText("#+=", font: KeyboardTheme.gradedKeycap(size: 15 * scale), offset: (metrics.landscape ? -5.0 / 3 : -4.0 / 3) * scale)
                 } else {
-                    cap.setText("123", font: KeyboardTheme.keycap(size: 16), offset: metrics.landscape ? -1 : -2.0 / 3)
+                    cap.setText("123", font: KeyboardTheme.keycap(size: 16 * scale), offset: (metrics.landscape ? -1 : -2.0 / 3) * scale)
                 }
                 cap.accessibilityLabel = state.layer == .numbers ? String(localized: "More symbols") : String(localized: "Numbers")
             case .delete:
-                cap.setSymbol("delete.left", pointSize: 19, offset: CGVector(dx: metrics.landscape ? 0.08 : 0.75, dy: -0.11))
+                cap.setSymbol("delete.left", pointSize: iconSize, offset: CGVector(dx: metrics.landscape ? 0.08 : 0.75, dy: -0.11).scaled(by: scale))
                 cap.accessibilityLabel = String(localized: "Delete")
             case .layer:
                 // Turned, Apple draws "123" smaller and keeps "ABC" at its upright size.
                 let numbers = state.layer == .letters
-                cap.setText(numbers ? "123" : "ABC", font: KeyboardTheme.keycap(size: numbers && metrics.landscape ? 16 : 19), offset: metrics.landscape ? -2.0 / 3 : -1)
+                cap.setText(numbers ? "123" : "ABC", font: KeyboardTheme.keycap(size: (numbers && metrics.landscape ? 16 : 19) * scale), offset: (metrics.landscape ? -2.0 / 3 : -1) * scale)
                 cap.accessibilityLabel = numbers ? String(localized: "Numbers") : String(localized: "Letters")
             case .nextKeyboard:
-                cap.setSymbol("globe", pointSize: 19)
+                cap.setSymbol("globe", pointSize: iconSize)
                 cap.accessibilityLabel = String(localized: "Next keyboard")
             case .emoji:
-                cap.setSymbol("face.smiling", preferring: "emoji.face.grinning", pointSize: 19, offset: CGVector(dx: metrics.landscape ? 0.16 : 0.49, dy: -0.65))
+                cap.setSymbol("face.smiling", preferring: "emoji.face.grinning", pointSize: iconSize, offset: CGVector(dx: metrics.landscape ? 0.16 : 0.49, dy: -0.65).scaled(by: scale))
                 cap.accessibilityLabel = String(localized: "Emoji")
             case .space:
                 cap.setText("", font: .systemFont(ofSize: 16))
@@ -350,8 +353,8 @@ final class KeysView: UIView {
             resting: face.blue && enabled ? KeyboardTheme.primaryKey : KeyboardTheme.key,
             held: face.blue && enabled ? KeyboardTheme.primaryKey.withAlphaComponent(0.8) : heldColor(for: .returnKey)
         )
-        let offset = metrics.landscape ? face.turnedOffset ?? face.offset : face.offset
-        cap.setSymbol(face.symbol, pointSize: 19, weight: face.weight, offset: offset, color: ink)
+        let offset = (metrics.landscape ? face.turnedOffset ?? face.offset : face.offset).scaled(by: metrics.scale)
+        cap.setSymbol(face.symbol, pointSize: iconSize, weight: face.weight, offset: offset, color: ink)
         cap.accessibilityLabel = face.name
         cap.accessibilityTraits = enabled ? .keyboardKey : [.keyboardKey, .notEnabled]
     }
@@ -387,7 +390,7 @@ final class KeysView: UIView {
 
     /// Key glyph sizes and vertical offsets, fitted to Apple's keys. Turned, the size scales by the
     /// metrics' glyph scale, and the offset is a separate fit: Apple's turned glyphs do not keep the
-    /// upright offsets scaled.
+    /// upright offsets scaled. The keyboard height setting scales both.
     private struct GlyphStyle {
         let size: CGFloat
         let offset: CGFloat
@@ -672,7 +675,7 @@ final class KeysView: UIView {
         let text = shown(key)
         if showsCharacterPreview {
             let font = KeyboardTheme.keycap(size: 38 * metrics.glyphScale, caseForms: !Self.balloonPlainForms.contains(text))
-            let popup = KeyPopup(text: Self.keyFaces[text] ?? text, font: font, key: convert(cap.frame, to: overlay), in: overlay)
+            let popup = KeyPopup(text: Self.keyFaces[text] ?? text, font: font, key: convert(cap.frame, to: overlay), scale: metrics.scale, in: overlay)
             overlay.addSubview(popup)
             press.popup = popup
         }
@@ -695,7 +698,7 @@ final class KeysView: UIView {
         press.popup?.removeFromSuperview()
         press.popup = nil
         let font = KeyboardTheme.keycap(size: 21.5 * metrics.glyphScale)
-        let panel = AccentPanel(list: list, font: font, key: convert(cap.frame, to: overlay), in: overlay)
+        let panel = AccentPanel(list: list, font: font, key: convert(cap.frame, to: overlay), scale: metrics.scale, in: overlay)
         overlay.addSubview(panel)
         press.accents = panel
         cap.isHeld = !showsCharacterPreview
@@ -800,4 +803,8 @@ final class KeysView: UIView {
     private func rebuilt(_ cap: KeyCap) -> KeyCap? {
         caps.first { $0.kind == cap.kind }
     }
+}
+
+private extension CGVector {
+    func scaled(by factor: CGFloat) -> CGVector { CGVector(dx: dx * factor, dy: dy * factor) }
 }

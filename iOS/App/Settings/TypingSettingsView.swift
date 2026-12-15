@@ -7,6 +7,11 @@ struct TypingSettingsView: View {
     var body: some View {
         Form {
             Section {
+                NavigationLink("Keyboard height") {
+                    KeyboardHeightView()
+                }
+            }
+            Section {
                 SettingToggle("Character preview", .characterPreview)
                 SettingToggle("Haptic feedback", .keyHaptics)
                 SettingToggle("Number row", .numberRow)

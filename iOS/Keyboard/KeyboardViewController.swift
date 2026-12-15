@@ -14,6 +14,8 @@ final class KeyboardViewController: UIInputViewController {
     private let query = EmojiQuery()
     private lazy var searchEngine = TypingEngine(target: query, lexicon: NoWords())
     private let frequent = FrequentEmoji(store: .standard)
+    private let heights = KeyboardHeights(store: .standard)
+    private lazy var heightEditor = makeHeightEditor()
     /// The keys type into the emoji search. Held keys end before this changes, so that a key held
     /// through the change does not act on the other text.
     private var searching = false
@@ -29,6 +31,14 @@ final class KeyboardViewController: UIInputViewController {
     /// The spool in the App Group container needs Full Access.
     private var analytics: SpoolingAnalytics? { hasFullAccess ? SpoolingAnalytics.shared : nil }
     private var heightConstraint: NSLayoutConstraint?
+    /// A height setting that the keyboard asked iOS for, the keyboard's height when it asked, and
+    /// when it stops waiting. iOS works through height changes one at a time, so a drag that asks
+    /// for a height on each touch event leaves the keyboard far behind the finger. The next ask
+    /// waits for this one. The keys keep the old setting until the new height arrives, so that they
+    /// fill the keyboard while iOS resizes it.
+    private var heightAsk: (setting: CGFloat, fromHeight: CGFloat, deadline: CFTimeInterval)?
+    /// In case iOS does not resize the keyboard, the next ask goes after this many seconds.
+    private static let heightWait: CFTimeInterval = 0.5
     /// Nil while clipboard history is off, and without Full Access.
     private var clipboard: KeyboardClipboard?
     private lazy var clipboardPanel = makeClipboardPanel()
@@ -91,12 +101,14 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.keys.showsCharacterPreview = SharedSetting.characterPreview.isOn
         keyboard.keys.showsTopRowNumbers = SharedSetting.topRowNumbers.isOn
         keyboard.metrics.numberRow = SharedSetting.numberRow.isOn
+        keyboard.metrics.heightSetting = heights.setting
         updateClipboard()
         engine.begin(FieldTraits(textDocumentProxy), settings: .stored)
         clipboard?.keyboardWillAppear()
         isShown = true
         syncRemoteIfShown()
         renderDictation(dictation.state)
+        setHeightEditing(fieldContentType == .suniyeKeyboardHeight)
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -107,6 +119,9 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         nano?.keyboardAppeared()
+        if keyboard.showsHeightEditor {
+            UIAccessibility.post(notification: .layoutChanged, argument: heightEditor.heightElement)
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -124,6 +139,8 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidDisappear(animated)
         endSearch()
         keyboard.hideClipboard()
+        heightAsk = nil
+        setHeightEditing(false)
     }
 
     override func didReceiveMemoryWarning() {
@@ -135,6 +152,15 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         updateMetrics()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let ask = heightAsk, view.bounds.height != ask.fromHeight else { return }
+        heights.save(ask.setting)
+        keyboard.metrics.heightSetting = ask.setting
+        heightEditor.keyboardHeightChanged(to: view.bounds.height)
+        askForNextHeight()
     }
 
     override func textDidChange(_ textInput: (any UITextInput)?) {
@@ -164,6 +190,7 @@ final class KeyboardViewController: UIInputViewController {
             landscape: traitCollection.verticalSizeClass == .compact
         )
         metrics.numberRow = keyboard.metrics.numberRow
+        metrics.heightSetting = keyboard.metrics.heightSetting
         guard metrics != keyboard.metrics else { return }
         keyboard.metrics = metrics
         // Turned, Suniye offers no emoji search yet.
@@ -336,7 +363,7 @@ final class KeyboardViewController: UIInputViewController {
             if clipboardInBar == nil, keyboard.showsClipboard {
                 hideClipboard()
             }
-            height = keyboard.height
+            height = keyboard.height(heightSetting: heightAsk?.setting ?? keyboard.metrics.heightSetting)
         }
         if heightConstraint?.constant != height {
             heightConstraint?.constant = height
@@ -355,11 +382,15 @@ final class KeyboardViewController: UIInputViewController {
         self.clipboard = clipboard
     }
 
+    private var fieldContentType: UITextContentType? {
+        textDocumentProxy.textContentType ?? nil
+    }
+
     /// Password, code and card fields show no clipboard, and the keyboard reads no copy that is new
     /// while one has focus.
     private var fieldTakesSecrets: Bool {
         if textDocumentProxy.isSecureTextEntry == true { return true }
-        guard let type = textDocumentProxy.textContentType ?? nil else { return false }
+        guard let type = fieldContentType else { return false }
         let secrets: [UITextContentType] = [.password, .newPassword, .oneTimeCode, .creditCardNumber, .creditCardSecurityCode]
         return secrets.contains(type)
     }
@@ -440,6 +471,43 @@ final class KeyboardViewController: UIInputViewController {
         }
         panel.onSearch = { [weak self] in self?.beginSearch() }
         return panel
+    }
+
+    /// The editor covers the keys while the field is the app's Keyboard height field, until Done.
+    private func setHeightEditing(_ editing: Bool) {
+        guard editing != keyboard.showsHeightEditor else { return }
+        if editing {
+            endSearch()
+            keyboard.showHeightEditor(heightEditor)
+        } else {
+            keyboard.hideHeightEditor()
+        }
+        render()
+    }
+
+    private func heightSettingChanged() {
+        if let ask = heightAsk, CACurrentMediaTime() < ask.deadline { return }
+        askForNextHeight()
+    }
+
+    /// Ends the wait for iOS, and asks it for the editor's setting.
+    private func askForNextHeight() {
+        heightAsk = nil
+        let setting = heightEditor.heightSetting
+        if setting != keyboard.metrics.heightSetting {
+            heightAsk = (setting, view.bounds.height, CACurrentMediaTime() + Self.heightWait)
+        }
+        render()
+    }
+
+    private func makeHeightEditor() -> KeyboardHeightEditor {
+        let editor = KeyboardHeightEditor()
+        editor.onHeightSettingChange = { [weak self] in self?.heightSettingChanged() }
+        editor.onDone = { [weak self] in
+            self?.setHeightEditing(false)
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
+        return editor
     }
 
     private func makeSearchView() -> EmojiSearchView {
