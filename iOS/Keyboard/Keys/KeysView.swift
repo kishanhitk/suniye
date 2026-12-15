@@ -94,7 +94,8 @@ final class KeysView: UIView {
         /// The finger holds shift down. It lets go of shift when it lifts or slides off the key.
         var holdsShift = false
         /// The letter under the finger when it went down, while the letter odds give the finger
-        /// a letter near it.
+        /// a letter near it and the finger stays within `slideSlack` of it. A long press opens
+        /// the panel of this letter.
         var landed: KeyCap?
 
         init(touch: UITouch) {
@@ -467,7 +468,8 @@ final class KeysView: UIView {
 
     /// Whether a finger keeps its key at `point`: it must move `slideSlack` past the key's area
     /// before another key takes it, so a finger that rolls as it taps keeps its key. A letter the
-    /// odds gave the finger keeps it only within `oddsReach`.
+    /// odds gave the finger keeps it only within `oddsReach`, until the finger slides `slideSlack`
+    /// off the letter it landed on.
     private func keeps(_ press: Press, at point: CGPoint) -> Bool {
         guard let cap = press.cap else { return false }
         return distance(from: point, toAreaOf: cap) < (press.landed == nil ? Self.slideSlack : Self.oddsReach)
@@ -561,12 +563,20 @@ final class KeysView: UIView {
                 continue
             }
             if press.slides {
-                // A finger that leaves the letter the odds gave it goes back to the letter it landed on.
-                if let landed = press.landed, !keeps(press, at: point) {
-                    press.landed = nil
-                    release(press)
-                    press.cap = landed
-                    hold(press, on: landed)
+                if let landed = press.landed {
+                    if !keeps(press, at: point) {
+                        // A finger that leaves the letter the odds gave it goes back to the letter it landed on.
+                        press.landed = nil
+                        release(press)
+                        press.cap = landed
+                        hold(press, on: landed)
+                    } else if distance(from: point, toAreaOf: landed) >= Self.slideSlack, let picked = press.cap {
+                        // A finger that slides off the letter it landed on keeps the letter the odds gave it,
+                        // and its long press starts again on that letter.
+                        press.landed = nil
+                        release(press)
+                        hold(press, on: picked)
+                    }
                 }
                 let under = cap(at: point)
                 guard under !== press.cap, !keeps(press, at: point) else { continue }
@@ -678,18 +688,20 @@ final class KeysView: UIView {
         }
         cap.isHeld = true
         press.timer?.cancel()
-        let currency = state.layer == .numbers && key == CurrencySigns.system.main
-        let accents = SystemAccents.current.list(for: text, currency: currency)
-        guard let list = topRowDigit(for: key).map({ AccentList(digit: $0, key: text, list: accents) }) ?? accents else { return }
         press.timer = Task { [weak self, weak press] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled, let self, let press, press.cap === cap else { return }
-            self.showAccents(list, for: press, on: cap)
+            self.showAccents(for: press)
         }
     }
 
-    private func showAccents(_ list: AccentList, for press: Press, on cap: KeyCap) {
-        guard let overlay else { return }
+    private func showAccents(for press: Press) {
+        guard let picked = press.cap, let overlay else { return }
+        let cap = press.landed ?? picked
+        guard let list = longPressList(for: cap) else { return }
+        picked.isHeld = false
+        press.cap = cap
+        press.landed = nil
         press.popup?.removeFromSuperview()
         press.popup = nil
         let font = KeyboardTheme.keycap(size: 21.5 * metrics.glyphScale)
@@ -697,6 +709,15 @@ final class KeysView: UIView {
         overlay.addSubview(panel)
         press.accents = panel
         cap.isHeld = !showsCharacterPreview
+    }
+
+    /// The panel that a long press on `cap` opens: the top-row digit first, then the accents.
+    private func longPressList(for cap: KeyCap) -> AccentList? {
+        guard case .character(let key) = cap.kind else { return nil }
+        let text = shown(key)
+        let currency = state.layer == .numbers && key == CurrencySigns.system.main
+        let accents = SystemAccents.current.list(for: text, currency: currency)
+        return topRowDigit(for: key).map { AccentList(digit: $0, key: text, list: accents) } ?? accents
     }
 
     private func releaseShift(_ press: Press) {
