@@ -8,6 +8,7 @@ final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
 
 /// The bar, the keys, and the layer for key pop-ups above both. The emoji search takes the bar's
 /// place, and the emoji panel, the clipboard panel and the number pad cover the bar and the keys.
+/// The height editor takes the bar's place and covers the keys.
 final class KeyboardView: UIView {
     let bar = SuggestionBar()
     let dictationBar = DictationBar()
@@ -18,8 +19,13 @@ final class KeyboardView: UIView {
     private var clipboard: ClipboardPanel?
     private var search: EmojiSearchView?
     private var numberPad: NumberPadView?
+    private var heightEditor: KeyboardHeightEditor?
     var metrics = KeyboardMetrics.initial {
-        didSet { if metrics != oldValue { setNeedsLayout() } }
+        didSet {
+            guard metrics != oldValue else { return }
+            heightEditor?.metrics = metrics
+            setNeedsLayout()
+        }
     }
     /// Set when the user presses a key, and cleared when the keyboard appears.
     var hasPressedKey = false
@@ -72,6 +78,7 @@ final class KeyboardView: UIView {
         emoji?.frame = bounds
         clipboard?.frame = bounds
         numberPad?.frame = bounds
+        heightEditor?.frame = bounds
     }
 
     /// After the first key press, a touch that the words would get below their text goes to the
@@ -157,10 +164,32 @@ final class KeyboardView: UIView {
         updateKeysVisibility()
     }
 
+    var showsHeightEditor: Bool { heightEditor != nil }
+
+    /// Shows the height editor over the keys and the bar. The emoji search must end first.
+    func showHeightEditor(_ editor: KeyboardHeightEditor) {
+        guard heightEditor == nil else { return }
+        hideEmoji()
+        hideClipboard()
+        heightEditor = editor
+        editor.metrics = metrics
+        editor.heightSetting = metrics.heightSetting
+        editor.frame = bounds
+        insertSubview(editor, belowSubview: overlay)
+        updateKeysVisibility()
+    }
+
+    func hideHeightEditor() {
+        heightEditor?.removeFromSuperview()
+        heightEditor = nil
+        updateKeysVisibility()
+    }
+
     private func updateKeysVisibility() {
         let covered = emoji != nil || clipboard != nil || numberPad != nil
-        bar.isHidden = covered || search != nil
-        dictationBar.isHidden = covered || search != nil
+        let barCovered = covered || search != nil || heightEditor != nil
+        bar.isHidden = barCovered
+        dictationBar.isHidden = barCovered
         keys.isHidden = covered
     }
 
