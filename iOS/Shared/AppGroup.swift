@@ -47,23 +47,6 @@ nonisolated enum SharedSetting: String, CaseIterable {
     }
 }
 
-/// The user's keyboard height, which the app writes and the keyboard reads: a multiple of Apple's
-/// key rows and row gaps, for an upright iPhone.
-nonisolated enum KeyboardHeightSetting {
-    static let key = "keyboardHeight"
-    private static let range: ClosedRange<CGFloat> = 0.8...1.3
-
-    static func value(in defaults: UserDefaults?) -> CGFloat {
-        guard let stored = defaults?.object(forKey: key) as? Double else { return 1 }
-        return nearest(stored)
-    }
-
-    /// The setting nearest to `value`: in the range, in steps of 1 percent.
-    static func nearest(_ value: CGFloat) -> CGFloat {
-        min(max((value * 100).rounded() / 100, range.lowerBound), range.upperBound)
-    }
-}
-
 /// The app counts the user's resets of the learned words. When the count changes, the keyboard
 /// forgets the words that it learned and the suggestions that the user removed. The keyboard keeps
 /// those words in its own storage, which the app cannot change.

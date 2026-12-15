@@ -681,18 +681,20 @@ final class KeysView: UIView {
         }
         cap.isHeld = true
         press.timer?.cancel()
-        let currency = state.layer == .numbers && key == CurrencySigns.system.main
-        let accents = SystemAccents.current.list(for: text, currency: currency)
-        guard let list = topRowDigit(for: key).map({ AccentList(digit: $0, key: text, list: accents) }) ?? accents else { return }
         press.timer = Task { [weak self, weak press] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled, let self, let press, press.cap === cap else { return }
-            self.showAccents(list, for: press, on: cap)
+            self.showAccents(for: press)
         }
     }
 
-    private func showAccents(_ list: AccentList, for press: Press, on cap: KeyCap) {
-        guard let overlay else { return }
+    private func showAccents(for press: Press) {
+        guard let picked = press.cap, let overlay else { return }
+        let cap = touchedDigitKey(of: press) ?? picked
+        guard let list = longPressList(for: cap) else { return }
+        picked.isHeld = false
+        press.cap = cap
+        press.landed = nil
         press.popup?.removeFromSuperview()
         press.popup = nil
         let font = KeyboardTheme.keycap(size: 21.5 * metrics.glyphScale)
@@ -700,6 +702,25 @@ final class KeysView: UIView {
         overlay.addSubview(panel)
         press.accents = panel
         cap.isHeld = !showsCharacterPreview
+    }
+
+    /// The letter the finger landed on, if the letter odds gave the press a neighbor, the letter
+    /// shows a digit, and the finger is still within `slideSlack` of it: a long press then offers
+    /// the digit under the finger.
+    private func touchedDigitKey(of press: Press) -> KeyCap? {
+        guard let landed = press.landed, case .character(let key) = landed.kind, topRowDigit(for: key) != nil,
+              distance(from: press.touch.location(in: self), toAreaOf: landed) < Self.slideSlack
+        else { return nil }
+        return landed
+    }
+
+    /// The panel that a long press on `cap` opens: the top-row digit first, then the accents.
+    private func longPressList(for cap: KeyCap) -> AccentList? {
+        guard case .character(let key) = cap.kind else { return nil }
+        let text = shown(key)
+        let currency = state.layer == .numbers && key == CurrencySigns.system.main
+        let accents = SystemAccents.current.list(for: text, currency: currency)
+        return topRowDigit(for: key).map { AccentList(digit: $0, key: text, list: accents) } ?? accents
     }
 
     private func releaseShift(_ press: Press) {
