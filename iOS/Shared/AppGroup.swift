@@ -73,4 +73,8 @@ nonisolated enum LearnedWordsReset {
     static func count(in defaults: UserDefaults?) -> Int {
         defaults?.integer(forKey: key) ?? 0
     }
+
+    static func request(in defaults: UserDefaults?) {
+        defaults?.set(count(in: defaults) + 1, forKey: key)
+    }
 }

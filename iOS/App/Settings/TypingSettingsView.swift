@@ -3,6 +3,7 @@ import SwiftUI
 /// The keyboard's typing settings, in the order of the iOS keyboard settings.
 struct TypingSettingsView: View {
     @AppStorage(SharedSetting.numberRow) private var numberRow: Bool
+    @State private var confirmsReset = false
 
     var body: some View {
         Form {
@@ -30,6 +31,20 @@ struct TypingSettingsView: View {
             }
             Section {
                 SettingToggle("Predictive text", .predictiveText)
+            }
+            Section {
+                Button("Reset learned words", role: .destructive) {
+                    confirmsReset = true
+                }
+                .confirmationDialog("Reset learned words?", isPresented: $confirmsReset, titleVisibility: .visible) {
+                    Button("Reset", role: .destructive) {
+                        LearnedWordsReset.request(in: AppGroup.defaults)
+                    }
+                } message: {
+                    Text("The keyboard forgets the words it learned and the suggestions you removed.")
+                }
+            } footer: {
+                Text("Hold a suggestion to remove it.")
             }
         }
         .navigationTitle("Typing")
