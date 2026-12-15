@@ -89,6 +89,7 @@ final class KeyboardViewController: UIInputViewController {
         endSearch()
         keyboard.hasPressedKey = false
         keyboard.keys.showsCharacterPreview = SharedSetting.characterPreview.isOn
+        keyboard.keys.showsTopRowNumbers = SharedSetting.topRowNumbers.isOn
         updateClipboard()
         engine.begin(FieldTraits(textDocumentProxy), settings: .stored)
         clipboard?.keyboardWillAppear()

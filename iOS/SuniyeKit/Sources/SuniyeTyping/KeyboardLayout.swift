@@ -12,6 +12,12 @@ public enum KeyboardLayout {
             [["[", "]", "{", "}", "#", "%", "^", "*", "+", "="], ["_", "\\", "|", "~", "<", ">"] + currency.others + ["\u{2022}"], [".", ",", "?", "!", "'"]]
         }
     }
+
+    /// The digit that a long press on a top-row letter offers: the numbers page's key in the same place.
+    public static func topRowDigit(for letter: String) -> String? {
+        let letters = rows(for: .letters, currency: .unitedStates)[0]
+        return letters.firstIndex(of: letter.lowercased()).map { rows(for: .numbers, currency: .unitedStates)[0][$0] }
+    }
 }
 
 /// The currency keys of Apple's English keyboard, which depend on the region.

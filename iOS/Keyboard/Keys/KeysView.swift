@@ -63,6 +63,13 @@ final class KeysView: UIView {
         }
     }
 
+    /// The top-row letters show the digits 1 to 0, and a long press offers the digit first.
+    var showsTopRowNumbers = true {
+        didSet {
+            if showsTopRowNumbers != oldValue { applyLabels() }
+        }
+    }
+
     private(set) var metrics = KeyboardMetrics.initial
     private(set) var state = KeysState()
     private var caps: [KeyCap] = []
@@ -291,6 +298,7 @@ final class KeysView: UIView {
                 let text = shown(key)
                 let style = letter ? (upper ? Self.keycapStyle : Self.lowerStyle) : Self.largeSymbolStyles[key] ?? Self.keycapStyle
                 cap.setText(Self.keyFaces[text] ?? text, font: KeyboardTheme.keycap(size: style.size * metrics.glyphScale, caseForms: style.caseForms), offset: metrics.landscape ? style.turnedOffset : style.offset)
+                cap.setHint(topRowDigit(for: key), font: KeyboardTheme.keycap(size: 11 * metrics.glyphScale, caseForms: false))
                 cap.accessibilityLabel = text
             case .shift:
                 let name = switch state.shift {
@@ -406,6 +414,12 @@ final class KeysView: UIView {
 
     /// Apple's keys show the straight quotes as slanted marks. The keys still type the straight quotes.
     private static let keyFaces = ["'": "\u{2019}", "\"": "\u{201D}"]
+
+    /// The digit that a top-row letter shows and offers first on a long press.
+    private func topRowDigit(for key: String) -> String? {
+        guard showsTopRowNumbers, state.layer == .letters else { return nil }
+        return KeyboardLayout.topRowDigit(for: key)
+    }
 
     /// A letter in the case that shift gives it.
     private func shown(_ key: String) -> String {
@@ -660,17 +674,20 @@ final class KeysView: UIView {
         }
         cap.isHeld = true
         press.timer?.cancel()
-        let currency = state.layer == .numbers && key == CurrencySigns.system.main
-        guard let list = SystemAccents.current.list(for: text, currency: currency) else { return }
         press.timer = Task { [weak self, weak press] in
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled, let self, let press, press.cap === cap else { return }
-            self.showAccents(list, for: press, on: cap)
+            self.showAccents(for: press)
         }
     }
 
-    private func showAccents(_ list: AccentList, for press: Press, on cap: KeyCap) {
-        guard let overlay else { return }
+    private func showAccents(for press: Press) {
+        guard let picked = press.cap, let overlay else { return }
+        let cap = touchedDigitKey(of: press) ?? picked
+        guard let list = longPressList(for: cap) else { return }
+        picked.isHeld = false
+        press.cap = cap
+        press.landed = nil
         press.popup?.removeFromSuperview()
         press.popup = nil
         let font = KeyboardTheme.keycap(size: 21.5 * metrics.glyphScale)
@@ -678,6 +695,25 @@ final class KeysView: UIView {
         overlay.addSubview(panel)
         press.accents = panel
         cap.isHeld = !showsCharacterPreview
+    }
+
+    /// The letter the finger landed on, if the letter odds gave the press a neighbor, the letter
+    /// shows a digit, and the finger is still within `slideSlack` of it: a long press then offers
+    /// the digit under the finger.
+    private func touchedDigitKey(of press: Press) -> KeyCap? {
+        guard let landed = press.landed, case .character(let key) = landed.kind, topRowDigit(for: key) != nil,
+              distance(from: press.touch.location(in: self), toAreaOf: landed) < Self.slideSlack
+        else { return nil }
+        return landed
+    }
+
+    /// The panel that a long press on `cap` opens: the top-row digit first, then the accents.
+    private func longPressList(for cap: KeyCap) -> AccentList? {
+        guard case .character(let key) = cap.kind else { return nil }
+        let text = shown(key)
+        let currency = state.layer == .numbers && key == CurrencySigns.system.main
+        let accents = SystemAccents.current.list(for: text, currency: currency)
+        return topRowDigit(for: key).map { AccentList(digit: $0, key: text, list: accents) } ?? accents
     }
 
     private func releaseShift(_ press: Press) {

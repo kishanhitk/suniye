@@ -22,6 +22,8 @@ final class KeyCap: UIView {
     /// The frame from the metrics, before its edges are put on screen pixels.
     var exactFrame = CGRect.zero
     private let label = UILabel()
+    /// The digit in the top-right corner of a top-row letter.
+    private let hint = UILabel()
     private let icon = UIImageView()
     private var labelOffset: CGFloat = 0
     private var iconOffset = CGVector.zero
@@ -36,6 +38,7 @@ final class KeyCap: UIView {
     var showsGlyph = true {
         didSet {
             label.alpha = showsGlyph ? 1 : 0
+            hint.alpha = showsGlyph ? 1 : 0
             icon.alpha = showsGlyph ? 1 : 0
         }
     }
@@ -51,7 +54,9 @@ final class KeyCap: UIView {
         label.textColor = KeyboardTheme.ink
         icon.tintColor = KeyboardTheme.ink
         icon.contentMode = .center
+        hint.textColor = KeyboardTheme.hint
         addSubview(label)
+        addSubview(hint)
         addSubview(icon)
         isAccessibilityElement = true
         accessibilityTraits = .keyboardKey
@@ -85,6 +90,13 @@ final class KeyCap: UIView {
         setNeedsLayout()
     }
 
+    /// Shows `text` small in the top-right corner, or nothing when it is nil.
+    func setHint(_ text: String?, font: UIFont) {
+        hint.text = text
+        hint.font = font
+        setNeedsLayout()
+    }
+
     func setColors(resting: UIColor, held: UIColor) {
         restingColor = resting
         heldColor = held
@@ -94,7 +106,16 @@ final class KeyCap: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         layoutLabel()
+        layoutHint()
         layoutIcon()
+    }
+
+    /// The digit's top 3 pt below the key's top and its right side 4 pt from the key's right edge.
+    private func layoutHint() {
+        guard hint.text != nil else { return }
+        let size = hint.intrinsicContentSize
+        let corner = CGPoint(x: bounds.width - 4 - size.width, y: 3 - (hint.font.ascender - hint.font.capHeight))
+        hint.frame = CGRect(origin: onPixel(corner), size: size)
     }
 
     /// Puts the label's top on a screen pixel, so that the text stays sharp.
