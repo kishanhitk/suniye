@@ -2,6 +2,7 @@ import { getCollection, getEntry } from "astro:content";
 import { env } from "cloudflare:workers";
 import { authoredMarkdown } from "./content/authored";
 import { homeMarkdown } from "./content/home";
+import { iphoneMarkdown } from "./content/iphone";
 import { iphonePrivacyMarkdown } from "./content/iphonePrivacy";
 import { privacyMarkdown } from "./content/privacy";
 import { changelogMarkdown, fetchReleases, type ReleasesEnv } from "./releases";
@@ -53,6 +54,7 @@ Every page above also answers \`Accept: text/markdown\` with a Markdown version 
 
 const builders: Record<string, Builder> = {
   "/": async () => ok(homeMarkdown()),
+  "/iphone": async () => ok(iphoneMarkdown()),
   "/privacy": async () => ok(privacyMarkdown()),
   "/privacy/ios": async () => ok(iphonePrivacyMarkdown()),
   "/changelog": async () => ok(changelogMarkdown(await fetchReleases((env as ReleasesEnv).GITHUB_TOKEN))),
