@@ -72,11 +72,13 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.keys.onKeyDown = { [weak self] in
             self?.feedback.keyDown()
             self?.keyboard.hasPressedKey = true
+            self?.keyboard.bar.endRemoving()
         }
         keyboard.bar.onPick = { [weak self] suggestion in
             self?.clipboard?.dismissOffer()
             self?.engine.pick(suggestion)
         }
+        keyboard.bar.onRemove = { [weak self] suggestion in self?.engine.remove(suggestion) }
         keyboard.bar.onClipboard = { [weak self] in self?.showClipboard() }
         keyboard.bar.onOffer = { [weak self] clip in
             self?.feedback.keyDown()
@@ -87,6 +89,7 @@ final class KeyboardViewController: UIInputViewController {
         query.onChange = { [weak self] in self?.showSearchResults() }
         hasDictationKey = true
         setUpDictation()
+        observeHostApp()
         Task {
             lexicon.load(await requestSupplementaryLexicon())
         }
@@ -102,6 +105,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.metrics.numberRow = SharedSetting.numberRow.isOn
         keyboard.metrics.heightSetting = KeyboardHeightSetting.value(in: sharedDefaults)
         updateClipboard()
+        lexicon.reload(resets: LearnedWordsReset.count(in: sharedDefaults))
         engine.begin(FieldTraits(textDocumentProxy), settings: .stored)
         clipboard?.keyboardWillAppear()
         isShown = true
@@ -123,6 +127,8 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         isShown = false
+        lexicon.saveUses()
+        keyboard.bar.endRemoving()
         dictation.reset()
         keyboard.cancelTouches()
         nano?.keyboardWillHide()
@@ -140,6 +146,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
+        lexicon.saveUses()
         dictation.memoryWarning()
         nano?.unload()
     }
@@ -260,6 +267,7 @@ final class KeyboardViewController: UIInputViewController {
         let bar = keyboard.dictationBar
         bar.onKeyDown = { [weak self] in
             guard let self else { return }
+            keyboard.bar.endRemoving()
             engine.otherKeyActed()
             keyboard.keys.commitPresses()
             dictation.keyDown(hasFullAccess: hasFullAccess)
@@ -284,7 +292,7 @@ final class KeyboardViewController: UIInputViewController {
             DarwinSignal.listen()
             // The user comes back from the app, where the keyboard may have opened a dictation.
             let names = [DarwinSignal.recordingChanged.notification, DarwinSignal.waitingChanged.notification, .NSExtensionHostDidBecomeActive]
-            observers = names.map { name in
+            observers += names.map { name in
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.syncRemoteIfShown() }
                 }
@@ -296,6 +304,25 @@ final class KeyboardViewController: UIInputViewController {
         addChild(wave)
         bar.setWaveView(wave.view)
         wave.didMove(toParent: self)
+    }
+
+    /// The keyboard can stay shown while the user works in another app, whose keyboard can save
+    /// other learned words, or in Suniye, which can reset them.
+    private func observeHostApp() {
+        observers += [
+            NotificationCenter.default.addObserver(forName: .NSExtensionHostWillResignActive, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.lexicon.saveUses() }
+            },
+            NotificationCenter.default.addObserver(forName: .NSExtensionHostDidBecomeActive, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reloadWordsIfShown() }
+            },
+        ]
+    }
+
+    private func reloadWordsIfShown() {
+        guard isShown else { return }
+        lexicon.reload(resets: LearnedWordsReset.count(in: sharedDefaults))
+        engine.contextDidChange()
     }
 
     /// The app's dictation shows only while the keyboard and its dictation controls do.
@@ -400,7 +427,8 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         guard clipboard == nil else { return }
-        let clipboard = KeyboardClipboard(store: store) { [weak self] in self?.fieldTakesSecrets ?? true }
+        // The keyboard reads no copy that is new while a password, code or card field has focus.
+        let clipboard = KeyboardClipboard(store: store) { [weak self] in self?.textDocumentProxy.takesSecrets ?? true }
         clipboard.onChange = { [weak self] in self?.clipboardDidChange() }
         self.clipboard = clipboard
     }
@@ -409,17 +437,9 @@ final class KeyboardViewController: UIInputViewController {
         textDocumentProxy.textContentType ?? nil
     }
 
-    /// Password, code and card fields show no clipboard, and the keyboard reads no copy that is new
-    /// while one has focus.
-    private var fieldTakesSecrets: Bool {
-        if textDocumentProxy.isSecureTextEntry == true { return true }
-        guard let type = fieldContentType else { return false }
-        let secrets: [UITextContentType] = [.password, .newPassword, .oneTimeCode, .creditCardNumber, .creditCardSecurityCode]
-        return secrets.contains(type)
-    }
-
+    /// Password, code and card fields show no clipboard.
     private var barClipboard: SuggestionBar.Clipboard? {
-        guard let clipboard, !fieldTakesSecrets else { return nil }
+        guard let clipboard, !textDocumentProxy.takesSecrets else { return nil }
         return SuggestionBar.Clipboard(offer: clipboard.offer)
     }
 

@@ -64,7 +64,18 @@ extension FieldTraits {
             smartDashes: proxy.smartDashesType == .yes || (proxy.smartDashesType != .no && kind == .text),
             kind: kind,
             returnKey: returnKey,
-            returnNeedsText: proxy.enablesReturnKeyAutomatically ?? false
+            returnNeedsText: proxy.enablesReturnKeyAutomatically ?? false,
+            takesSecrets: proxy.takesSecrets
         )
+    }
+}
+
+extension UITextDocumentProxy {
+    /// Password, code and card fields.
+    var takesSecrets: Bool {
+        if isSecureTextEntry == true { return true }
+        guard let type = textContentType ?? nil else { return false }
+        let secrets: [UITextContentType] = [.password, .newPassword, .oneTimeCode, .creditCardNumber, .creditCardSecurityCode]
+        return secrets.contains(type)
     }
 }

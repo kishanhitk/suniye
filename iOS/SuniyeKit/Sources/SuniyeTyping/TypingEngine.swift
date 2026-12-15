@@ -43,6 +43,11 @@ public final class TypingEngine {
     /// The engine put a space after a picked suggestion.
     private var addedSpace = false
     private var correction: (original: String, corrected: String)?
+    /// The original word of an autocorrection that the user undid or deleted into. The engine
+    /// leaves this word as typed when it ends.
+    private var rejectedWord: String?
+    /// The user typed a letter since the last word end, so the next word end counts a use.
+    private var typedWord = false
     /// The text before the cursor right after `insert(_:)`. The user did not type the word that
     /// ends it, so autocorrection leaves that word. A delete clears it, because the user can type
     /// the same text again.
@@ -103,8 +108,9 @@ public final class TypingEngine {
         var text = character
         if first.isLetter {
             if shift != .off { text = character.uppercased() }
+            typedWord = true
         } else if Self.wordEnders.contains(first) {
-            applyAutocorrection()
+            endWord()
         }
         var spaceToAdd = false
         if addedSpace, Self.attaches.contains(first) {
@@ -138,7 +144,7 @@ public final class TypingEngine {
             lastKeyWasSpace = false
             correction = nil
         } else {
-            applyAutocorrection()
+            endWord()
             target.insert(" ")
             lastKeyWasSpace = true
         }
@@ -147,14 +153,18 @@ public final class TypingEngine {
         finishKey()
     }
 
+    /// Keeps the autocorrection, so that a delete back into the word can undo or reject it.
     public func returnKey() {
-        applyAutocorrection()
+        endWord()
         target.insert("\n")
-        resetTransientState()
+        lastKeyWasSpace = false
+        addedSpace = false
+        insertedBefore = nil
         finishKey()
     }
 
     public func deleteBackward() {
+        noteRejection(deleting: 1)
         target.deleteBackward()
         lastKeyWasSpace = false
         addedSpace = false
@@ -165,6 +175,7 @@ public final class TypingEngine {
     /// The faster delete of a held delete key: one word at a time.
     public func deleteWordBackward() {
         let count = target.hasSelection ? 1 : TextRules.wordDeleteLength(target.textBeforeCursor)
+        noteRejection(deleting: count)
         for _ in 0..<count {
             target.deleteBackward()
         }
@@ -219,21 +230,27 @@ public final class TypingEngine {
     }
 
     public func pick(_ suggestion: Suggestion) {
-        let word = String(TextRules.currentWord(in: target.textBeforeCursor))
+        let before = target.textBeforeCursor
+        let word = String(TextRules.currentWord(in: before))
+        let start = String(before.dropLast(word.count))
+        rejectedWord = nil
+        typedWord = false
         switch suggestion.kind {
         case .revert:
             guard let correction else { return }
             replaceWord(word, with: correction.original)
-            lexicon.learn(correction.original)
+            keep(correction.original, after: start)
+            rejectedWord = correction.original
             self.correction = nil
             lastKeyWasSpace = false
             addedSpace = false
             finishKey()
             return
         case .literal:
-            lexicon.learn(suggestion.text)
+            keep(suggestion.text, after: start)
         case .word:
             replaceWord(word, with: suggestion.text)
+            use(suggestion.text, after: start)
         }
         correction = nil
         if target.textAfterCursor.first == " " {
@@ -246,9 +263,18 @@ public final class TypingEngine {
         finishKey()
     }
 
+    /// The user removed a suggestion from the bar.
+    public func remove(_ suggestion: Suggestion) {
+        guard suggestion.canRemove else { return }
+        lexicon.remove(suggestion.text)
+        refresh()
+    }
+
     /// Text that the user picked in a panel. Autocorrection leaves its last word.
     public func insert(_ text: String) {
         correction = nil
+        rejectedWord = nil
+        typedWord = false
         target.insert(text)
         insertedBefore = target.textBeforeCursor
         lastKeyWasSpace = false
@@ -269,6 +295,8 @@ public final class TypingEngine {
         lastKeyWasSpace = false
         addedSpace = false
         correction = nil
+        rejectedWord = nil
+        typedWord = false
         insertedBefore = nil
     }
 
@@ -307,23 +335,85 @@ public final class TypingEngine {
     /// that is down keep their state.
     private func updateShift(_ before: String) {
         guard shift != .locked, shiftPress == nil else { return }
-        let capital = switch settings.autoCapitalization ? traits.capitalization : .none {
-        case .none: false
-        case .words: TextRules.startsWord(before)
-        case .sentences: TextRules.startsSentence(before)
-        case .allCharacters: true
-        }
-        if capital {
+        if autoCapitalizes(after: before) {
             shift = .on
         } else if !shiftByUser {
             shift = .off
         }
     }
 
-    private func applyAutocorrection() {
-        guard settings.autoCorrection, let word = correctableWord(target.textBeforeCursor), let fix = correctionText(for: word), fix != word else { return }
-        replaceWord(word, with: fix)
-        correction = (word, fix)
+    private func autoCapitalizes(after before: String) -> Bool {
+        switch settings.autoCapitalization ? traits.capitalization : .none {
+        case .none: false
+        case .words: TextRules.startsWord(before)
+        case .sentences: TextRules.startsSentence(before)
+        case .allCharacters: true
+        }
+    }
+
+    /// The word before the cursor ends: autocorrection replaces it, or the lexicon counts a use of
+    /// a word that the user typed. A word with a rejected correction stays, and the lexicon keeps
+    /// it when the user typed it again. The undo cell already kept it.
+    private func endWord() {
+        let typed = typedWord
+        typedWord = false
+        defer { rejectedWord = nil }
+        let before = target.textBeforeCursor
+        guard let word = correctableWord(before) else { return }
+        let start = String(before.dropLast(word.count))
+        if isRejected(word) {
+            if typed { keep(word, after: start) }
+        } else if settings.autoCorrection, let fix = correctionText(for: word), fix != word {
+            replaceWord(word, with: fix)
+            correction = (word, fix)
+        } else if typed {
+            use(word, after: start)
+        }
+    }
+
+    private func isRejected(_ word: String) -> Bool {
+        rejectedWord.map { $0.lowercased() == word.lowercased() } ?? false
+    }
+
+    /// The keyboard learns only in text fields that take autocorrection, that do not capitalize
+    /// each word or each letter, and that take no secrets.
+    private var learns: Bool {
+        traits.kind == .text && traits.autocorrects && !traits.takesSecrets
+            && (traits.capitalization == .sentences || traits.capitalization == .none)
+    }
+
+    private func keep(_ word: String, after start: String) {
+        guard learns else { return }
+        lexicon.keep(word, caseKnown: caseIsKnown(word, after: start))
+    }
+
+    private func use(_ word: String, after start: String) {
+        guard learns else { return }
+        lexicon.use(word, caseKnown: caseIsKnown(word, after: start))
+    }
+
+    /// False when capitals for emphasis or automatic capitals can have set the case: a word in
+    /// capitals, or a word with a capital on only its first letter where the keyboard capitalizes
+    /// by itself. `start` is the text before the word.
+    private func caseIsKnown(_ word: String, after start: String) -> Bool {
+        let letters = word.filter(\.isLetter)
+        guard letters.contains(where: \.isUppercase) else { return true }
+        if letters.count > 1, letters.allSatisfy(\.isUppercase) { return false }
+        guard letters.first?.isUppercase == true, letters.dropFirst().allSatisfy(\.isLowercase) else { return true }
+        return !autoCapitalizes(after: start)
+    }
+
+    /// A delete of `count` characters that goes into the word that autocorrection put in rejects
+    /// the correction.
+    private func noteRejection(deleting count: Int) {
+        guard let correction, !target.hasSelection else { return }
+        let before = target.textBeforeCursor
+        guard let range = before.range(of: correction.corrected, options: .backwards),
+              before[range.upperBound...].allSatisfy({ !TextRules.isWordCharacter($0) }),
+              count > before.distance(from: range.upperBound, to: before.endIndex)
+        else { return }
+        rejectedWord = correction.original
+        self.correction = nil
     }
 
     /// The word before the cursor, unless autocorrection must leave it: the cursor is
@@ -363,23 +453,29 @@ public final class TypingEngine {
     private func makeSuggestions(_ before: String, word: String, completions: [String]) -> [Suggestion] {
         guard !word.isEmpty else { return [] }
         let words = settings.predictiveText ? completions.prefix(3).map { Self.matchCase($0, to: word) } : []
+        func completion(_ text: String) -> Suggestion { Suggestion(kind: .word, text: text, canRemove: true) }
         if let correction, word == correction.corrected {
-            return [Suggestion(kind: .revert, text: correction.original)] + words.prefix(2).map { Suggestion(kind: .word, text: $0) }
+            return [Suggestion(kind: .revert, text: correction.original)] + words.prefix(2).map(completion)
         }
+        let literal = Suggestion(kind: .literal, text: word, canRemove: lexicon.hasLearned(word))
         if settings.predictiveText || settings.autoCorrection, let fix = correctableWord(before).flatMap(correctionText), fix != word {
-            return [Suggestion(kind: .literal, text: word), Suggestion(kind: .word, text: fix, isDefault: settings.autoCorrection)]
-                + words.filter { $0 != fix }.prefix(1).map { Suggestion(kind: .word, text: $0) }
+            let isDefault = settings.autoCorrection && !isRejected(word)
+            return [literal, Suggestion(kind: .word, text: fix, isDefault: isDefault, canRemove: true)]
+                + words.filter { $0 != fix }.prefix(1).map(completion)
         }
         guard settings.predictiveText else { return [] }
-        return [Suggestion(kind: .literal, text: word)] + words.prefix(2).map { Suggestion(kind: .word, text: $0) }
+        return [literal] + words.prefix(2).map(completion)
     }
 
-    /// A word typed with a capital first letter, or in capitals, keeps that case.
+    /// A word typed with a capital first letter, or in capitals, keeps that case. A word with a
+    /// capital after its first letter ("iPhone", "macOS") keeps its own case unless the typed
+    /// word is in capitals.
     static func matchCase(_ text: String, to typed: String) -> String {
         guard let first = typed.first, first.isUppercase else { return text }
         if typed.count > 1, typed.allSatisfy({ !$0.isLetter || $0.isUppercase }) {
             return text.uppercased()
         }
+        guard !text.dropFirst().contains(where: \.isUppercase) else { return text }
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 }

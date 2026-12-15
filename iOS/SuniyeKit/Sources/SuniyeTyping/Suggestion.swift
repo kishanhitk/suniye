@@ -13,11 +13,14 @@ public struct Suggestion: Equatable, Sendable {
     public let text: String
     /// The space key applies this suggestion.
     public let isDefault: Bool
+    /// A hold on the cell offers to remove the word from the suggestions.
+    public let canRemove: Bool
 
-    public init(kind: Kind, text: String, isDefault: Bool = false) {
+    public init(kind: Kind, text: String, isDefault: Bool = false, canRemove: Bool = false) {
         self.kind = kind
         self.text = text
         self.isDefault = isDefault
+        self.canRemove = canRemove
     }
 
     public var label: String {

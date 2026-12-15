@@ -36,6 +36,8 @@ public struct FieldTraits: Equatable, Sendable {
     public var returnKey: ReturnKey
     /// The return key is off while the field is empty.
     public var returnNeedsText: Bool
+    /// The field takes a password, a one-time code or a card number.
+    public var takesSecrets: Bool
 
     public init(
         capitalization: Capitalization = .sentences,
@@ -45,7 +47,8 @@ public struct FieldTraits: Equatable, Sendable {
         smartDashes: Bool = true,
         kind: Kind = .text,
         returnKey: ReturnKey = .default,
-        returnNeedsText: Bool = false
+        returnNeedsText: Bool = false,
+        takesSecrets: Bool = false
     ) {
         self.capitalization = capitalization
         self.autocorrects = autocorrects
@@ -55,5 +58,6 @@ public struct FieldTraits: Equatable, Sendable {
         self.kind = kind
         self.returnKey = returnKey
         self.returnNeedsText = returnNeedsText
+        self.takesSecrets = takesSecrets
     }
 }

@@ -121,5 +121,8 @@ final class EmojiQuery: TextTarget {
 final class NoWords: Lexicon {
     func autocorrection(for word: String) -> String? { nil }
     func completions(for prefix: String, limit: Int) -> [String] { [] }
-    func learn(_ word: String) {}
+    func hasLearned(_ word: String) -> Bool { false }
+    func keep(_ word: String, caseKnown: Bool) {}
+    func use(_ word: String, caseKnown: Bool) {}
+    func remove(_ word: String) {}
 }

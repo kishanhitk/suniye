@@ -2,8 +2,9 @@ import SuniyeTyping
 import UIKit
 
 /// Three word cells above the keys, as on iOS, with a divider after each. The cell that the
-/// space key applies sits in the middle on a key-colored capsule. With clipboard history on, the
-/// bar shows the clipboard button and the newest copy while it has no words.
+/// space key applies sits in the middle on a key-colored capsule. A hold on a word that the
+/// keyboard can forget shows Remove in its place. With clipboard history on, the bar shows the
+/// clipboard button and the newest copy while it has no words.
 final class SuggestionBar: UIView {
     /// What the bar shows of the clipboard history.
     struct Clipboard {
@@ -12,12 +13,16 @@ final class SuggestionBar: UIView {
     }
 
     var onPick: ((Suggestion) -> Void)?
+    var onRemove: ((Suggestion) -> Void)?
     var onClipboard: (() -> Void)?
     var onOffer: ((Clip) -> Void)?
 
     private var cells: [WordCell] = []
     private var dividers: [UIView] = []
     private var suggestions: [Suggestion] = []
+    /// The cell that shows Remove.
+    private var removing: Int?
+    private lazy var holdHaptic = UIImpactFeedbackGenerator(style: .medium, view: self)
     private let clipboardButton = UIButton(type: .system)
     private let offerButton = OfferButton()
     private var offer: Clip?
@@ -32,7 +37,9 @@ final class SuggestionBar: UIView {
         super.init(frame: frame)
         for index in 0..<3 {
             let cell = WordCell()
-            cell.addAction(UIAction { [weak self] _ in self?.pick(index) }, for: .touchUpInside)
+            cell.addAction(UIAction { [weak self] _ in self?.tap(index) }, for: .touchUpInside)
+            cell.onHold = { [weak self] in self?.hold(index) }
+            cell.onRemove = { [weak self] in self?.remove(index) }
             addSubview(cell)
             cells.append(cell)
         }
@@ -62,15 +69,27 @@ final class SuggestionBar: UIView {
 
     /// - Parameter clipboard: nil while clipboard history is off, and in password and code fields.
     func show(_ suggestions: [Suggestion], clipboard: Clipboard?) {
-        self.suggestions = Array(suggestions.prefix(3))
-        for (index, cell) in cells.enumerated() {
-            let suggestion = index < self.suggestions.count ? self.suggestions[index] : nil
-            cell.show(suggestion)
-        }
-        let shown = self.suggestions.isEmpty ? clipboard : nil
+        let words = Array(suggestions.prefix(3))
+        if words != self.suggestions { removing = nil }
+        self.suggestions = words
+        showWords()
+        let shown = words.isEmpty ? clipboard : nil
         clipboardButton.isHidden = shown == nil
         offer = shown?.offer
         offerButton.show(offer)
+    }
+
+    /// Puts the word back in place of Remove. A key that goes down calls it.
+    func endRemoving() {
+        guard removing != nil else { return }
+        removing = nil
+        showWords()
+    }
+
+    private func showWords() {
+        for (index, cell) in cells.enumerated() {
+            cell.show(index < suggestions.count ? suggestions[index] : nil, removing: index == removing)
+        }
         setNeedsLayout()
     }
 
@@ -80,12 +99,11 @@ final class SuggestionBar: UIView {
         for (index, cell) in cells.enumerated() {
             cell.frame = CGRect(x: CGFloat(index) * third, y: 0, width: third, height: bounds.height)
         }
-        let highlighted = suggestions.firstIndex { $0.isDefault }
+        let capsules = Set(suggestions.indices.filter { suggestions[$0].isDefault || $0 == removing })
         for (index, divider) in dividers.enumerated() {
             let x = CGFloat(index + 1) * third
             divider.frame = CGRect(x: x - 0.5, y: (bounds.height - Self.dividerHeight) / 2, width: 1, height: Self.dividerHeight)
-            let besideHighlight = highlighted.map { index == $0 || index + 1 == $0 } ?? false
-            divider.isHidden = besideHighlight || suggestions.isEmpty
+            divider.isHidden = capsules.contains(index) || capsules.contains(index + 1) || suggestions.isEmpty
         }
         clipboardButton.frame = CGRect(x: 0, y: 0, width: Self.clipboardWidth, height: bounds.height)
         let offerHeight = min(32, bounds.height - 6)
@@ -93,16 +111,45 @@ final class SuggestionBar: UIView {
         offerButton.frame = CGRect(x: Self.clipboardWidth, y: (bounds.height - offerHeight) / 2, width: max(offerWidth, 0), height: offerHeight)
     }
 
-    private func pick(_ index: Int) {
+    /// While Remove shows, a tap on it removes the word, and a tap on another word hides it.
+    private func tap(_ index: Int) {
         guard index < suggestions.count else { return }
-        onPick?(suggestions[index])
+        guard let removing else {
+            onPick?(suggestions[index])
+            return
+        }
+        if index == removing {
+            remove(index)
+        } else {
+            endRemoving()
+        }
+    }
+
+    private func hold(_ index: Int) {
+        guard index < suggestions.count, suggestions[index].canRemove else { return }
+        holdHaptic.impactOccurred()
+        removing = index
+        showWords()
+    }
+
+    private func remove(_ index: Int) {
+        guard index < suggestions.count, suggestions[index].canRemove else { return }
+        let suggestion = suggestions[index]
+        endRemoving()
+        onRemove?(suggestion)
     }
 }
 
 private final class WordCell: UIControl {
+    var onHold: (() -> Void)?
+    /// VoiceOver's action to remove the word.
+    var onRemove: (() -> Void)?
     private let capsule = UIView()
     private let label = UILabel()
+    private let trash = UIImageView(image: UIImage(systemName: "trash", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)))
+    private let hold = UILongPressGestureRecognizer()
     private var isDefault = false
+    private var removing = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -114,8 +161,13 @@ private final class WordCell: UIControl {
         label.lineBreakMode = .byTruncatingTail
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.8
+        trash.tintColor = .systemRed
+        trash.isHidden = true
         addSubview(capsule)
         addSubview(label)
+        addSubview(trash)
+        hold.addTarget(self, action: #selector(held))
+        addGestureRecognizer(hold)
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
@@ -123,14 +175,36 @@ private final class WordCell: UIControl {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func show(_ suggestion: Suggestion?) {
-        label.text = suggestion?.label
+    /// - Parameter removing: the cell shows Remove in place of the word.
+    func show(_ suggestion: Suggestion?, removing: Bool) {
+        self.removing = removing
         isDefault = suggestion?.isDefault ?? false
         isEnabled = suggestion != nil
-        accessibilityLabel = suggestion?.label
+        let canRemove = suggestion?.canRemove == true && !removing
+        hold.isEnabled = canRemove
+        trash.isHidden = !removing
+        if removing {
+            label.text = String(localized: "Remove")
+            label.textColor = .systemRed
+            accessibilityLabel = label.text
+            accessibilityValue = suggestion?.text
+        } else {
+            label.text = suggestion?.label
+            label.textColor = isDefault ? KeyboardTheme.ink : KeyboardTheme.word
+            accessibilityLabel = suggestion?.label
+            accessibilityValue = nil
+        }
         accessibilityElementsHidden = suggestion == nil
-        label.textColor = isDefault ? KeyboardTheme.ink : KeyboardTheme.word
+        accessibilityCustomActions = canRemove ? [UIAccessibilityCustomAction(name: String(localized: "Remove suggestion")) { [weak self] _ in
+            self?.onRemove?()
+            return true
+        }] : nil
         updateCapsule()
+        setNeedsLayout()
+    }
+
+    @objc private func held() {
+        if hold.state == .began { onHold?() }
     }
 
     override var isHighlighted: Bool {
@@ -142,11 +216,20 @@ private final class WordCell: UIControl {
         let height = min(38, bounds.height)
         let top = (bounds.height - height) / 2
         capsule.frame = CGRect(x: 3, y: top, width: bounds.width - 6, height: height)
-        label.frame = CGRect(x: 8, y: top, width: bounds.width - 16, height: height)
+        guard removing else {
+            label.frame = CGRect(x: 8, y: top, width: bounds.width - 16, height: height)
+            return
+        }
+        let icon = trash.intrinsicContentSize
+        let gap: CGFloat = 5
+        let width = min(ceil(label.sizeThatFits(CGSize(width: .greatestFiniteMagnitude, height: height)).width), bounds.width - 16 - icon.width - gap)
+        let left = (bounds.width - icon.width - gap - width) / 2
+        trash.frame = CGRect(x: left, y: top + (height - icon.height) / 2, width: icon.width, height: icon.height)
+        label.frame = CGRect(x: left + icon.width + gap, y: top, width: width, height: height)
     }
 
     private func updateCapsule() {
-        capsule.backgroundColor = isHighlighted ? KeyboardTheme.wordHeld : (isDefault ? KeyboardTheme.key : .clear)
+        capsule.backgroundColor = isHighlighted ? KeyboardTheme.wordHeld : (isDefault || removing ? KeyboardTheme.key : .clear)
     }
 }
 

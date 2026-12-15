@@ -63,3 +63,14 @@ nonisolated enum KeyboardHeightSetting {
         min(max((value * 100).rounded() / 100, range.lowerBound), range.upperBound)
     }
 }
+
+/// The app counts the user's resets of the learned words. When the count changes, the keyboard
+/// forgets the words that it learned and the suggestions that the user removed. The keyboard keeps
+/// those words in its own storage, which the app cannot change.
+nonisolated enum LearnedWordsReset {
+    private static let key = "learnedWordsResets"
+
+    static func count(in defaults: UserDefaults?) -> Int {
+        defaults?.integer(forKey: key) ?? 0
+    }
+}
