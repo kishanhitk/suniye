@@ -27,6 +27,8 @@ nonisolated enum SharedSetting: String, CaseIterable {
     case predictiveText
     /// The top-row letters show the digits 1 to 0, and a long press types the digit.
     case topRowNumbers
+    /// A row with the digits 1 to 0 sits above the keys.
+    case numberRow
     /// Apple Intelligence corrects and formats each dictation before it goes in.
     case magicFormat
     /// The keyboard keeps the text that the user copies.
@@ -34,7 +36,7 @@ nonisolated enum SharedSetting: String, CaseIterable {
 
     var defaultValue: Bool {
         switch self {
-        case .magicFormat, .clipboardHistory: false
+        case .magicFormat, .clipboardHistory, .numberRow: false
         case .characterPreview, .keyHaptics, .autoCapitalization, .autoCorrection, .enablesCapsLock,
              .smartPunctuation, .periodShortcut, .predictiveText, .topRowNumbers: true
         }

@@ -2,12 +2,17 @@ import SwiftUI
 
 /// The keyboard's typing settings, in the order of the iOS keyboard settings.
 struct TypingSettingsView: View {
+    @AppStorage(SharedSetting.numberRow) private var numberRow: Bool
+
     var body: some View {
         Form {
             Section {
                 SettingToggle("Character preview", .characterPreview)
                 SettingToggle("Haptic feedback", .keyHaptics)
-                SettingToggle("Long-press for numbers", .topRowNumbers)
+                SettingToggle("Number row", .numberRow)
+                if !numberRow {
+                    SettingToggle("Long-press for numbers", .topRowNumbers)
+                }
             }
             Section {
                 SettingToggle("Auto-capitalization", .autoCapitalization)

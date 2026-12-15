@@ -64,6 +64,7 @@ final class KeyboardView: UIView {
         overlay.frame = bounds
         search?.frame = CGRect(x: 0, y: 0, width: bounds.width, height: EmojiSearchView.height)
         emoji?.fieldBand = metrics.emojiFieldBand
+        emoji?.numberRow = metrics.numberRow
         emoji?.frame = bounds
         clipboard?.frame = bounds
         numberPad?.frame = bounds
@@ -84,6 +85,7 @@ final class KeyboardView: UIView {
         panel.panelWillShow()
         emoji = panel
         panel.fieldBand = metrics.emojiFieldBand
+        panel.numberRow = metrics.numberRow
         panel.frame = bounds
         insertSubview(panel, belowSubview: overlay)
         updateKeysVisibility()

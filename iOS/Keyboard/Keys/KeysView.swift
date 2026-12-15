@@ -40,7 +40,7 @@ struct KeysState: Equatable {
     var emojiKey = true
 }
 
-/// The four rows of keys. One view tracks every touch except the globe's, so a press goes to the
+/// The rows of keys. One view tracks every touch except the globe's, so a press goes to the
 /// nearest key or, near the border of two letters, to the likelier one, a second finger finishes
 /// the first key, and a finger can slide between keys before it lifts.
 final class KeysView: UIView {
@@ -132,9 +132,9 @@ final class KeysView: UIView {
         roundKeyEdges()
         guard let globe else { return }
         // The area that `cap(at:)` gives the globe: half of each gap beside it, from halfway
-        // between rows 3 and 4 down to the bottom.
+        // between the last two rows down to the bottom.
         let m = metrics
-        let top = rowBottom(2)
+        let top = rowBottom(bottomRow - 1)
         globeTouches.frame = CGRect(x: globe.frame.minX - m.gap / 2, y: top, width: globe.frame.width + m.gap, height: max(bounds.height - top, 0))
     }
 
@@ -158,12 +158,14 @@ final class KeysView: UIView {
         }
     }
 
+    private var bottomRow: Int { rows.count - 1 }
+
     private var globe: KeyCap? {
-        rows[3].first { $0.kind == .nextKeyboard }
+        rows[bottomRow].first { $0.kind == .nextKeyboard }
     }
 
     var returnKey: KeyCap? {
-        rows[3].first { $0.kind == .returnKey }
+        rows[bottomRow].first { $0.kind == .returnKey }
     }
 
     @available(*, unavailable)
@@ -187,30 +189,31 @@ final class KeysView: UIView {
     private func build() {
         caps.forEach { $0.removeFromSuperview() }
         caps = []
-        rows = [[], [], [], []]
         let m = metrics
-        let characterRows = KeyboardLayout.rows(for: state.layer, currency: .system)
-        for row in 0..<2 {
+        let characterRows = KeyboardLayout.rows(for: state.layer, currency: .system, numberRow: m.numberRow)
+        rows = Array(repeating: [], count: characterRows.count + 1)
+        let shiftRow = characterRows.count - 1
+        for row in 0..<shiftRow {
             let keys = characterRows[row]
             let x0 = m.rowStart(keys: keys.count)
             for (index, key) in keys.enumerated() {
                 add(.character(key), x: x0 + CGFloat(index) * m.pitch, width: m.letterWidth, row: row)
             }
         }
-        add(state.layer == .letters ? .shift : .moreSymbols, x: m.side, width: m.modifierWidth, row: 2)
-        let third = characterRows[2]
+        add(state.layer == .letters ? .shift : .moreSymbols, x: m.side, width: m.modifierWidth, row: shiftRow)
+        let shiftRowKeys = characterRows[shiftRow]
         if state.layer == .letters {
-            let x0 = m.rowStart(keys: third.count)
-            for (index, key) in third.enumerated() {
-                add(.character(key), x: x0 + CGFloat(index) * m.pitch, width: m.letterWidth, row: 2)
+            let x0 = m.rowStart(keys: shiftRowKeys.count)
+            for (index, key) in shiftRowKeys.enumerated() {
+                add(.character(key), x: x0 + CGFloat(index) * m.pitch, width: m.letterWidth, row: shiftRow)
             }
         } else {
             let x0 = m.rowStart(keys: 7)
-            for (index, key) in third.enumerated() {
-                add(.character(key), x: x0 + CGFloat(index) * (m.punctuationWidth + m.gap), width: m.punctuationWidth, row: 2)
+            for (index, key) in shiftRowKeys.enumerated() {
+                add(.character(key), x: x0 + CGFloat(index) * (m.punctuationWidth + m.gap), width: m.punctuationWidth, row: shiftRow)
             }
         }
-        add(.delete, x: m.width - m.side - m.modifierWidth, width: m.modifierWidth, row: 2)
+        add(.delete, x: m.width - m.side - m.modifierWidth, width: m.modifierWidth, row: shiftRow)
 
         if m.landscape {
             buildTurnedBottomRow()
@@ -233,19 +236,19 @@ final class KeysView: UIView {
         let m = metrics
         var x = m.side
         let layerWidth = state.emojiKey ? m.blockWidth : 2 * m.blockWidth + m.gap
-        add(.layer, x: x, width: layerWidth, row: 3)
+        add(.layer, x: x, width: layerWidth, row: bottomRow)
         x += layerWidth + m.gap
         if state.needsGlobe {
-            add(.nextKeyboard, x: x, width: m.blockWidth, row: 3)
+            add(.nextKeyboard, x: x, width: m.blockWidth, row: bottomRow)
             x += m.blockWidth + m.gap
         }
         if state.emojiKey {
-            add(.emoji, x: x, width: m.blockWidth, row: 3)
+            add(.emoji, x: x, width: m.blockWidth, row: bottomRow)
             x += m.blockWidth + m.gap
         }
         let returnX = m.width - m.side - m.returnWidth
-        add(.space, x: x, width: returnX - m.gap - x, row: 3)
-        add(.returnKey, x: returnX, width: m.returnWidth, row: 3)
+        add(.space, x: x, width: returnX - m.gap - x, row: bottomRow)
+        add(.returnKey, x: returnX, width: m.returnWidth, row: bottomRow)
     }
 
     /// Turned, Apple's row 4 keeps row 1's columns: one letter each for the page key, the globe
@@ -254,19 +257,19 @@ final class KeysView: UIView {
         let m = metrics
         var column = 0
         let layerColumns = state.emojiKey ? 1 : 2
-        add(.layer, x: m.columnX(column), width: CGFloat(layerColumns) * m.pitch - m.gap, row: 3)
+        add(.layer, x: m.columnX(column), width: CGFloat(layerColumns) * m.pitch - m.gap, row: bottomRow)
         column += layerColumns
         if state.needsGlobe {
-            add(.nextKeyboard, x: m.columnX(column), width: m.letterWidth, row: 3)
+            add(.nextKeyboard, x: m.columnX(column), width: m.letterWidth, row: bottomRow)
             column += 1
         }
         if state.emojiKey {
-            add(.emoji, x: m.columnX(column), width: m.letterWidth, row: 3)
+            add(.emoji, x: m.columnX(column), width: m.letterWidth, row: bottomRow)
             column += 1
         }
         let returnX = m.columnX(8)
-        add(.space, x: m.columnX(column), width: returnX - m.gap - m.columnX(column), row: 3)
-        add(.returnKey, x: returnX, width: m.width - m.side - returnX, row: 3)
+        add(.space, x: m.columnX(column), width: returnX - m.gap - m.columnX(column), row: bottomRow)
+        add(.returnKey, x: returnX, width: m.width - m.side - returnX, row: bottomRow)
     }
 
     private func add(_ kind: KeyKind, x: CGFloat, width: CGFloat, row: Int) {
@@ -415,9 +418,10 @@ final class KeysView: UIView {
     /// Apple's keys show the straight quotes as slanted marks. The keys still type the straight quotes.
     private static let keyFaces = ["'": "\u{2019}", "\"": "\u{201D}"]
 
-    /// The digit that a top-row letter shows and offers first on a long press.
+    /// The digit that a top-row letter shows and offers first on a long press. The number row
+    /// makes it unneeded.
     private func topRowDigit(for key: String) -> String? {
-        guard showsTopRowNumbers, state.layer == .letters else { return nil }
+        guard showsTopRowNumbers, !metrics.numberRow, state.layer == .letters else { return nil }
         return KeyboardLayout.topRowDigit(for: key)
     }
 
@@ -431,7 +435,7 @@ final class KeysView: UIView {
     /// The key nearest to `point`. Rows split the space between them, and a key owns
     /// half of the gap on each side, so every point belongs to a key.
     private func cap(at point: CGPoint) -> KeyCap? {
-        let row = (0..<3).first { point.y < rowBottom($0) } ?? 3
+        let row = (0..<bottomRow).first { point.y < rowBottom($0) } ?? bottomRow
         return rows[row].min { distance(point.x, $0.frame) < distance(point.x, $1.frame) }
     }
 
@@ -455,7 +459,7 @@ final class KeysView: UIView {
         let left = index > 0 ? (keys[index - 1].frame.maxX + cap.frame.minX) / 2 : -.infinity
         let right = index < keys.count - 1 ? (cap.frame.maxX + keys[index + 1].frame.minX) / 2 : .infinity
         let top = row > 0 ? rowBottom(row - 1) : -.infinity
-        let bottom = row < 3 ? rowBottom(row) : .infinity
+        let bottom = row < bottomRow ? rowBottom(row) : .infinity
         let dx = max(left - point.x, 0, point.x - right)
         let dy = max(top - point.y, 0, point.y - bottom)
         return (dx * dx + dy * dy).squareRoot()

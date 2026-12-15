@@ -12,6 +12,10 @@ final class EmojiPanel: UIView {
     var fieldBand: CGFloat = 0 {
         didSet { if fieldBand != oldValue { setNeedsLayout() } }
     }
+    /// The keys have a number row, so the panel is one key row taller and the grid gets one more row.
+    var numberRow = false {
+        didSet { if numberRow != oldValue { setNeedsLayout() } }
+    }
 
     private struct Category {
         let title: String
@@ -113,7 +117,7 @@ final class EmojiPanel: UIView {
         let gridHeight = bounds.height - fieldBand - Self.gridTop - Self.barHeight
         // Apple's emoji keyboard: upright, 5 rows with columns 46 pt apart; turned, 3 rows with columns 40 pt apart.
         let turned = traitCollection.verticalSizeClass == .compact
-        let rows: CGFloat = turned ? 3 : 5
+        let rows: CGFloat = (turned ? 3 : 5) + (numberRow ? 1 : 0)
         // Rounded down so that float error cannot push the last row into a new column.
         let itemSize = CGSize(width: turned ? 40 : 46, height: (gridHeight / rows * 1000).rounded(.down) / 1000)
         let resized = layout.itemSize != itemSize
