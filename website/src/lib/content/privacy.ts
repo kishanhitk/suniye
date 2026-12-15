@@ -49,7 +49,10 @@ export const HOW_IT_STAYS_PRIVATE: readonly string[] = [
 ];
 
 export const WEBSITE_ANALYTICS =
-  "This website measures aggregate, non-identifying usage — page visits, where visitors come from, and download clicks — to understand what's working. It uses **no cookies** and shows **no consent banner** because it stores no personal data and loads no third-party trackers. Unique visitors are counted with a daily-rotating, one-way hash; your IP address is never stored, and referrers are reduced to the site host only. The data lives on our own Cloudflare infrastructure and is retained about 90 days.";
+  "This website measures aggregate, non-identifying usage — page visits, where visitors come from, and download clicks — to understand what's working. It uses **no cookies** and shows **no consent banner** because the measurement stores no personal data and the site loads no third-party trackers. Unique visitors are counted with a daily-rotating, one-way hash; your IP address is never stored, and referrers are reduced to the site host only. The data lives on our own Cloudflare infrastructure and is retained about 90 days.";
+
+export const EARLY_ACCESS_LIST =
+  "If you join the early access list for Suniye for iPhone, we store **your email address and the time you joined**. We use it only to email you about Suniye for iPhone, and we never sell it. It lives on our own Cloudflare infrastructure until you leave the list. Every email we send has a link to leave the list.";
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -82,6 +85,10 @@ ${HOW_IT_STAYS_PRIVATE.join("\n\n")}
 ## Website analytics
 
 ${WEBSITE_ANALYTICS}
+
+## iPhone early access list
+
+${EARLY_ACCESS_LIST}
 
 ---
 
