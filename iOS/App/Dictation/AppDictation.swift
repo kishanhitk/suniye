@@ -230,9 +230,12 @@ final class AppDictation {
         guard current == dictation else { return }
         record?.formatted(fallback: outcome.fallback)
         let formatted = transcript.formatted(outcome.text)
-        if formatted != transcript {
-            await library.save(formatted)
-            guard current == dictation else { return }
+        let isSaved = await library.replace(formatted)
+        guard current == dictation else { return }
+        guard isSaved else {
+            record = nil
+            state = .ready
+            return
         }
         complete(formatted)
     }

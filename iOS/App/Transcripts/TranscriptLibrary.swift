@@ -27,16 +27,22 @@ final class TranscriptLibrary {
         }
     }
 
-    /// Saves a dictation that the app took, and returns when its file is written. A second save
-    /// of a transcript replaces the first.
+    /// Saves a dictation that the app took, and returns when its file is written.
     func save(_ transcript: Transcript) async {
         changes += 1
-        if let index = transcripts.firstIndex(where: { $0.id == transcript.id }) {
-            transcripts[index] = transcript
-        } else {
-            transcripts.insert(transcript, at: 0)
-        }
+        transcripts.insert(transcript, at: 0)
         await files?.changed("saved") { try $0.add(transcript) }
+    }
+
+    /// Puts Magic Format's text in a saved transcript, and returns when its file is written.
+    /// Returns false, and saves nothing, when the user deleted the transcript meanwhile.
+    func replace(_ transcript: Transcript) async -> Bool {
+        guard let index = transcripts.firstIndex(where: { $0.id == transcript.id }) else { return false }
+        guard transcripts[index] != transcript else { return true }
+        changes += 1
+        transcripts[index] = transcript
+        await files?.changed("saved") { try $0.replace(transcript) }
+        return true
     }
 
     func delete(_ transcript: Transcript) {
