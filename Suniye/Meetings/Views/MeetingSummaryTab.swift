@@ -8,16 +8,16 @@ struct MeetingSummaryTab: View {
     let record: MeetingRecord
     let summary: String?
     /// Which lines the model wrote: they show lighter than the user's lines.
-    var source: MeetingSummarySource?
+    let source: MeetingSummarySource?
     /// The transcript lines that share the words of a summary line.
-    var matches: (String) -> [MeetingTranscriptLine] = { _ in [] }
+    let matches: (String) -> [MeetingTranscriptLine]
     /// The meeting's audio can play.
-    var canPlay = false
-    var play: (UUID) -> Void = { _ in }
-    var show: ([UUID]) -> Void = { _ in }
+    let canPlay: Bool
+    let play: (UUID) -> Void
+    let show: ([UUID]) -> Void
     /// The notes or the transcript changed after the summary.
-    var changes: MeetingSummaryChanges = []
-    var acknowledgeChanges: () -> Void = {}
+    let changes: MeetingSummaryChanges
+    let acknowledgeChanges: () -> Void
     var isEditable = false
     var edited: (_ markdown: String, _ ended: Bool) -> Void = { _, _ in }
 
@@ -48,11 +48,13 @@ struct MeetingSummaryTab: View {
     /// matching lines when it has some.
     private var marks: MarkdownLineMarks? {
         source.map { source in
-            MarkdownLineMarks(isLight: { source.isWritten($0) }, popoverTitle: "Matching lines") { line, close in
-                let lines = matches(line)
-                guard !lines.isEmpty else { return nil }
-                return AnyView(MeetingMatchingLinesView(
-                    lines: lines,
+            MarkdownLineMarks(
+                isLight: { source.isWritten($0) },
+                popoverTitle: "Matching lines",
+                hasPopover: { !matches($0).isEmpty }
+            ) { line, close in
+                AnyView(MeetingMatchingLinesView(
+                    lines: matches(line),
                     canPlay: canPlay,
                     play: { close(); play($0) },
                     show: { close(); show($0) }
