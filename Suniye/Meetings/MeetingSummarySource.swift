@@ -10,25 +10,25 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
     let written: Set<String>
     /// Digests of the notes and of the transcript that the summary is up to
     /// date with.
-    private var notes: String
-    private var transcript: String
+    private var notesDigest: String
+    private var transcriptDigest: String
 
     /// The lines of `body` that are not lines of the notes. `transcript` is
     /// the transcript as the page shows it.
     init(body: String, input: MeetingSummaryInput, transcript: [MeetingSegment]) {
         let noteLines = Set(input.noteLines)
         written = Set(body.components(separatedBy: .newlines).compactMap { Self.line($0) }.filter { !noteLines.contains($0) })
-        notes = Self.digest(input.notes)
-        self.transcript = Self.digest(transcript)
+        notesDigest = Self.digest(input.notes)
+        transcriptDigest = Self.digest(transcript)
     }
 
     /// What changed after the summary: `notes` is the Markdown of the notes.
     func changes(notes: String, transcript: [MeetingSegment]) -> MeetingSummaryChanges {
         var changes: MeetingSummaryChanges = []
-        if Self.digest(MeetingSummaryInput.plainNotes(notes)) != self.notes {
+        if Self.digest(MeetingSummaryInput.plainNotes(notes)) != notesDigest {
             changes.insert(.notes)
         }
-        if Self.digest(transcript) != self.transcript {
+        if Self.digest(transcript) != transcriptDigest {
             changes.insert(.transcript)
         }
         return changes
@@ -37,8 +37,8 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
     /// The same lines, up to date with these notes and this transcript.
     func acknowledging(notes: String, transcript: [MeetingSegment]) -> MeetingSummarySource {
         var source = self
-        source.notes = Self.digest(MeetingSummaryInput.plainNotes(notes))
-        source.transcript = Self.digest(transcript)
+        source.notesDigest = Self.digest(MeetingSummaryInput.plainNotes(notes))
+        source.transcriptDigest = Self.digest(transcript)
         return source
     }
 
