@@ -198,6 +198,43 @@ final class MeetingFlowTests: XCTestCase {
         )
     }
 
+    func testADictationShowsAsOneLineWithItsLengthUnlessTheMicrophoneIsMuted() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        clock += 2
+        coordinator.dictationChanged(active: true)
+        clock += 14
+        coordinator.dictationCaptureEnded()
+        clock += 1
+        coordinator.dictationChanged(active: false)
+        await coordinator.setMicrophoneMuted(true)
+        coordinator.dictationChanged(active: true)
+        clock += 5
+        coordinator.dictationChanged(active: false)
+        await coordinator.setMicrophoneMuted(false)
+        clock += 1
+        coordinator.dictationChanged(active: true)
+        clock += 3
+        // The transcript waits for the dictation, so it ends after the stop.
+        let stopping = Task { await coordinator.stop() }
+        let stopped = await waitUntil { coordinator.live == nil }
+        coordinator.dictationChanged(active: false)
+        await stopping.value
+        let record = try XCTUnwrap(coordinator.record(id))
+        let lines = await MeetingTranscriptLine.lines(of: coordinator.transcript(of: id), in: record)
+
+        XCTAssertTrue(stopped)
+        XCTAssertEqual(
+            lines.map { "\($0.time) \($0.text)" },
+            ["00:00 Them speaks here.", "00:02 Dictation, 14 s", "00:17 Microphone muted", "00:23 Dictation, 3 s"],
+            "a dictation during a mute adds no line; a stop ends the dictation that captures"
+        )
+    }
+
     func testAMeetingShowsItsLinesWhileItRecordsAndStopDecodesOnlyTheRest() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)

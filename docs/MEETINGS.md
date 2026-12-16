@@ -24,7 +24,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
   - The pill shows a crossed microphone in place of the meter, the meeting page shows "You muted", and the transcript shows the line "Microphone muted" at that time.
   - A second click ends the mute. The mute also ends when the meeting stops.
   - A dictation during a mute works, and the mute stays on after it.
-- During a Suniye dictation, the "You" track records silence: the dictated words do not go into the meeting. The call app still sends your voice to the call unless you mute it there.
+- During a Suniye dictation, the "You" track records silence: the dictated words do not go into the meeting. The call app still sends your voice to the call unless you mute it there. The transcript shows one line at that time with the length of the silence, for example "Dictation, 14 s". A dictation during a mute adds no line.
 - On macOS before 14.4, Suniye records the microphone only, and the transcript has no speaker labels.
 - On speakers, the microphone also hears the call. Suniye removes "You" lines that repeat a "Them" line. Headphones give the best transcript.
 
@@ -77,7 +77,8 @@ After a quit or a crash, the next launch writes no transcript by itself: it does
 
 - While the meeting records, the meeting page has two tabs: **Notes** (first) and **Transcript**. The Transcript tab shows the lines a few seconds after the speech, with "You" and "Them". It follows new lines while it is scrolled to the end. The lines have no copy, edit, player or time links until the meeting ends.
 - A shown line never changes, moves or goes during the call. A line shows when no earlier line can still come: the transcript of each track has reached its start. When the call plays on speakers, a "You" line also waits until the "Them" lines near it are written; a "You" line that repeats them (the microphone heard the call) never shows.
-- The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records.
+- The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records. A line "Dictation, 14 s" shows in its place, after the dictation ends.
+- A line "Dictation" or "Microphone muted" cannot be edited, has no time link and is not in Copy Transcript or Export as Markdown.
 - Lines are saved as they show. After a quit or a crash, **Finish Transcript** starts after the last saved line.
 - When the transcript model cannot load at the start, the Transcript tab says "The transcript comes after you stop." with the cause, and the stop tries the model again.
 - The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time. With the pointer over the pill, it shows Pause, Mute Microphone, Stop and Open Notes, and the last 3 lines of the live transcript above it (below it when the pill is at the top of the screen). The lines have no scroll and no copy.

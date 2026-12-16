@@ -111,6 +111,8 @@ struct MeetingPause: Codable, Equatable, Sendable {
 /// positions of the audio files.
 struct MeetingMicrophoneSilence: Codable, Equatable, Identifiable, Sendable {
     enum Cause: String, Codable, Sendable {
+        /// A Suniye dictation: the dictated words are not meeting talk.
+        case dictation
         /// Mute Microphone.
         case mute
     }

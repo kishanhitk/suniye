@@ -132,6 +132,9 @@ final class MeetingSession {
     fileprivate(set) var changedInput: String?
     /// Mute Microphone is on: the "You" track records silence.
     fileprivate(set) var microphoneMuted = false
+    /// Where the "You" track's silence for the dictation that captures now
+    /// started; nil when no dictation captures or the user muted the track.
+    @ObservationIgnored fileprivate var dictationStart: Int?
 
     /// The lines that the live transcript shows.
     fileprivate(set) var transcript = MeetingLiveTranscript()
@@ -176,6 +179,14 @@ final class MeetingSession {
         self.end = end
         endWaiter?.resume(returning: end)
         endWaiter = nil
+    }
+
+    /// The silence of the dictation that captured, up to `end`; nil when no
+    /// dictation marks one or it holds no recorded audio.
+    fileprivate func endDictation(at end: Int) -> MeetingMicrophoneSilence? {
+        defer { dictationStart = nil }
+        guard let start = dictationStart, end > start else { return nil }
+        return MeetingMicrophoneSilence(id: UUID(), cause: .dictation, start: start, end: end)
     }
 
     fileprivate func waitForEnd() async -> MeetingLiveEnd {
@@ -298,6 +309,9 @@ final class MeetingCoordinator {
         didSet {
             silenceMicrophone()
             blockPlayback()
+            if dictationCaptures != oldValue {
+                markDictation(started: dictationCaptures)
+            }
         }
     }
     @ObservationIgnored private var loadedModel: ASRModelID?
@@ -645,7 +659,11 @@ final class MeetingCoordinator {
         guard let session = beginStop() else { return }
         let now = wallSeconds(of: session)
         let end = cut.map { min(now, max(0, $0.timeIntervalSince(session.record.startedAt))) } ?? now
+        let dictation = session.endDictation(at: audioPosition(of: session))
         await update(session.id) {
+            if let dictation {
+                $0.microphoneSilences.append(dictation)
+            }
             $0.end(atWallSeconds: end)
             if cut != nil {
                 $0.transcriptEnd = MeetingTimeline(pauses: $0.pauses).audioPosition(forWallSeconds: end)
@@ -712,7 +730,13 @@ final class MeetingCoordinator {
     func stopForQuit() async {
         guard let session = beginStop() else { return }
         let end = wallSeconds(of: session)
-        await update(session.id) { $0.end(atWallSeconds: end) }
+        let dictation = session.endDictation(at: audioPosition(of: session))
+        await update(session.id) {
+            if let dictation {
+                $0.microphoneSilences.append(dictation)
+            }
+            $0.end(atWallSeconds: end)
+        }
         live = nil
         await session.transcriber.cancel()
         session.finish(.abandon)
@@ -1441,6 +1465,19 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting not saved id=\(id.uuidString) error=\(error.localizedDescription)")
             return false
         }
+    }
+
+    /// The "You" track's silence during a dictation becomes a line of the
+    /// transcript when the capture ends. A dictation during a mute adds none:
+    /// the track records silence already.
+    private func markDictation(started: Bool) {
+        guard let session = live else { return }
+        if started {
+            session.dictationStart = session.microphoneMuted ? nil : audioPosition(of: session)
+            return
+        }
+        guard let dictation = session.endDictation(at: audioPosition(of: session)) else { return }
+        Task { await update(session.id) { $0.microphoneSilences.append(dictation) } }
     }
 
     /// The "You" track records silence while a dictation captures or the

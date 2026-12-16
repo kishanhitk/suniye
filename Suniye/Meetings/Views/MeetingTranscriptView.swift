@@ -56,9 +56,22 @@ struct MeetingTranscriptLine: Equatable {
 
     private static func text(of silence: MeetingMicrophoneSilence) -> String {
         switch silence.cause {
+        case .dictation:
+            let samples = (silence.end ?? silence.start) - silence.start
+            return "Dictation, \(length(max(1, Int((Double(samples) / Double(MeetingAudioFormat.sampleRate)).rounded()))))"
         case .mute:
             return "Microphone muted"
         }
+    }
+
+    /// "14 s", "2 min", "1 min 5 s".
+    private static func length(_ seconds: Int) -> String {
+        let minutes = seconds / 60
+        let rest = seconds % 60
+        if minutes == 0 {
+            return "\(rest) s"
+        }
+        return rest == 0 ? "\(minutes) min" : "\(minutes) min \(rest) s"
     }
 }
 
@@ -66,6 +79,8 @@ extension MeetingMicrophoneSilence.Cause {
     /// The symbol of a silence line, in the speaker's column.
     var symbolName: String {
         switch self {
+        case .dictation:
+            return "mic"
         case .mute:
             return "mic.slash"
         }
