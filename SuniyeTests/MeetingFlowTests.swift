@@ -931,9 +931,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
         switch request.kind {
         case .userNotes:
             // The line about shipping is a decision.
-            let shipping = request.input.components(separatedBy: "\n").first { $0.contains("] We ship") }
-            let number = shipping.flatMap { MeetingSummaryItems.lineNumber(String($0.prefix { $0 != " " })) } ?? 1
-            return request.input.contains("\nDone:") ? "Done: \(number)" : "Decisions: [\(number)]"
+            return request.input.contains("\nDone:") ? "Done: - we ship on friday; if QA passes" : "Decisions: - we ship on friday; if QA passes"
         case .part:
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:

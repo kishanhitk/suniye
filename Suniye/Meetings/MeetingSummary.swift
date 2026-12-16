@@ -325,25 +325,38 @@ actor MeetingSummaryWriter {
     }
 
     /// The lines of the notes under the sections that the model gives them,
-    /// word for word and in the order of the notes. A line that the model
-    /// puts under no section goes under `unplaced`.
+    /// word for word and in the order of the notes. An item of the answer, or
+    /// a run of items, places the first open line with the same words: the
+    /// model splits a line with a ";" into two items. A line that no item
+    /// places goes under `unplaced`.
     private func sort(_ lines: [String], template: MeetingTemplate, sections: [String], unplaced: String, context: Int) async throws -> [String: [String]] {
         guard !lines.isEmpty else { return [:] }
-        let empty = MeetingSummaryPrompt.items(notes: [], from: 1, template: template, sections: sections)
+        let empty = MeetingSummaryPrompt.items(notes: "", template: template, sections: sections)
         let room = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (await tokens(in: empty.text))
+        let words = lines.map(MeetingTranscript.words(in:))
+        let longest = words.map(\.count).max() ?? 0
         var placed: [Int: String] = [:]
-        var first = 0
         for piece in await split(notes: lines, room: room) {
-            let request = MeetingSummaryPrompt.items(notes: piece, from: first + 1, template: template, sections: sections)
+            let request = MeetingSummaryPrompt.items(notes: piece.joined(separator: "\n"), template: template, sections: sections)
             let answer = MeetingSummaryItems.parse(try await run(request), sections: sections)
-            let range = first + 1 ... first + piece.count
             for section in sections {
-                let numbers = (answer[section] ?? []).flatMap { $0.components(separatedBy: ",") }.compactMap(MeetingSummaryItems.lineNumber)
-                for number in numbers where range.contains(number) && placed[number - 1] == nil {
-                    placed[number - 1] = section
+                let items = (answer[section] ?? []).map(MeetingTranscript.words(in:))
+                var start = items.startIndex
+                while start < items.endIndex {
+                    var run: [String] = []
+                    var next = start + 1
+                    for end in start ..< items.endIndex {
+                        run += items[end]
+                        guard run.count <= longest else { break }
+                        if !run.isEmpty, let index = words.indices.first(where: { placed[$0] == nil && words[$0] == run }) {
+                            placed[index] = section
+                            next = end + 1
+                            break
+                        }
+                    }
+                    start = next
                 }
             }
-            first += piece.count
         }
         var sorted: [String: [String]] = [:]
         for (index, line) in lines.enumerated() {
@@ -470,8 +483,7 @@ actor MeetingSummaryWriter {
     private func split(notes lines: [String], room: Int) async -> [[String]] {
         let text = lines.joined(separator: "\n")
         let tokensPerCharacter = Double(await tokens(in: text)) / Double(max(1, text.count))
-        // A line costs its text, its number in brackets and a line break.
-        return Self.pack(lines, room: room) { Double($0.count + 7) * tokensPerCharacter }
+        return Self.pack(lines, room: room) { Double($0.count + 1) * tokensPerCharacter }
     }
 
     /// Fills each group up to `room`, in order; an element that is larger
@@ -641,28 +653,23 @@ enum MeetingSummaryPrompt {
         )
     }
 
-    /// The template's list sections of the lines of the user's notes, by
-    /// their numbers: code puts each line in the summary word for word.
-    /// `first` is the number of the first line.
-    static func items(notes lines: [String], from first: Int, template: MeetingTemplate, sections: [String]) -> MeetingSummaryRequest {
-        let numbered = lines.enumerated().map { "[\(first + $0.offset)] \($0.element)" }.joined(separator: "\n")
-        let rules = [
-            "- After each label, write the numbers of the notes lines that belong there, separated by \"; \". Write \"none\" when there is none.",
-            "- Put each notes line under one label at most. Leave out a line that fits no label.",
-            labelRule,
-            onlyLinesRule,
-        ] + sections.compactMap { sectionRules[$0] }
-        return MeetingSummaryRequest(
+    /// The items of the user's notes under the template's list sections.
+    static func items(notes: String, template: MeetingTemplate, sections: [String]) -> MeetingSummaryRequest {
+        MeetingSummaryRequest(
             kind: .userNotes,
-            instructions: "You sort the lines of the notes that a user took in a meeting.",
+            instructions: "You sort the notes that a user took in a meeting.",
             input: """
-            \(notesBlock(numbered))
+            \(notesBlock(notes))
 
-            \(templateGuide(template))Fill in these lines with the numbers of the notes lines:
+            \(templateGuide(template))Fill in these lines from the notes:
             \(labels(sections))
 
             Rules:
-            \(rules.joined(separator: "\n"))
+            \(noteItemRule)
+            \(labelRule)
+            \(onlyLinesRule)
+            - Keep the user's words.
+            - Write in the language of the notes.
             """
         )
     }
@@ -842,17 +849,6 @@ enum MeetingSummaryItems {
             }
         }
         return joined
-    }
-
-    /// The number of a notes line in an item such as "3", "[3]", "#3" or
-    /// "line 3"; nil for other text.
-    static func lineNumber(_ item: String) -> Int? {
-        let lead = item.prefix { !$0.isNumber }
-        let digits = item.dropFirst(lead.count).prefix { $0.isNumber }
-        let label = lead.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[#( "))
-        let rest = item.dropFirst(lead.count + digits.count).trimmingCharacters(in: CharacterSet(charactersIn: "]). "))
-        guard !digits.isEmpty, label.isEmpty || label == "line", rest.isEmpty else { return nil }
-        return Int(digits)
     }
 
     /// The text of a "- ", "* ", "• ", "1. " or "1) " line.

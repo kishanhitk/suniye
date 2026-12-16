@@ -208,7 +208,7 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 - You can rename and edit a built-in template. **Reset to Default** brings back its shipped name and text.
 - When you delete the template that is the **Default template**, General is the default again.
 - A template's "## " headings are the sections of the summary. A section named Overview or Summary is a short paragraph; every other section is a list.
-- On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections by their numbers. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the overview. No last step can drop an item.
+- On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the overview. No last step can drop an item.
 - The built-in sections (Decisions, Action items, Dates and numbers, Open questions) have fixed rules for what goes in them. A template that you wrote or edited goes to each part as a guide to its sections.
 - The built-in templates have a **Dates and numbers** section for the dates and numbers that fit no other section.
 - A template with no list section is summarized by the model in one step, or from notes on the parts when the transcript is long. So is a template so long that a part would hold less than 1,000 tokens of transcript.
@@ -219,7 +219,7 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 
 - The summary keeps each line of your notes word for word. Your lines show in full ink; the lines that the model wrote show lighter.
 - The headings of your notes are not lines of the summary. The model reads them with the notes.
-- On the Mac, each line of your notes goes first in the section that the model picks for it, in the order of the notes. A line that fits no section goes under **Notes** at the end of the summary.
+- On the Mac, the model lists the lines of your notes under the sections. Each line goes first in the section of the item with its words, in the order of the notes. A line that no item holds goes under **Notes** at the end of the summary.
 - A hosted model, and a template with no list section, write the whole summary in one step. The model copies each line into the section where it fits. A line of its summary with the same words as a line of your notes gets your exact words. A line of your notes that the summary does not hold goes under **Notes**.
 - A line that you type or change in the summary is yours, and shows in full ink.
 - The summary text has no marks for this: Copy, Export and the command line give the text only. `summary-source.json` lists the lines that the model wrote.
