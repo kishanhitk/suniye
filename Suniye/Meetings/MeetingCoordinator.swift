@@ -961,6 +961,13 @@ final class MeetingCoordinator {
         dropListText(id)
     }
 
+    /// The meeting's summary uses `templateID`, also while the meeting
+    /// records, and the template becomes the default.
+    func useTemplate(_ templateID: String, for id: UUID) async {
+        updateSettings { $0.templateID = templateID }
+        await update(id) { $0.templateID = templateID }
+    }
+
     /// Makes the summary up to date with the notes and the transcript as
     /// they are now, so the page stops showing their changes.
     func acknowledgeSummaryChanges(_ id: UUID) async -> MeetingSummarySource? {
@@ -993,13 +1000,10 @@ final class MeetingCoordinator {
         await host?.meetingSummaryAskedAgain()
         await textSaves.finish(id)
         if let templateID {
-            updateSettings { $0.templateID = templateID }
+            await useTemplate(templateID, for: id)
         }
         let enough = await hasEnoughSpeech(id, segments: transcript(of: id))
         await update(id) {
-            if let templateID {
-                $0.templateID = templateID
-            }
             $0.status = enough ? .summarizing : .noSpeech
             $0.summaryFailure = nil
             $0.summaryOnThisMac = enough && onThisMac

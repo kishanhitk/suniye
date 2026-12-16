@@ -56,7 +56,10 @@ struct MeetingPage: View {
                 backLink
                 header(record)
                 if let live {
-                    MeetingLiveMeta(session: live)
+                    HStack(spacing: 14) {
+                        MeetingLiveMeta(session: live)
+                        MeetingLiveTemplateMenu(meetings: meetings, actions: actions, record: record)
+                    }
                     MeetingLiveBanner(session: live, meetings: meetings)
                 } else {
                     Text(numbers: metaLine(record))

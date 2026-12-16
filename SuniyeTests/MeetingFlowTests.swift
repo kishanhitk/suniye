@@ -616,6 +616,26 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(source.written, ["Ship on Friday."])
     }
 
+    func testATemplatePickedWhileTheMeetingRecordsWritesItsSummary() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+
+        await coordinator.useTemplate(MeetingTemplate.standUp.id, for: id)
+        let pickedWhileRecording = coordinator.record(id)?.templateID
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertEqual(pickedWhileRecording, MeetingTemplate.standUp.id)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(coordinator.record(id)?.templateID, MeetingTemplate.standUp.id, "the stop keeps the pick")
+        XCTAssertEqual(summary, "## Done\n- Shipped the beta", "the Stand-up sections")
+        XCTAssertEqual(coordinator.settings.templateID, MeetingTemplate.standUp.id, "the pick becomes the default")
+    }
+
     func testANoticeShowsWhenTheNotesOrTheTranscriptChangeAfterTheSummary() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)

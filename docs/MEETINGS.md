@@ -213,6 +213,7 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 - The built-in templates have a **Dates and numbers** section for the dates and numbers that fit no other section.
 - A template with no list section is summarized by the model in one step, or from notes on the parts when the transcript is long. So is a template so long that a part would hold less than 1,000 tokens of transcript.
 - **Regenerate** (the arrow at the right of the tabs, on the Summary tab) opens the templates; the current one has a checkmark. The template that you pick writes the summary again, with the model of **Summary model**. Another template also becomes the **Default template**. A summary that you edited is replaced only after you answer "Replace your edited summary?".
+- While the meeting records, **Template:** next to the meters shows the template of its summary. The template that you pick there writes the summary after the stop, and becomes the **Default template**.
 
 ### Your notes in the summary
 
