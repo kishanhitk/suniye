@@ -14,6 +14,7 @@ private func silence(_ seconds: Double) -> [Float] {
 
 private let zoom = MeetingCallApp(name: "Zoom", bundleID: "us.zoom.xos", isBrowser: false)
 private let faceTime = MeetingCallApp(name: "FaceTime", bundleID: "com.apple.FaceTime", isBrowser: false)
+private let teams = MeetingCallApp(name: "Microsoft Teams", bundleID: "com.microsoft.teams2", isBrowser: false)
 
 private func holding(_ apps: MeetingCallApp...) -> [MicrophoneUser] {
     apps.map { MicrophoneUser(app: $0, runsOutput: true) }
@@ -579,8 +580,9 @@ final class MeetingFlowTests: XCTestCase {
         let first = try XCTUnwrap(coordinator.live?.id)
 
         hold([], after: 1)
+        hold(holding(faceTime, teams), after: 1)
+        hold(holding(faceTime, teams), after: 2)
         hold(holding(faceTime), after: 1)
-        hold(holding(faceTime), after: 2)
         let cardWhileRecording = coordinator.callCard
         await coordinator.stopEndedCall()
         let started = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
