@@ -40,8 +40,9 @@ enum MeetingCallCard: Equatable {
     }
 
     /// How much the answer matters now. A card that ranks below the shown
-    /// card waits for it, when it can wait, or else goes. Any other card
-    /// replaces the shown card, which comes back after it when it can wait.
+    /// card, or that can wait and ranks the same, waits for it when it can
+    /// wait, or else goes. Any other card replaces the shown card, which
+    /// comes back after it when it can wait.
     var rank: Int {
         switch self {
         case .fewWords:
@@ -61,6 +62,19 @@ enum MeetingCallCard: Equatable {
         case .fewWords, .callEnded(_, _, _, nil):
             return true
         case .offer, .startedAutomatically, .callEnded, .noSpeech:
+            return false
+        }
+    }
+
+    /// A newer card with the same question replaces the older one, shown
+    /// or waiting: a call that ends silently and then leaves asks once.
+    func asksSameQuestion(as other: MeetingCallCard) -> Bool {
+        switch (self, other) {
+        case (.callEnded, .callEnded), (.noSpeech, .noSpeech):
+            return true
+        case let (.fewWords(id, _, _), .fewWords(otherID, _, _)):
+            return id == otherID
+        default:
             return false
         }
     }
@@ -978,8 +992,9 @@ final class MeetingCoordinator {
     /// recording. With no `seconds`, the card stays until an answer. The
     /// shown card decides by `rank` whether `card` shows now.
     private func showCard(_ card: MeetingCallCard, for seconds: TimeInterval?) {
-        if let shown = callCard, shown != card {
-            if card.rank < shown.rank {
+        waitingCards.removeAll { $0.card.asksSameQuestion(as: card) }
+        if let shown = callCard, !card.asksSameQuestion(as: shown) {
+            if card.rank < shown.rank || (card.rank == shown.rank && card.canWait) {
                 if card.canWait {
                     wait(card, for: seconds, beforeItsRank: false)
                 }
