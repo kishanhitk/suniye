@@ -14,7 +14,7 @@ export const IPHONE_PRIVACY_HEADLINE = "What Suniye for iPhone collects";
 export const IPHONE_PRIVACY_INTRO =
   "The Suniye app and the Suniye keyboard turn your speech into text **on your iPhone**. They send **no audio and no text** to us or to anyone else. To help us make Suniye better, the app sends **usage data**: counts, times, which settings are on, the type of iPhone and a random install ID. It is on by default, and you can turn it off in the app. There is no account and no advertising.";
 
-export const IPHONE_PRIVACY_UPDATED = "December 14, 2026";
+export const IPHONE_PRIVACY_UPDATED = "December 17, 2026";
 
 export const KEPT_ON_IPHONE_HEADING = "What stays on your iPhone";
 
@@ -22,7 +22,7 @@ export const KEPT_ON_IPHONE: readonly (readonly [term: string, detail: string])[
   ["Your voice", "Suniye uses the microphone only while you dictate. Speech recognition runs on your iPhone, and Suniye does not save the audio."],
   ["Transcripts", "Suniye saves each dictation that you make in the app or with the keyboard. It saves the text, the date and time, and the words before Magic Format changed them. Swipe a transcript to delete it, or open Settings in the Suniye app and tap Delete all transcripts."],
   ["Suggestions", "To suggest words, the keyboard reads the text around the cursor, and the names and text replacements that iOS gives to every keyboard. It keeps them only in memory."],
-  ["Typing", "When you undo a correction, or tap your own spelling in the suggestion bar, the keyboard remembers that word and stops correcting it. It also keeps your recent emoji and your settings. Usage data shows which settings are on. It does not keep anything else that you type."],
+  ["Typing", "The keyboard learns from what you type, so that it can suggest your own words. It remembers a word when you undo a correction or tap your own spelling in the suggestion bar. It counts each new word that you type, and suggests the word after 4 uses. It also counts which word you type after another word. It does not learn in password, code and card fields. It forgets a word or a word pair that you do not use for 63 days. To remove one word, hold it in the suggestion bar and tap Remove. The keyboard keeps a list of the suggestions that you removed, so that it does not show them again. To stop the learning, open Settings in the Suniye app, tap Typing, and turn off Personalized suggestions. To delete all learned words and removed suggestions, tap Reset learned words there. The keyboard also keeps your recent emoji and your settings. Usage data shows which settings are on."],
   ["Magic Format", "Apple Intelligence corrects and formats your dictated text on your iPhone. Magic Format is off until you turn it on."],
 ];
 
