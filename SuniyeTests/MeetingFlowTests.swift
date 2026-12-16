@@ -169,7 +169,7 @@ final class MeetingFlowTests: XCTestCase {
         let id = try XCTUnwrap(coordinator.live?.id)
 
         clock += 3
-        await coordinator.setMicrophoneMuted(true)
+        coordinator.setMicrophoneMuted(true)
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         them.push(tone(2.5, level: 0.5) + silence(0.5))
         coordinator.dictationChanged(active: true)
@@ -178,10 +178,10 @@ final class MeetingFlowTests: XCTestCase {
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         let mutedAfterTheDictation = coordinator.live?.microphoneMuted
         clock += 6
-        await coordinator.setMicrophoneMuted(false)
+        coordinator.setMicrophoneMuted(false)
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         clock += 3
-        await coordinator.setMicrophoneMuted(true)
+        coordinator.setMicrophoneMuted(true)
         clock += 1
         await coordinator.stop()
         let record = try XCTUnwrap(coordinator.record(id))
@@ -213,11 +213,12 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.dictationCaptureEnded()
         clock += 1
         coordinator.dictationChanged(active: false)
-        await coordinator.setMicrophoneMuted(true)
+        coordinator.setMicrophoneMuted(true)
         coordinator.dictationChanged(active: true)
         clock += 5
+        coordinator.setMicrophoneMuted(false)
+        clock += 2
         coordinator.dictationChanged(active: false)
-        await coordinator.setMicrophoneMuted(false)
         clock += 1
         coordinator.dictationChanged(active: true)
         clock += 3
@@ -232,8 +233,8 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(stopped)
         XCTAssertEqual(
             lines.map { "\($0.time) \($0.text)" },
-            ["00:00 Them speaks here.", "00:02 Dictation, 14 s", "00:17 Microphone muted", "00:23 Dictation, 3 s"],
-            "a dictation during a mute adds no line; a stop ends the dictation that captures"
+            ["00:00 Them speaks here.", "00:02 Dictation, 14 s", "00:17 Microphone muted", "00:22 Dictation, 2 s", "00:25 Dictation, 3 s"],
+            "a dictation during a mute adds no line until the unmute; a stop ends the dictation that captures"
         )
     }
 

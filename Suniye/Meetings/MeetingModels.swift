@@ -228,6 +228,21 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         tracks.contains(.them)
     }
 
+    /// Ends the open microphone silence at `position`, and opens `next`. A
+    /// silence that ends where it starts goes.
+    mutating func switchMicrophoneSilence(to next: MeetingMicrophoneSilence?, at position: Int) {
+        if let open = microphoneSilences.indices.last, microphoneSilences[open].end == nil {
+            if position > microphoneSilences[open].start {
+                microphoneSilences[open].end = position
+            } else {
+                microphoneSilences.removeLast()
+            }
+        }
+        if let next {
+            microphoneSilences.append(next)
+        }
+    }
+
     /// Ends the meeting `seconds` after its start on the wall clock. A pause
     /// or a microphone silence that runs past that moment ends there, and a
     /// later one goes.

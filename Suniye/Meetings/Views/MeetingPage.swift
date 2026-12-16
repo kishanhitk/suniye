@@ -195,7 +195,7 @@ struct MeetingPage: View {
 
             if let live {
                 Button {
-                    Task { await meetings.setMicrophoneMuted(!live.microphoneMuted) }
+                    meetings.setMicrophoneMuted(!live.microphoneMuted)
                 } label: {
                     MeetingIcon(systemName: live.microphoneMuted ? "mic.slash" : "mic", tint: live.microphoneMuted ? .orange : nil)
                 }

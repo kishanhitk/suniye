@@ -26,7 +26,8 @@ struct MeetingTranscriptLine: Equatable {
     /// The live and the final transcript both take their times, speakers and
     /// silence lines from here. A silence line that starts after `through`
     /// is left out: the live transcript shows a line only when no line
-    /// before it can still come.
+    /// before it can still come. A dictation shows when it ends, with its
+    /// length: no line decodes while it runs.
     static func lines(of segments: [MeetingSegment], in record: MeetingRecord, through: Int = .max) -> [MeetingTranscriptLine] {
         let timeline = MeetingTimeline(pauses: record.pauses)
         func time(_ position: Int) -> String {
@@ -40,7 +41,7 @@ struct MeetingTranscriptLine: Equatable {
                 text: segment.text
             ))
         }
-        let silences = record.microphoneSilences.filter { $0.start <= through }.map { silence in
+        let silences = record.microphoneSilences.filter { $0.start <= through && ($0.cause == .mute || $0.end != nil) }.map { silence in
             (position: silence.start, line: MeetingTranscriptLine(
                 id: silence.id,
                 time: time(silence.start),

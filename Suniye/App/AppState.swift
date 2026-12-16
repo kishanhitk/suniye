@@ -4847,9 +4847,9 @@ extension AppState: MeetingHost {
                 }
             }
         case .mute:
-            Task { await meetings.setMicrophoneMuted(true) }
+            meetings.setMicrophoneMuted(true)
         case .unmute:
-            Task { await meetings.setMicrophoneMuted(false) }
+            meetings.setMicrophoneMuted(false)
         case .stop:
             Task { await meetings.stop() }
         }

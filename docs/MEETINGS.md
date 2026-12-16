@@ -24,7 +24,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
   - The pill shows a crossed microphone in place of the meter, the meeting page shows "You muted", and the transcript shows the line "Microphone muted" at that time.
   - A second click ends the mute. The mute also ends when the meeting stops.
   - A dictation during a mute works, and the mute stays on after it.
-- During a Suniye dictation, the "You" track records silence: the dictated words do not go into the meeting. The call app still sends your voice to the call unless you mute it there. The transcript shows one line at that time with the length of the silence, for example "Dictation, 14 s". A dictation during a mute adds no line.
+- During a Suniye dictation, the "You" track records silence: the dictated words do not go into the meeting. The call app still sends your voice to the call unless you mute it there. The transcript shows one line at that time with the length of the silence, for example "Dictation, 14 s". A dictation during a mute adds no line. When the mute ends during a dictation, the dictation line starts at the unmute.
 - On macOS before 14.4, Suniye records the microphone only, and the transcript has no speaker labels.
 - On speakers, the microphone also hears the call. Suniye removes "You" lines that repeat a "Them" line. Headphones give the best transcript.
 
