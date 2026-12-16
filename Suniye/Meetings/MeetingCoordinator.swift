@@ -891,9 +891,10 @@ final class MeetingCoordinator {
     }
 
     /// Delete on the question that Delete Meeting… on the few-words card
-    /// asks. The card may have closed by itself while the question showed.
+    /// asks. While the question showed, the card may have closed by itself
+    /// or waited behind a new card.
     func deleteMeetingWithFewWords(_ id: UUID) async throws {
-        let asked = callCard?.isFewWords(about: id) == true
+        let asked = ([callCard].compactMap { $0 } + waitingCards.map(\.card)).contains { $0.isFewWords(about: id) }
         try await delete(id)
         if asked, record(id) == nil {
             analytics.track(.meetingCallCard(card: .fewWords, action: .deleteMeeting))
