@@ -169,6 +169,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
 
         @objc private func scrolledByUser() {
             following = false
+            textView?.cancelPendingScroll()
         }
 
         private static func configure(_ textView: NSTextView) {
@@ -484,6 +485,10 @@ final class MeetingTranscriptTextView: MeetingTextView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         scrollIfShown()
+    }
+
+    func cancelPendingScroll() {
+        scrollsWhenShown = false
     }
 
     private func scrollIfShown() {
