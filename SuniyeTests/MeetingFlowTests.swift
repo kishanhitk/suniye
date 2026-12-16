@@ -563,7 +563,7 @@ final class MeetingFlowTests: XCTestCase {
         let id = try XCTUnwrap(coordinator.live?.id)
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         _ = await coordinator.notesDrafts.open(id)
-        coordinator.notesDrafts.edit(id, markdown: "We ship on **Friday** if QA passes.\n\n- Book the room", base: "", ended: true)
+        coordinator.notesDrafts.edit(id, markdown: "## Plan\nWe ship on **Friday** if QA passes.\n\n- Book the room", base: "", ended: true)
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
@@ -930,7 +930,10 @@ private actor GatedSummaryModel: MeetingSummaryModel {
         }
         switch request.kind {
         case .userNotes:
-            return request.input.contains("\nDone:") ? "Done: 1" : "Decisions: [1]"
+            // The line about shipping is a decision.
+            let shipping = request.input.components(separatedBy: "\n").first { $0.contains("] We ship") }
+            let number = shipping.flatMap { MeetingSummaryItems.lineNumber(String($0.prefix { $0 != " " })) } ?? 1
+            return request.input.contains("\nDone:") ? "Done: \(number)" : "Decisions: [\(number)]"
         case .part:
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
