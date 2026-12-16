@@ -50,11 +50,16 @@ struct MeetingPage: View {
                 header(record)
                 if let live {
                     MeetingLiveMeta(session: live)
-                    MeetingLiveBanner(session: live, meetings: meetings)
                 } else {
                     Text(numbers: metaLine(record))
                         .font(AppTypography.body)
                         .foregroundStyle(MainWindowPalette.secondaryText)
+                }
+                if let event = record.event {
+                    MeetingAttendeesLine(event: event)
+                }
+                if let live {
+                    MeetingLiveBanner(session: live, meetings: meetings)
                 }
                 if let failure = meetings.writeFailure, failure.meetingID == id, let duration = record.duration {
                     InlineStatusBanner(

@@ -103,8 +103,16 @@ private final class EventStore: @unchecked Sendable {
             isAllDay: event.isAllDay,
             isDeclined: declined || event.status == .canceled,
             attendees: attendees,
+            location: place(event.location),
             callLink: MeetingCallLink.find(in: texts)
         )
+    }
+
+    /// The location unless it is a link, which the call link covers.
+    private static func place(_ location: String?) -> String? {
+        guard let location = location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty,
+              !location.contains("://") else { return nil }
+        return location
     }
 
     /// The name, else the email address without "mailto:".

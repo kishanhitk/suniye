@@ -439,6 +439,40 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(segments.map(\.text), [longSentence], "the words after the call ended go")
     }
 
+    func testARecordingTakesTheEventOfItsCallAndUnlinkGivesTheTitleBack() async throws {
+        calendar.access = .granted
+        calendar.events = [
+            calendarEvent("Design review", in: 10 * 60, link: "https://meet.google.com/abc-defg-hij", people: ["Lena Ortiz"]),
+            calendarEvent("Weekly product sync", in: 12 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah", "Arjun Rao"]),
+            calendarEvent("Planning", in: 40 * 60, people: ["Kai Moreno"]),
+        ]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let read = await waitUntil { coordinator.agenda.upcoming.count == 3 }
+
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let liveTitle = coordinator.live?.record.title
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summarized = coordinator.record(id)
+        await coordinator.link(id, to: nil)
+        let unlinked = await store.record(id)
+
+        XCTAssertTrue(read)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(liveTitle, "Weekly product sync", "the event whose link Zoom opens wins over the one that starts sooner")
+        XCTAssertEqual(summarized?.title, "Weekly product sync", "the event title wins over the summary's title")
+        XCTAssertEqual(summarized?.event?.others.map(\.name), ["Priya Shah", "Arjun Rao"])
+        XCTAssertEqual(unlinked?.title, "Zoom call")
+        XCTAssertNil(unlinked?.event)
+    }
+
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {
         let cases: [(status: MeetingStatus, keep: MeetingAudioRetention, endedDaysAgo: Double, kept: Bool)] = [
             (.done, .untilTranscript, 0, false),
@@ -571,6 +605,31 @@ final class MeetingFlowTests: XCTestCase {
         try writer.append(tone(2.5, level: level) + silence(0.5))
         try writer.close()
         return meeting
+    }
+
+    /// An event of the Work calendar that starts `seconds` from now, with the
+    /// user and `people` invited.
+    private func calendarEvent(
+        _ title: String,
+        in seconds: TimeInterval,
+        minutes: Double = 30,
+        link: String? = nil,
+        people: [String] = [],
+        seriesID: String? = nil
+    ) -> MeetingEvent {
+        let start = clock.addingTimeInterval(seconds)
+        return MeetingEvent(
+            id: MeetingEventID(identifier: title, start: start),
+            seriesID: seriesID,
+            calendarID: "work",
+            title: title,
+            end: start.addingTimeInterval(minutes * 60),
+            isAllDay: false,
+            isDeclined: false,
+            attendees: [MeetingAttendee(name: "Kishan", isMe: true)] + people.map { MeetingAttendee(name: $0, isMe: false) },
+            location: nil,
+            callLink: link.flatMap { MeetingCallLink.find(in: [$0]) }
+        )
     }
 
     /// Record Automatically, then a Zoom call that holds the microphone for 2 s.

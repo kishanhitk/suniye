@@ -115,6 +115,8 @@ struct MeetingEvent: Codable, Equatable, Identifiable, Sendable {
     /// The user declined it, or its organizer canceled it.
     let isDeclined: Bool
     let attendees: [MeetingAttendee]
+    /// A place, not a call link.
+    let location: String?
     let callLink: MeetingCallLink?
 
     var start: Date {

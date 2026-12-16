@@ -97,6 +97,8 @@ enum MeetingStatus: String, Codable, Sendable {
 enum MeetingTitleSource: String, Codable, Sendable {
     case placeholder
     case generated
+    /// The title of the calendar event: it wins over a generated title.
+    case event
     case user
 }
 
@@ -144,6 +146,9 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     /// When the user first changed the summary; nil until then, and again
     /// after a new summary.
     var summaryEditedAt: Date?
+    /// The calendar event of the meeting, as it was when the meeting linked
+    /// to it.
+    var event: MeetingEvent?
 
     init(
         id: UUID = UUID(),
@@ -199,6 +204,7 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         summaryOnThisMac = try container.decodeIfPresent(Bool.self, forKey: .summaryOnThisMac) ?? false
         transcriptEditedAt = try container.decodeIfPresent(Date.self, forKey: .transcriptEditedAt)
         summaryEditedAt = try container.decodeIfPresent(Date.self, forKey: .summaryEditedAt)
+        event = try container.decodeIfPresent(MeetingEvent.self, forKey: .event)
     }
 
     var duration: TimeInterval? {
@@ -207,6 +213,29 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
 
     var hasCallTrack: Bool {
         tracks.contains(.them)
+    }
+
+    /// The title before a summary or an event names the meeting: "Zoom call",
+    /// or "Meeting" without a call.
+    var placeholderTitle: String {
+        guard let callAppName, let callAppBundleID else { return MeetingRecord.defaultTitle }
+        return MeetingCallApp(name: callAppName, bundleID: callAppBundleID, isBrowser: MeetingCallApps.browsers[callAppBundleID] != nil).title
+    }
+
+    static let defaultTitle = "Meeting"
+
+    /// Takes the event's title, unless the user typed one, and its people.
+    /// Nil unlinks: the title of the event goes too.
+    mutating func link(to event: MeetingEvent?) {
+        self.event = event
+        if let event {
+            guard titleSource != .user else { return }
+            title = event.title
+            titleSource = .event
+        } else if titleSource == .event {
+            title = placeholderTitle
+            titleSource = .placeholder
+        }
     }
 
     /// Ends the meeting `seconds` after its start on the wall clock. A pause

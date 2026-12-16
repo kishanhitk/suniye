@@ -15,6 +15,8 @@ final class MeetingActions {
     var replacingSummary: SummaryReplacement?
     var failure: MeetingActionFailure?
     var editingTemplates = false
+    /// The meeting of the Link to Event sheet.
+    var linking: MeetingRecord?
 
     /// Regenerate on a summary that the user edited, waiting for its answer.
     struct SummaryReplacement: Equatable {
@@ -143,6 +145,9 @@ private struct MeetingActionDialogs: ViewModifier {
             .sheet(isPresented: $actions.editingTemplates) {
                 MeetingTemplateEditor(meetings: meetings)
             }
+            .sheet(item: $actions.linking) { record in
+                MeetingLinkSheet(meetings: meetings, record: record)
+            }
     }
 }
 
@@ -167,6 +172,17 @@ struct MeetingMenuItems: View {
             }
         }
         Button("Show in Finder") { actions.revealInFinder(record, meetings: meetings) }
+        if meetings.agenda.isConnected || record.event != nil {
+            Divider()
+            if meetings.agenda.isConnected {
+                Button(record.event == nil ? "Link to Event…" : "Link to Another Event…") { actions.linking = record }
+            }
+            if record.event != nil {
+                Button("Unlink Event") {
+                    Task { await meetings.link(record.id, to: nil) }
+                }
+            }
+        }
         if !isLive {
             Divider()
             Button("Delete Meeting…") { actions.confirmDelete(record) }

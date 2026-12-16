@@ -401,6 +401,7 @@
 		FC6768485324F0F55E55FC9B /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FAA5BF0F4E27551ABF09C77 /* AppGroup.swift */; };
 		FE0C58FC3628BCF6050578CA /* SuniyeCLI in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 5EDDC7A6E80ADB38805A2CA2 /* SuniyeCLI */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		FE538B2161C7D75A5B06784A /* ProxyTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEFAF0D1608BCE8729DA7BE9 /* ProxyTarget.swift */; };
+		FE846DB27575FB0373198E83 /* MeetingEventViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 748B8983F1B66C482DD69D56 /* MeetingEventViews.swift */; };
 		FF79DAFA1216E4225AD76297 /* DictationWordCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03EC00CEABFA32D2B6C01295 /* DictationWordCount.swift */; };
 /* End PBXBuildFile section */
 
@@ -624,6 +625,7 @@
 		7258F1373681437192671DB8 /* AudioInputDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioInputDevice.swift; sourceTree = "<group>"; };
 		73824270FE6102390BD086BE /* MeetingCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingCoordinator.swift; sourceTree = "<group>"; };
 		73B49F1E40E87BF78702B0A5 /* SettingsWindowLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowLocator.swift; sourceTree = "<group>"; };
+		748B8983F1B66C482DD69D56 /* MeetingEventViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingEventViews.swift; sourceTree = "<group>"; };
 		751D3D93EFB0A0AAB9A75140 /* HotkeyConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyConfiguration.swift; sourceTree = "<group>"; };
 		75E6194F3E61C3D677F93DA9 /* libsherpa-onnx-c-api.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = "libsherpa-onnx-c-api.dylib"; path = "Suniye/Frameworks/libsherpa-onnx-c-api.dylib"; sourceTree = "<group>"; };
 		75FEADDDD9AE9FE7B36B23D3 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
@@ -1418,6 +1420,7 @@
 				B9CF123B04FB8DC08F0D12B0 /* MarkdownTextEditor.swift */,
 				0E7E98092FEEB8B708837D07 /* MeetingActions.swift */,
 				62A927CFCF7A31E17EA04A64 /* MeetingCallCardPanel.swift */,
+				748B8983F1B66C482DD69D56 /* MeetingEventViews.swift */,
 				84F30429A39F840703124772 /* MeetingPage.swift */,
 				3546A984F4B8A31A0E7D3455 /* MeetingPlayerBar.swift */,
 				D24A6D882686B4E27D8D6BFF /* MeetingSpaceKey.swift */,
@@ -2207,6 +2210,7 @@
 				08A8F890890D6B151C4DC93E /* MeetingCoordinator.swift in Sources */,
 				E68584D536C4FF0DEC3A067E /* MeetingEnvironment+Live.swift in Sources */,
 				2CD52A3DAE9C46A9225EE4DB /* MeetingEnvironment.swift in Sources */,
+				FE846DB27575FB0373198E83 /* MeetingEventViews.swift in Sources */,
 				34137DBBD570E35B1614F8C1 /* MeetingExport.swift in Sources */,
 				C785A46C2DC90C015E0E5602 /* MeetingListText.swift in Sources */,
 				DBC9493A82BDB3A0B9D10FE3 /* MeetingMicCapture.swift in Sources */,

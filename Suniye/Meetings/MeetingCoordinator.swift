@@ -565,11 +565,11 @@ final class MeetingCoordinator {
             Task { await self?.refreshCalendar() }
         }
         calendarLoop?.cancel()
+        let interval = environment.calendarRefreshInterval
         calendarLoop = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                await self.refreshCalendar()
-                try? await Task.sleep(for: self.environment.calendarRefreshInterval)
+            while !Task.isCancelled, self != nil {
+                await self?.refreshCalendar()
+                try? await Task.sleep(for: interval)
             }
         }
     }
@@ -580,7 +580,10 @@ final class MeetingCoordinator {
 
     // MARK: - Recording
 
-    func startMeeting(source: MeetingSource, callApp: MeetingCallApp? = nil) async throws {
+    /// `event` is the calendar event the user started the recording for.
+    /// Without one, the recording links to the event that runs or starts in
+    /// 15 minutes or less.
+    func startMeeting(source: MeetingSource, callApp: MeetingCallApp? = nil, event: MeetingEvent? = nil) async throws {
         guard live == nil, !isStarting else { throw MeetingStartError.alreadyRecording }
         isStarting = true
         defer { isStarting = false }
@@ -596,16 +599,18 @@ final class MeetingCoordinator {
             sources: environment.makeSources(host?.meetingInputDeviceID),
             audioURL: { [store] in store.audioURL($0, for: id) }
         )
-        let record = MeetingRecord(
+        let startedAt = environment.now()
+        var record = MeetingRecord(
             id: id,
-            title: callApp?.title ?? "Meeting",
-            startedAt: environment.now(),
+            title: callApp?.title ?? MeetingRecord.defaultTitle,
+            startedAt: startedAt,
             tracks: recorder.tracks,
             callAppName: callApp?.name,
             callAppBundleID: callApp?.bundleID,
             templateID: settings.templateID,
             callPlayedOnSpeakers: environment.callPlaysOnSpeakers()
         )
+        record.link(to: event ?? MeetingAgenda.event(for: startedAt, callApp: callApp, in: agenda.upcoming))
         try await store.create(record)
         let speech = MeetingSpeechWatch(makeDetector: environment.makeSpeechDetector)
         let transcriber = makeTranscriber(for: id, tracks: recorder.tracks, file: .transcript)
@@ -950,6 +955,11 @@ final class MeetingCoordinator {
     }
 
     // MARK: - The finished meeting
+
+    /// Links the meeting to `event`, or unlinks it with nil.
+    func link(_ id: UUID, to event: MeetingEvent?) async {
+        await update(id) { $0.link(to: event) }
+    }
 
     /// False when the title is empty or could not be saved.
     @discardableResult
