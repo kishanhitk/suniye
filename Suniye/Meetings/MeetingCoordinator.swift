@@ -267,6 +267,7 @@ final class MeetingCoordinator {
                 onLiveChange?(live)
                 updateCallDetection()
                 blockPlayback()
+                showWaitingCall()
             }
         }
     }
@@ -323,6 +324,9 @@ final class MeetingCoordinator {
     @ObservationIgnored private var cardTimer: Task<Void, Never>?
     /// Few-words cards that wait while another card shows, oldest first.
     @ObservationIgnored private var waitingCards: [MeetingCallCard] = []
+    /// A call that started after the call of the recording ended: its card
+    /// waits until that recording stops.
+    @ObservationIgnored private var waitingCall: (app: MeetingCallApp, confirmed: Bool)?
     /// The pass asked for last: each pass starts when the one before it ends.
     @ObservationIgnored private var lastPass: Task<Void, Never>?
     /// The passes that decode now. Each one waits while a dictation runs.
@@ -757,6 +761,7 @@ final class MeetingCoordinator {
     /// launch shows it with Finish Transcript.
     func stopForQuit() async {
         guard let session = beginStop() else { return }
+        waitingCall = nil
         let end = wallSeconds(of: session)
         let dictation = session.endDictation(at: audioPosition(of: session))
         await update(session.id) {
@@ -872,11 +877,16 @@ final class MeetingCoordinator {
     }
 
     /// Keep Recording on the call-ended or the no-speech card. After the
-    /// no-speech card, the time with no speech counts from now.
+    /// call-ended card, the recording follows the call that waits, or the
+    /// next call that starts. After the no-speech card, the time with no
+    /// speech counts from now.
     func keepRecording() {
         switch callCard {
         case .callEnded:
             answerCallCard(.keepRecording)
+            let call = waitingCall?.app
+            waitingCall = nil
+            detector.keepRecording(following: call)
         case .noSpeech:
             answerCallCard(.keepRecording)
             if let session = live {
@@ -901,11 +911,11 @@ final class MeetingCoordinator {
     private func handle(_ event: MeetingCallWatch.Event) {
         switch event {
         case let .callStarted(app, confirmed):
-            guard live == nil, !isStarting, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
-            if settings.callStartAction == .recordAutomatically, confirmed {
-                Task { await startAutomatically(app) }
+            guard !isStarting, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
+            if live == nil {
+                answerCallStart(app, confirmed: confirmed)
             } else {
-                showCard(.offer(app), for: environment.callCardDurations.offer)
+                waitingCall = (app, confirmed)
             }
         case let .followed(app):
             guard let session = live else { return }
@@ -926,6 +936,9 @@ final class MeetingCoordinator {
             if callCard == .offer(app) {
                 answerCallCard(.callEnded)
             }
+            if waitingCall?.app == app {
+                waitingCall = nil
+            }
         case let .recordedCallEnded(app, endedAt, silent):
             guard let session = live else { return }
             let now = environment.now()
@@ -941,6 +954,25 @@ final class MeetingCoordinator {
                 closeCallCard()
             }
         }
+    }
+
+    /// The offer card for a call that started, or the recording when the
+    /// setting records calls by themselves.
+    private func answerCallStart(_ app: MeetingCallApp, confirmed: Bool) {
+        if settings.callStartAction == .recordAutomatically, confirmed {
+            Task { await startAutomatically(app) }
+        } else {
+            showCard(.offer(app), for: environment.callCardDurations.offer)
+        }
+    }
+
+    /// The card of a call that waited for the recording to stop. With Do
+    /// Nothing, a call gets no card.
+    private func showWaitingCall() {
+        guard live == nil, let call = waitingCall else { return }
+        waitingCall = nil
+        guard settings.callStartAction != .doNothing else { return }
+        answerCallStart(call.app, confirmed: call.confirmed)
     }
 
     private func startAutomatically(_ app: MeetingCallApp) async {

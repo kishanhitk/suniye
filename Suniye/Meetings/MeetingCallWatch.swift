@@ -94,14 +94,17 @@ struct MicrophoneUser: Equatable, Sendable {
 ///   for, or else a call that goes on at its start or starts later. That
 ///   call also ends when its app's audio output stays off for
 ///   `silentCallLimit`, counted from the moment the recording follows it.
+/// - After the followed call ended, a call that starts is a call of its own,
+///   until the user keeps the recording.
 struct MeetingCallWatch {
     static let callAppDelay: TimeInterval = 2
     static let browserDelay: TimeInterval = 20
     static let silentCallLimit: TimeInterval = 120
 
     enum Event: Equatable {
-        /// A call started while no meeting records. `confirmed` is false for
-        /// a browser whose window title names no call service.
+        /// A call started while no meeting records, or after the call of the
+        /// recording ended. `confirmed` is false for a browser whose window
+        /// title names no call service.
         case callStarted(MeetingCallApp, confirmed: Bool)
         /// The recording follows this call from now on.
         case followed(MeetingCallApp)
@@ -129,6 +132,8 @@ struct MeetingCallWatch {
     /// counts from then, not from before the recording.
     private var followedSince: TimeInterval = 0
     private var silentEndReported = false
+    /// The followed call ended, and the user did not keep the recording.
+    private var followedCallEnded = false
 
     /// True while an app holds the microphone.
     var isWatching: Bool {
@@ -143,6 +148,7 @@ struct MeetingCallWatch {
     /// `call` is the call that the new recording is for, or nil.
     mutating func recordingStarted(call: MeetingCallApp?, at now: TimeInterval) -> [Event] {
         isRecording = true
+        followedCallEnded = false
         if let call {
             follow(call, at: now)
             return []
@@ -157,6 +163,16 @@ struct MeetingCallWatch {
     mutating func recordingStopped() {
         isRecording = false
         recordedCall = nil
+        followedCallEnded = false
+    }
+
+    /// Keep Recording after the followed call ended: the recording follows
+    /// `call`, a call that started since, or else the next call that starts.
+    mutating func keepRecording(following call: MeetingCallApp?, at now: TimeInterval) -> [Event] {
+        followedCallEnded = false
+        guard isRecording, let call, holders[call.bundleID]?.isCall == true else { return [] }
+        follow(call, at: now)
+        return [.followed(call)]
     }
 
     /// For a detector that stops reading: the next read starts every timer
@@ -174,6 +190,7 @@ struct MeetingCallWatch {
             holders[id] = nil
             if recordedCall?.bundleID == id {
                 recordedCall = nil
+                followedCallEnded = true
                 events.append(.recordedCallEnded(holder.app, endedAt: now, silent: false))
             } else if holder.isCall {
                 events.append(.callEnded(holder.app))
@@ -185,6 +202,7 @@ struct MeetingCallWatch {
                 holder.lastOutput = now
                 if silentEndReported, recordedCall?.bundleID == user.app.bundleID {
                     silentEndReported = false
+                    followedCallEnded = false
                     events.append(.recordedCallResumed(user.app))
                 }
             }
@@ -201,6 +219,7 @@ struct MeetingCallWatch {
             let lastOutput = max(holder.lastOutput, followedSince)
             if now - lastOutput >= Self.silentCallLimit {
                 silentEndReported = true
+                followedCallEnded = true
                 events.append(.recordedCallEnded(call, endedAt: lastOutput, silent: true))
             }
         }
@@ -208,7 +227,7 @@ struct MeetingCallWatch {
     }
 
     private mutating func callStarted(_ app: MeetingCallApp, confirmed: Bool, at now: TimeInterval) -> [Event] {
-        guard isRecording else { return [.callStarted(app, confirmed: confirmed)] }
+        guard isRecording, !followedCallEnded else { return [.callStarted(app, confirmed: confirmed)] }
         guard recordedCall == nil else { return [] }
         follow(app, at: now)
         return [.followed(app)]

@@ -13,6 +13,7 @@ private func silence(_ seconds: Double) -> [Float] {
 }
 
 private let zoom = MeetingCallApp(name: "Zoom", bundleID: "us.zoom.xos", isBrowser: false)
+private let faceTime = MeetingCallApp(name: "FaceTime", bundleID: "com.apple.FaceTime", isBrowser: false)
 
 private func holding(_ apps: MeetingCallApp...) -> [MicrophoneUser] {
     apps.map { MicrophoneUser(app: $0, runsOutput: true) }
@@ -567,6 +568,53 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(coordinator.record(fewWords))
         XCTAssertNil(coordinator.callCard)
         XCTAssertEqual(cardAnswers, ["few_words delete_meeting"])
+    }
+
+    func testACallThatStartsAfterTheRecordedCallEndedWaitsForTheStop() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let first = try XCTUnwrap(coordinator.live?.id)
+
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+        let cardWhileRecording = coordinator.callCard
+        await coordinator.stopEndedCall()
+        let started = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
+
+        guard case .callEnded(zoom, silent: false, _, _) = cardWhileRecording else {
+            return XCTFail("the call-ended card stays while the new call waits, not \(String(describing: cardWhileRecording))")
+        }
+        XCTAssertTrue(started, "the new call records on its own after the first recording stops")
+        XCTAssertEqual(coordinator.live?.record.callAppBundleID, faceTime.bundleID)
+        XCTAssertEqual(coordinator.record(first)?.callAppBundleID, zoom.bundleID)
+        await coordinator.stop()
+    }
+
+    func testKeepRecordingFollowsTheCallThatWaits() async throws {
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+        let cardWhileRecording = coordinator.callCard
+        coordinator.keepRecording()
+        hold([], after: 1)
+        let card = coordinator.callCard
+
+        guard case .callEnded(zoom, silent: false, _, stopsAt: nil) = cardWhileRecording else {
+            return XCTFail("no offer while the call-ended card shows, not \(String(describing: cardWhileRecording))")
+        }
+        guard case .callEnded(faceTime, silent: false, _, stopsAt: nil) = card else {
+            return XCTFail("the recording follows the call that waited, so its end shows the card, not \(String(describing: card))")
+        }
+        await coordinator.stop()
     }
 
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {
