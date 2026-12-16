@@ -137,6 +137,7 @@ final class SuggestionBar: UIView {
         let suggestion = suggestions[index]
         endRemoving()
         onRemove?(suggestion)
+        UIAccessibility.post(notification: .announcement, argument: String(localized: "Suggestion removed"))
     }
 }
 

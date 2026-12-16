@@ -25,6 +25,10 @@ nonisolated enum SharedSetting: String, CaseIterable {
     case smartPunctuation
     case periodShortcut
     case predictiveText
+    /// The keyboard learns the user's words and word pairs, and uses them.
+    case personalizedSuggestions
+    /// The delete key right after an autocorrection puts the typed word back.
+    case deleteUndoesCorrection
     /// The top-row letters show the digits 1 to 0, and a long press types the digit.
     case topRowNumbers
     /// A row with the digits 1 to 0 sits above the keys.
@@ -38,7 +42,8 @@ nonisolated enum SharedSetting: String, CaseIterable {
         switch self {
         case .magicFormat, .clipboardHistory, .numberRow: false
         case .characterPreview, .keyHaptics, .autoCapitalization, .autoCorrection, .enablesCapsLock,
-             .smartPunctuation, .periodShortcut, .predictiveText, .topRowNumbers: true
+             .smartPunctuation, .periodShortcut, .predictiveText, .personalizedSuggestions,
+             .deleteUndoesCorrection, .topRowNumbers: true
         }
     }
 

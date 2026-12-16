@@ -18,6 +18,7 @@ public final class SystemLexicon: Lexicon {
     private let checker = UITextChecker()
     private let language: String
     private let store: UserDefaults
+    public var personalizes = true
     private var words = UserWords()
     /// The stored data that `words` was read from or saved as.
     private var storedData: Data?
@@ -70,8 +71,9 @@ public final class SystemLexicon: Lexicon {
         return fix
     }
 
-    public func completions(for prefix: String, limit: Int) -> [String] {
+    public func completions(for prefix: String, after previous: String?, limit: Int) -> [String] {
         let lower = prefix.lowercased()
+        let words = usedWords
         var result: [String] = []
         var seen: Set<String> = [UserWords.key(prefix)]
         func add(_ word: String) {
@@ -79,6 +81,9 @@ public final class SystemLexicon: Lexicon {
             guard result.count < limit, !seen.contains(key), !words.isRemoved(word) else { return }
             seen.insert(key)
             result.append(word)
+        }
+        for word in previous.map({ words.followers(of: $0, startingWith: prefix) }) ?? [] {
+            add(word)
         }
         for word in words.completions(for: prefix) {
             add(word)
@@ -93,19 +98,33 @@ public final class SystemLexicon: Lexicon {
         return result
     }
 
-    public func hasLearned(_ word: String) -> Bool {
-        words.hasLearned(word)
+    public func nextWords(after previous: String, limit: Int) -> [String] {
+        Array(usedWords.followers(of: previous).prefix(limit))
     }
 
-    public func keep(_ word: String, caseKnown: Bool) {
+    public func hasLearned(_ word: String) -> Bool {
+        usedWords.hasLearned(word)
+    }
+
+    public func keep(_ word: String, after previous: String?, caseKnown: Bool) {
         words.keep(word, caseKnown: caseKnown, at: .now)
+        if let previous { words.follow(word, after: previous, caseKnown: caseKnown, at: .now) }
         save()
     }
 
+    /// A word that a correction applies to counts for nothing: it is a typo. So does a word with
+    /// an apostrophe that is no contraction, because the spell checker does not check such words.
     /// Saves at once when the use made the word learned, because iOS can stop the keyboard
     /// process before it hides.
-    public func use(_ word: String, caseKnown: Bool) {
-        guard words.tracks(word) || isNew(word) else { return }
+    public func use(_ word: String, after previous: String?, caseKnown: Bool) {
+        let spelling = words.tracks(word) ? Spelling.unknown : spelling(of: word)
+        if case .fix = spelling { return }
+        if spelling == .correct, !word.allSatisfy(\.isLetter), !Contractions.contains(word) { return }
+        if let previous {
+            words.follow(word, after: previous, caseKnown: caseKnown, at: .now)
+            hasUnsavedUses = true
+        }
+        guard spelling == .unknown, !words.isRemoved(word) else { return }
         if words.use(word, caseKnown: caseKnown, at: .now) {
             save()
         } else {
@@ -116,6 +135,16 @@ public final class SystemLexicon: Lexicon {
     public func remove(_ word: String) {
         words.remove(word, at: .now)
         save()
+    }
+
+    public func removeNextWord(_ word: String, after previous: String) {
+        words.removeFollower(word, of: previous)
+        save()
+    }
+
+    /// The user's words that the lexicon reads from.
+    private var usedWords: UserWords {
+        personalizes ? words : words.removalsOnly
     }
 
     /// Stored words that do not decode start over.
@@ -134,14 +163,12 @@ public final class SystemLexicon: Lexicon {
         storedData = data
     }
 
-    /// A word that the user did not remove, that the spell checker does not know, and that no
-    /// correction applies to.
-    private func isNew(_ word: String) -> Bool {
-        !words.isRemoved(word) && spelling(of: word) == .unknown
-    }
-
     private func spelling(of word: String) -> Spelling {
-        func fix(_ text: String) -> Spelling { words.blocks(text, of: word) ? .unknown : .fix(text) }
+        let words = usedWords
+        func fix(_ text: String) -> Spelling {
+            if text == word.replacingOccurrences(of: "'", with: "\u{2019}") { return .correct }
+            return words.blocks(text, of: word) ? .unknown : .fix(text)
+        }
         let lower = word.lowercased()
         if let phrase = replacements[lower] { return fix(phrase) }
         if lower == "i" { return fix("I") }

@@ -25,6 +25,20 @@ enum TextRules {
         return word
     }
 
+    /// The word that the next word follows in its sentence: the word before the spaces that end
+    /// `text`. Nil at the start of a sentence, a clause or a line.
+    static func previousWord(in text: String) -> String? {
+        var rest = text[...]
+        while rest.last == " " {
+            rest = rest.dropLast()
+        }
+        guard rest.endIndex < text.endIndex else { return nil }
+        let word = currentWord(in: String(rest))
+        // A handle, a hashtag, an address or a word after a bracket is not a plain word.
+        let token = rest.reversed().prefix { !$0.isWhitespace }
+        return word.isEmpty || word.count != token.count ? nil : String(word)
+    }
+
     /// The next letter starts a sentence: start of the field, a new line, or
     /// whitespace after a sentence end, also with a closing quote or bracket between.
     /// Opening quotes and brackets right before the letter do not change this.

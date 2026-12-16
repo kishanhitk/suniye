@@ -23,6 +23,7 @@ struct TypingSettingsView: View {
             Section {
                 SettingToggle("Auto-capitalization", .autoCapitalization)
                 SettingToggle("Auto-correction", .autoCorrection)
+                SettingToggle("Delete undoes auto-correction", .deleteUndoesCorrection)
                 SettingToggle("Enable caps lock", .enablesCapsLock)
                 SettingToggle("Smart punctuation", .smartPunctuation)
                 SettingToggle("“.” shortcut", .periodShortcut)
@@ -33,6 +34,7 @@ struct TypingSettingsView: View {
                 SettingToggle("Predictive text", .predictiveText)
             }
             Section {
+                SettingToggle("Personalized suggestions", .personalizedSuggestions)
                 Button("Reset learned words", role: .destructive) {
                     confirmsReset = true
                 }
@@ -44,7 +46,7 @@ struct TypingSettingsView: View {
                     Text("The keyboard forgets the words it learned and the suggestions you removed.")
                 }
             } footer: {
-                Text("Hold a suggestion to remove it.")
+                Text("Learned words stay on this iPhone. Hold a suggestion to remove it.")
             }
         }
         .navigationTitle("Typing")

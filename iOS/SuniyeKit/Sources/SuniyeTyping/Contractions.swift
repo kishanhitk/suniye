@@ -15,4 +15,20 @@ enum Contractions {
         "yall": "y\u{2019}all", "youd": "you\u{2019}d", "youll": "you\u{2019}ll", "youre": "you\u{2019}re",
         "youve": "you\u{2019}ve",
     ]
+
+    /// The contractions, with a straight apostrophe and in lowercase: the ones above, and the
+    /// ones whose form without the apostrophe is also a word.
+    private static let words: Set<String> = Set(expansions.values.map(plain))
+        .union([
+            "it's", "we'll", "we're", "i'll", "i'd", "let's", "she'll", "he'll", "we'd", "he'd", "she'd", "it'd",
+            "that'd", "who'd", "who'll", "what'll", "must've",
+        ])
+
+    static func contains(_ word: String) -> Bool {
+        words.contains(plain(word))
+    }
+
+    private static func plain(_ word: String) -> String {
+        word.replacingOccurrences(of: "\u{2019}", with: "'").lowercased()
+    }
 }

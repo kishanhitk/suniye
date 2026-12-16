@@ -64,6 +64,8 @@ private extension SharedSetting {
         case .smartPunctuation: "smart_punctuation"
         case .periodShortcut: "period_shortcut"
         case .predictiveText: "predictive_text"
+        case .personalizedSuggestions: "personalized_suggestions"
+        case .deleteUndoesCorrection: "delete_undoes_correction"
         case .topRowNumbers: "top_row_numbers"
         case .numberRow: "number_row"
         case .magicFormat: "magic_format_enabled"
