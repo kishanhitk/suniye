@@ -9,6 +9,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let appIdentity = AppIdentity.current
     private let statusItem: NSStatusItem
 
+    private let eventTitleItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let eventTimeItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let recordEventItem = NSMenuItem(title: "", action: #selector(recordEvent), keyEquivalent: "")
     private let recordMeetingItem = NSMenuItem(title: "Record Meeting", action: #selector(recordMeeting), keyEquivalent: "")
     private let meetingStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let pauseMeetingItem = NSMenuItem(title: "Pause Recording", action: #selector(pauseOrResumeMeeting), keyEquivalent: "")
@@ -23,6 +26,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let updatesSeparator = NSMenuItem.separator()
     private let reportIssueItem = NSMenuItem(title: "Report a Problem…", action: #selector(reportIssue), keyEquivalent: "")
     private lazy var quitItem = NSMenuItem(title: "Quit \(appIdentity.displayName)", action: #selector(quitApp), keyEquivalent: "q")
+    private var nextEvent: MeetingEvent?
     private var onboardingFinishObserver: NSObjectProtocol?
     private var homeHint: NSPopover?
 
@@ -73,9 +77,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private func configureMenu() {
         let menu = NSMenu()
 
-        for item in [recordMeetingItem, pauseMeetingItem, stopMeetingItem, openMeetingItem] {
+        for item in [recordEventItem, recordMeetingItem, pauseMeetingItem, stopMeetingItem, openMeetingItem] {
             item.target = self
         }
+        eventTitleItem.isEnabled = false
+        eventTimeItem.isEnabled = false
         finishSetupItem.target = self
         openAppItem.target = self
         openSettingsItem.target = self
@@ -86,6 +92,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         reportIssueItem.target = self
         quitItem.target = self
 
+        menu.addItem(eventTitleItem)
+        menu.addItem(eventTimeItem)
+        menu.addItem(recordEventItem)
         menu.addItem(recordMeetingItem)
         menu.addItem(meetingStatusItem)
         menu.addItem(pauseMeetingItem)
@@ -143,6 +152,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             meetingStatusItem.attributedTitle = NumberRuns.attributed(status, font: .menuFont(ofSize: 0))
             pauseMeetingItem.title = live.isPaused ? "Resume Recording" : "Pause Recording"
         }
+        refreshNextEvent(recording: live != nil)
 
         if let setupTitle = appState.setupMenuItemTitle {
             finishSetupItem.isHidden = false
@@ -178,6 +188,42 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         if let button = statusItem.button {
             button.image = statusItemImage(for: phase)
         }
+    }
+
+    /// Today's next event above Record Meeting, and in the menu bar when the
+    /// setting is on: "Weekly product sync · in 12 min".
+    private func refreshNextEvent(recording: Bool) {
+        let meetings = appState.meetings
+        let agenda = meetings.agenda
+        let event = agenda.isConnected ? agenda.nextToday(besides: meetings.live?.record.event?.id) : nil
+        nextEvent = event
+        for item in [eventTitleItem, eventTimeItem, recordEventItem] {
+            item.isHidden = event == nil || recording
+        }
+        var title = ""
+        if let event {
+            let countdown = MeetingEventText.countdown(to: event, at: agenda.now)
+            eventTitleItem.attributedTitle = NSAttributedString(
+                string: event.title,
+                attributes: [.font: NSFont.menuFont(ofSize: 0).withBoldTrait()]
+            )
+            let time = [MeetingEventText.day(of: event, now: agenda.now), event.start.formatted(date: .omitted, time: .shortened), countdown]
+                .joined(separator: " · ")
+            eventTimeItem.attributedTitle = NumberRuns.attributed(time, font: .menuFont(ofSize: 0))
+            recordEventItem.title = event.callLink == nil ? "Record" : "Join and Record"
+            if meetings.settings.showNextMeetingInMenuBar {
+                title = "\(Self.shortTitle(event.title)) · \(countdown)"
+            }
+        }
+        if let button = statusItem.button, button.title != title {
+            button.title = title
+            button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
+        }
+    }
+
+    private static func shortTitle(_ title: String) -> String {
+        let limit = 24
+        return title.count > limit ? title.prefix(limit - 1).trimmingCharacters(in: .whitespaces) + "…" : title
     }
 
     private func statusItemImage(for phase: AppState.Phase) -> NSImage? {
@@ -224,6 +270,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
         image.isTemplate = true
         return image
+    }
+
+    @objc
+    private func recordEvent() {
+        guard let nextEvent else { return }
+        AppLogger.shared.log(.info, "menu action: record event")
+        appState.recordEventFromMenu(nextEvent)
     }
 
     @objc

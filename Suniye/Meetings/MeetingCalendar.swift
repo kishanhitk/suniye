@@ -238,6 +238,13 @@ final class MeetingAgenda {
         return granted
     }
 
+    /// Today's event that runs, else today's next event, leaving out the one
+    /// that `recording` links to.
+    func nextToday(besides recording: MeetingEventID?) -> MeetingEvent? {
+        let calendar = Calendar.autoupdatingCurrent
+        return upcoming.first { $0.id != recording && calendar.isDate($0.start, inSameDayAs: now) }
+    }
+
     /// Reads the access, the calendars and the events again.
     func refresh() async {
         access = reader.access

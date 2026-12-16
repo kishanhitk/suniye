@@ -4825,6 +4825,17 @@ extension AppState: MeetingHost {
         }
     }
 
+    /// Join and Record in the menu bar menu.
+    func recordEventFromMenu(_ event: MeetingEvent) {
+        Task {
+            do {
+                try await meetings.record(event, joins: true)
+            } catch {
+                meetingCouldNotStart(error)
+            }
+        }
+    }
+
     func meetingCouldNotStart(_ error: Error) {
         let alert = NSAlert()
         alert.messageText = "Couldn’t start the recording"
