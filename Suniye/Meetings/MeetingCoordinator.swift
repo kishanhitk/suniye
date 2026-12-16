@@ -971,8 +971,8 @@ final class MeetingCoordinator {
         return await Task.detached { MeetingLineMatcher(segments: segments).matches(for: source.written) }.value
     }
 
-    /// The meeting's summary uses `templateID`, also while the meeting
-    /// records, and the template becomes the default.
+    /// While the meeting records: its summary uses `templateID`, and the
+    /// template becomes the default, as in `regenerate`.
     func useTemplate(_ templateID: String, for id: UUID) async {
         updateSettings { $0.templateID = templateID }
         await update(id) { $0.templateID = templateID }
@@ -1010,10 +1010,13 @@ final class MeetingCoordinator {
         await host?.meetingSummaryAskedAgain()
         await textSaves.finish(id)
         if let templateID {
-            await useTemplate(templateID, for: id)
+            updateSettings { $0.templateID = templateID }
         }
         let enough = await hasEnoughSpeech(id, segments: transcript(of: id))
         await update(id) {
+            if let templateID {
+                $0.templateID = templateID
+            }
             $0.status = enough ? .summarizing : .noSpeech
             $0.summaryFailure = nil
             $0.summaryOnThisMac = enough && onThisMac
