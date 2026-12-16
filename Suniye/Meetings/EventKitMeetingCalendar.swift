@@ -47,8 +47,8 @@ final class EventKitMeetingCalendar: MeetingCalendarReading {
     }
 }
 
-/// The event store, read on a queue of its own: a read can take a moment,
-/// and the store is used from one thread at a time.
+/// The event store. Its reads run on a queue of their own: a read can take a
+/// moment, and no two reads run at the same time.
 private final class EventStore: @unchecked Sendable {
     let store = EKEventStore()
     private let queue = DispatchQueue(label: "dev.suniye.calendar")

@@ -89,8 +89,8 @@ struct MeetingCallCardView: View {
                 started(app, cancelEndsAt: cancelEndsAt)
             case let .callEnded(app, silent, _, stopsAt):
                 ended(app, silent: silent, stopsAt: stopsAt)
-            case let .reminder(event, recording):
-                MeetingReminderCard(event: event, recording: recording, meetings: meetings, openSettings: openSettings)
+            case let .reminder(event):
+                MeetingReminderCard(event: event, recording: meetings.live?.record.title, meetings: meetings, openSettings: openSettings)
             }
         }
         .padding(14)

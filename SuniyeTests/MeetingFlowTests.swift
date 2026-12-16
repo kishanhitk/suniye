@@ -485,23 +485,25 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.updateSettings { $0.calendarConnected = true }
         await coordinator.start()
 
-        let plannedID = await coordinator.plan(sync)
-        let planned = try XCTUnwrap(plannedID)
+        await coordinator.openEvent(sync)
+        let planned = try XCTUnwrap(coordinator.openMeetingID)
         _ = await coordinator.notesDrafts.open(planned)
         coordinator.notesDrafts.edit(planned, markdown: "- Release date", base: "", ended: true)
         coordinator.notesDrafts.close(planned)
         await coordinator.unplan(planned)
-        let lookedID = await coordinator.plan(review)
-        let looked = try XCTUnwrap(lookedID)
+        await coordinator.openEvent(review)
+        let looked = try XCTUnwrap(coordinator.openMeetingID)
         await coordinator.unplan(looked)
 
-        try await coordinator.record(sync, joins: true)
+        let unrecorded = coordinator.recordedMeetings.map(\.id)
+        await coordinator.startRecording(for: sync, joins: true)
         let live = coordinator.live?.record
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(planned)?.status == .done }
 
         XCTAssertNil(coordinator.record(looked), "a look at an event page leaves no meeting")
+        XCTAssertFalse(unrecorded.contains(planned), "the command line and the series see no notes of an event that did not record")
         XCTAssertEqual(openedLinks, [URL(string: "https://us02web.zoom.us/j/8421")!])
         XCTAssertEqual(live?.id, planned, "the recording takes the record of the notes")
         XCTAssertEqual(live?.title, "Weekly product sync")
@@ -550,20 +552,20 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.speechModelChanged(.parakeetV3)
         coordinator.updateSettings { $0.calendarConnected = true }
         await coordinator.start()
-        let reminded = await waitUntil { coordinator.callCard == .reminder(sync, recording: nil) }
+        let reminded = await waitUntil { coordinator.callCard == .reminder(sync) }
 
         await coordinator.recordReminder(joins: true)
         let first = try XCTUnwrap(coordinator.live?.record)
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         calendar.change()
-        let remindedDuring = await waitUntil { coordinator.callCard == .reminder(review, recording: "Weekly product sync") }
+        let remindedDuring = await waitUntil { coordinator.callCard == .reminder(review) && coordinator.live?.id == first.id }
         await coordinator.recordReminder(joins: true)
         let second = coordinator.live?.record
         let firstFinished = await waitUntil { coordinator.record(first.id)?.status == .done }
 
         XCTAssertTrue(reminded, "Lunch has no people and no call link, so it gets no reminder")
         XCTAssertEqual(first.event?.id, sync.id)
-        XCTAssertTrue(remindedDuring, "the reminder during a recording names the recording it stops")
+        XCTAssertTrue(remindedDuring, "the next reminder shows during the recording")
         XCTAssertEqual(second?.event?.id, review.id)
         XCTAssertNotEqual(second?.id, first.id)
         XCTAssertTrue(firstFinished, "the stopped recording gets its transcript and summary")

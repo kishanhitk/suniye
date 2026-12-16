@@ -115,7 +115,9 @@ struct MeetingLinkSheet: View {
             }
             HStack {
                 if !showsWholeDay {
-                    Button("Show All of Today") { showsWholeDay = true }
+                    Button(Calendar.autoupdatingCurrent.isDateInToday(record.startedAt) ? "Show All of Today" : "Show All of That Day") {
+                        showsWholeDay = true
+                    }
                         .buttonStyle(.link)
                 }
                 Spacer()

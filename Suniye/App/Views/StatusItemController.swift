@@ -276,7 +276,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private func recordEvent() {
         guard let nextEvent else { return }
         AppLogger.shared.log(.info, "menu action: record event")
-        appState.recordEventFromMenu(nextEvent)
+        Task { await appState.meetings.startRecording(for: nextEvent, joins: true) }
     }
 
     @objc

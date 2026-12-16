@@ -38,16 +38,13 @@ final class MeetingActions {
         }
     }
 
-    /// Join and Record, or Record for an event without a call link.
+    /// Join and Record, or Record for an event without a call link, then
+    /// the page of the recording.
     func record(_ event: MeetingEvent, meetings: MeetingCoordinator) {
         Task {
-            do {
-                try await meetings.record(event, joins: true)
-                if let live = meetings.live {
-                    meetings.openMeetingID = live.id
-                }
-            } catch {
-                failure = MeetingActionFailure(title: "Couldn’t start the recording", message: error.localizedDescription)
+            await meetings.startRecording(for: event, joins: true)
+            if let live = meetings.live, live.record.event?.id == event.id {
+                meetings.openMeetingID = live.id
             }
         }
     }
@@ -186,7 +183,7 @@ struct MeetingMenuItems: View {
             }
         }
         Button("Show in Finder") { actions.revealInFinder(record, meetings: meetings) }
-        if meetings.agenda.isConnected || record.event != nil {
+        if record.status != .planned, meetings.agenda.isConnected || record.event != nil {
             Divider()
             if meetings.agenda.isConnected {
                 Button(record.event == nil ? "Link to Event…" : "Link to Another Event…") { actions.linking = record }

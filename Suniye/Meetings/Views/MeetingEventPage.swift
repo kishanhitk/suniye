@@ -1,15 +1,18 @@
 import SwiftUI
 
 /// A calendar event before it records: its time and people, the notes typed
-/// for it, and the earlier meetings of its series.
+/// for it, and the earlier meetings of its series. `id` is its planned
+/// record, which keeps the notes.
 struct MeetingEventPage: View {
     static let seriesCount = 5
 
     @Bindable var meetings: MeetingCoordinator
+    let id: UUID
     let event: MeetingEvent
 
     @State private var actions = MeetingActions()
-    @State private var planID: UUID?
+    /// The page holds the notes draft from its first read until it goes away.
+    @State private var holdsNotes = false
     @State private var notesUnreadable = false
     @State private var texts: [UUID: MeetingListText] = [:]
 
@@ -41,24 +44,21 @@ struct MeetingEventPage: View {
             .padding(.bottom, AppMetrics.detailPaddingBottom)
         }
         .meetingActionDialogs(actions, meetings: meetings)
-        .task(id: event.id) {
-            guard let id = await meetings.plan(event) else {
-                notesUnreadable = true
-                return
-            }
+        .task(id: id) {
+            holdsNotes = true
             notesUnreadable = await meetings.notesDrafts.open(id) == nil
-            planID = id
         }
         .onDisappear {
-            guard let planID else { return }
-            meetings.notesDrafts.close(planID)
-            Task { await meetings.unplan(planID) }
+            if holdsNotes {
+                holdsNotes = false
+                meetings.notesDrafts.close(id)
+            }
+            Task { [meetings, id] in await meetings.unplan(id) }
         }
     }
 
     private var backLink: some View {
         Button {
-            meetings.openEventID = nil
             meetings.openMeetingID = nil
         } label: {
             HStack(spacing: 4) {
@@ -88,9 +88,9 @@ struct MeetingEventPage: View {
 
     @ViewBuilder
     private var notes: some View {
-        if let planID, let text = meetings.notesDrafts.texts[planID] {
-            MarkdownTextEditor(markdown: text, documentID: "\(planID.uuidString)-notes", isEditable: true) { markdown, ended, base in
-                meetings.notesDrafts.edit(planID, markdown: markdown, base: base, ended: ended)
+        if let text = meetings.notesDrafts.texts[id] {
+            MarkdownTextEditor(markdown: text, documentID: "\(id.uuidString)-notes", isEditable: true) { markdown, ended, base in
+                meetings.notesDrafts.edit(id, markdown: markdown, base: base, ended: ended)
             }
         } else if notesUnreadable {
             Text("Couldn’t read the notes.")
@@ -111,7 +111,6 @@ struct MeetingEventPage: View {
                     .padding(.bottom, 4)
                 ForEach(earlier) { record in
                     MeetingRow(record: record, snippet: texts[record.id]?.snippet(for: record.status), showsDay: true) {
-                        meetings.openEventID = nil
                         meetings.openMeetingID = record.id
                     }
                     .task(id: record.id) {

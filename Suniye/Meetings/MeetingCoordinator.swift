@@ -14,9 +14,9 @@ enum MeetingCallCard: Equatable {
     /// `endedAt`. A recording that the user started has no `stopsAt`: it goes
     /// on until the user answers.
     case callEnded(MeetingCallApp, silent: Bool, endedAt: Date, stopsAt: Date?)
-    /// A meeting of the calendar starts in a minute. `recording` is the title
-    /// of the meeting that records now, which a recording of the event stops.
-    case reminder(MeetingEvent, recording: String?)
+    /// A meeting of the calendar starts in a minute. A recording of it stops
+    /// the meeting that records now.
+    case reminder(MeetingEvent)
 
     struct Durations {
         var offer: TimeInterval = 20
@@ -249,8 +249,6 @@ final class MeetingCoordinator {
     private(set) var listTextRevision = 0
     /// The meeting that the Meetings section shows; nil shows the list.
     var openMeetingID: UUID?
-    /// The event page that shows, when no meeting page does.
-    var openEventID: MeetingEventID?
     /// The tab that the next meeting page opens on; nil for its default.
     var openMeetingTab: MeetingTab?
     /// The meeting whose page is on screen, so a notice does not repeat it.
@@ -292,8 +290,8 @@ final class MeetingCoordinator {
     @ObservationIgnored private var cardTimer: Task<Void, Never>?
     /// Wakes the reminder of the next event.
     @ObservationIgnored private var reminderTimer: Task<Void, Never>?
-    /// Events that got a reminder since launch.
-    @ObservationIgnored private var reminded: Set<MeetingEventID> = []
+    /// Events whose reminder got an answer, or closed by itself, since launch.
+    @ObservationIgnored private var answeredReminders: Set<MeetingEventID> = []
     /// The pass asked for last: each pass starts when the one before it ends.
     @ObservationIgnored private var lastPass: Task<Void, Never>?
     /// The passes that decode now. Each one waits while a dictation runs.
@@ -313,7 +311,6 @@ final class MeetingCoordinator {
     /// Requests that wait for `start()` to load the meetings.
     @ObservationIgnored private var startWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     @ObservationIgnored private var liveCheck: Task<Void, Never>?
-    @ObservationIgnored private var calendarLoop: Task<Void, Never>?
     /// The planned record that a recording takes while it starts: its page
     /// may close meanwhile, and must not delete it.
     @ObservationIgnored private var startingPlanID: UUID?
@@ -383,7 +380,9 @@ final class MeetingCoordinator {
             resumeStartWaiter(id, started: true)
         }
         updateCallDetection()
-        startCalendar()
+        agenda.start(every: environment.calendarRefreshInterval) { [weak self] in
+            self?.calendarRefreshed()
+        }
         await deleteEmptyPlans()
         await deleteExpiredAudio()
     }
@@ -495,7 +494,7 @@ final class MeetingCoordinator {
         summaries.availabilityChanged()
         agenda.settings = settings
         if settings.calendarConnected != before.calendarConnected || settings.hiddenCalendarIDs != before.hiddenCalendarIDs {
-            Task { await refreshCalendar() }
+            Task { await agenda.refresh() }
         }
     }
 
@@ -571,123 +570,115 @@ final class MeetingCoordinator {
         }
     }
 
-    /// Reads the calendar now, each `calendarRefreshInterval`, and when an
-    /// event or a calendar changes.
-    private func startCalendar() {
-        agenda.onChange = { [weak self] in
-            Task { await self?.refreshCalendar() }
+    /// After each read of the calendar: the reminders, and the end of the
+    /// "Don't Remind" choices of events that ended.
+    private func calendarRefreshed() {
+        let now = environment.now()
+        let ended = settings.unremindedEventIDs.filter { $0.start.addingTimeInterval(MeetingEvent.reminderStay) < now }
+        if !ended.isEmpty {
+            updateSettings { $0.unremindedEventIDs.removeAll { ended.contains($0) } }
         }
-        calendarLoop?.cancel()
-        let interval = environment.calendarRefreshInterval
-        calendarLoop = Task { [weak self] in
-            while !Task.isCancelled, self != nil {
-                await self?.refreshCalendar()
-                try? await Task.sleep(for: interval)
-            }
-        }
-    }
-
-    private func refreshCalendar() async {
-        await agenda.refresh()
         remind()
     }
 
     // MARK: - Reminders
 
-    /// Shows the reminder of an event from `reminderLead` before its start
-    /// until `reminderStay` after it, once, and wakes for the next one. An
-    /// event gets one when it has other people or a call link, and does not
-    /// record now. The reminder does not cover another card, and waits while
-    /// a recording starts: the start closes the cards.
+    /// Shows the reminder that is due, unless a card shows or a recording
+    /// starts, and wakes for the next one. A closed card and the end of a
+    /// start call it again.
     private func remind() {
         reminderTimer?.cancel()
         reminderTimer = nil
+        guard settings.remindBeforeMeetings else { return }
         let now = environment.now()
-        let expired = settings.unremindedEventIDs.filter { $0.start.addingTimeInterval(MeetingEvent.reminderStay) < now }
-        if !expired.isEmpty {
-            updateSettings { $0.unremindedEventIDs.removeAll { expired.contains($0) } }
+        let schedule = MeetingReminderSchedule(
+            events: agenda.upcoming,
+            answered: answeredReminders.union(settings.unremindedEventIDs),
+            recording: live?.record.event?.id,
+            cardIsFree: callCard == nil && !isStarting,
+            now: now
+        )
+        if let event = schedule.show {
+            showCard(.reminder(event), for: event.start.addingTimeInterval(MeetingEvent.reminderStay).timeIntervalSince(now))
         }
-        guard agenda.isConnected, settings.remindBeforeMeetings else { return }
-        let due = agenda.upcoming.filter { event in
-            event.isMeeting && !reminded.contains(event.id) && !settings.unremindedEventIDs.contains(event.id)
-                && live?.record.event?.id != event.id && now < event.start.addingTimeInterval(MeetingEvent.reminderStay)
-        }
-        if callCard == nil, !isStarting, let event = due.first(where: { $0.start.addingTimeInterval(-MeetingEvent.reminderLead) <= now }) {
-            reminded.insert(event.id)
-            showCard(.reminder(event, recording: live?.record.title), for: event.start.addingTimeInterval(MeetingEvent.reminderStay).timeIntervalSince(now))
-        }
-        guard let next = due.first(where: { !reminded.contains($0.id) }) else { return }
-        let wait = max(1, next.start.addingTimeInterval(-MeetingEvent.reminderLead).timeIntervalSince(now))
+        guard let wakeAt = schedule.wakeAt else { return }
         reminderTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(wait))
+            try? await Task.sleep(for: .seconds(wakeAt.timeIntervalSince(now)))
             guard !Task.isCancelled else { return }
             self?.remind()
         }
     }
 
-    /// Join and Record, or Record, on the reminder. During another recording:
-    /// Stop, Join and Record.
+    /// Join and Record, or Record, on the reminder. During another recording
+    /// it stops that one first, once the new one can start.
     func recordReminder(joins: Bool) async {
-        guard case let .reminder(event, _) = callCard else { return }
-        closeCallCard()
+        guard case let .reminder(event) = callCard else { return }
+        answerCallCard(.record)
         do {
-            if let session = await endRecording(.user, endingAt: nil) {
-                Task { await finishStopped(session) }
-            }
-            try await record(event, joins: joins)
+            try await checkCanStart()
         } catch {
             host?.meetingCouldNotStart(error)
+            return
         }
+        if let session = await endRecording(.user, endingAt: nil) {
+            Task { await finishStopped(session) }
+        }
+        await startRecording(for: event, joins: joins)
     }
 
     /// Join Without Recording on the reminder.
     func joinReminder() {
-        guard case let .reminder(event, _) = callCard, let link = event.callLink else { return }
-        closeCallCard()
+        guard case let .reminder(event) = callCard, let link = event.callLink else { return }
+        answerCallCard(.notNow)
         environment.openCallLink(link.url)
     }
 
     /// Not Now, or Keep Recording, on the reminder.
     func dismissReminder() {
         guard case .reminder = callCard else { return }
-        closeCallCard()
+        answerCallCard(.notNow)
     }
 
-    /// Don't Remind for This Event.
+    /// Don't Remind for This Event: also after a relaunch, until the event
+    /// ends.
     func stopReminding() {
-        guard case let .reminder(event, _) = callCard else { return }
-        closeCallCard()
+        guard case let .reminder(event) = callCard else { return }
+        answerCallCard(.never)
         updateSettings { $0.unremindedEventIDs.append(event.id) }
     }
 
     // MARK: - Events
 
     /// The record of the notes typed on the event page before the meeting.
-    func plannedRecord(for eventID: MeetingEventID) -> MeetingRecord? {
-        meetings.first { $0.status == .planned && $0.event?.id == eventID }
+    func plannedRecord(for event: MeetingEvent) -> MeetingRecord? {
+        meetings.first { $0.status == .planned && $0.event?.isSame(as: event) == true }
+    }
+
+    /// The meetings that recorded, without the notes of events that did not.
+    var recordedMeetings: [MeetingRecord] {
+        meetings.filter { $0.status != .planned }
     }
 
     /// The recorded meetings of a repeating event before `date`, newest first.
     func series(_ seriesID: String, before date: Date) -> [MeetingRecord] {
-        meetings
-            .filter { $0.status != .planned && $0.event?.seriesID == seriesID && $0.startedAt < date }
+        recordedMeetings
+            .filter { $0.event?.seriesID == seriesID && $0.startedAt < date }
             .sorted { $0.startedAt > $1.startedAt }
     }
 
-    /// The meeting that recorded the event, else the event page.
-    func openEvent(_ event: MeetingEvent) {
-        if let record = meetings.first(where: { $0.event?.id == event.id && $0.status != .planned }) {
+    /// The meeting that recorded the event, else the event's page: the page
+    /// of its planned record, made now when it has none.
+    func openEvent(_ event: MeetingEvent) async {
+        if let record = recordedMeetings.first(where: { $0.event?.id == event.id }) {
             openMeetingID = record.id
-        } else {
-            openMeetingID = nil
-            openEventID = event.id
+        } else if let id = await plan(event) {
+            openMeetingID = id
         }
     }
 
-    /// The event page opens: the record of its notes, made now when the
-    /// event has none. Nil when it cannot be saved.
-    func plan(_ event: MeetingEvent) async -> UUID? {
-        if let record = plannedRecord(for: event.id) {
+    /// The record of the event's notes; nil when it cannot be saved.
+    private func plan(_ event: MeetingEvent) async -> UUID? {
+        if let record = plannedRecord(for: event) {
             return record.id
         }
         let record = MeetingRecord.planned(for: event, templateID: settings.templateID)
@@ -697,7 +688,7 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting plan not saved error=\(error.localizedDescription)")
             return nil
         }
-        if let other = plannedRecord(for: event.id) {
+        if let other = plannedRecord(for: event) {
             try? await store.delete(record.id)
             return other.id
         }
@@ -705,30 +696,38 @@ final class MeetingCoordinator {
         return record.id
     }
 
-    /// The event page went away: a planned record with no notes goes too.
+    /// The event page went away: a planned record with no notes goes too,
+    /// unless a page or a starting recording holds it.
     func unplan(_ id: UUID) async {
         await textSaves.finish(id)
-        guard id != startingPlanID, record(id)?.status == .planned, notesDrafts.texts[id] == nil,
-              await store.notes(of: id)?.allSatisfy(\.isWhitespace) == true else { return }
-        try? await delete(id)
+        guard await store.notes(of: id)?.allSatisfy(\.isWhitespace) == true,
+              id != startingPlanID, record(id)?.status == .planned, !notesDrafts.isHeld(id) else { return }
+        meetings.removeAll { $0.id == id }
+        do {
+            try await store.delete(id)
+        } catch {
+            AppLogger.shared.log(.error, "empty meeting plan not deleted id=\(id.uuidString) error=\(error.localizedDescription)")
+        }
     }
 
     /// Join and Record: opens the call link, when the event has one, and
     /// starts the recording at once, before the call connects.
-    func record(_ event: MeetingEvent, joins: Bool) async throws {
+    func startRecording(for event: MeetingEvent, joins: Bool) async {
         if joins, let link = event.callLink {
             environment.openCallLink(link.url)
         }
-        try await startMeeting(source: .manual, event: event)
+        do {
+            try await startMeeting(source: .manual, event: event)
+        } catch {
+            host?.meetingCouldNotStart(error)
+        }
     }
 
     /// A page that closed while the app was open, or a quit, can leave a
     /// planned record with no notes.
     private func deleteEmptyPlans() async {
         for record in meetings where record.status == .planned {
-            if await store.notes(of: record.id)?.allSatisfy(\.isWhitespace) == true {
-                try? await delete(record.id)
-            }
+            await unplan(record.id)
         }
     }
 
@@ -744,17 +743,12 @@ final class MeetingCoordinator {
             isStarting = false
             remind()
         }
-        if let free = environment.freeDiskBytes(), free < Self.minimumFreeBytes {
-            throw MeetingStartError.notEnoughSpace
-        }
-        guard await host?.requestMeetingMicrophoneAccess() == true else {
-            throw MeetingStartError.noMicrophoneAccess
-        }
+        try await checkCanStart()
 
         let startedAt = environment.now()
         let event = event ?? MeetingAgenda.event(for: startedAt, callApp: callApp, in: agenda.upcoming)
         // The recording takes the record of the notes typed before it.
-        let plan = event.flatMap { plannedRecord(for: $0.id) }
+        let plan = event.flatMap { plannedRecord(for: $0) }
         let id = plan?.id ?? UUID()
         startingPlanID = plan?.id
         defer { startingPlanID = nil }
@@ -836,9 +830,6 @@ final class MeetingCoordinator {
         live = session
         meetings.removeAll { $0.id == id }
         meetings.insert(record, at: 0)
-        if openEventID == event?.id {
-            openEventID = nil
-        }
         audioOnMac.insert(record.id)
         closeCallCard()
         detector.recordingStarted(call: callApp)
@@ -846,6 +837,16 @@ final class MeetingCoordinator {
         checkLive(session)
         analytics.track(.meetingStarted(source: source))
         AppLogger.shared.log(.info, "meeting started id=\(record.id.uuidString) source=\(source.rawValue) tracks=\(recorder.tracks.map(\.rawValue).joined(separator: ","))")
+    }
+
+    /// Room on the disk and microphone access.
+    private func checkCanStart() async throws {
+        if let free = environment.freeDiskBytes(), free < Self.minimumFreeBytes {
+            throw MeetingStartError.notEnoughSpace
+        }
+        guard await host?.requestMeetingMicrophoneAccess() == true else {
+            throw MeetingStartError.noMicrophoneAccess
+        }
     }
 
     func pause() async {
@@ -911,12 +912,12 @@ final class MeetingCoordinator {
         case .user, .callEnded, .sleep, .quit:
             break
         }
+        transcriptPasses[session.id] = MeetingTranscriptPass(kind: .first, waiting: !session.passStarted)
         return session
     }
 
     /// Writes the transcript of a stopped recording.
     private func finishStopped(_ session: MeetingSession) async {
-        transcriptPasses[session.id] = MeetingTranscriptPass(kind: .first, waiting: !session.passStarted)
         await trackLiveTranscript(of: session)
         await session.transcriber.endLive()
         if let callEnd = record(session.id)?.transcriptEnd {
@@ -1129,13 +1130,18 @@ final class MeetingCoordinator {
         if let kind = card.analyticsKind {
             analytics.track(.meetingCallCard(card: kind, action: action))
         }
+        if case let .reminder(event) = card {
+            answeredReminders.insert(event.id)
+        }
         closeCallCard()
     }
 
+    /// A reminder that waited for the card shows now.
     private func closeCallCard() {
         cardTimer?.cancel()
         cardTimer = nil
         callCard = nil
+        remind()
     }
 
     // MARK: - The finished meeting

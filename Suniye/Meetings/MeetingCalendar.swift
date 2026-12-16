@@ -79,7 +79,7 @@ struct MeetingCallLink: Codable, Equatable, Sendable {
     /// The first link to a call service in `texts`, in their order: the
     /// event's URL, its location, its notes.
     static func find(in texts: [String]) -> MeetingCallLink? {
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+        guard let detector else { return nil }
         for text in texts {
             let range = NSRange(text.startIndex..., in: text)
             for match in detector.matches(in: text, range: range) {
@@ -90,6 +90,8 @@ struct MeetingCallLink: Codable, Equatable, Sendable {
         }
         return nil
     }
+
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 }
 
 /// A calendar event as Suniye reads it. A meeting keeps a copy of the event
@@ -151,6 +153,12 @@ struct MeetingEvent: Codable, Equatable, Identifiable, Sendable {
         date < end && start.timeIntervalSince(date) <= Self.soonLead
     }
 
+    /// The same event: one ID, or, for an event that does not repeat, one
+    /// calendar item that moved to another time.
+    func isSame(as other: MeetingEvent) -> Bool {
+        id == other.id || (seriesID == nil && other.seriesID == nil && id.identifier == other.id.identifier)
+    }
+
     /// A recording that starts at `date` links to the event.
     func takesRecording(startingAt date: Date) -> Bool {
         start.addingTimeInterval(-Self.linkLead) <= date && date < end
@@ -196,18 +204,19 @@ protocol MeetingCalendarReading: AnyObject {
 final class MeetingAgenda {
     private(set) var access: MeetingCalendarAccess
     private(set) var calendars: [MeetingCalendarInfo] = []
-    /// Today's and tomorrow's events that did not end, from the chosen
-    /// calendars, with no all-day or declined event. Empty while the
-    /// calendar is not connected.
-    private(set) var upcoming: [MeetingEvent] = []
     /// The time of the last refresh, for the countdowns.
     private(set) var now: Date
 
     /// The coordinator's settings, set on each change.
     var settings: MeetingSettings
 
+    private var readEvents: [MeetingEvent] = []
     @ObservationIgnored private let reader: MeetingCalendarReading
     @ObservationIgnored private let clock: () -> Date
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private var readsAgain = false
+    @ObservationIgnored private var onRefresh: (() -> Void)?
 
     init(reader: MeetingCalendarReading, now: @escaping () -> Date, settings: MeetingSettings) {
         self.reader = reader
@@ -227,9 +236,27 @@ final class MeetingAgenda {
         settings.calendarConnected && access == .denied
     }
 
-    var onChange: (() -> Void)? {
-        get { reader.onChange }
-        set { reader.onChange = newValue }
+    /// Today's and tomorrow's events that did not end, from the chosen
+    /// calendars, with no all-day or declined event. Empty while the
+    /// calendar is not connected.
+    var upcoming: [MeetingEvent] {
+        isConnected ? readEvents : []
+    }
+
+    /// Reads the calendar now, each `interval`, and when an event or a
+    /// calendar changes. `onRefresh` runs after each read.
+    func start(every interval: Duration, onRefresh: @escaping () -> Void) {
+        self.onRefresh = onRefresh
+        reader.onChange = { [weak self] in
+            Task { await self?.refresh() }
+        }
+        loop?.cancel()
+        loop = Task { [weak self] in
+            while !Task.isCancelled, self != nil {
+                await self?.refresh()
+                try? await Task.sleep(for: interval)
+            }
+        }
     }
 
     func requestAccess() async -> Bool {
@@ -245,20 +272,40 @@ final class MeetingAgenda {
         return upcoming.first { $0.id != recording && calendar.isDate($0.start, inSameDayAs: now) }
     }
 
-    /// Reads the access, the calendars and the events again.
+    /// Reads the access, the calendars and the events again. A refresh asked
+    /// for during a read makes one more read after it.
     func refresh() async {
+        if let reading {
+            readsAgain = true
+            await reading.value
+            return
+        }
+        let task = Task {
+            repeat {
+                readsAgain = false
+                await read()
+            } while readsAgain
+        }
+        reading = task
+        await task.value
+        reading = nil
+        onRefresh?()
+    }
+
+    private func read() async {
         access = reader.access
         now = clock()
         guard isConnected else {
             calendars = []
-            upcoming = []
+            readEvents = []
             return
         }
         calendars = await reader.calendars()
-        let today = Calendar.autoupdatingCurrent.startOfDay(for: now)
-        let end = Calendar.autoupdatingCurrent.date(byAdding: .day, value: 2, to: today) ?? today.addingTimeInterval(2 * 86_400)
+        let calendar = Calendar.autoupdatingCurrent
+        let today = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: 2, to: today) ?? today.addingTimeInterval(2 * 86_400)
         let now = now
-        upcoming = await meetings(from: now, to: end).filter { $0.end > now }
+        readEvents = await meetings(from: now, to: end).filter { $0.end > now }
     }
 
     /// The timed events of the chosen calendars that overlap `start..<end`,
@@ -273,8 +320,8 @@ final class MeetingAgenda {
             .sorted { ($0.start, $0.title) < ($1.start, $1.title) }
     }
 
-    /// The day's events that a recording from `start` to `end` overlaps,
-    /// counting from 15 minutes before an event.
+    /// The events that a recording from `start` to `end` overlaps, counting
+    /// from 15 minutes before an event.
     func meetings(near start: Date, to end: Date) async -> [MeetingEvent] {
         await meetings(from: start, to: end.addingTimeInterval(MeetingEvent.linkLead))
             .filter { $0.start.addingTimeInterval(-MeetingEvent.linkLead) < end && start < $0.end }
@@ -296,5 +343,23 @@ final class MeetingAgenda {
         return (matching.isEmpty ? fitting : matching).min {
             abs($0.start.timeIntervalSince(date)) < abs($1.start.timeIntervalSince(date))
         }
+    }
+}
+
+/// Which reminder shows now, and when the next one is due. An event gets a
+/// reminder from `reminderLead` before its start until `reminderStay` after
+/// it, when it has other people or a call link, has no answer yet, and does
+/// not record now. A reminder waits while another card shows.
+struct MeetingReminderSchedule: Equatable {
+    let show: MeetingEvent?
+    let wakeAt: Date?
+
+    init(events: [MeetingEvent], answered: Set<MeetingEventID>, recording: MeetingEventID?, cardIsFree: Bool, now: Date) {
+        let waiting = events.filter { event in
+            event.isMeeting && !answered.contains(event.id) && event.id != recording
+                && now < event.start.addingTimeInterval(MeetingEvent.reminderStay)
+        }
+        show = cardIsFree ? waiting.first { $0.start.addingTimeInterval(-MeetingEvent.reminderLead) <= now } : nil
+        wakeAt = waiting.lazy.map { $0.start.addingTimeInterval(-MeetingEvent.reminderLead) }.first { $0 > now }
     }
 }

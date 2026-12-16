@@ -251,9 +251,13 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
 
     static let defaultTitle = "Meeting"
 
-    /// The template the summary uses: Automatic resolves to a template here.
+    /// The template the summary uses: Automatic resolves to a template here,
+    /// from the title that the user typed or the event's title, never from a
+    /// title that a summary wrote.
     var summaryTemplateID: String {
-        templateID == MeetingTemplate.automaticID ? MeetingTemplate.automaticChoice(title: title, event: event) : templateID
+        guard templateID == MeetingTemplate.automaticID else { return templateID }
+        let title = titleSource == .user ? title : event?.title ?? ""
+        return MeetingTemplate.automaticChoice(title: title, event: event)
     }
 
     /// The record that keeps the notes of `event` before it records.

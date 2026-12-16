@@ -41,7 +41,6 @@ struct MeetingSettings: Codable, Equatable, Sendable {
     /// Bundle IDs of the call apps that get no offer card and no automatic
     /// recording.
     var neverAskBundleIDs: [String] = []
-    /// The template that the user picked last.
     /// The template of new meetings: a template's ID, or Automatic.
     var templateID = MeetingTemplate.automaticID
     /// The speech model that writes the transcripts; nil is the dictation

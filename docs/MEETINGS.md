@@ -84,7 +84,8 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 - Title, "Today · 2:30 to 3:00 PM · Zoom · in 4 min", and "With" and every other person.
 - Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch.
-- A planned record shows under Coming up while its event shows there. After that, it shows in the meetings list ("Not recorded." when it has no notes line).
+- A planned record shows under Coming up while its event shows there. After that, it shows in the meetings list ("Not recorded." when it has no notes line). The `suniye` command does not list planned records.
+- An event that does not repeat keeps its notes when it moves to another time.
 - "Earlier in this series": the last 5 meetings of the same repeating event.
 
 ### Link
@@ -96,7 +97,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 ### Reminder
 
-- 1 minute before an event with other people or a call link: "Weekly product sync", "Starts in 1 min · Zoom", **Join and Record** (or **Record**) and **Not Now**. It stays until an answer, or 5 minutes after the start. A card that shows already is not covered.
+- 1 minute before an event with other people or a call link: "Weekly product sync", "Starts in 1 min · Zoom", **Join and Record** (or **Record**) and **Not Now**. It stays until an answer, or 5 minutes after the start. When another card shows, the reminder waits until that card closes, and shows again when another card took its place before an answer.
 - The ··· menu: **Record Without Joining**, **Join Without Recording**, **Don’t Remind for This Event** and **Meeting Settings…**.
 - During another recording: "Starts in 1 min · Google Meet. This stops the recording of Weekly product sync." with **Stop, Join and Record** and **Keep Recording**. The stopped meeting gets its transcript and summary.
 - **Join and Record** opens the call link and starts the recording at once, before the call connects. A meeting that never starts stops after 15 minutes with no speech.

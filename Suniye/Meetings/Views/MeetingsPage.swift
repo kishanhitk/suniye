@@ -10,15 +10,12 @@ struct MeetingsSection: View {
     var body: some View {
         if let id = meetings.openMeetingID, let record = meetings.record(id) {
             if record.status == .planned, let event = record.event {
-                MeetingEventPage(meetings: meetings, event: currentEvent(event))
-                    .id(event.id)
+                MeetingEventPage(meetings: meetings, id: id, event: currentEvent(event))
+                    .id(id)
             } else {
                 MeetingPage(meetings: meetings, appState: appState, id: id)
                     .id(id)
             }
-        } else if let event = meetings.agenda.upcoming.first(where: { $0.id == meetings.openEventID }) {
-            MeetingEventPage(meetings: meetings, event: event)
-                .id(event.id)
         } else {
             MeetingsPage(meetings: meetings, appState: appState)
         }
@@ -26,7 +23,7 @@ struct MeetingsSection: View {
 
     /// The event as the calendar has it now, else as the record saved it.
     private func currentEvent(_ event: MeetingEvent) -> MeetingEvent {
-        meetings.agenda.upcoming.first { $0.id == event.id } ?? event
+        meetings.agenda.upcoming.first { $0.isSame(as: event) } ?? event
     }
 }
 
@@ -195,9 +192,10 @@ struct MeetingsPage: View {
     /// Every meeting but the live one, which has its own row above, and the
     /// notes of an event that Coming up still shows.
     private var listed: [MeetingRecord] {
-        let upcoming = Set(meetings.agenda.upcoming.map(\.id))
+        let upcoming = meetings.agenda.upcoming
         return meetings.meetings.filter { record in
-            record.id != meetings.live?.id && !(record.status == .planned && record.event.map { upcoming.contains($0.id) } == true)
+            guard record.status == .planned else { return record.id != meetings.live?.id }
+            return !upcoming.contains { event in record.event?.isSame(as: event) == true }
         }
     }
 
