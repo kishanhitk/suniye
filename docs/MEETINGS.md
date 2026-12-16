@@ -218,8 +218,9 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 ### Your notes in the summary
 
 - The summary keeps each line of your notes word for word. Your lines show in full ink; the lines that the model wrote show lighter.
+- The headings of your notes are not lines of the summary. The model reads them with the notes.
 - On the Mac, each line of your notes goes first in the section that the model picks for it, in the order of the notes. A line that fits no section goes under **Notes** at the end of the summary.
-- A hosted model copies each line into the section where it fits. A line of its summary with the same words as a line of your notes gets your exact words. A line of your notes that the summary does not hold goes under **Notes**.
+- A hosted model, and a template with no list section, write the whole summary in one step. The model copies each line into the section where it fits. A line of its summary with the same words as a line of your notes gets your exact words. A line of your notes that the summary does not hold goes under **Notes**.
 - A line that you type or change in the summary is yours, and shows in full ink.
 - The summary text has no marks for this: Copy, Export and the command line give the text only. `summary-source.json` lists the lines that the model wrote.
 - A summary that an older version wrote has no lighter lines.
@@ -237,9 +238,9 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 - Suniye finds the lines on the Mac with a text match. The model does not choose the lines.
   - Apple's language tagger gives the base form of each word, and drops words such as "the", "we" and "to".
   - A transcript line must share 2 words with the summary line, or 1 when the summary line has only 1 word. A word in more than half of the transcript lines does not count.
-  - A rare word weighs more than a common word. The 3 lines with the most weight show.
+  - A rare word weighs more than a common word. The shared words must hold at least a quarter of the summary line's weight. The 3 lines with the most weight show.
 - A line with no matching transcript lines has no button.
-- **Play** and a line's time play the meeting audio from that line on the Transcript tab. They show while the meeting audio is on the Mac.
+- While the meeting audio is on the Mac, **Play** and a line's time play the audio from that line on the Transcript tab. Without the audio, **Play** does not show, and a line's time shows that line in the transcript.
 - **Show in Transcript** opens the Transcript tab, marks the matching lines and scrolls to the first one. The mark stays until the audio plays or moves.
 
 ## Edit
