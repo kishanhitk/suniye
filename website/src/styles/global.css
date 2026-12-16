@@ -273,6 +273,40 @@ body {
   transform: scale(0.97);
 }
 
+/* The Mac app cannot run on a phone or iPad, so touch screens lead with the
+   iPhone early access button and mouse screens lead with the download. */
+.cta-mouse {
+  display: flex;
+}
+.cta-touch {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .cta-mouse {
+    display: none;
+  }
+  .cta-touch {
+    display: flex;
+  }
+}
+
+.cta-link {
+  padding: 4px 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(16, 40, 68, 0.4);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 160ms var(--curve-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cta-link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
 /* Squared-off glass for panels rather than pills. */
 .glass-panel {
   border-radius: 1.25rem;
