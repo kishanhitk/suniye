@@ -873,14 +873,14 @@ final class MeetingCoordinator {
     /// after the call.
     func stopEndedCall() async {
         guard case let .callEnded(_, _, endedAt, stopsAt) = callCard else { return }
-        answerCallCard(.stopNow)
+        countAnswer(.stopNow)
         await stop(.callEnded, endingAt: stopsAt == nil ? nil : endedAt)
     }
 
     /// Stop Now on the no-speech card.
     func stopWithoutSpeech() async {
         guard case .noSpeech = callCard else { return }
-        answerCallCard(.stopNow)
+        countAnswer(.stopNow)
         await stop(.user)
     }
 
@@ -1013,22 +1013,29 @@ final class MeetingCoordinator {
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled, let self, self.callCard == card else { return }
             self.cardTimer = nil
-            self.answerCallCard(.timeout)
             switch card {
             case let .callEnded(_, _, endedAt, _):
+                self.countAnswer(.timeout)
                 await self.stop(.callEnded, endingAt: endedAt)
             case .noSpeech:
+                self.countAnswer(.timeout)
                 await self.stop(.noSpeech)
             case .offer, .startedAutomatically, .fewWords:
-                break
+                self.answerCallCard(.timeout)
             }
         }
     }
 
     private func answerCallCard(_ action: MeetingCallCardAction) {
+        countAnswer(action)
+        closeCallCard()
+    }
+
+    /// An answer that stops the recording leaves the card to the stop, which
+    /// closes the waiting cards about the recording too: none shows between.
+    private func countAnswer(_ action: MeetingCallCardAction) {
         guard let card = callCard else { return }
         analytics.track(.meetingCallCard(card: card.analyticsKind, action: action))
-        closeCallCard()
     }
 
     /// Closes the card, and shows the card that waits first.
