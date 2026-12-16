@@ -23,7 +23,7 @@ struct MeetingTranscriptPane: View {
                 lines: lines,
                 isEditable: isEditable,
                 marked: marked,
-                follow: moves + (reveal?.count ?? 0),
+                follow: MeetingTranscriptFollow(moves: moves, reveals: reveal?.count ?? 0),
                 seek: hasAudio && !playback.isBlocked ? seek : nil,
                 edited: edited
             )
