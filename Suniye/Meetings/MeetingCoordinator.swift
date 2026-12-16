@@ -281,7 +281,9 @@ final class MeetingCoordinator {
     /// Recorded time after which a recording stops.
     static let recordingLimit: TimeInterval = 4 * 60 * 60
     /// A recording whose final transcript has fewer words, and no notes, gets
-    /// the few-words card.
+    /// the few-words card. The count uses the final transcript: the live
+    /// lines can be empty for a real meeting (the model did not load, or
+    /// another transcript ran).
     static let fewWordLimit = 20
     static let changedInputSeconds: Duration = .seconds(5)
 
@@ -877,10 +879,11 @@ final class MeetingCoordinator {
     /// Delete on the question that Delete Meeting… on the few-words card
     /// asks. The card may have closed by itself while the question showed.
     func deleteMeetingWithFewWords(_ id: UUID) async throws {
-        if callCard?.isFewWords(about: id) == true {
-            answerCallCard(.deleteMeeting)
-        }
+        let asked = callCard?.isFewWords(about: id) == true
         try await delete(id)
+        if asked, record(id) == nil {
+            analytics.track(.meetingCallCard(card: .fewWords, action: .deleteMeeting))
+        }
     }
 
     /// Keep Recording on the call-ended or the no-speech card. After the
@@ -1037,17 +1040,10 @@ final class MeetingCoordinator {
         waitingCards.insert((card, seconds), at: index ?? waitingCards.endIndex)
     }
 
-    /// After the final transcript of a recording: the few-words card, when
-    /// the transcript has fewer than `fewWordLimit` words and the meeting has
-    /// no notes. The count uses the final transcript: the live lines can be
-    /// empty for a real meeting (the model did not load, or another
-    /// transcript ran).
-    private func askAboutFewWords(_ id: UUID) async {
-        guard record(id)?.status.hasFinalTranscript == true else { return }
-        let words = await transcript(of: id).reduce(0) { $0 + MeetingTranscript.words(in: $1.text).count }
-        guard words < Self.fewWordLimit, let notes = await store.notes(of: id), notes.allSatisfy(\.isWhitespace),
-              let record = record(id), let duration = record.duration
-        else { return }
+    /// The few-words card shows after the pass ends, so that Delete
+    /// Meeting… can delete the meeting.
+    private func askAboutFewWords(_ id: UUID) {
+        guard let record = record(id), let duration = record.duration else { return }
         let recorded = MeetingTimeline(pauses: record.pauses).audioSeconds(forWallSeconds: duration)
         showCard(.fewWords(meetingID: id, title: record.title, recorded: recorded), for: environment.callCardDurations.fewWords)
     }
@@ -1143,7 +1139,7 @@ final class MeetingCoordinator {
         if let templateID {
             updateSettings { $0.templateID = templateID }
         }
-        let enough = await hasEnoughSpeech(id, segments: transcript(of: id))
+        let enough = MeetingSummaryWriter.hasEnoughSpeech(await transcript(of: id), notes: await savedNotes(of: id))
         await update(id) {
             if let templateID {
                 $0.templateID = templateID
@@ -1159,12 +1155,15 @@ final class MeetingCoordinator {
 
     func delete(_ id: UUID) async throws {
         guard live?.id != id, transcriptPasses[id] == nil else { return }
-        closeCards { $0.isFewWords(about: id) }
         playback.close(id)
         summaries.remove(id)
         try await store.delete(id)
         meetings.removeAll { $0.id == id }
         audioOnMac.remove(id)
+        closeCards { $0.isFewWords(about: id) }
+        if openMeetingID == id {
+            openMeetingID = nil
+        }
     }
 
     func record(_ id: UUID) -> MeetingRecord? {
@@ -1330,8 +1329,9 @@ final class MeetingCoordinator {
                 }
             }
             let end = await session.waitForEnd()
+            var fewWords = false
             if end == .stop {
-                await self.transcribe(id, model: model) {
+                fewWords = await self.transcribe(id, model: model) {
                     if !session.isConnected {
                         session.ownEngine = try await self.connect(transcriber, to: model)
                         session.isConnected = true
@@ -1346,8 +1346,8 @@ final class MeetingCoordinator {
             if self.transcriptPasses[id] != nil {
                 await self.endPass(id)
             }
-            if end == .stop {
-                await self.askAboutFewWords(id)
+            if fewWords {
+                self.askAboutFewWords(id)
             }
         }
         session.pass = pass
@@ -1355,15 +1355,21 @@ final class MeetingCoordinator {
     }
 
     /// Writes the transcript, then queues the summary.
-    private func transcribe(_ id: UUID, model chosenModel: ASRModelID?, writing pass: () async throws -> [MeetingSegment]) async {
+    /// True when the transcript has fewer than `fewWordLimit` words and the
+    /// meeting has no notes.
+    @discardableResult
+    private func transcribe(_ id: UUID, model chosenModel: ASRModelID?, writing pass: () async throws -> [MeetingSegment]) async -> Bool {
         let started = ContinuousClock.now
         let outcome: MeetingOutcome
         var segments = 0
+        var fewWords = false
         do {
             let transcript = try await pass()
             segments = transcript.count
             outcome = segments == 0 ? .noSpeech : .done
-            let enough = await hasEnoughSpeech(id, segments: transcript)
+            let notes = await savedNotes(of: id)
+            let enough = MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: notes)
+            fewWords = MeetingTranscript.wordCount(of: transcript) < Self.fewWordLimit && MeetingSummaryWriter.isBlank(notes)
             await update(id) {
                 $0.status = enough ? .summarizing : .noSpeech
                 $0.transcriptFailure = nil
@@ -1386,6 +1392,7 @@ final class MeetingCoordinator {
             segments: segments,
             durationMs: Int((ContinuousClock.now - started) / .milliseconds(1))
         ))
+        return fewWords
     }
 
     /// Writes a draft from the kept audio, and the draft replaces the
@@ -1633,11 +1640,10 @@ final class MeetingCoordinator {
         playback.block(live != nil || dictationCaptures)
     }
 
-    /// Notes alone are enough, so the notes typed just before a stop are
-    /// saved first.
-    private func hasEnoughSpeech(_ id: UUID, segments: [MeetingSegment]) async -> Bool {
+    /// The notes typed just before a stop count, so they are saved first.
+    private func savedNotes(of id: UUID) async -> String {
         await textSaves.finish(id)
-        return MeetingSummaryWriter.hasEnoughSpeech(segments, notes: await store.notes(of: id) ?? "")
+        return await store.notes(of: id) ?? ""
     }
 
     private func apply(_ record: MeetingRecord) {

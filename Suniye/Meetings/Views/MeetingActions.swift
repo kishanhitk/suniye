@@ -112,9 +112,6 @@ private struct MeetingActionDialogs: ViewModifier {
                     Task {
                         do {
                             try await meetings.delete(record.id)
-                            if meetings.openMeetingID == record.id {
-                                meetings.openMeetingID = nil
-                            }
                         } catch {
                             AppLogger.shared.log(.error, "meeting delete failed id=\(record.id.uuidString) error=\(error.localizedDescription)")
                             actions.failure = MeetingActionFailure(title: "Couldn’t delete the meeting", message: error.localizedDescription)
