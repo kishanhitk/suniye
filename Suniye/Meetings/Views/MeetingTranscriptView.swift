@@ -230,7 +230,13 @@ struct MeetingTranscriptView: NSViewRepresentable {
                 textView.marked = Self.ranges(of: lines, in: storage)
             }
             if following, moved || changed {
-                textView.scrollToMarked()
+                // A view that the tab change just made is not in its window
+                // and has no size yet.
+                if textView.window == nil {
+                    DispatchQueue.main.async { [weak textView] in textView?.scrollToMarked() }
+                } else {
+                    textView.scrollToMarked()
+                }
             }
         }
 

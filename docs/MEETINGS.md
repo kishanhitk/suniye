@@ -223,6 +223,17 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 - The summary text has no marks for this: Copy, Export and the command line give the text only. `summary-source.json` lists the lines that the model wrote.
 - A summary that an older version wrote has no lighter lines.
 
+### Matching lines
+
+- A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
+- Suniye finds the lines on the Mac with a text match. The model does not choose the lines.
+  - Apple's language tagger gives the base form of each word, and drops words such as "the", "we" and "to".
+  - A transcript line must share 2 words with the summary line, or 1 when the summary line has only 1 word. A word in more than half of the transcript lines does not count.
+  - A rare word weighs more than a common word. The 3 lines with the most weight show.
+- A line with no matching transcript lines has no button.
+- **Play** and a line's time play the meeting audio from that line on the Transcript tab. They show while the meeting audio is on the Mac.
+- **Show in Transcript** opens the Transcript tab, marks the matching lines and scrolls to the first one. The mark stays until the audio plays or moves.
+
 ## Edit
 
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.

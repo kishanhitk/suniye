@@ -616,6 +616,33 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(source.written, ["Ship on Friday."])
     }
 
+    func testAWrittenSummaryLineFindsTheTranscriptLinesThatShareItsWords() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "We ship the release on Friday.",
+            0.6: "Friday is too late to ship.",
+            0.7: "Lunch is at noon.",
+        ])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.6, 0.7] {
+            you.push(tone(2.5, level: level) + silence(0.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id) ?? ""
+        let source = await coordinator.summarySource(of: id)
+        let matcher = MeetingLineMatcher(segments: await coordinator.transcript(of: id))
+
+        XCTAssertTrue(finished)
+        XCTAssertTrue(source?.isWritten("- Ship on Friday") == true && summary.contains("- Ship on Friday"))
+        XCTAssertEqual(matcher.matches(for: "Ship on Friday").map(\.text), ["We ship the release on Friday.", "Friday is too late to ship."], "the lines that share its words, in time order")
+        XCTAssertEqual(matcher.matches(for: "Book the room"), [], "no shared words, no matching lines")
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.

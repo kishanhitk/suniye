@@ -30,6 +30,11 @@ struct MeetingPage: View {
     @State private var summary: String?
     /// Nil for a summary that an older build wrote.
     @State private var summarySource: MeetingSummarySource?
+    /// Finds the matching lines of a summary line; nil until it is built.
+    @State private var matcher: MeetingLineMatcher?
+    /// The lines that Show in Transcript marks.
+    @State private var reveal: MeetingTranscriptReveal?
+    @State private var reveals = 0
     /// The page holds the notes draft from its first read until it goes away.
     @State private var holdsNotes = false
     @State private var notesUnreadable = false
@@ -102,6 +107,13 @@ struct MeetingPage: View {
             }
             .task(id: meetings.transcriptPasses[id]?.kind == .again) {
                 segments = await meetings.transcript(of: id)
+            }
+            .task(id: segments) {
+                let lines = segments
+                let built = await Task.detached { MeetingLineMatcher(segments: lines) }.value
+                if !Task.isCancelled {
+                    matcher = built
+                }
             }
             .task(id: id) {
                 holdsNotes = true
@@ -296,6 +308,10 @@ struct MeetingPage: View {
                 record: record,
                 summary: summary,
                 source: summarySource,
+                matches: { line in matchingLines(of: line, in: record) },
+                canPlay: hasAudio(record) && !meetings.playback.isBlocked,
+                play: playLine,
+                show: showLines,
                 isEditable: canEditText(record) && record.status == .done
             ) { markdown, ended in
                 editSummary(markdown, ended: ended)
@@ -323,7 +339,8 @@ struct MeetingPage: View {
                         segments: segments,
                         lines: MeetingTranscriptLine.lines(of: segments, in: record),
                         timeline: MeetingTimeline(pauses: record.pauses),
-                        hasAudio: meetings.audioOnMac.contains(id) && record.status.hasFinalTranscript,
+                        hasAudio: hasAudio(record),
+                        reveal: reveal,
                         isEditable: canEditText(record)
                     ) { texts, ended in
                         editTranscript(texts, ended: ended)
@@ -331,6 +348,30 @@ struct MeetingPage: View {
                 }
             }
         }
+    }
+
+    private func hasAudio(_ record: MeetingRecord) -> Bool {
+        meetings.audioOnMac.contains(id) && record.status.hasFinalTranscript
+    }
+
+    private func matchingLines(of line: String, in record: MeetingRecord) -> [MeetingTranscriptLine] {
+        guard let matcher, let text = MeetingSummarySource.line(line) else { return [] }
+        return MeetingTranscriptLine.lines(of: matcher.matches(for: text), in: record)
+    }
+
+    /// The Transcript tab shows the player, and sound plays only with it in
+    /// sight.
+    private func playLine(_ lineID: UUID) {
+        guard let segment = segments.first(where: { $0.id == lineID }) else { return }
+        tab = .transcript
+        meetings.playback.play(segment, of: id)
+    }
+
+    private func showLines(_ lineIDs: [UUID]) {
+        tab = .transcript
+        reveals += 1
+        let playback = meetings.playback
+        reveal = MeetingTranscriptReveal(lines: Set(lineIDs), moves: playback.meetingID == id ? playback.moves : 0, count: reveals)
     }
 
     /// No edit while a transcript or a summary is written: either would

@@ -63,6 +63,12 @@ final class MeetingPlayback {
         }
     }
 
+    /// Plays meeting `id` from the start of `segment`.
+    func play(_ segment: MeetingSegment, of id: UUID) {
+        open(id)
+        play(from: Double(segment.audioStart) / Double(MeetingAudioFormat.sampleRate))
+    }
+
     /// Plays from `time`, or from where it stopped; after the end, from the
     /// start.
     func play(from time: TimeInterval? = nil) {

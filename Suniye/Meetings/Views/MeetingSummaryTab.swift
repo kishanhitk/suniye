@@ -9,6 +9,12 @@ struct MeetingSummaryTab: View {
     let summary: String?
     /// Which lines the model wrote: they show lighter than the user's lines.
     var source: MeetingSummarySource?
+    /// The transcript lines that share the words of a summary line.
+    var matches: (String) -> [MeetingTranscriptLine] = { _ in [] }
+    /// The meeting's audio can play.
+    var canPlay = false
+    var play: (UUID) -> Void = { _ in }
+    var show: ([UUID]) -> Void = { _ in }
     var isEditable = false
     var edited: (_ markdown: String, _ ended: Bool) -> Void = { _, _ in }
 
@@ -28,8 +34,21 @@ struct MeetingSummaryTab: View {
         }
     }
 
+    /// A line that the model wrote shows lighter, and gets a button for its
+    /// matching lines when it has some.
     private var marks: MarkdownLineMarks? {
-        source.map { source in MarkdownLineMarks { source.isWritten($0) } }
+        source.map { source in
+            MarkdownLineMarks(isLight: { source.isWritten($0) }, popoverTitle: "Matching lines") { line, close in
+                let lines = matches(line)
+                guard !lines.isEmpty else { return nil }
+                return AnyView(MeetingMatchingLinesView(
+                    lines: lines,
+                    canPlay: canPlay,
+                    play: { close(); play($0) },
+                    show: { close(); show($0) }
+                ))
+            }
+        }
     }
 
     @ViewBuilder
