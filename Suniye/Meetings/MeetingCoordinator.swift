@@ -667,17 +667,18 @@ final class MeetingCoordinator {
     }
 
     /// The meeting that recorded the event, else the event's page: the page
-    /// of its planned record, made now when it has none.
-    func openEvent(_ event: MeetingEvent) async {
-        if let record = recordedMeetings.first(where: { $0.event?.id == event.id }) {
+    /// of its planned record, made now when it has none. Throws when that
+    /// record cannot be saved.
+    func openEvent(_ event: MeetingEvent) async throws {
+        if let record = recordedMeetings.first(where: { $0.event?.isSame(as: event) == true }) {
             openMeetingID = record.id
-        } else if let id = await plan(event) {
-            openMeetingID = id
+        } else {
+            openMeetingID = try await plan(event)
         }
     }
 
-    /// The record of the event's notes; nil when it cannot be saved.
-    private func plan(_ event: MeetingEvent) async -> UUID? {
+    /// The record of the event's notes.
+    private func plan(_ event: MeetingEvent) async throws -> UUID {
         if let record = plannedRecord(for: event) {
             return record.id
         }
@@ -686,7 +687,7 @@ final class MeetingCoordinator {
             try await store.create(record)
         } catch {
             AppLogger.shared.log(.error, "meeting plan not saved error=\(error.localizedDescription)")
-            return nil
+            throw error
         }
         if let other = plannedRecord(for: event) {
             try? await store.delete(record.id)
@@ -767,6 +768,10 @@ final class MeetingCoordinator {
             callPlayedOnSpeakers: environment.callPlaysOnSpeakers()
         )
         record.link(to: event)
+        if let event {
+            // The event records: its reminder does not come back.
+            answeredReminders.insert(event.id)
+        }
         try await store.create(record)
         let speech = MeetingSpeechWatch(makeDetector: environment.makeSpeechDetector)
         let transcriber = makeTranscriber(for: id, tracks: recorder.tracks, file: .transcript)
@@ -898,6 +903,7 @@ final class MeetingCoordinator {
             $0.status = .finishing
         }
         live = nil
+        remind()
         AppLogger.shared.log(.info, "meeting stopped id=\(session.id.uuidString) reason=\(reason.rawValue)")
         trackEnd(of: session, atWallSeconds: end, reason: reason)
         switch reason {
@@ -1017,6 +1023,7 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "canceled meeting not deleted id=\(session.id.uuidString) error=\(error.localizedDescription)")
         }
         AppLogger.shared.log(.info, "meeting canceled id=\(session.id.uuidString)")
+        remind()
     }
 
     /// Stop Now on the countdown of a recording that started by itself: the
@@ -1134,20 +1141,30 @@ final class MeetingCoordinator {
             answeredReminders.insert(event.id)
         }
         closeCallCard()
+        // After an answer that starts or stops a recording, the end of that
+        // start or stop shows a waiting reminder.
+        var startsOrStops = [MeetingCallCardAction.record, .stopNow, .cancel].contains(action)
+        if case .callEnded = card, action == .timeout {
+            startsOrStops = true
+        }
+        if !startsOrStops {
+            remind()
+        }
     }
 
-    /// A reminder that waited for the card shows now.
     private func closeCallCard() {
         cardTimer?.cancel()
         cardTimer = nil
         callCard = nil
-        remind()
     }
 
     // MARK: - The finished meeting
 
     /// Links the meeting to `event`, or unlinks it with nil.
     func link(_ id: UUID, to event: MeetingEvent?) async {
+        if let event {
+            answeredReminders.insert(event.id)
+        }
         await update(id) { $0.link(to: event) }
     }
 

@@ -97,7 +97,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 ### Reminder
 
-- 1 minute before an event with other people or a call link: "Weekly product sync", "Starts in 1 min · Zoom", **Join and Record** (or **Record**) and **Not Now**. It stays until an answer, or 5 minutes after the start. When another card shows, the reminder waits until that card closes, and shows again when another card took its place before an answer.
+- 1 minute before an event with other people or a call link: "Weekly product sync", "Starts in 1 min · Zoom", **Join and Record** (or **Record**) and **Not Now**. It stays until an answer, until the event records, or 5 minutes after the start. When another card shows, the reminder waits until that card closes, and shows again when another card took its place before an answer.
 - The ··· menu: **Record Without Joining**, **Join Without Recording**, **Don’t Remind for This Event** and **Meeting Settings…**.
 - During another recording: "Starts in 1 min · Google Meet. This stops the recording of Weekly product sync." with **Stop, Join and Record** and **Keep Recording**. The stopped meeting gets its transcript and summary.
 - **Join and Record** opens the call link and starts the recording at once, before the call connects. A meeting that never starts stops after 15 minutes with no speech.

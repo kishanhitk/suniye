@@ -38,6 +38,17 @@ final class MeetingActions {
         }
     }
 
+    /// A Coming up row: the event's page, or its recording.
+    func open(_ event: MeetingEvent, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                try await meetings.openEvent(event)
+            } catch {
+                failure = MeetingActionFailure(title: "Couldn’t open the event", message: error.localizedDescription)
+            }
+        }
+    }
+
     /// Join and Record, or Record for an event without a call link, then
     /// the page of the recording.
     func record(_ event: MeetingEvent, meetings: MeetingCoordinator) {

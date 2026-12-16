@@ -285,11 +285,11 @@ final class MeetingAgenda {
                 readsAgain = false
                 await read()
             } while readsAgain
+            reading = nil
+            onRefresh?()
         }
         reading = task
         await task.value
-        reading = nil
-        onRefresh?()
     }
 
     private func read() async {

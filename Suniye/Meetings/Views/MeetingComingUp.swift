@@ -23,7 +23,7 @@ struct MeetingComingUp: View {
                         event: event,
                         now: meetings.agenda.now,
                         canRecord: meetings.live == nil,
-                        open: { Task { await meetings.openEvent(event) } },
+                        open: { actions.open(event, meetings: meetings) },
                         record: { actions.record(event, meetings: meetings) }
                     )
                 }

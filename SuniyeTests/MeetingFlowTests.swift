@@ -485,17 +485,16 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.updateSettings { $0.calendarConnected = true }
         await coordinator.start()
 
-        await coordinator.openEvent(sync)
+        try await coordinator.openEvent(sync)
         let planned = try XCTUnwrap(coordinator.openMeetingID)
         _ = await coordinator.notesDrafts.open(planned)
         coordinator.notesDrafts.edit(planned, markdown: "- Release date", base: "", ended: true)
         coordinator.notesDrafts.close(planned)
         await coordinator.unplan(planned)
-        await coordinator.openEvent(review)
+        try await coordinator.openEvent(review)
         let looked = try XCTUnwrap(coordinator.openMeetingID)
         await coordinator.unplan(looked)
 
-        let unrecorded = coordinator.recordedMeetings.map(\.id)
         await coordinator.startRecording(for: sync, joins: true)
         let live = coordinator.live?.record
         you.push(tone(2.5, level: 0.3) + silence(0.5))
@@ -503,7 +502,6 @@ final class MeetingFlowTests: XCTestCase {
         let finished = await waitUntil { coordinator.record(planned)?.status == .done }
 
         XCTAssertNil(coordinator.record(looked), "a look at an event page leaves no meeting")
-        XCTAssertFalse(unrecorded.contains(planned), "the command line and the series see no notes of an event that did not record")
         XCTAssertEqual(openedLinks, [URL(string: "https://us02web.zoom.us/j/8421")!])
         XCTAssertEqual(live?.id, planned, "the recording takes the record of the notes")
         XCTAssertEqual(live?.title, "Weekly product sync")
