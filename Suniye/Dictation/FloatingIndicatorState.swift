@@ -9,13 +9,14 @@ enum FloatingIndicatorMetrics {
     /// above or below it. So neither a state change nor a change of the
     /// anchored edges moves or resizes the window: the pill only changes
     /// shape and alignment inside it.
-    static let panelSize = CGSize(width: 736, height: 300)
+    static let panelSize = CGSize(width: 736, height: 380)
     /// The idle bar's bottom center sits this far above the panel's bottom.
-    static let anchorHeight: CGFloat = 147
+    static let anchorHeight: CGFloat = 187
     /// The widest thing the panel shows, for the edge check of the anchor.
     static let widestContent: CGFloat = previewBubbleSize.width
-    /// The tallest stack: the bubble, its gap, and a two-line notice.
-    static let tallestContent: CGFloat = previewBubbleSize.height + accessoryGap + 52
+    /// The tallest stack: the transcript peek, its gap and the hovered
+    /// meeting pill.
+    static let tallestContent: CGFloat = peekMaxHeight + accessoryGap + 36
 
     static let idlePillSize = CGSize(width: 74, height: 7)
     static let hoverPillSize = CGSize(width: 152, height: 32)
@@ -35,6 +36,12 @@ enum FloatingIndicatorMetrics {
     /// jitter the layout; only the text changes per tick.
     static let previewBubbleSize = CGSize(width: 380, height: 56)
     static let accessoryGap: CGFloat = 8
+
+    /// The transcript peek above the hovered meeting pill: the last
+    /// `peekLines` lines, each at most two rows of text.
+    static let peekLines = 3
+    static let peekWidth = previewBubbleSize.width
+    static let peekMaxHeight: CGFloat = 132
 
     /// The meeting pill, sized to what it shows. At rest: the dot, the time
     /// when it shows, then one level meter, or one glyph while paused, while

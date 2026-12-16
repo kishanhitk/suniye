@@ -16,6 +16,13 @@ struct MeetingTranscriptLine: Equatable {
     let kind: Kind
     let text: String
 
+    var isSpeech: Bool {
+        if case .speech = kind {
+            return true
+        }
+        return false
+    }
+
     /// The live and the final transcript both take their times, speakers and
     /// silence lines from here. A silence line that starts after `through`
     /// is left out: the live transcript shows a line only when no line
@@ -51,6 +58,16 @@ struct MeetingTranscriptLine: Equatable {
         switch silence.cause {
         case .mute:
             return "Microphone muted"
+        }
+    }
+}
+
+extension MeetingMicrophoneSilence.Cause {
+    /// The symbol of a silence line, in the speaker's column.
+    var symbolName: String {
+        switch self {
+        case .mute:
+            return "mic.slash"
         }
     }
 }
@@ -387,12 +404,9 @@ struct MeetingTranscriptView: NSViewRepresentable {
 
         /// The symbol in the speaker's column of a silence line.
         private static func silenceGlyph(_ cause: MeetingMicrophoneSilence.Cause) -> NSAttributedString {
-            let symbol = switch cause {
-            case .mute: "mic.slash"
-            }
             let configuration = NSImage.SymbolConfiguration(pointSize: bodyFont.pointSize, weight: .regular)
                 .applying(NSImage.SymbolConfiguration(hierarchicalColor: .secondaryLabelColor))
-            guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else {
+            guard let image = NSImage(systemSymbolName: cause.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else {
                 return NSAttributedString()
             }
             let attachment = NSTextAttachment()

@@ -188,6 +188,7 @@ struct FloatingIndicatorView: View {
     private struct Appearance: Equatable {
         var shape: PillShape
         var showsPreview: Bool
+        var showsPeek: Bool
         var showsHint: Bool
         var horizontal: FloatingIndicatorAnchor.Horizontal
         var vertical: FloatingIndicatorAnchor.Vertical
@@ -224,6 +225,7 @@ struct FloatingIndicatorView: View {
         Appearance(
             shape: pillShape,
             showsPreview: previewText != nil,
+            showsPeek: peekLines != nil,
             showsHint: helperText != nil,
             horizontal: model.horizontal,
             vertical: model.vertical
@@ -333,7 +335,23 @@ struct FloatingIndicatorView: View {
         } else if let previewText {
             previewBubble(previewText)
                 .transition(accessoryTransition)
+        } else if let peekLines {
+            MeetingTranscriptPeek(lines: peekLines)
+                .transition(accessoryTransition)
         }
+    }
+
+    /// The last lines of the live transcript while the pointer is over the
+    /// meeting pill; nil before the first line.
+    private var peekLines: [MeetingTranscriptLine]? {
+        guard let meeting = model.meeting, state == .hover, state.showsMeetingPill(hasMeeting: true) else { return nil }
+        let transcript = meeting.transcript
+        let lines = MeetingTranscriptLine.lines(
+            of: Array(transcript.lines.suffix(FloatingIndicatorMetrics.peekLines)),
+            in: meeting.record,
+            through: transcript.completeThrough
+        ).suffix(FloatingIndicatorMetrics.peekLines)
+        return lines.isEmpty ? nil : Array(lines)
     }
 
     private static let previewBubbleShape = RoundedRectangle(
@@ -705,6 +723,63 @@ private struct TwoLineHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
+    }
+}
+
+/// The last lines of the live transcript above the hovered meeting pill. It
+/// takes no clicks: no scroll and no copy.
+private struct MeetingTranscriptPeek: View {
+    let lines: [MeetingTranscriptLine]
+    @Environment(\.pillTheme) private var theme
+
+    private static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    private static let font = Font.system(size: 12)
+
+    var body: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
+            ForEach(lines, id: \.id) { line in
+                GridRow {
+                    Text(line.time)
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(theme.mutedIcon)
+                    speaker(line.kind)
+                    Text(line.text)
+                        .font(Self.font)
+                        .foregroundStyle(line.isSpeech ? theme.previewText : theme.mutedIcon)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(width: FloatingIndicatorMetrics.peekWidth)
+        .background {
+            ZStack {
+                BehindWindowBlur(material: theme.previewMaterial, state: .active, cornerRadius: 16)
+                theme.previewWash
+            }
+        }
+        .overlay(Self.shape.stroke(theme.stroke, lineWidth: 1))
+        .clipShape(Self.shape)
+        .shadow(color: theme.shadow, radius: 12, y: 4)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func speaker(_ kind: MeetingTranscriptLine.Kind) -> some View {
+        switch kind {
+        case let .speech(speaker):
+            Text(speaker?.speakerLabel ?? "")
+                .font(Self.font.weight(.semibold))
+                .foregroundStyle(speaker == .you ? Color.accentColor : theme.text)
+        case let .silence(cause):
+            Image(systemName: cause.symbolName)
+                .font(Self.font)
+                .foregroundStyle(theme.mutedIcon)
+        }
     }
 }
 

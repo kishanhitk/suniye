@@ -80,7 +80,7 @@ After a quit or a crash, the next launch writes no transcript by itself: it does
 - The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records.
 - Lines are saved as they show. After a quit or a crash, **Finish Transcript** starts after the last saved line.
 - When the transcript model cannot load at the start, the Transcript tab says "The transcript comes after you stop." with the cause, and the stop tries the model again.
-- The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time. With the pointer over the pill, it shows Pause, Mute Microphone, Stop and Open Notes.
+- The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time. With the pointer over the pill, it shows Pause, Mute Microphone, Stop and Open Notes, and the last 3 lines of the live transcript above it (below it when the pill is at the top of the screen). The lines have no scroll and no copy.
 - After the stop, the transcript model writes the rest of the transcript from the audio files: the audio after the last saved line of each track. The meeting page shows "Finishing the transcript…" with the minutes done. Lines shown during the call stay, except a "You" line that the echo filter drops because the call moved to speakers, and lines after the end of a call that a recording followed.
 - **Settings → Meetings → Transcript model**:
   - **Same as Dictation** (default): the dictation model, on the dictation engine.
