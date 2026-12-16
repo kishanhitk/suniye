@@ -1,7 +1,7 @@
 import Foundation
 import SuniyeAnalytics
 
-/// The card about a call at the top right of the screen.
+/// The card about a call or a recording at the top right of the screen.
 enum MeetingCallCard: Equatable {
     /// Asks to record the call. It closes by itself after a while.
     case offer(MeetingCallApp)
@@ -14,6 +14,8 @@ enum MeetingCallCard: Equatable {
     /// `endedAt`. A recording that the user started has no `stopsAt`: it goes
     /// on until the user answers.
     case callEnded(MeetingCallApp, silent: Bool, endedAt: Date, stopsAt: Date?)
+    /// No track had speech for `after`: the recording stops at `stopsAt`.
+    case noSpeech(after: TimeInterval, stopsAt: Date)
 
     struct Durations {
         var offer: TimeInterval = 20
@@ -158,6 +160,9 @@ final class MeetingSession {
     @ObservationIgnored fileprivate var ownEngine: TranscriptionServiceProtocol?
     /// Set by the first stop, so that a second one does nothing.
     @ObservationIgnored fileprivate var isStopping = false
+    /// Recorded time of the last Keep Recording on the no-speech card: the
+    /// time with no speech counts from there.
+    @ObservationIgnored fileprivate var speechCountsFrom: TimeInterval?
     @ObservationIgnored private var end: MeetingLiveEnd?
     @ObservationIgnored private var endWaiter: CheckedContinuation<MeetingLiveEnd, Never>?
 
@@ -821,10 +826,27 @@ final class MeetingCoordinator {
         await stop(.callEnded, endingAt: stopsAt == nil ? nil : endedAt)
     }
 
-    /// Keep Recording on the call-ended card.
+    /// Stop Now on the no-speech card.
+    func stopWithoutSpeech() async {
+        guard case .noSpeech = callCard else { return }
+        answerCallCard(.stopNow)
+        await stop(.user)
+    }
+
+    /// Keep Recording on the call-ended or the no-speech card. After the
+    /// no-speech card, the time with no speech counts from now.
     func keepRecording() {
-        guard case .callEnded = callCard else { return }
-        answerCallCard(.keepRecording)
+        switch callCard {
+        case .callEnded:
+            answerCallCard(.keepRecording)
+        case .noSpeech:
+            answerCallCard(.keepRecording)
+            if let session = live {
+                session.speechCountsFrom = session.elapsed(at: environment.now())
+            }
+        case .offer, .startedAutomatically, nil:
+            break
+        }
     }
 
     /// Do Nothing turns call detection off, except while a meeting records:
@@ -899,8 +921,8 @@ final class MeetingCoordinator {
     }
 
     /// Shows `card` until an answer, or for `seconds`: then the card closes
-    /// by itself, and the call-ended card stops the recording. With no
-    /// `seconds`, the card stays until an answer.
+    /// by itself, and the call-ended and the no-speech card stop the
+    /// recording. With no `seconds`, the card stays until an answer.
     private func showCard(_ card: MeetingCallCard, for seconds: TimeInterval?) {
         cardTimer?.cancel()
         cardTimer = nil
@@ -911,8 +933,13 @@ final class MeetingCoordinator {
             guard !Task.isCancelled, let self, self.callCard == card else { return }
             self.cardTimer = nil
             self.answerCallCard(.timeout)
-            if case let .callEnded(_, _, endedAt, _) = card {
+            switch card {
+            case let .callEnded(_, _, endedAt, _):
                 await self.stop(.callEnded, endingAt: endedAt)
+            case .noSpeech:
+                await self.stop(.noSpeech)
+            case .offer, .startedAutomatically:
+                break
             }
         }
     }
@@ -1414,8 +1441,8 @@ final class MeetingCoordinator {
     }
 
     /// Every few seconds while the meeting records: stops it at the time
-    /// limit and after a long time with no speech, and notes when the call
-    /// plays on speakers, for the echo filter.
+    /// limit, shows the no-speech card after a long time with no speech, and
+    /// notes when the call plays on speakers, for the echo filter.
     private func checkLive(_ session: MeetingSession) {
         liveCheck?.cancel()
         liveCheck = Task { [weak self, weak session] in
@@ -1425,9 +1452,14 @@ final class MeetingCoordinator {
                     Task { await self.stop(.timeLimit) }
                     return
                 }
-                if await session.speech.secondsWithoutSpeech(on: session.workingTracks) >= self.environment.speechlessLimit {
-                    Task { await self.stop(.noSpeech) }
-                    return
+                let silent = await session.speech.secondsWithoutSpeech(on: session.workingTracks)
+                let counted = session.speechCountsFrom.map { min(silent, session.elapsed(at: self.environment.now()) - $0) } ?? silent
+                if self.live === session {
+                    if counted >= self.environment.speechlessLimit {
+                        self.warnOfNoSpeech()
+                    } else if case .noSpeech = self.callCard {
+                        self.closeCallCard()
+                    }
                 }
                 if !session.record.callPlayedOnSpeakers, self.environment.callPlaysOnSpeakers() {
                     await self.update(session.id) { $0.callPlayedOnSpeakers = true }
@@ -1436,6 +1468,20 @@ final class MeetingCoordinator {
                 try? await Task.sleep(for: self.environment.liveCheckInterval)
             }
         }
+    }
+
+    /// The no-speech card, `callCardDurations.stop` before the recording
+    /// stops. A countdown of the call-ended card stops it sooner, so that
+    /// card stays.
+    private func warnOfNoSpeech() {
+        switch callCard {
+        case .noSpeech, .callEnded(_, _, _, .some):
+            return
+        case .offer, .startedAutomatically, .callEnded, nil:
+            break
+        }
+        let delay = environment.callCardDurations.stop
+        showCard(.noSpeech(after: environment.speechlessLimit, stopsAt: environment.now().addingTimeInterval(delay)), for: delay)
     }
 
     private func wallSeconds(of session: MeetingSession) -> Double {

@@ -42,6 +42,7 @@ final class MeetingFlowTests: XCTestCase {
     private var analytics: SpyAnalytics!
     private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
+    private var speechlessLimit: TimeInterval = 15 * 60
     private var summaryAvailability = MeetingSummaryAvailability.ready(.localModel)
 
     override func setUp() async throws {
@@ -78,7 +79,7 @@ final class MeetingFlowTests: XCTestCase {
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
-            speechlessLimit: 15 * 60,
+            speechlessLimit: speechlessLimit,
             makeSpeechDetector: { LoudSpeechDetector() },
             callCardDurations: cardDurations,
             makePlayer: { _ in SilentMeetingAudioPlayer(duration: 3) }
@@ -509,6 +510,36 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(event("meeting_ended")?["reason"], .label("call_ended"))
         XCTAssertEqual(try XCTUnwrap(coordinator.record(id)?.endedAt).timeIntervalSince(start), 4.5, accuracy: 0.001)
         XCTAssertEqual(segments.map(\.text), [longSentence], "the words after the call ended go")
+    }
+
+    func testACardWarnsBeforeTheNoSpeechStopAndKeepRecordingCountsAgain() async throws {
+        speechlessLimit = 10
+        cardDurations.stop = 0.5
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let start = clock!
+
+        you.push(silence(10))
+        them.push(silence(10))
+        let warned = await waitUntil { coordinator.callCard != nil }
+        let firstCard = coordinator.callCard
+        coordinator.keepRecording()
+        try await Task.sleep(for: .milliseconds(100))
+        let keptRecording = coordinator.live != nil && coordinator.callCard == nil
+        clock += 10
+        you.push(silence(10))
+        them.push(silence(10))
+        let warnedAgain = await waitUntil { coordinator.callCard != nil }
+        let stopped = await waitUntil { coordinator.live == nil }
+
+        XCTAssertTrue(warned)
+        XCTAssertEqual(firstCard, .noSpeech(after: 10, stopsAt: start + 0.5))
+        XCTAssertTrue(keptRecording, "Keep Recording counts the time with no speech again from then")
+        XCTAssertTrue(warnedAgain)
+        XCTAssertTrue(stopped, "with no answer, the recording stops when the card's time is over")
+        XCTAssertEqual(cardAnswers, ["no_speech keep_recording", "no_speech timeout"])
+        XCTAssertEqual(event("meeting_ended")?["reason"], .label("no_speech"))
     }
 
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {

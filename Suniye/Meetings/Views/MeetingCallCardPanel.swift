@@ -89,6 +89,8 @@ struct MeetingCallCardView: View {
                 started(app, cancelEndsAt: cancelEndsAt)
             case let .callEnded(app, silent, _, stopsAt):
                 ended(app, silent: silent, stopsAt: stopsAt)
+            case let .noSpeech(after, stopsAt):
+                noSpeech(after: after, stopsAt: stopsAt)
             }
         }
         .padding(14)
@@ -156,10 +158,7 @@ struct MeetingCallCardView: View {
             HStack(alignment: .top, spacing: 10) {
                 AppGlyph()
                 if let stopsAt {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let seconds = max(0, Int(stopsAt.timeIntervalSince(context.date).rounded(.up)))
-                        Heading(title: title, detail: "Recording stops in \(seconds) s.")
-                    }
+                    CountdownHeading(title: title, stopsAt: stopsAt)
                 } else {
                     Heading(title: title, detail: "Suniye is still recording.")
                 }
@@ -168,6 +167,26 @@ struct MeetingCallCardView: View {
             HStack(spacing: 8) {
                 Button(stopsAt == nil ? "Stop Recording" : "Stop Now") {
                     Task { await meetings.stopEndedCall() }
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Keep Recording") { meetings.keepRecording() }
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle)
+        }
+        .frame(width: 328, alignment: .leading)
+    }
+
+    private func noSpeech(after: TimeInterval, stopsAt: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                AppGlyph()
+                CountdownHeading(title: "No speech for \(MeetingDurationText.text(after))", stopsAt: stopsAt)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button("Stop Now") {
+                    Task { await meetings.stopWithoutSpeech() }
                 }
                 .buttonStyle(.borderedProminent)
                 Button("Keep Recording") { meetings.keepRecording() }
@@ -208,6 +227,19 @@ private struct Heading: View {
                 .foregroundStyle(.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// "Recording stops in 30 s.", counted down each second.
+private struct CountdownHeading: View {
+    let title: String
+    let stopsAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let seconds = max(0, Int(stopsAt.timeIntervalSince(context.date).rounded(.up)))
+            Heading(title: title, detail: "Recording stops in \(seconds) s.")
+        }
     }
 }
 

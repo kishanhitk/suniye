@@ -355,11 +355,12 @@ public enum MeetingEditedText: String, Sendable, CaseIterable {
     case title, transcript, summary
 }
 
-/// The card about a call at the top right of the screen.
+/// The card about a call or a recording at the top right of the screen.
 public enum MeetingCallCardKind: String, Sendable, CaseIterable {
     case offer
     case started
     case callEnded = "call_ended"
+    case noSpeech = "no_speech"
 }
 
 /// How a call card closed. `timeout`: it closed by itself; on the call-ended

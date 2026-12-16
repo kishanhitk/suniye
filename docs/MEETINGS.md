@@ -65,7 +65,7 @@ Call detection reads the Core Audio process list. It reads nothing while no inpu
 
 - The pill, the menu bar or the meeting page: **Stop**.
 - The call-ended card.
-- 15 minutes with no speech on any track. The speech detector checks the audio in 10 s windows.
+- 15 minutes with no speech on any track. The speech detector checks the audio in 10 s windows. Then a card says "No speech for 15 min" and "Recording stops in 30 s.", with **Stop Now** and **Keep Recording**. With no click, the recording stops after 30 s. **Keep Recording** counts the 15 minutes again from then. Speech during the 30 s closes the card. While the call-ended card counts down to its own stop, no card shows.
 - 4 hours of recorded time.
 - Sleep, or a closed lid with no external display.
 - A full disk.
