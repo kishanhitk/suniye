@@ -41,7 +41,11 @@ final class KeyboardViewController: UIInputViewController {
     private static let heightWait: CFTimeInterval = 0.5
     /// Nil while clipboard history is off, and without Full Access.
     private var clipboard: KeyboardClipboard?
-    private lazy var clipboardPanel = makeClipboardPanel()
+    /// Nil without Full Access.
+    private var dictations: RecentDictations?
+    private lazy var historyPanel = makeHistoryPanel()
+    private let lastHistoryTabStore = LastHistoryTab(store: .standard)
+    private lazy var lastHistoryTab = lastHistoryTabStore.tab
 
     // iOS can make a new controller for each time the keyboard shows, in the same process.
     isolated deinit {
@@ -78,10 +82,10 @@ final class KeyboardViewController: UIInputViewController {
             self?.clipboard?.dismissOffer()
             self?.engine.pick(suggestion)
         }
-        keyboard.bar.onClipboard = { [weak self] in self?.showClipboard() }
+        keyboard.bar.onHistory = { [weak self] in self?.showHistory() }
         keyboard.bar.onOffer = { [weak self] clip in
             self?.feedback.keyDown()
-            self?.insert(clip)
+            self?.insert(clip.text)
         }
         engine.onChange = { [weak self] in self?.render() }
         searchEngine.onChange = { [weak self] in self?.render() }
@@ -102,7 +106,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.keys.showsTopRowNumbers = SharedSetting.topRowNumbers.isOn
         keyboard.metrics.numberRow = SharedSetting.numberRow.isOn
         keyboard.metrics.heightSetting = heights.setting
-        updateClipboard()
+        updateHistory()
         engine.begin(FieldTraits(textDocumentProxy), settings: .stored)
         clipboard?.keyboardWillAppear()
         isShown = true
@@ -133,12 +137,12 @@ final class KeyboardViewController: UIInputViewController {
         clipboard?.keyboardWillHide()
     }
 
-    /// The search and the clipboard end only after the keyboard slides away, because ending them
+    /// The search and the history panel end only after the keyboard slides away, because ending them
     /// changes the keys, and the search changes the height.
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         endSearch()
-        keyboard.hideClipboard()
+        keyboard.hideHistory()
         heightAsk = nil
         setHeightEditing(false)
     }
@@ -358,10 +362,10 @@ final class KeyboardViewController: UIInputViewController {
             )
             keyboard.keys.update(metrics: keyboard.metrics, state: state)
             keyboard.keys.letterOdds = typing.letterOdds
-            let clipboardInBar = barClipboard
-            keyboard.bar.show(engine.suggestions, clipboard: clipboardInBar)
-            if clipboardInBar == nil, keyboard.showsClipboard {
-                hideClipboard()
+            let historyInBar = barHistory
+            keyboard.bar.show(engine.suggestions, history: historyInBar)
+            if historyInBar == nil, keyboard.showsHistory {
+                hideHistory()
             }
             height = keyboard.height(heightSetting: heightAsk?.setting ?? keyboard.metrics.heightSetting)
         }
@@ -371,7 +375,17 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// The user can turn clipboard history on or off in the app while the keyboard is off screen.
-    private func updateClipboard() {
+    private func updateHistory() {
+        if !hasFullAccess {
+            dictations = nil
+        } else if dictations == nil, let store = TranscriptStore() {
+            let dictations = RecentDictations(store: store)
+            dictations.onChange = { [weak self] in
+                guard let self, keyboard.showsHistory else { return }
+                showDictations()
+            }
+            self.dictations = dictations
+        }
         guard hasFullAccess, SharedSetting.clipboardHistory.isOn, let store = ClipboardStore() else {
             clipboard = nil
             return
@@ -386,7 +400,7 @@ final class KeyboardViewController: UIInputViewController {
         textDocumentProxy.textContentType ?? nil
     }
 
-    /// Password, code and card fields show no clipboard, and the keyboard reads no copy that is new
+    /// Password, code and card fields show no history, and the keyboard reads no copy that is new
     /// while one has focus.
     private var fieldTakesSecrets: Bool {
         if textDocumentProxy.isSecureTextEntry == true { return true }
@@ -395,49 +409,120 @@ final class KeyboardViewController: UIInputViewController {
         return secrets.contains(type)
     }
 
-    private var barClipboard: SuggestionBar.Clipboard? {
-        guard let clipboard, !fieldTakesSecrets else { return nil }
-        return SuggestionBar.Clipboard(offer: clipboard.offer)
+    private var historyTabs: [HistoryPanel.Tab] {
+        (dictations == nil ? [] : [.dictations]) + (clipboard == nil ? [] : [.clipboard])
+    }
+
+    /// The tab that the user opened last, or the clipboard when its history is on.
+    private var historyTab: HistoryPanel.Tab? {
+        let tabs = historyTabs
+        return lastHistoryTab.flatMap { tabs.contains($0) ? $0 : nil } ?? tabs.last
+    }
+
+    private var barHistory: SuggestionBar.History? {
+        guard !fieldTakesSecrets, let tab = historyTab else { return nil }
+        return SuggestionBar.History(tab: tab, offer: clipboard?.offer)
     }
 
     private func clipboardDidChange() {
         render()
-        if keyboard.showsClipboard, let clipboard {
-            clipboardPanel.show(clipboard.history)
+        if keyboard.showsHistory {
+            showClips()
         }
     }
 
-    private func showClipboard() {
+    /// The lists fill before the panel shows, so that they do not animate in.
+    private func showHistory() {
+        guard let tab = historyTab else { return }
+        open(tab)
+        keyboard.showHistory(historyPanel)
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    /// Reads what the tab shows. The clipboard is read only on its own tab, because iOS can ask
+    /// the user first.
+    private func open(_ tab: HistoryPanel.Tab) {
+        historyPanel.show(tabs: historyTabs, selected: tab)
+        switch tab {
+        case .dictations:
+            showDictations()
+            Task { await dictations?.reload() }
+        case .clipboard:
+            clipboard?.opened()
+            showClips()
+        }
+    }
+
+    private func hideHistory() {
+        keyboard.hideHistory()
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    private func showDictations() {
+        guard let dictations else { return }
+        let tiles = dictations.transcripts.map { transcript in
+            HistoryList.Tile(id: transcript.id, text: transcript.text, actions: [
+                HistoryList.Action(title: String(localized: "Delete"), symbol: "trash", color: .systemRed) { [weak self] in
+                    self?.dictations?.delete(transcript.id)
+                },
+            ])
+        }
+        historyPanel.dictations.show([HistoryList.Section(tiles: tiles)], loaded: dictations.isLoaded)
+    }
+
+    private func showClips() {
         guard let clipboard else { return }
-        clipboard.opened()
-        clipboardPanel.show(clipboard.history)
-        keyboard.showClipboard(clipboardPanel)
-        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        let history = clipboard.history
+        func tile(_ clip: Clip) -> HistoryList.Tile {
+            let pin = clip.pinned == nil
+                ? HistoryList.Action(title: String(localized: "Pin"), symbol: "pin", isEnabled: history.canPin) { [weak self] in
+                    self?.clipboard?.pin(clip)
+                }
+                : HistoryList.Action(title: String(localized: "Unpin"), symbol: "pin.slash") { [weak self] in
+                    self?.clipboard?.unpin(clip)
+                }
+            let delete = HistoryList.Action(title: String(localized: "Delete"), symbol: "trash", color: .systemRed) { [weak self] in
+                self?.clipboard?.delete(clip)
+            }
+            return HistoryList.Tile(id: clip.id, text: clip.text, actions: [pin, delete])
+        }
+        historyPanel.clipboard.show(
+            [
+                HistoryList.Section(tiles: history.recent.map(tile)),
+                HistoryList.Section(title: String(localized: "Pinned"), tiles: history.pinned.map(tile)),
+            ],
+            showsHint: history.access == .asks
+        )
     }
 
-    private func hideClipboard() {
-        keyboard.hideClipboard()
-        UIAccessibility.post(notification: .layoutChanged, argument: nil)
-    }
-
-    private func insert(_ clip: Clip) {
+    /// Text that the user picked in the bar or in the history panel.
+    private func insert(_ text: String) {
         dictation.typed()
         clipboard?.dismissOffer()
-        engine.insert(clip.text)
+        engine.insert(text)
     }
 
-    private func makeClipboardPanel() -> ClipboardPanel {
-        let panel = ClipboardPanel()
-        panel.onPick = { [weak self] clip in
+    private func pick(_ text: String) {
+        feedback.keyDown()
+        insert(text)
+        hideHistory()
+    }
+
+    private func makeHistoryPanel() -> HistoryPanel {
+        let panel = HistoryPanel()
+        panel.dictations.onPick = { [weak self] text in
             guard let self else { return }
-            feedback.keyDown()
-            insert(clip)
-            hideClipboard()
+            pick(DictationText.insertion(text, after: target.textBeforeCursor))
         }
-        panel.onPin = { [weak self] clip in self?.clipboard?.pin(clip) }
-        panel.onUnpin = { [weak self] clip in self?.clipboard?.unpin(clip) }
-        panel.onDelete = { [weak self] clip in self?.clipboard?.delete(clip) }
-        panel.onLetters = { [weak self] in self?.hideClipboard() }
+        panel.clipboard.onPick = { [weak self] text in self?.pick(text) }
+        panel.onSelect = { [weak self] tab in
+            guard let self else { return }
+            lastHistoryTab = tab
+            lastHistoryTabStore.save(tab)
+            open(tab)
+            render()
+        }
+        panel.onLetters = { [weak self] in self?.hideHistory() }
         return panel
     }
 

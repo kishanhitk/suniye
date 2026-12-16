@@ -3,7 +3,7 @@ import Foundation
 /// A change that the app or the keyboard tells the other process about. The signal carries no
 /// data: the data is in the App Group container.
 nonisolated enum DarwinSignal: String, CaseIterable, Sendable {
-    /// The keyboard added a transcript.
+    /// The keyboard added or deleted a transcript.
     case transcriptsChanged = "transcripts-changed"
     /// The app started or ended a dictation of the open-the-app path, or began its text.
     case recordingChanged = "recording-changed"

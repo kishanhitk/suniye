@@ -7,7 +7,7 @@ final class KeyboardInputView: UIInputView, UIInputViewAudioFeedback {
 }
 
 /// The bar, the keys, and the layer for key pop-ups above both. The emoji search takes the bar's
-/// place, and the emoji panel, the clipboard panel and the number pad cover the bar and the keys.
+/// place, and the emoji panel, the history panel and the number pad cover the bar and the keys.
 /// The height editor takes the bar's place and covers the keys.
 final class KeyboardView: UIView {
     let bar = SuggestionBar()
@@ -16,7 +16,7 @@ final class KeyboardView: UIView {
     let preview = DictationPreviewView()
     private let overlay = UIView()
     private var emoji: EmojiPanel?
-    private var clipboard: ClipboardPanel?
+    private var history: HistoryPanel?
     private var search: EmojiSearchView?
     private var numberPad: NumberPadView?
     private var heightEditor: KeyboardHeightEditor?
@@ -76,7 +76,7 @@ final class KeyboardView: UIView {
         emoji?.numberRow = metrics.numberRow
         emoji?.scale = metrics.scale
         emoji?.frame = bounds
-        clipboard?.frame = bounds
+        history?.frame = bounds
         numberPad?.frame = bounds
         heightEditor?.frame = bounds
     }
@@ -92,7 +92,7 @@ final class KeyboardView: UIView {
 
     /// Shows the emoji panel in place of the bar and the keys.
     func showEmoji(_ panel: EmojiPanel) {
-        hideClipboard()
+        hideHistory()
         panel.panelWillShow()
         emoji = panel
         panel.fieldBand = metrics.emojiFieldBand
@@ -110,21 +110,21 @@ final class KeyboardView: UIView {
         updateKeysVisibility()
     }
 
-    var showsClipboard: Bool { clipboard != nil }
+    var showsHistory: Bool { history != nil }
 
-    /// Shows the clipboard history in place of the bar and the keys.
-    func showClipboard(_ panel: ClipboardPanel) {
+    /// Shows the history panel in place of the bar and the keys.
+    func showHistory(_ panel: HistoryPanel) {
         hideEmoji()
-        clipboard = panel
+        history = panel
         panel.frame = bounds
         insertSubview(panel, belowSubview: overlay)
         updateKeysVisibility()
     }
 
-    func hideClipboard() {
-        clipboard?.endActions()
-        clipboard?.removeFromSuperview()
-        clipboard = nil
+    func hideHistory() {
+        history?.endActions()
+        history?.removeFromSuperview()
+        history = nil
         updateKeysVisibility()
     }
 
@@ -149,7 +149,7 @@ final class KeyboardView: UIView {
     func showNumberPad(_ pad: NumberPadView) {
         guard numberPad == nil else { return }
         hideEmoji()
-        hideClipboard()
+        hideHistory()
         numberPad = pad
         pad.frame = bounds
         insertSubview(pad, belowSubview: overlay)
@@ -170,7 +170,7 @@ final class KeyboardView: UIView {
     func showHeightEditor(_ editor: KeyboardHeightEditor) {
         guard heightEditor == nil else { return }
         hideEmoji()
-        hideClipboard()
+        hideHistory()
         heightEditor = editor
         editor.metrics = metrics
         editor.heightSetting = metrics.heightSetting
@@ -186,7 +186,7 @@ final class KeyboardView: UIView {
     }
 
     private func updateKeysVisibility() {
-        let covered = emoji != nil || clipboard != nil || numberPad != nil
+        let covered = emoji != nil || history != nil || numberPad != nil
         let barCovered = covered || search != nil || heightEditor != nil
         bar.isHidden = barCovered
         dictationBar.isHidden = barCovered
