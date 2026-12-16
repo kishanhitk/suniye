@@ -540,6 +540,36 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(export.contains("You: "))
     }
 
+    func testTheReminderJoinsAndRecordsAndDuringARecordingStopsItFirst() async throws {
+        let sync = calendarEvent("Weekly product sync", in: 50, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        let review = calendarEvent("Design review", in: 55, link: "https://meet.google.com/abc-defg-hij", people: ["Lena Ortiz"])
+        let lunch = calendarEvent("Lunch", in: 40)
+        calendar.access = .granted
+        calendar.events = [sync, review, lunch]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let reminded = await waitUntil { coordinator.callCard == .reminder(sync, recording: nil) }
+
+        await coordinator.recordReminder(joins: true)
+        let first = try XCTUnwrap(coordinator.live?.record)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        calendar.change()
+        let remindedDuring = await waitUntil { coordinator.callCard == .reminder(review, recording: "Weekly product sync") }
+        await coordinator.recordReminder(joins: true)
+        let second = coordinator.live?.record
+        let firstFinished = await waitUntil { coordinator.record(first.id)?.status == .done }
+
+        XCTAssertTrue(reminded, "Lunch has no people and no call link, so it gets no reminder")
+        XCTAssertEqual(first.event?.id, sync.id)
+        XCTAssertTrue(remindedDuring, "the reminder during a recording names the recording it stops")
+        XCTAssertEqual(second?.event?.id, review.id)
+        XCTAssertNotEqual(second?.id, first.id)
+        XCTAssertTrue(firstFinished, "the stopped recording gets its transcript and summary")
+        XCTAssertEqual(openedLinks.map(\.host), ["us02web.zoom.us", "meet.google.com"])
+    }
+
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {
         let cases: [(status: MeetingStatus, keep: MeetingAudioRetention, endedDaysAgo: Double, kept: Bool)] = [
             (.done, .untilTranscript, 0, false),

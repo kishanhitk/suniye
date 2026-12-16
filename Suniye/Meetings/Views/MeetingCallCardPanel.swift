@@ -89,6 +89,8 @@ struct MeetingCallCardView: View {
                 started(app, cancelEndsAt: cancelEndsAt)
             case let .callEnded(app, silent, _, stopsAt):
                 ended(app, silent: silent, stopsAt: stopsAt)
+            case let .reminder(event, recording):
+                MeetingReminderCard(event: event, recording: recording, meetings: meetings, openSettings: openSettings)
             }
         }
         .padding(14)
@@ -176,6 +178,80 @@ struct MeetingCallCardView: View {
             .buttonBorderShape(.roundedRectangle)
         }
         .frame(width: 328, alignment: .leading)
+    }
+}
+
+/// "Weekly product sync", "Starts in 1 min · Zoom", and its buttons.
+private struct MeetingReminderCard: View {
+    let event: MeetingEvent
+    let recording: String?
+    let meetings: MeetingCoordinator
+    let openSettings: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                AppGlyph()
+                TimelineView(.periodic(from: .now, by: 15)) { context in
+                    Heading(title: event.title, detail: detail(at: context.date))
+                }
+                Spacer(minLength: 0)
+                if recording == nil {
+                    menu
+                }
+            }
+            HStack(spacing: 8) {
+                Button(recordTitle) {
+                    Task { await meetings.recordReminder(joins: true) }
+                }
+                .buttonStyle(.borderedProminent)
+                Button(recording == nil ? "Not Now" : "Keep Recording") { meetings.dismissReminder() }
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle)
+        }
+        .frame(width: 328, alignment: .leading)
+    }
+
+    private var menu: some View {
+        Menu {
+            if event.callLink != nil {
+                Button("Record Without Joining") {
+                    Task { await meetings.recordReminder(joins: false) }
+                }
+                Button("Join Without Recording") { meetings.joinReminder() }
+            }
+            Button("Don’t Remind for This Event") { meetings.stopReminding() }
+            Divider()
+            Button("Meeting Settings…", action: openSettings)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 16))
+                .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("More")
+    }
+
+    private var recordTitle: String {
+        switch (recording != nil, event.callLink != nil) {
+        case (false, true): return "Join and Record"
+        case (false, false): return "Record"
+        case (true, true): return "Stop, Join and Record"
+        case (true, false): return "Stop and Record"
+        }
+    }
+
+    /// "Starts in 1 min · Zoom", and during another recording ". This stops
+    /// the recording of Weekly product sync."
+    private func detail(at date: Date) -> String {
+        let minutes = Int((abs(event.start.timeIntervalSince(date)) / 60).rounded(.up))
+        let time = event.start > date ? "Starts in \(max(1, minutes)) min" : minutes == 0 ? "Starts now" : "Started \(minutes) min ago"
+        let line = [time, event.callLink?.service.name ?? event.location].compactMap { $0 }.joined(separator: " · ")
+        guard let recording else { return line }
+        return "\(line). This stops the recording of \(recording)."
     }
 }
 
