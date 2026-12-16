@@ -178,6 +178,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func selectionDidChange(_ textInput: (any UITextInput)?) {
         super.selectionDidChange(textInput)
+        engine.contextDidChange()
         dictation.textDidChange()
     }
 
