@@ -56,7 +56,7 @@ final class MeetingFlowTests: XCTestCase {
         engine = WordEngine(words: [0.3: longSentence, 0.5: "Them speaks here."])
         transcriptEngine = WordEngine(words: [0.3: longSentence, 0.5: "Them speaks here."])
         summaryModel = GatedSummaryModel()
-        hostedSummaryModel = GatedSummaryModel()
+        hostedSummaryModel = GatedSummaryModel(writesWholeSummary: true)
         clock = Date(timeIntervalSince1970: 1_800_000_000)
         microphone = FakeMicrophoneUsers()
         analytics = SpyAnalytics()
@@ -556,6 +556,66 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
     }
 
+    func testTypedNotesStayInTheSummaryWordForWordAndAnEditedLineBecomesTheUsers() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "We ship on **Friday** if QA passes.\n\n- Book the room", base: "", ended: true)
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let savedSummary = await coordinator.summary(of: id)
+        let savedSource = await coordinator.summarySource(of: id)
+        let summary = try XCTUnwrap(savedSummary)
+        let source = try XCTUnwrap(savedSource)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Decisions
+        - We ship on Friday if QA passes.
+        - Ship on Friday
+
+        ## Notes
+        - Book the room
+        """, "a typed line goes first in the section that the model picks, and a line that fits none goes under Notes")
+        XCTAssertEqual(summary.components(separatedBy: "\n").filter { source.isWritten($0) }, ["The team agreed to ship on Friday.", "- Ship on Friday"])
+
+        let edited = summary.replacingOccurrences(of: "- Ship on Friday\n", with: "- Ship on Friday at noon\n")
+        await coordinator.editSummary(id, markdown: edited)
+        let sourceAfterEdit = await coordinator.summarySource(of: id)
+
+        XCTAssertEqual(sourceAfterEdit, source)
+        XCTAssertFalse(source.isWritten("- Ship on Friday at noon"), "an edited line is the user's")
+    }
+
+    func testAHostedSummaryKeepsEveryTypedLineWordForWord() async throws {
+        await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.\n\n## Decisions\n- we ship on friday, if QA passes")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "We ship on Friday if QA passes.\nBook the room", base: "", ended: true)
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+        let savedSource = await coordinator.summarySource(of: id)
+        let source = try XCTUnwrap(savedSource)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, "## Overview\nShip on Friday.\n\n## Decisions\n- We ship on Friday if QA passes.\n\n## Notes\n- Book the room")
+        XCTAssertEqual(source.written, ["Ship on Friday."])
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.
@@ -729,14 +789,24 @@ private actor WordEngine: TranscriptionServiceProtocol {
 /// Answers each summary request by its kind; while closed, a request waits
 /// until it opens or its task is canceled.
 private actor GatedSummaryModel: MeetingSummaryModel {
+    nonisolated let writesWholeSummary: Bool
     private(set) var kinds: [MeetingSummaryRequest.Kind] = []
     private(set) var inputs: [String] = []
     private(set) var waiting = false
     private var isOpen = true
     private var failure: MeetingSummaryFailure?
+    private var summaryAnswer = "Release plan\n## Overview\nShip on Friday."
+
+    init(writesWholeSummary: Bool = false) {
+        self.writesWholeSummary = writesWholeSummary
+    }
 
     func fail(with failure: MeetingSummaryFailure) {
         self.failure = failure
+    }
+
+    func answerSummary(with answer: String) {
+        summaryAnswer = answer
     }
 
     func close() {
@@ -767,12 +837,14 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             throw MeetingSummaryError.failed(failure)
         }
         switch request.kind {
-        case .part, .userNotes:
+        case .userNotes:
+            return request.input.contains("\nDone:") ? "Done: 1" : "Decisions: [1]"
+        case .part:
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
             return "Title: Release plan\nThe team agreed to ship on Friday."
         case .summary, .join:
-            return "Release plan\n## Overview\nShip on Friday."
+            return summaryAnswer
         }
     }
 }

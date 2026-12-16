@@ -7,12 +7,14 @@ struct MeetingSummaryTab: View {
     let actions: MeetingActions
     let record: MeetingRecord
     let summary: String?
+    /// Which lines the model wrote: they show lighter than the user's lines.
+    var source: MeetingSummarySource?
     var isEditable = false
     var edited: (_ markdown: String, _ ended: Bool) -> Void = { _, _ in }
 
     var body: some View {
         if record.status == .done, let summary {
-            MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable) { markdown, ended, _ in
+            MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks) { markdown, ended, _ in
                 edited(markdown, ended)
             }
         } else {
@@ -24,6 +26,10 @@ struct MeetingSummaryTab: View {
                 .padding(.vertical, 4)
             }
         }
+    }
+
+    private var marks: MarkdownLineMarks? {
+        source.map { source in MarkdownLineMarks { source.isWritten($0) } }
     }
 
     @ViewBuilder

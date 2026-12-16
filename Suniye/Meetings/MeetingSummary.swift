@@ -119,9 +119,18 @@ struct MeetingSummaryInput: Sendable {
 
     init(segments: [MeetingSegment], notes: String, template: MeetingTemplate, speakerLabels: Bool) {
         self.segments = segments
-        self.notes = MarkdownPlainText.lines(of: notes, headings: true).joined(separator: "\n")
+        self.notes = Self.plainNotes(notes)
         self.template = template
         self.speakerLabels = speakerLabels
+    }
+
+    static func plainNotes(_ markdown: String) -> String {
+        MarkdownPlainText.lines(of: markdown, headings: true).joined(separator: "\n")
+    }
+
+    /// Each line of the notes, as the summary keeps it.
+    var noteLines: [String] {
+        notes.isEmpty ? [] : notes.components(separatedBy: "\n")
     }
 }
 
@@ -268,9 +277,9 @@ actor MeetingSummaryWriter {
 
     // MARK: - By section
 
-    /// Nil when the template leaves too little room for a part, or when the
-    /// notes hold no item: the model then writes the summary from the
-    /// transcript.
+    /// Nil when the template leaves too little room for a part, or when
+    /// neither the notes nor the transcript give an item: the model then
+    /// writes the summary from the transcript.
     private func writeBySection(_ input: MeetingSummaryInput, layout: MeetingSummaryLayout) async throws -> MeetingSummary? {
         let context = await model.contextTokens()
         let empty = MeetingSummaryPrompt.items(transcript: "", number: 1, of: 1, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
@@ -278,29 +287,31 @@ actor MeetingSummaryWriter {
         guard room >= Self.minimumPartTokens else { return nil }
         let parts = await split(input, room: room)
 
-        // The user's items come first in each section, so a repeat of one of
+        // The user's lines come first in each section, so a repeat of one of
         // them from the transcript goes.
-        var found: [[String: [String]]] = []
-        let notes = input.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !notes.isEmpty {
-            let empty = MeetingSummaryPrompt.items(notes: "", template: input.template, sections: layout.lists)
-            let noteRoom = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (await tokens(in: empty.text))
-            for piece in await split(notes: notes, room: noteRoom) {
-                let request = MeetingSummaryPrompt.items(notes: piece, template: input.template, sections: layout.lists)
-                found.append(MeetingSummaryItems.parse(try await run(request), sections: layout.lists))
-            }
-        }
+        let notes = try await sort(input.noteLines, template: input.template, sections: layout.lists, context: context)
+        var found = [notes.sorted]
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
             let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
             found.append(MeetingSummaryItems.parse(try await run(request), sections: layout.lists))
         }
-        let items = MeetingSummaryItems.join(found, sections: layout.lists)
+        var items = MeetingSummaryItems.join(found, sections: layout.lists)
         guard items.values.contains(where: { !$0.isEmpty }) else { return nil }
 
-        let overview = try await overview(of: items, input: input, layout: layout, context: context)
+        // A line of the notes that fits no section stays, under "Notes".
+        var sections = layout.sections
+        if !notes.unsorted.isEmpty {
+            let name = layout.lists.first { $0.lowercased() == MeetingSummaryLayout.notesSection.lowercased() } ?? MeetingSummaryLayout.notesSection
+            if !sections.contains(name) {
+                sections.append(name)
+            }
+            items[name] = notes.unsorted + (items[name] ?? [])
+        }
+        let lists = sections.filter { $0 != layout.paragraph }
+        let overview = try await overview(of: items, sections: lists, input: input, paragraph: layout.paragraph, context: context)
         var blocks: [String] = []
-        for section in layout.sections {
+        for section in sections {
             if section == layout.paragraph {
                 if !overview.paragraph.isEmpty {
                     blocks.append("## \(section)\n\(overview.paragraph)")
@@ -312,22 +323,55 @@ actor MeetingSummaryWriter {
         return MeetingSummary(title: overview.title, body: blocks.joined(separator: "\n\n"), parts: parts.count)
     }
 
+    /// The sections that the model gives the lines of the notes, each line
+    /// word for word and in the order of the notes, and the lines that it
+    /// puts under no section.
+    private func sort(_ lines: [String], template: MeetingTemplate, sections: [String], context: Int) async throws -> (sorted: [String: [String]], unsorted: [String]) {
+        guard !lines.isEmpty else { return ([:], []) }
+        let empty = MeetingSummaryPrompt.items(notes: [], from: 1, template: template, sections: sections)
+        let room = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (await tokens(in: empty.text))
+        var placed: [Int: String] = [:]
+        var first = 0
+        for piece in await split(notes: lines, room: room) {
+            let request = MeetingSummaryPrompt.items(notes: piece, from: first + 1, template: template, sections: sections)
+            let answer = MeetingSummaryItems.parse(try await run(request), sections: sections)
+            let numbers = first + 1 ... first + piece.count
+            for section in sections {
+                for number in (answer[section] ?? []).compactMap(MeetingSummaryItems.lineNumber) where numbers.contains(number) && placed[number - 1] == nil {
+                    placed[number - 1] = section
+                }
+            }
+            first += piece.count
+        }
+        var sorted: [String: [String]] = [:]
+        var unsorted: [String] = []
+        for (index, line) in lines.enumerated() {
+            if let section = placed[index] {
+                sorted[section, default: []].append(line)
+            } else {
+                unsorted.append(line)
+            }
+        }
+        return (sorted, unsorted)
+    }
+
     /// The title, and the paragraph when the template has one, from the
     /// joined items. When they do not all fit, each section gives its first
     /// items; when one item of each section does not fit either, the summary
     /// has no title and no paragraph.
     private func overview(
         of items: [String: [String]],
+        sections: [String],
         input: MeetingSummaryInput,
-        layout: MeetingSummaryLayout,
+        paragraph: String?,
         context: Int
     ) async throws -> (title: String?, paragraph: String) {
         let room = budget(context: context, output: Self.overviewOutputTokens)
         var shown = items
-        var request = MeetingSummaryPrompt.overview(items: shown, sections: layout.lists, template: input.template, paragraph: layout.paragraph)
+        var request = MeetingSummaryPrompt.overview(items: shown, sections: sections, template: input.template, paragraph: paragraph)
         while await tokens(in: request.text) > room, let longest = shown.values.map(\.count).max(), longest > 1 {
             shown = shown.mapValues { Array($0.prefix(max(1, $0.count / 2))) }
-            request = MeetingSummaryPrompt.overview(items: shown, sections: layout.lists, template: input.template, paragraph: layout.paragraph)
+            request = MeetingSummaryPrompt.overview(items: shown, sections: sections, template: input.template, paragraph: paragraph)
         }
         guard await tokens(in: request.text) <= room else { return (nil, "") }
         return MeetingSummaryText.overview(try await run(request))
@@ -375,7 +419,7 @@ actor MeetingSummaryWriter {
         guard !parsed.body.isEmpty else {
             throw MeetingSummaryError.failed(.empty)
         }
-        return MeetingSummary(title: parsed.title, body: parsed.body, parts: parts)
+        return MeetingSummary(title: parsed.title, body: MeetingSummaryText.keeping(input.noteLines, in: parsed.body), parts: parts)
     }
 
     private func notesOnParts(_ input: MeetingSummaryInput, context: Int) async throws -> [String] {
@@ -424,12 +468,13 @@ actor MeetingSummaryWriter {
         return Self.pack(segments, room: room) { Double($0.text.count + labelCost) * tokensPerCharacter }
     }
 
-    /// Cuts the user's notes at line ends into pieces of at most `room`
+    /// Cuts the lines of the user's notes into pieces of at most `room`
     /// tokens.
-    private func split(notes: String, room: Int) async -> [String] {
-        let tokensPerCharacter = Double(await tokens(in: notes)) / Double(max(1, notes.count))
-        return Self.pack(notes.components(separatedBy: .newlines), room: room) { Double($0.count + 1) * tokensPerCharacter }
-            .map { $0.joined(separator: "\n") }
+    private func split(notes lines: [String], room: Int) async -> [[String]] {
+        let text = lines.joined(separator: "\n")
+        let tokensPerCharacter = Double(await tokens(in: text)) / Double(max(1, text.count))
+        // A line costs its text, its number in brackets and a line break.
+        return Self.pack(lines, room: room) { Double($0.count + 7) * tokensPerCharacter }
     }
 
     /// Fills each group up to `room`, in order; an element that is larger
@@ -599,23 +644,28 @@ enum MeetingSummaryPrompt {
         )
     }
 
-    /// The items of the user's notes under the template's list sections.
-    static func items(notes: String, template: MeetingTemplate, sections: [String]) -> MeetingSummaryRequest {
-        MeetingSummaryRequest(
+    /// The template's list sections of the lines of the user's notes, by
+    /// their numbers: code puts each line in the summary word for word.
+    /// `first` is the number of the first line.
+    static func items(notes lines: [String], from first: Int, template: MeetingTemplate, sections: [String]) -> MeetingSummaryRequest {
+        let numbered = lines.enumerated().map { "[\(first + $0.offset)] \($0.element)" }.joined(separator: "\n")
+        let rules = [
+            "- After each label, write the numbers of the notes lines that belong there, separated by \"; \". Write \"none\" when there is none.",
+            "- Put each notes line under one label at most. Leave out a line that fits no label.",
+            labelRule,
+            onlyLinesRule,
+        ] + sections.compactMap { sectionRules[$0] }
+        return MeetingSummaryRequest(
             kind: .userNotes,
-            instructions: "You sort the notes that a user took in a meeting.",
+            instructions: "You sort the lines of the notes that a user took in a meeting.",
             input: """
-            \(notesBlock(notes))
+            \(notesBlock(numbered))
 
-            \(templateGuide(template))Fill in these lines from the notes:
+            \(templateGuide(template))Fill in these lines with the numbers of the notes lines:
             \(labels(sections))
 
             Rules:
-            \(noteItemRule)
-            \(labelRule)
-            \(onlyLinesRule)
-            - Keep the user's words.
-            - Write in the language of the notes.
+            \(rules.joined(separator: "\n"))
             """
         )
     }
@@ -690,6 +740,7 @@ enum MeetingSummaryPrompt {
         - Leave out a section that has nothing to put in it.
         - Use only facts from the meeting. Do not guess.
         \(speakerRule(speakerLabels))
+        - Copy each line of the notes word for word, as one list line, into the section where it fits. Do not write it again in other words.
         - When the user's notes and the meeting disagree, follow the notes.
         - Write in the language of the meeting.
         """
@@ -733,6 +784,8 @@ struct MeetingSummaryLayout: Equatable, Sendable {
     let paragraph: String?
 
     static let paragraphNames = ["overview", "summary"]
+    /// The section of the lines of the notes that fit no other section.
+    static let notesSection = "Notes"
 
     var lists: [String] {
         sections.filter { $0 != paragraph }
@@ -794,6 +847,16 @@ enum MeetingSummaryItems {
         return joined
     }
 
+    /// The number of a notes line in an item such as "3", "[3]", "#3" or
+    /// "line 3"; nil for other text.
+    static func lineNumber(_ item: String) -> Int? {
+        let lead = item.prefix { !$0.isNumber }
+        let digits = item.dropFirst(lead.count).prefix { $0.isNumber }
+        let label = lead.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[#( "))
+        guard !digits.isEmpty, label.isEmpty || label == "line" else { return nil }
+        return Int(digits)
+    }
+
     /// The text of a "- ", "* ", "• ", "1. " or "1) " line.
     private static func listItem(_ line: String) -> String? {
         for marker in ["- ", "* ", "• "] where line.hasPrefix(marker) {
@@ -848,6 +911,32 @@ enum MeetingSummaryText {
             lines.removeFirst()
         }
         return (title, sections(lines.map(normalize)))
+    }
+
+    /// `body` with each line of the notes in it word for word. A line of the
+    /// body with the words of a notes line becomes that line; the notes
+    /// lines that no line of the body holds go to the end of the "Notes"
+    /// section.
+    static func keeping(_ notes: [String], in body: String) -> String {
+        guard !notes.isEmpty else { return body }
+        var open = notes.map { (line: $0, words: MeetingTranscript.words(in: $0)) }
+        var lines = body.components(separatedBy: "\n")
+        for index in lines.indices {
+            guard let text = MeetingSummarySource.line(lines[index]), lines[index].hasSuffix(text) else { continue }
+            let words = MeetingTranscript.words(in: text)
+            guard !words.isEmpty, let match = open.firstIndex(where: { $0.words == words }) else { continue }
+            lines[index] = String(lines[index].dropLast(text.count)) + open.remove(at: match).line
+        }
+        guard !open.isEmpty else { return lines.joined(separator: "\n") }
+        let added = open.map { "- \($0.line)" }
+        let heading = "## \(MeetingSummaryLayout.notesSection)".lowercased()
+        if let start = lines.firstIndex(where: { $0.lowercased() == heading }) {
+            let end = lines[(start + 1)...].firstIndex { $0.hasPrefix("## ") } ?? lines.endIndex
+            let last = lines[start ..< end].lastIndex { !$0.isEmpty } ?? start
+            lines.insert(contentsOf: added, at: last + 1)
+            return lines.joined(separator: "\n")
+        }
+        return lines.joined(separator: "\n") + "\n\n" + (["## \(MeetingSummaryLayout.notesSection)"] + added).joined(separator: "\n")
     }
 
     /// The title line and the first paragraph of an overview answer: a model

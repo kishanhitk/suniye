@@ -28,6 +28,8 @@ struct MeetingPage: View {
     @State private var actions = MeetingActions()
     @State private var segments: [MeetingSegment] = []
     @State private var summary: String?
+    /// Nil for a summary that an older build wrote.
+    @State private var summarySource: MeetingSummarySource?
     /// The page holds the notes draft from its first read until it goes away.
     @State private var holdsNotes = false
     @State private var notesUnreadable = false
@@ -96,6 +98,7 @@ struct MeetingPage: View {
             .task(id: record.status) {
                 segments = await meetings.transcript(of: id)
                 summary = await meetings.summary(of: id)
+                summarySource = await meetings.summarySource(of: id)
             }
             .task(id: meetings.transcriptPasses[id]?.kind == .again) {
                 segments = await meetings.transcript(of: id)
@@ -292,6 +295,7 @@ struct MeetingPage: View {
                 actions: actions,
                 record: record,
                 summary: summary,
+                source: summarySource,
                 isEditable: canEditText(record) && record.status == .done
             ) { markdown, ended in
                 editSummary(markdown, ended: ended)

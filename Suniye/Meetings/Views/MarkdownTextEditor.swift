@@ -18,6 +18,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
     var isEditable = false
     /// Puts the caret in the text when the editor opens.
     var focusesOnOpen = false
+    var marks: MarkdownLineMarks?
     var edited: Edited = { _, _, _ in }
 
     func makeNSView(context: Context) -> Host {
@@ -33,6 +34,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
         host.editorTextView?.isEditable = isEditable
         host.model.documentID = documentID
         host.model.load(markdown)
+        host.marks = marks
     }
 
     /// The text that the editor shows and what the page last gave it.
@@ -93,11 +95,16 @@ struct MarkdownTextEditor: NSViewRepresentable {
     /// show.
     final class Host: NSView {
         let model: Model
+        var marks: MarkdownLineMarks? {
+            didSet { markLater() }
+        }
         private var focusesOnOpen: Bool
         private let hosting: NSHostingView<EditorView>
         private weak var textView: NSTextView?
         private var undoObservers: [NSObjectProtocol] = []
+        private var changeObserver: NSObjectProtocol?
         private var heightObservation: NSKeyValueObservation?
+        private var markScheduled = false
 
         init(model: Model, focusesOnOpen: Bool = false) {
             self.model = model
@@ -121,6 +128,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
 
         deinit {
             undoObservers.forEach(NotificationCenter.default.removeObserver)
+            changeObserver.map(NotificationCenter.default.removeObserver)
         }
 
         /// Leaves the caret where the user put it: a text that another field
@@ -153,6 +161,10 @@ struct MarkdownTextEditor: NSViewRepresentable {
             heightObservation = found.textLayoutManager?.observe(\.usageBoundsForTextContainer, options: .initial) { [weak found] _, _ in
                 DispatchQueue.main.async { found?.needsLayout = true }
             }
+            changeObserver = NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: found, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.markLater() }
+            }
+            markLater()
             guard let undoManager = found.undoManager else { return }
             for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
                 // Queued behind the engine's own binding update for the text
@@ -164,6 +176,50 @@ struct MarkdownTextEditor: NSViewRepresentable {
                     }
                 })
             }
+        }
+
+        /// Marks the lines after the engine has shown the text and styled
+        /// it, once for a burst of changes.
+        private func markLater() {
+            guard !markScheduled else { return }
+            markScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                markScheduled = false
+                markLines()
+            }
+        }
+
+        /// A rendering attribute colors a line without a change to the text,
+        /// so the Markdown, the undo history and the engine's styling stay
+        /// as they are. Each pass sets every line again, because an edit
+        /// moves the lines. Writing Tools color the text that they hide with
+        /// the same attribute, so no pass runs while they are active.
+        private func markLines() {
+            guard let textView, let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager else { return }
+            if #available(macOS 15.0, *), textView.isWritingToolsActive {
+                return
+            }
+            layoutManager.removeRenderingAttribute(.foregroundColor, for: content.documentRange)
+            if let marks {
+                let string = textView.string as NSString
+                string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: .byParagraphs) { line, range, _, _ in
+                    guard let line, marks.isLight(line),
+                          let start = content.location(content.documentRange.location, offsetBy: range.location),
+                          let end = content.location(start, offsetBy: range.length),
+                          let textRange = NSTextRange(location: start, end: end)
+                    else { return }
+                    layoutManager.addRenderingAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, for: textRange)
+                }
+            }
+            Self.redraw(textView)
+        }
+
+        /// TextKit 2 draws the lines in views of their own, and a change of a
+        /// rendering attribute redraws only the text view.
+        private static func redraw(_ view: NSView) {
+            view.needsDisplay = true
+            view.subviews.forEach(redraw)
         }
 
         private static func firstTextView(in view: NSView) -> NSTextView? {
@@ -209,4 +265,10 @@ struct MarkdownTextEditor: NSViewRepresentable {
         configuration.theme = MarkdownEditorTheme(headingMarker: .tertiaryLabelColor)
         return configuration
     }
+}
+
+/// Marks on the lines of a Markdown editor. The Markdown does not change.
+struct MarkdownLineMarks {
+    /// The line, as Markdown, shows lighter.
+    var isLight: (String) -> Bool
 }

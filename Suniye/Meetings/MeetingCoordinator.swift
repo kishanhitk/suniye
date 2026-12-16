@@ -448,6 +448,10 @@ final class MeetingCoordinator {
         await store.summary(of: id)
     }
 
+    func summarySource(of id: UUID) async -> MeetingSummarySource? {
+        await store.summarySource(of: id)
+    }
+
     /// nil when the notes cannot be read.
     func notes(of id: UUID) async -> String? {
         await store.notes(of: id)
