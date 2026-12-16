@@ -48,6 +48,7 @@ final class Transcription {
     /// failed.
     private(set) var fallback: String?
     private var decode: Task<String?, any Error>?
+    private var hearing: Task<Heard?, Never>?
     /// A memory warning took Nano away from this dictation.
     private var memoryWarned = false
     private var isCancelled = false
@@ -111,11 +112,22 @@ final class Transcription {
     }
 
     /// What the speech models heard in all of the microphone's samples, or nil when Apple Speech
-    /// did not start or the speech models failed. On the Nano path, Apple Speech's fast analyzer finishes first. Its
-    /// text is the fallback, and a dictation in which it heard no words is not decoded: Cohere
-    /// writes text for some room noise. Free memory can change while the fast analyzer finishes,
-    /// so Nano admits the decode again.
+    /// did not start or the speech models failed. The speech models run once, and each call gets
+    /// their answer.
     func text() async -> Heard? {
+        if let hearing {
+            return await hearing.value
+        }
+        let hearing = Task { await hear() }
+        self.hearing = hearing
+        return await hearing.value
+    }
+
+    /// On the Nano path, Apple Speech's fast analyzer finishes first. Its text is the fallback, and
+    /// a dictation in which it heard no words is not decoded: Cohere writes text for some room
+    /// noise. Free memory can change while the fast analyzer finishes, so Nano admits the decode
+    /// again.
+    private func hear() async -> Heard? {
         guard let session = await speechStart?.value, !isCancelled else { return nil }
         if let reason = appleReason() {
             do {
