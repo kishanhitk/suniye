@@ -119,7 +119,13 @@ final class EmojiQuery: TextTarget {
 
 /// The emoji search's words: it suggests and corrects none.
 final class NoWords: Lexicon {
+    var personalizes = false
     func autocorrection(for word: String) -> String? { nil }
-    func completions(for prefix: String, limit: Int) -> [String] { [] }
-    func learn(_ word: String) {}
+    func completions(for prefix: String, after previous: String?, limit: Int) -> [String] { [] }
+    func nextWords(after previous: String, limit: Int) -> [String] { [] }
+    func hasLearned(_ word: String) -> Bool { false }
+    func keep(_ word: String, after previous: String?, caseKnown: Bool) {}
+    func use(_ word: String, after previous: String?, caseKnown: Bool) {}
+    func remove(_ word: String) {}
+    func removeNextWord(_ word: String, after previous: String) {}
 }

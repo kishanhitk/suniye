@@ -12,6 +12,10 @@ public struct TypingSettings: Equatable, Sendable {
     public var periodShortcut: Bool
     /// Words in the suggestion bar. Off, the bar shows only an autocorrection and its undo.
     public var predictiveText: Bool
+    /// The keyboard learns the user's words and word pairs, and uses them.
+    public var personalizedSuggestions: Bool
+    /// The delete key right after an autocorrection puts the typed word back.
+    public var deleteUndoesCorrection: Bool
 
     public init(
         autoCapitalization: Bool = true,
@@ -19,7 +23,9 @@ public struct TypingSettings: Equatable, Sendable {
         enablesCapsLock: Bool = true,
         smartPunctuation: Bool = true,
         periodShortcut: Bool = true,
-        predictiveText: Bool = true
+        predictiveText: Bool = true,
+        personalizedSuggestions: Bool = true,
+        deleteUndoesCorrection: Bool = true
     ) {
         self.autoCapitalization = autoCapitalization
         self.autoCorrection = autoCorrection
@@ -27,5 +33,7 @@ public struct TypingSettings: Equatable, Sendable {
         self.smartPunctuation = smartPunctuation
         self.periodShortcut = periodShortcut
         self.predictiveText = predictiveText
+        self.personalizedSuggestions = personalizedSuggestions
+        self.deleteUndoesCorrection = deleteUndoesCorrection
     }
 }
