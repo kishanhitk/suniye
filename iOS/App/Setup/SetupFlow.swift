@@ -10,17 +10,29 @@ struct SetupFlow: View {
     let dictation: AppDictation
     let finish: () -> Void
 
-    private enum Step {
+    private enum Step: String {
         case welcome
         case speak
         case addKeyboard
         case tryKeyboard
         case more
+
+        var name: OnboardingStepName {
+            switch self {
+            case .welcome: .welcome
+            case .speak: .speak
+            case .addKeyboard: .addKeyboard
+            case .tryKeyboard: .tryKeyboard
+            case .more: .more
+            }
+        }
     }
 
-    @State private var step = Step.welcome
+    /// Kept across launches: iOS ends the app when the user changes its Microphone setting, and
+    /// can end it while the user adds the keyboard.
+    @AppStorage("setupStep") private var step = Step.welcome
     /// Settings opened from the keyboard step. The next return to the app goes on to the practice field.
-    @State private var inSettings = false
+    @AppStorage("setupInSettings") private var inSettings = false
     @State private var shownAt = ContinuousClock.now
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -58,28 +70,33 @@ struct SetupFlow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.background)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, inSettings, step == .addKeyboard {
-                inSettings = false
-                go(to: .tryKeyboard)
+            if phase == .active {
+                returnFromSettings()
             }
         }
-        .onAppear { track(.welcome) }
+        .onAppear {
+            // iOS ended the app while the user was in Settings for the keyboard.
+            if inSettings, step == .addKeyboard {
+                inSettings = false
+                step = .tryKeyboard
+            }
+            track(step.name, resumed: step == .welcome ? nil : true)
+        }
+    }
+
+    private func returnFromSettings() {
+        guard inSettings, step == .addKeyboard else { return }
+        inSettings = false
+        go(to: .tryKeyboard)
     }
 
     private func go(to next: Step) {
         withAnimation(.smooth(duration: 0.35)) { step = next }
-        let name: OnboardingStepName = switch next {
-        case .welcome: .welcome
-        case .speak: .speak
-        case .addKeyboard: .addKeyboard
-        case .tryKeyboard: .tryKeyboard
-        case .more: .more
-        }
-        track(name)
+        track(next.name)
     }
 
-    private func track(_ step: OnboardingStepName) {
-        analytics.track(.onboardingStep(step: step, granted: nil, resumed: nil, elapsedMs: (ContinuousClock.now - shownAt).milliseconds))
+    private func track(_ step: OnboardingStepName, resumed: Bool? = nil) {
+        analytics.track(.onboardingStep(step: step, granted: nil, resumed: resumed, elapsedMs: (ContinuousClock.now - shownAt).milliseconds))
     }
 
     private func openSettings() {
