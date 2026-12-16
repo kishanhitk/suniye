@@ -725,7 +725,7 @@ final class MeetingCoordinator {
         }
         live = nil
         if reason.startsWaitingCalls {
-            detector.sendWaitingCalls()
+            detector.sendWaitingCall()
         }
         AppLogger.shared.log(.info, "meeting stopped id=\(session.id.uuidString) reason=\(reason.rawValue)")
         trackEnd(of: session, atWallSeconds: end, reason: reason)
@@ -956,7 +956,9 @@ final class MeetingCoordinator {
         }
     }
 
+    /// Calls that start in one read start one recording.
     private func startAutomatically(_ app: MeetingCallApp) async {
+        guard live == nil, !isStarting else { return }
         await startForCall(app, source: .automatic)
         guard live != nil else { return }
         let window = environment.callCardDurations.cancel

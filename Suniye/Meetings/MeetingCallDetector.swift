@@ -64,9 +64,9 @@ final class MeetingCallDetector {
         watch.recordingStopped()
     }
 
-    /// After a recording stopped: the calls that waited for the stop.
-    func sendWaitingCalls() {
-        send(watch.waitingCallsStarted())
+    /// After a recording stopped: the call that waited for the stop.
+    func sendWaitingCall() {
+        send(watch.waitingCallStarted())
     }
 
     func keepRecording() {

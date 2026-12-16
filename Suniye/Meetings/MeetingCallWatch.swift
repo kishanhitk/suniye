@@ -171,13 +171,13 @@ struct MeetingCallWatch {
         followedCallEnded = false
     }
 
-    /// The calls that waited for the recording to stop and go on, oldest
-    /// first. Call it after `recordingStopped()`.
-    mutating func waitingCallsStarted() -> [Event] {
+    /// The newest call that waited for the recording to stop and goes on,
+    /// as Keep Recording picks it. Call it after `recordingStopped()`.
+    mutating func waitingCallStarted() -> [Event] {
         guard !isRecording else { return [] }
-        let waiting = holders.values.filter(\.waits).sorted { $0.since < $1.since }
+        let newest = holders.values.filter(\.waits).max { $0.since < $1.since }
         stopWaiting()
-        return waiting.map { .callStarted($0.app, confirmed: $0.confirmed) }
+        return newest.map { [.callStarted($0.app, confirmed: $0.confirmed)] } ?? []
     }
 
     /// Keep Recording after the followed call ended: the recording follows

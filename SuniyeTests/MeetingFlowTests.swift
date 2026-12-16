@@ -608,18 +608,20 @@ final class MeetingFlowTests: XCTestCase {
         let first = try XCTUnwrap(coordinator.live?.id)
 
         hold([], after: 1)
+        hold(holding(faceTime), after: 1)
         hold(holding(faceTime, teams), after: 1)
         hold(holding(faceTime, teams), after: 2)
-        hold(holding(faceTime), after: 1)
         let cardWhileRecording = coordinator.callCard
         await coordinator.stopEndedCall()
         let started = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
+        try await Task.sleep(for: .milliseconds(100))
 
         guard case .callEnded(zoom, silent: false, _, _) = cardWhileRecording else {
             return XCTFail("the call-ended card stays while the new call waits, not \(String(describing: cardWhileRecording))")
         }
         XCTAssertTrue(started, "the new call records on its own after the first recording stops")
-        XCTAssertEqual(coordinator.live?.record.callAppBundleID, faceTime.bundleID)
+        XCTAssertEqual(coordinator.live?.record.callAppBundleID, teams.bundleID, "of two calls that waited, the newest records")
+        XCTAssertEqual(host.startErrors, [])
         XCTAssertEqual(coordinator.record(first)?.callAppBundleID, zoom.bundleID)
         await coordinator.stop()
     }
@@ -871,7 +873,11 @@ private final class FakeHost: MeetingHost {
 
     func meetingSummaryAskedAgain() async {}
 
-    func meetingCouldNotStart(_ error: Error) {}
+    private(set) var startErrors: [String] = []
+
+    func meetingCouldNotStart(_ error: Error) {
+        startErrors.append(error.localizedDescription)
+    }
 }
 
 /// Hears speech in audio that peaks at 0.25 or more.
