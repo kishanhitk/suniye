@@ -179,20 +179,9 @@ struct MeetingRegenerateMenu: View {
     var body: some View {
         Menu {
             Section("Regenerate With") {
+                choice(MeetingTemplate.automaticID, name: MeetingTemplate.automaticName)
                 ForEach(templates) { template in
-                    let isCurrent = template.id == record.summaryTemplateID
-                    Button {
-                        // Another template also becomes the default, unless
-                        // the default is Automatic; the current one leaves
-                        // the default as it is.
-                        regenerate(templateID: isCurrent ? nil : template.id, templateName: template.name)
-                    } label: {
-                        if isCurrent {
-                            Label(template.name, systemImage: "checkmark")
-                        } else {
-                            Text(template.name)
-                        }
-                    }
+                    choice(template.id, name: template.name)
                 }
             }
             Divider()
@@ -209,6 +198,21 @@ struct MeetingRegenerateMenu: View {
         .accessibilityLabel("Regenerate Summary")
         .task(id: actions.editingTemplates) {
             templates = await meetings.templates.templates()
+        }
+    }
+
+    /// Another template also becomes the default, unless the default is
+    /// Automatic; the current one leaves the default as it is.
+    private func choice(_ id: String, name: String) -> some View {
+        let isCurrent = id == record.templateID
+        return Button {
+            regenerate(templateID: isCurrent ? nil : id, templateName: name)
+        } label: {
+            if isCurrent {
+                Label(name, systemImage: "checkmark")
+            } else {
+                Text(name)
+            }
         }
     }
 
