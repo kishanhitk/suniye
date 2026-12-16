@@ -542,6 +542,33 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(event("meeting_ended")?["reason"], .label("no_speech"))
     }
 
+    func testAFewWordsCardAsksAfterTheTranscriptUnlessTheMeetingHasNotes() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let withNotes = try XCTUnwrap(coordinator.live?.id)
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        try await store.saveNotes("Ask legal.", for: withNotes)
+        await coordinator.stop()
+        let cardWithNotes = coordinator.callCard
+
+        try await coordinator.startMeeting(source: .manual)
+        let fewWords = try XCTUnwrap(coordinator.live?.id)
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        clock += 120
+        await coordinator.stop()
+        let asked = await waitUntil { coordinator.callCard != nil }
+        let card = coordinator.callCard
+        try await coordinator.deleteMeetingWithFewWords(fewWords)
+
+        XCTAssertNil(cardWithNotes, "notes make a meeting worth keeping")
+        XCTAssertTrue(asked)
+        XCTAssertEqual(card, .fewWords(meetingID: fewWords, title: "Meeting", recorded: 120), "3 words: \"Them speaks here.\"")
+        XCTAssertNil(coordinator.record(fewWords))
+        XCTAssertNil(coordinator.callCard)
+        XCTAssertEqual(cardAnswers, ["few_words delete_meeting"])
+    }
+
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {
         let cases: [(status: MeetingStatus, keep: MeetingAudioRetention, endedDaysAgo: Double, kept: Bool)] = [
             (.done, .untilTranscript, 0, false),

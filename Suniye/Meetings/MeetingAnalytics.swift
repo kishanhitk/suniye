@@ -26,6 +26,8 @@ extension MeetingCallCard {
             return .callEnded
         case .noSpeech:
             return .noSpeech
+        case .fewWords:
+            return .fewWords
         }
     }
 }

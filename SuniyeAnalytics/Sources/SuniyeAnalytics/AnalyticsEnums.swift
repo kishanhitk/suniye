@@ -361,6 +361,7 @@ public enum MeetingCallCardKind: String, Sendable, CaseIterable {
     case started
     case callEnded = "call_ended"
     case noSpeech = "no_speech"
+    case fewWords = "few_words"
 }
 
 /// How a call card closed. `timeout`: it closed by itself; on the call-ended
@@ -375,4 +376,6 @@ public enum MeetingCallCardAction: String, Sendable, CaseIterable {
     case cancel
     case stopNow = "stop_now"
     case keepRecording = "keep_recording"
+    case keepMeeting = "keep_meeting"
+    case deleteMeeting = "delete_meeting"
 }

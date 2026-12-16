@@ -71,6 +71,8 @@ Call detection reads the Core Audio process list. It reads nothing while no inpu
 - A full disk.
 - **Quit Suniye** asks first: "Quitting stops the recording. Finish the transcript when you open Suniye again." A logout, restart or shutdown stops and saves with no question.
 
+After the stop, when the final transcript has fewer than 20 words and the meeting has no notes, a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Delete Meeting…**. **Delete Meeting…** asks first, with the question of the meeting page. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
+
 After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Delete**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
 ## Transcript

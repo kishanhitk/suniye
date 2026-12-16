@@ -91,6 +91,8 @@ struct MeetingCallCardView: View {
                 ended(app, silent: silent, stopsAt: stopsAt)
             case let .noSpeech(after, stopsAt):
                 noSpeech(after: after, stopsAt: stopsAt)
+            case let .fewWords(meetingID, title, recorded):
+                fewWords(meetingID: meetingID, title: title, recorded: recorded)
             }
         }
         .padding(14)
@@ -195,6 +197,41 @@ struct MeetingCallCardView: View {
             .buttonBorderShape(.roundedRectangle)
         }
         .frame(width: 328, alignment: .leading)
+    }
+
+    private func fewWords(meetingID: UUID, title: String, recorded: TimeInterval) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                AppGlyph()
+                Heading(title: "Only a few words were recorded", detail: "\(title) · \(MeetingDurationText.text(recorded))")
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button("Keep Meeting") { meetings.keepMeetingWithFewWords() }
+                    .buttonStyle(.borderedProminent)
+                Button("Delete Meeting…") { confirmDelete(meetingID, title: title) }
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle)
+        }
+        .frame(width: 328, alignment: .leading)
+    }
+
+    /// The card takes no focus, so the question is an alert of the app.
+    private func confirmDelete(_ id: UUID, title: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        guard MeetingActions.deleteAlert(title: title).runModal() == .alertFirstButtonReturn else { return }
+        Task {
+            do {
+                try await meetings.deleteMeetingWithFewWords(id)
+            } catch {
+                AppLogger.shared.log(.error, "meeting delete failed id=\(id.uuidString) error=\(error.localizedDescription)")
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t delete the meeting"
+                alert.informativeText = error.localizedDescription
+                alert.runModal()
+            }
+        }
     }
 }
 
