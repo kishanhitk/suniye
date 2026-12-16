@@ -25,6 +25,8 @@ struct MeetingEnvironment {
     var callPlaysOnSpeakers: () -> Bool
     var makeMicrophoneUsers: @MainActor () -> MicrophoneUserReading
     var makeCalendar: @MainActor () -> MeetingCalendarReading
+    /// Join: opens the call link in the call app or the browser.
+    var openCallLink: @MainActor (URL) -> Void
     var now: () -> Date
     /// A clock that does not jump, for call detection.
     var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }

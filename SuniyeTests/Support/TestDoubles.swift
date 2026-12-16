@@ -253,6 +253,7 @@ func makeTestMeetingCoordinator(engine: TranscriptionServiceProtocol, root: URL,
             callPlaysOnSpeakers: { false },
             makeMicrophoneUsers: { FakeMicrophoneUsers() },
             makeCalendar: { FakeCalendar() },
+            openCallLink: { _ in },
             now: Date.init
         ),
         summaryAvailability: { _ in .unavailable },

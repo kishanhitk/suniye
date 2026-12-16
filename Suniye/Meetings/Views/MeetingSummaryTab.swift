@@ -70,7 +70,7 @@ struct MeetingSummaryTab: View {
                 Button("Finish Transcript") { meetings.finishTranscript(record.id) }
                     .buttonStyle(.borderedProminent)
             }
-        case .recording, .paused:
+        case .planned, .recording, .paused:
             EmptyView()
         }
     }

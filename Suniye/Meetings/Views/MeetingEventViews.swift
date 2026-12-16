@@ -12,6 +12,15 @@ enum MeetingEventText {
         return "\(start) to \(event.end.formatted(date: .omitted, time: .shortened))"
     }
 
+    /// "Today", "Tomorrow", or the date.
+    static func day(of event: MeetingEvent, now: Date) -> String {
+        let calendar = Calendar.autoupdatingCurrent
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(event.start, inSameDayAs: tomorrow) {
+            return "Tomorrow"
+        }
+        return TranscriptBrowser.dayTitle(for: event.start, now: now, calendar: calendar)
+    }
+
     /// "in 4 min", "in 1 h 5 min", or "now" once it started.
     static func countdown(to event: MeetingEvent, at now: Date) -> String {
         guard event.start > now else { return "now" }

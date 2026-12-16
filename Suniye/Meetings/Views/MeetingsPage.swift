@@ -1,23 +1,38 @@
 import AppKit
 import SwiftUI
 
-/// The Meetings section of the main window: the list, or one meeting's page.
+/// The Meetings section of the main window: the list, one meeting's page,
+/// or the page of an event before it records.
 struct MeetingsSection: View {
     @Bindable var meetings: MeetingCoordinator
     let appState: AppState
 
     var body: some View {
-        if let id = meetings.openMeetingID, meetings.record(id) != nil {
-            MeetingPage(meetings: meetings, appState: appState, id: id)
-                .id(id)
+        if let id = meetings.openMeetingID, let record = meetings.record(id) {
+            if record.status == .planned, let event = record.event {
+                MeetingEventPage(meetings: meetings, event: currentEvent(event))
+                    .id(event.id)
+            } else {
+                MeetingPage(meetings: meetings, appState: appState, id: id)
+                    .id(id)
+            }
+        } else if let event = meetings.agenda.upcoming.first(where: { $0.id == meetings.openEventID }) {
+            MeetingEventPage(meetings: meetings, event: event)
+                .id(event.id)
         } else {
-            MeetingsPage(meetings: meetings)
+            MeetingsPage(meetings: meetings, appState: appState)
         }
+    }
+
+    /// The event as the calendar has it now, else as the record saved it.
+    private func currentEvent(_ event: MeetingEvent) -> MeetingEvent {
+        meetings.agenda.upcoming.first { $0.id == event.id } ?? event
     }
 }
 
 struct MeetingsPage: View {
     @Bindable var meetings: MeetingCoordinator
+    let appState: AppState
 
     @State private var searchText = ""
     @FocusState private var isSearchFocused: Bool
@@ -76,10 +91,16 @@ struct MeetingsPage: View {
                 )
             }
 
+            calendarBanner
+
             if let live = meetings.live {
                 LiveMeetingRow(session: live) {
                     meetings.openMeetingID = live.id
                 }
+            }
+
+            if query.isEmpty, meetings.agenda.isConnected {
+                MeetingComingUp(meetings: meetings, actions: actions)
             }
 
             if !listed.isEmpty {
@@ -99,6 +120,34 @@ struct MeetingsPage: View {
             for record in listed {
                 texts[record.id] = await meetings.listText(for: record.id)
             }
+        }
+    }
+
+    /// "Connect your calendar" until the first answer; how to turn access on
+    /// when macOS has it off.
+    @ViewBuilder
+    private var calendarBanner: some View {
+        if meetings.agenda.isBlocked {
+            InlineStatusBanner(
+                icon: "exclamationmark.triangle.fill",
+                tint: .orange,
+                title: "Suniye can’t read your calendar",
+                detail: "Calendar access is off in System Settings.",
+                actionTitle: "Open System Settings",
+                action: { appState.openCalendarPrivacySettings() },
+                actionIsProminent: false
+            )
+        } else if !meetings.settings.calendarCardAnswered, !meetings.settings.calendarConnected {
+            InlineStatusBanner(
+                icon: "calendar",
+                tint: .accentColor,
+                title: "Connect your calendar",
+                detail: "Upcoming meetings show here, and recordings take the event name.",
+                actionTitle: "Connect Calendar",
+                action: { Task { await meetings.connectCalendar() } },
+                secondaryActionTitle: "Not Now",
+                secondaryAction: { meetings.declineCalendar() }
+            )
         }
     }
 
@@ -143,9 +192,13 @@ struct MeetingsPage: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Every meeting but the live one, which has its own row above.
+    /// Every meeting but the live one, which has its own row above, and the
+    /// notes of an event that Coming up still shows.
     private var listed: [MeetingRecord] {
-        meetings.meetings.filter { $0.id != meetings.live?.id }
+        let upcoming = Set(meetings.agenda.upcoming.map(\.id))
+        return meetings.meetings.filter { record in
+            record.id != meetings.live?.id && !(record.status == .planned && record.event.map { upcoming.contains($0.id) } == true)
+        }
     }
 
     private func unfinishedDetail(_ record: MeetingRecord) -> String {
@@ -230,19 +283,23 @@ private struct LiveMeetingRow: View {
     }
 }
 
-private struct MeetingRow: View {
+struct MeetingRow: View {
     /// The search match marks of the approved list: the system yellow.
     static let matchColor = Color.yellow.opacity(0.45)
 
     let record: MeetingRecord
     let snippet: String?
-    let query: String
+    var query = ""
+    /// The day, not the time: rows from more than one day without headers.
+    var showsDay = false
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(numbers: record.startedAt.formatted(date: .omitted, time: .shortened))
+                Text(numbers: showsDay
+                    ? record.startedAt.formatted(.dateTime.day().month(.abbreviated))
+                    : record.startedAt.formatted(date: .omitted, time: .shortened))
                     .font(AppTypography.body)
                     .foregroundStyle(MainWindowPalette.secondaryText)
                     .frame(width: 72, alignment: .leading)

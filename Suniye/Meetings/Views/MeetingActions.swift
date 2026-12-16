@@ -38,6 +38,20 @@ final class MeetingActions {
         }
     }
 
+    /// Join and Record, or Record for an event without a call link.
+    func record(_ event: MeetingEvent, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                try await meetings.record(event, joins: true)
+                if let live = meetings.live {
+                    meetings.openMeetingID = live.id
+                }
+            } catch {
+                failure = MeetingActionFailure(title: "Couldn’t start the recording", message: error.localizedDescription)
+            }
+        }
+    }
+
     func confirmDelete(_ record: MeetingRecord) {
         deleting = record
     }
@@ -182,6 +196,16 @@ struct MeetingMenuItems: View {
                     Task { await meetings.link(record.id, to: nil) }
                 }
             }
+            if let seriesID = record.event?.seriesID {
+                let earlier = meetings.series(seriesID, before: record.startedAt).prefix(MeetingEventPage.seriesCount)
+                if !earlier.isEmpty {
+                    Menu("Earlier in This Series") {
+                        ForEach(Array(earlier)) { meeting in
+                            Button(seriesItemTitle(meeting)) { meetings.openMeetingID = meeting.id }
+                        }
+                    }
+                }
+            }
         }
         if !isLive {
             Divider()
@@ -190,6 +214,12 @@ struct MeetingMenuItems: View {
                 .disabled(meetings.transcriptPasses[record.id] != nil)
         }
     }
+}
+
+/// "Tue, 17 Nov · 41 min"
+private func seriesItemTitle(_ record: MeetingRecord) -> String {
+    let day = record.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    return [day, record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
 }
 
 /// Recorded time, without the pauses: "12:04", or "1:02:31".

@@ -246,6 +246,8 @@ final class MeetingCoordinator {
     private(set) var listTextRevision = 0
     /// The meeting that the Meetings section shows; nil shows the list.
     var openMeetingID: UUID?
+    /// The event page that shows, when no meeting page does.
+    var openEventID: MeetingEventID?
     /// The tab that the next meeting page opens on; nil for its default.
     var openMeetingTab: MeetingTab?
     /// The meeting whose page is on screen, so a notice does not repeat it.
@@ -305,6 +307,9 @@ final class MeetingCoordinator {
     @ObservationIgnored private var startWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     @ObservationIgnored private var liveCheck: Task<Void, Never>?
     @ObservationIgnored private var calendarLoop: Task<Void, Never>?
+    /// The planned record that a recording takes while it starts: its page
+    /// may close meanwhile, and must not delete it.
+    @ObservationIgnored private var startingPlanID: UUID?
     @ObservationIgnored private var changedInputReset: Task<Void, Never>?
 
     init(
@@ -372,6 +377,7 @@ final class MeetingCoordinator {
         }
         updateCallDetection()
         startCalendar()
+        await deleteEmptyPlans()
         await deleteExpiredAudio()
     }
 
@@ -578,6 +584,78 @@ final class MeetingCoordinator {
         await agenda.refresh()
     }
 
+    // MARK: - Events
+
+    /// The record of the notes typed on the event page before the meeting.
+    func plannedRecord(for eventID: MeetingEventID) -> MeetingRecord? {
+        meetings.first { $0.status == .planned && $0.event?.id == eventID }
+    }
+
+    /// The recorded meetings of a repeating event before `date`, newest first.
+    func series(_ seriesID: String, before date: Date) -> [MeetingRecord] {
+        meetings
+            .filter { $0.status != .planned && $0.event?.seriesID == seriesID && $0.startedAt < date }
+            .sorted { $0.startedAt > $1.startedAt }
+    }
+
+    /// The meeting that recorded the event, else the event page.
+    func openEvent(_ event: MeetingEvent) {
+        if let record = meetings.first(where: { $0.event?.id == event.id && $0.status != .planned }) {
+            openMeetingID = record.id
+        } else {
+            openMeetingID = nil
+            openEventID = event.id
+        }
+    }
+
+    /// The event page opens: the record of its notes, made now when the
+    /// event has none. Nil when it cannot be saved.
+    func plan(_ event: MeetingEvent) async -> UUID? {
+        if let record = plannedRecord(for: event.id) {
+            return record.id
+        }
+        let record = MeetingRecord.planned(for: event, templateID: settings.templateID)
+        do {
+            try await store.create(record)
+        } catch {
+            AppLogger.shared.log(.error, "meeting plan not saved error=\(error.localizedDescription)")
+            return nil
+        }
+        if let other = plannedRecord(for: event.id) {
+            try? await store.delete(record.id)
+            return other.id
+        }
+        meetings.insert(record, at: meetings.firstIndex { $0.startedAt < record.startedAt } ?? meetings.endIndex)
+        return record.id
+    }
+
+    /// The event page went away: a planned record with no notes goes too.
+    func unplan(_ id: UUID) async {
+        await textSaves.finish(id)
+        guard id != startingPlanID, record(id)?.status == .planned, notesDrafts.texts[id] == nil,
+              await store.notes(of: id)?.allSatisfy(\.isWhitespace) == true else { return }
+        try? await delete(id)
+    }
+
+    /// Join and Record: opens the call link, when the event has one, and
+    /// starts the recording at once, before the call connects.
+    func record(_ event: MeetingEvent, joins: Bool) async throws {
+        if joins, let link = event.callLink {
+            environment.openCallLink(link.url)
+        }
+        try await startMeeting(source: .manual, event: event)
+    }
+
+    /// A page that closed while the app was open, or a quit, can leave a
+    /// planned record with no notes.
+    private func deleteEmptyPlans() async {
+        for record in meetings where record.status == .planned {
+            if await store.notes(of: record.id)?.allSatisfy(\.isWhitespace) == true {
+                try? await delete(record.id)
+            }
+        }
+    }
+
     // MARK: - Recording
 
     /// `event` is the calendar event the user started the recording for.
@@ -594,12 +672,17 @@ final class MeetingCoordinator {
             throw MeetingStartError.noMicrophoneAccess
         }
 
-        let id = UUID()
+        let startedAt = environment.now()
+        let event = event ?? MeetingAgenda.event(for: startedAt, callApp: callApp, in: agenda.upcoming)
+        // The recording takes the record of the notes typed before it.
+        let plan = event.flatMap { plannedRecord(for: $0.id) }
+        let id = plan?.id ?? UUID()
+        startingPlanID = plan?.id
+        defer { startingPlanID = nil }
         let recorder = MeetingRecorder(
             sources: environment.makeSources(host?.meetingInputDeviceID),
             audioURL: { [store] in store.audioURL($0, for: id) }
         )
-        let startedAt = environment.now()
         var record = MeetingRecord(
             id: id,
             title: callApp?.title ?? MeetingRecord.defaultTitle,
@@ -610,7 +693,7 @@ final class MeetingCoordinator {
             templateID: settings.templateID,
             callPlayedOnSpeakers: environment.callPlaysOnSpeakers()
         )
-        record.link(to: event ?? MeetingAgenda.event(for: startedAt, callApp: callApp, in: agenda.upcoming))
+        record.link(to: event)
         try await store.create(record)
         let speech = MeetingSpeechWatch(makeDetector: environment.makeSpeechDetector)
         let transcriber = makeTranscriber(for: id, tracks: recorder.tracks, file: .transcript)
@@ -662,13 +745,21 @@ final class MeetingCoordinator {
         } catch {
             speech.stop()
             await transcriber.cancel()
-            try? await store.delete(record.id)
+            if let plan {
+                try? await store.create(plan)
+            } else {
+                try? await store.delete(record.id)
+            }
             throw MeetingStartError.couldNotStart(error.localizedDescription)
         }
         // No await between the start and `live`: `handle` drops the events of
         // a session that is not live, and the recorder sends some at once.
         live = session
+        meetings.removeAll { $0.id == id }
         meetings.insert(record, at: 0)
+        if openEventID == event?.id {
+            openEventID = nil
+        }
         audioOnMac.insert(record.id)
         closeCallCard()
         detector.recordingStarted(call: callApp)

@@ -40,6 +40,7 @@ final class MeetingFlowTests: XCTestCase {
     private var callOnSpeakers = false
     private var microphone: FakeMicrophoneUsers!
     private var calendar: FakeCalendar!
+    private var openedLinks: [URL] = []
     private var analytics: SpyAnalytics!
     private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
@@ -78,6 +79,7 @@ final class MeetingFlowTests: XCTestCase {
             callPlaysOnSpeakers: { [unowned self] in callOnSpeakers },
             makeMicrophoneUsers: { [unowned self] in microphone },
             makeCalendar: { [unowned self] in calendar },
+            openCallLink: { [unowned self] in openedLinks.append($0) },
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
@@ -471,6 +473,42 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(summarized?.event?.others.map(\.name), ["Priya Shah", "Arjun Rao"])
         XCTAssertEqual(unlinked?.title, "Zoom call")
         XCTAssertNil(unlinked?.event)
+    }
+
+    func testNotesTypedBeforeTheCallStayWithTheRecordingAndJoinOpensTheLink() async throws {
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        let review = calendarEvent("Design review", in: 60 * 60, people: ["Lena Ortiz"])
+        calendar.access = .granted
+        calendar.events = [sync, review]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+
+        let plannedID = await coordinator.plan(sync)
+        let planned = try XCTUnwrap(plannedID)
+        _ = await coordinator.notesDrafts.open(planned)
+        coordinator.notesDrafts.edit(planned, markdown: "- Release date", base: "", ended: true)
+        coordinator.notesDrafts.close(planned)
+        await coordinator.unplan(planned)
+        let lookedID = await coordinator.plan(review)
+        let looked = try XCTUnwrap(lookedID)
+        await coordinator.unplan(looked)
+
+        try await coordinator.record(sync, joins: true)
+        let live = coordinator.live?.record
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(planned)?.status == .done }
+
+        XCTAssertNil(coordinator.record(looked), "a look at an event page leaves no meeting")
+        XCTAssertEqual(openedLinks, [URL(string: "https://us02web.zoom.us/j/8421")!])
+        XCTAssertEqual(live?.id, planned, "the recording takes the record of the notes")
+        XCTAssertEqual(live?.title, "Weekly product sync")
+        XCTAssertTrue(finished)
+        XCTAssertEqual(coordinator.meetings.filter { $0.id == planned }.count, 1)
+        let notes = await store.notes(of: planned)
+        XCTAssertEqual(notes, "- Release date")
     }
 
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {

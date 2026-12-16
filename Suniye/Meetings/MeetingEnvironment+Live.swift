@@ -33,6 +33,7 @@ extension MeetingEnvironment {
             },
             makeMicrophoneUsers: { CoreAudioMicrophoneUsers() },
             makeCalendar: { EventKitMeetingCalendar() },
+            openCallLink: { NSWorkspace.shared.open($0) },
             now: Date.init
         )
     }
