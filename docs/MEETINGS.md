@@ -195,14 +195,28 @@ When a hosted summary fails, the meeting page shows the cause. Suniye does not s
 
 After a plan limit, Suniye sends no new ChatGPT request until you click Try Again, open the ChatGPT sheet, or start Suniye again.
 
-Measured limits, 14 Nov 2026: synthetic meetings of 45 and 120 minutes, two sets, each with 6 planted facts in talk that is mostly filler, General template.
+### Measured limits
 
-| Model | Facts in the summary, of 6 | Filler items | Filler items under Decisions |
-|---|---|---|---|
-| The local model | Set A: 4 to 5. Set B: 1 to 2. | 0 to 1 | 0 |
-| Apple Intelligence | 4 to 5 | 14 to 79 | 0 to 38 |
+17 Dec 2026, with `evals/meeting-summary`: synthetic meetings of 45 and 120 minutes, two sets, each with 6 planted facts in talk that is mostly filler, General template. The notes have a heading and 4 typed tasks. Set A says each fact plainly; set B says it in passing. The local model runs on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL_GEMMA.md)); Apple Intelligence on macOS 27.2.1. "Before" is `7bc79136`, before the summary kept your notes word for word.
 
-The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL_GEMMA.md)), 21 Nov 2026, same meetings, one run: set A 4 and 4, set B 2 and 1. Before, on llama.cpp `06938ac1`: set A 4 and 4, set B 2 and 2. The summary of a 120-minute meeting takes 18 to 23 s, down from 51 to 58 s.
+| Model | Meeting | Facts in the summary, of 6 (before / after) | Other items (before / after) | Typed tasks word for word, of 4 (before / after) | In their section, of 4 (before / after) | Seconds (before / after) |
+|---|---|---|---|---|---|---|
+| The local model | A, 45 min | 4 / 4 | 1 / 1 | 4 / 4 | 4 / 4 | 14-22 / 9-18 |
+| The local model | A, 120 min | 3 / 3 | 2 / 2 | 4 / 4 | 4 / 4 | 19-30 / 11-25 |
+| The local model | B, 45 min | 2 / 2 | 0 / 0 | 4 / 4 | 4 / 4 | 11-13 / 7-12 |
+| The local model | B, 120 min | 1 / 1 | 0 / 0 | 4 / 4 | 4 / 4 | 22-26 / 12-25 |
+| Apple Intelligence | A, 45 min | 6 / 6 | 7 / 7 | 4 / 4 | 4 / 4 | 18-19 / 19-23 |
+| Apple Intelligence | A, 120 min | 6 / 6 | 18 / 18 | 4 / 4 | 4 / 4 | 37-40 / 37 |
+| Apple Intelligence | B, 45 min | 5 / 5 | 11 / 11 | 4 / 4 | 4 / 4 | 18-20 / 20-21 |
+| Apple Intelligence | B, 120 min | 6 / 6 | 19 / 19 | 4 / 4 | 4 / 4 | 38-40 / 40-43 |
+
+- "Other items" are list items with no whole planted fact: filler talk, or a part of a fact without its key words.
+- "In their section" counts the typed tasks under **Action items**.
+- The heading of the notes is a summary line in no run.
+- Seconds are the range over 2 or 3 runs on a loaded Mac; the ranges of the two versions overlap.
+- Hosted models are not measured: they need a user account.
+
+### Templates
 
 - Templates: General, 1:1, Stand-up, Interview, and your own (**Settings → Meetings → Summary templates**).
 - You can rename and edit a built-in template. **Reset to Default** brings back its shipped name and text.
