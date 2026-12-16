@@ -25,6 +25,8 @@ enum MeetingPillAction {
     case open
     case pause
     case resume
+    case mute
+    case unmute
     case stop
 }
 
@@ -176,7 +178,7 @@ struct FloatingIndicatorView: View {
         case hidden
         case idle
         case hover
-        case meeting(expanded: Bool, paused: Bool, problem: Bool, showsTime: Bool)
+        case meeting(expanded: Bool, paused: Bool, problem: Bool, muted: Bool, showsTime: Bool)
         /// Listening and working. `meetingTime` is set while a meeting
         /// records: whether its time shows beside the dots.
         case dictation(edit: Bool, message: String?, meetingTime: Bool?)
@@ -197,8 +199,9 @@ struct FloatingIndicatorView: View {
             return .meeting(
                 expanded: expanded,
                 paused: meeting.isPaused,
-                // The warning glyph shows only at rest and not paused.
+                // The warning and the muted glyph show only at rest.
                 problem: !expanded && !meeting.isPaused && meeting.hasTrackProblem,
+                muted: !expanded && meeting.microphoneMuted,
                 showsTime: model.showsMeetingTime
             )
         }
@@ -446,7 +449,7 @@ struct FloatingIndicatorView: View {
             hoverContent
                 .transition(contentTransition)
                 .frame(width: FloatingIndicatorMetrics.hoverPillSize.width, height: FloatingIndicatorMetrics.hoverPillSize.height)
-        case let .meeting(expanded, _, _, showsTime):
+        case let .meeting(expanded, _, _, _, showsTime):
             if let meeting = model.meeting {
                 let size = FloatingIndicatorMetrics.meetingPillSize(for: meeting, expanded: expanded, showsTime: showsTime)
                 MeetingPillContent(session: meeting, showsTime: showsTime, expanded: expanded, onAction: onMeetingAction)
@@ -707,8 +710,9 @@ private struct TwoLineHeightKey: PreferenceKey {
 
 /// The pill while a meeting records. At rest: the dot, the time when it
 /// shows, and one level meter for the louder track, or a pause glyph while
-/// paused, or a warning glyph while a track has a problem. On hover: Pause
-/// (or Resume), Stop and Open Notes. A click on the pill opens the meeting.
+/// paused, a warning glyph while a track has a problem, or a crossed
+/// microphone while muted. On hover: Pause (or Resume), Mute Microphone, Stop
+/// and Open Notes. A click on the pill opens the meeting.
 private struct MeetingPillContent: View {
     let session: MeetingSession
     let showsTime: Bool
@@ -722,6 +726,9 @@ private struct MeetingPillContent: View {
             if expanded {
                 MeetingPillButton(title: session.isPaused ? "Resume" : "Pause", icon: session.isPaused ? "record.circle" : "pause.fill") {
                     onAction(session.isPaused ? .resume : .pause)
+                }
+                MeetingPillMuteButton(isMuted: session.microphoneMuted) {
+                    onAction(session.microphoneMuted ? .unmute : .mute)
                 }
                 MeetingPillButton(title: "Stop", icon: "stop.fill", iconTint: Color(red: 1, green: 0.353, blue: 0.322)) {
                     onAction(.stop)
@@ -738,7 +745,12 @@ private struct MeetingPillContent: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 12, weight: .medium))
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(theme.icon, Color(red: 0.95, green: 0.57, blue: 0))
+                    .foregroundStyle(theme.icon, Self.alertTint)
+                    .frame(width: FloatingIndicatorMetrics.meetingPillGlyphWidth)
+            } else if session.microphoneMuted {
+                Image(systemName: "mic.slash.fill")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Self.alertTint)
                     .frame(width: FloatingIndicatorMetrics.meetingPillGlyphWidth)
             } else {
                 // The bars at rest show that capture works: there is no live
@@ -758,8 +770,36 @@ private struct MeetingPillContent: View {
         .accessibilityAction(named: session.isPaused ? "Resume" : "Pause") {
             onAction(session.isPaused ? .resume : .pause)
         }
+        .accessibilityAction(named: session.microphoneMuted ? MeetingMute.unmuteTitle : MeetingMute.muteTitle) {
+            onAction(session.microphoneMuted ? .unmute : .mute)
+        }
         .accessibilityAction(named: "Stop") { onAction(.stop) }
         .accessibilityAction(named: "Open Notes") { onAction(.open) }
+    }
+
+    private static let alertTint = Color(red: 0.95, green: 0.57, blue: 0)
+}
+
+/// Mute Microphone on the hovered pill: a round icon button, filled while
+/// muted.
+private struct MeetingPillMuteButton: View {
+    let isMuted: Bool
+    let action: () -> Void
+    @Environment(\.pillTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isMuted ? "mic.slash.fill" : "mic")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isMuted ? (colorScheme == .dark ? Color.black : Color.white) : theme.icon)
+                .frame(width: FloatingIndicatorMetrics.meetingPillIconButtonSide, height: FloatingIndicatorMetrics.meetingPillIconButtonSide)
+                .background(Circle().fill(isMuted ? theme.previewText : theme.buttonWash))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableButtonStyle(pressedScale: 0.95))
+        .help(isMuted ? MeetingMute.unmuteTitle : MeetingMute.help)
+        .accessibilityLabel(isMuted ? MeetingMute.unmuteTitle : MeetingMute.muteTitle)
     }
 }
 

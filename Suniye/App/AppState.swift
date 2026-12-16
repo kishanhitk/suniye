@@ -4846,6 +4846,10 @@ extension AppState: MeetingHost {
                     learningToastPresenter.show(message: "Couldn’t resume the recording", detail: nil, actionTitle: nil, action: nil)
                 }
             }
+        case .mute:
+            Task { await meetings.setMicrophoneMuted(true) }
+        case .unmute:
+            Task { await meetings.setMicrophoneMuted(false) }
         case .stop:
             Task { await meetings.stop() }
         }

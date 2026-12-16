@@ -130,6 +130,8 @@ final class MeetingSession {
     fileprivate(set) var failedTracks: [MeetingTrack: String] = [:]
     /// The new microphone, for a few seconds after the device changed.
     fileprivate(set) var changedInput: String?
+    /// Mute Microphone is on: the "You" track records silence.
+    fileprivate(set) var microphoneMuted = false
 
     /// The lines that the live transcript shows.
     fileprivate(set) var transcript = MeetingLiveTranscript()
@@ -294,7 +296,7 @@ final class MeetingCoordinator {
     /// The dictation's audio capture runs: the microphone track gets silence.
     @ObservationIgnored private var dictationCaptures = false {
         didSet {
-            live?.recorder.setMicrophoneMuted(dictationCaptures)
+            silenceMicrophone()
             blockPlayback()
         }
     }
@@ -680,6 +682,24 @@ final class MeetingCoordinator {
         }
         session.finish(.stop)
         await session.pass?.value
+    }
+
+    /// Mute Microphone: the "You" track records silence until the user turns
+    /// it off or the meeting stops. The call app still sends the user's voice.
+    /// A dictation silences the track too, and its end keeps the mute.
+    func setMicrophoneMuted(_ muted: Bool) async {
+        guard let session = live, session.microphoneMuted != muted else { return }
+        session.microphoneMuted = muted
+        silenceMicrophone()
+        let position = audioPosition(of: session)
+        let mute = MeetingMicrophoneSilence(id: UUID(), cause: .mute, start: position)
+        await update(session.id) {
+            if muted {
+                $0.microphoneSilences.append(mute)
+            } else if let open = $0.microphoneSilences.lastIndex(where: { $0.cause == .mute && $0.end == nil }) {
+                $0.microphoneSilences[open].end = position
+            }
+        }
     }
 
     /// A call track that cannot start again shows as a failed track.
@@ -1398,6 +1418,12 @@ final class MeetingCoordinator {
         environment.now().timeIntervalSince(session.record.startedAt)
     }
 
+    /// The position in the audio files that records now; while paused, where
+    /// the pause started.
+    private func audioPosition(of session: MeetingSession) -> Int {
+        MeetingTimeline(pauses: session.record.pauses).audioPosition(forWallSeconds: wallSeconds(of: session))
+    }
+
     /// Memory holds the change at once, so the next action sees it, and also
     /// when the write fails. The store's copy does not replace it: an update
     /// that started later may not be on disk yet.
@@ -1415,6 +1441,13 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting not saved id=\(id.uuidString) error=\(error.localizedDescription)")
             return false
         }
+    }
+
+    /// The "You" track records silence while a dictation captures or the
+    /// user muted it.
+    private func silenceMicrophone() {
+        guard let live else { return }
+        live.recorder.setMicrophoneMuted(dictationCaptures || live.microphoneMuted)
     }
 
     private func blockPlayback() {

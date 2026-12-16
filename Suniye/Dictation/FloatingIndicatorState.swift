@@ -37,19 +37,21 @@ enum FloatingIndicatorMetrics {
     static let accessoryGap: CGFloat = 8
 
     /// The meeting pill, sized to what it shows. At rest: the dot, the time
-    /// when it shows, then one level meter, or one glyph while paused or while
-    /// a track has a problem. On hover: the dot, the time when it shows, and
-    /// Pause (or Resume), Stop and Open Notes.
-    static func meetingPillSize(expanded: Bool, isPaused: Bool, hasProblem: Bool, showsTime: Bool) -> CGSize {
+    /// when it shows, then one level meter, or one glyph while paused, while
+    /// a track has a problem or while the microphone is muted. On hover: the
+    /// dot, the time when it shows, and Pause (or Resume), Mute Microphone,
+    /// Stop and Open Notes.
+    static func meetingPillSize(expanded: Bool, isPaused: Bool, hasProblem: Bool, isMuted: Bool, showsTime: Bool) -> CGSize {
         let lead = meetingPillDotWidth + (showsTime ? meetingPillGap + meetingPillTimeWidth : 0)
         guard expanded else {
-            let trailing = isPaused || hasProblem ? meetingPillGlyphWidth : meetingPillMeterWidth
+            let trailing = isPaused || hasProblem || isMuted ? meetingPillGlyphWidth : meetingPillMeterWidth
             return CGSize(width: 2 * 14 + lead + meetingPillGap + trailing, height: pillHeight)
         }
         let buttons = meetingPillButtonWidth(isPaused ? "Resume" : "Pause", hasIcon: true)
+            + meetingPillIconButtonSide
             + meetingPillButtonWidth("Stop", hasIcon: true)
             + meetingPillButtonWidth("Open Notes", hasIcon: false)
-        return CGSize(width: 2 * 11 + lead + 3 * meetingPillGap + buttons, height: 36)
+        return CGSize(width: 2 * 11 + lead + 4 * meetingPillGap + buttons, height: 36)
     }
 
     static let meetingPillGap: CGFloat = 10
@@ -58,6 +60,8 @@ enum FloatingIndicatorMetrics {
     static let meetingPillMeterWidth: CGFloat = 18
     static let meetingPillGlyphWidth: CGFloat = 14
     static let meetingPillIconWidth: CGFloat = 11
+    /// A round button of the hovered pill that shows only its icon.
+    static let meetingPillIconButtonSide: CGFloat = 24
     static let meetingPillTimeFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .medium)
     static let meetingPillButtonFont = NSFont.systemFont(ofSize: 12, weight: .medium)
     /// "0:00:00": the widest time of a recording, which stops at 4 hours.
@@ -199,6 +203,12 @@ enum FloatingIndicatorState: Equatable {
 extension FloatingIndicatorMetrics {
     @MainActor
     static func meetingPillSize(for session: MeetingSession, expanded: Bool, showsTime: Bool) -> CGSize {
-        meetingPillSize(expanded: expanded, isPaused: session.isPaused, hasProblem: session.hasTrackProblem, showsTime: showsTime)
+        meetingPillSize(
+            expanded: expanded,
+            isPaused: session.isPaused,
+            hasProblem: session.hasTrackProblem,
+            isMuted: session.microphoneMuted,
+            showsTime: showsTime
+        )
     }
 }

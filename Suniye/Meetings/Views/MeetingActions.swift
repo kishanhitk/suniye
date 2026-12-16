@@ -176,6 +176,13 @@ struct MeetingMenuItems: View {
     }
 }
 
+/// The words of Mute Microphone, on the pill and the meeting page.
+enum MeetingMute {
+    static let muteTitle = "Mute Microphone"
+    static let unmuteTitle = "Unmute Microphone"
+    static let help = "Mute Microphone\nSuniye stops recording your microphone. The call still hears you."
+}
+
 /// Recorded time, without the pauses: "12:04", or "1:02:31".
 struct MeetingTimer: View {
     let session: MeetingSession

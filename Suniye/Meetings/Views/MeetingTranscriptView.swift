@@ -2,23 +2,55 @@ import AppKit
 import SwiftUI
 
 struct MeetingTranscriptLine: Equatable {
+    enum Kind: Equatable {
+        /// What a track said. The speaker is nil when the meeting had no call
+        /// track, so no line has a speaker.
+        case speech(speaker: MeetingTrack?)
+        /// The "You" track records silence from here on purpose. The line
+        /// cannot be edited and does not play.
+        case silence(MeetingMicrophoneSilence.Cause)
+    }
+
     let id: UUID
     let time: String
-    /// Nil when the meeting had no call track, so no line has a speaker.
-    let speaker: MeetingTrack?
+    let kind: Kind
     let text: String
 
-    /// The live and the final transcript both take their times and speakers
-    /// from here.
-    static func lines(of segments: [MeetingSegment], in record: MeetingRecord) -> [MeetingTranscriptLine] {
+    /// The live and the final transcript both take their times, speakers and
+    /// silence lines from here. A silence line that starts after `through`
+    /// is left out: the live transcript shows a line only when no line
+    /// before it can still come.
+    static func lines(of segments: [MeetingSegment], in record: MeetingRecord, through: Int = .max) -> [MeetingTranscriptLine] {
         let timeline = MeetingTimeline(pauses: record.pauses)
-        return segments.map { segment in
-            MeetingTranscriptLine(
+        func time(_ position: Int) -> String {
+            MeetingTranscript.clock(timeline.wallSeconds(forSample: position))
+        }
+        let speech = segments.map { segment in
+            (position: segment.audioStart, line: MeetingTranscriptLine(
                 id: segment.id,
-                time: MeetingTranscript.clock(timeline.wallSeconds(forSample: segment.audioStart)),
-                speaker: record.hasCallTrack ? segment.track : nil,
+                time: time(segment.audioStart),
+                kind: .speech(speaker: record.hasCallTrack ? segment.track : nil),
                 text: segment.text
-            )
+            ))
+        }
+        let silences = record.microphoneSilences.filter { $0.start <= through }.map { silence in
+            (position: silence.start, line: MeetingTranscriptLine(
+                id: silence.id,
+                time: time(silence.start),
+                kind: .silence(silence.cause),
+                text: text(of: silence)
+            ))
+        }
+        // A silence line goes after the speech lines that start with it.
+        return (speech + silences).enumerated()
+            .sorted { ($0.element.position, $0.offset) < ($1.element.position, $1.offset) }
+            .map(\.element.line)
+    }
+
+    private static func text(of silence: MeetingMicrophoneSilence) -> String {
+        switch silence.cause {
+        case .mute:
+            return "Microphone muted"
         }
     }
 }
@@ -35,14 +67,18 @@ struct MeetingLiveTranscriptPane: View {
             }
             .font(AppTypography.body)
             .foregroundStyle(MainWindowPalette.secondaryText)
-        } else if session.transcript.lines.isEmpty {
+        } else if lines.isEmpty {
             Text("Lines show a few seconds after people speak.")
                 .font(AppTypography.body)
                 .foregroundStyle(MainWindowPalette.secondaryText)
         } else {
-            MeetingTranscriptView(lines: MeetingTranscriptLine.lines(of: session.transcript.lines, in: session.record), followsEnd: true)
+            MeetingTranscriptView(lines: lines, followsEnd: true)
                 .padding(.horizontal, -MeetingTranscriptView.markOverhang)
         }
+    }
+
+    private var lines: [MeetingTranscriptLine] {
+        MeetingTranscriptLine.lines(of: session.transcript.lines, in: session.record, through: session.transcript.completeThrough)
     }
 }
 
@@ -244,8 +280,8 @@ struct MeetingTranscriptView: NSViewRepresentable {
 
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
             guard let text else { return true }
-            let string = textView.string as NSString
-            guard let editable = Self.editableRange(in: string, around: range), NSMaxRange(range) <= NSMaxRange(editable), range.location >= editable.location else {
+            guard let storage = textView.textStorage, let editable = Self.editableRange(in: storage, around: range),
+                  NSMaxRange(range) <= NSMaxRange(editable), range.location >= editable.location else {
                 NSSound.beep()
                 return false
             }
@@ -291,7 +327,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
             let texts = current.filter { touched.contains($0.key) }
             rendered = rendered.map { line in
                 guard let text = texts[line.id] else { return line }
-                return MeetingTranscriptLine(id: line.id, time: line.time, speaker: line.speaker, text: text)
+                return MeetingTranscriptLine(id: line.id, time: line.time, kind: line.kind, text: text)
             }
             edited(texts, ended)
         }
@@ -316,31 +352,65 @@ struct MeetingTranscriptView: NSViewRepresentable {
             [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
         }
 
+        /// A line of speech carries its id on its time; a silence line has
+        /// none, so no edit, mark or link reaches it.
         static func text(for lines: [MeetingTranscriptLine]) -> NSAttributedString {
             let output = NSMutableAttributedString()
             for line in lines {
-                output.append(NSAttributedString(string: line.time + "\t", attributes: [
+                var time: [NSAttributedString.Key: Any] = [
                     .font: NSFont.monospacedSystemFont(ofSize: bodyFont.pointSize, weight: .regular),
                     .foregroundColor: NSColor.secondaryLabelColor,
                     .paragraphStyle: paragraph,
-                    lineID: line.id,
-                ]))
-                output.append(NSAttributedString(string: (line.speaker?.speakerLabel ?? "") + "\t", attributes: [
-                    .font: NSFont.systemFont(ofSize: bodyFont.pointSize, weight: .semibold),
-                    .foregroundColor: line.speaker == .you ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
-                    .paragraphStyle: paragraph,
-                ]))
-                output.append(NSAttributedString(string: line.text + "\n", attributes: textAttributes))
+                ]
+                switch line.kind {
+                case let .speech(speaker):
+                    time[lineID] = line.id
+                    output.append(NSAttributedString(string: line.time + "\t", attributes: time))
+                    output.append(NSAttributedString(string: (speaker?.speakerLabel ?? "") + "\t", attributes: [
+                        .font: NSFont.systemFont(ofSize: bodyFont.pointSize, weight: .semibold),
+                        .foregroundColor: speaker == .you ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
+                        .paragraphStyle: paragraph,
+                    ]))
+                    output.append(NSAttributedString(string: line.text + "\n", attributes: textAttributes))
+                case let .silence(cause):
+                    output.append(NSAttributedString(string: line.time + "\t", attributes: time))
+                    output.append(silenceGlyph(cause))
+                    output.append(NSAttributedString(string: "\t" + line.text + "\n", attributes: [
+                        .font: bodyFont,
+                        .foregroundColor: NSColor.secondaryLabelColor,
+                        .paragraphStyle: paragraph,
+                    ]))
+                }
             }
             return output
         }
 
-        /// The text of the line that holds `range`: from after the speaker's
-        /// tab to the line end. Nil when `range` is in more than one line.
-        static func editableRange(in string: NSString, around range: NSRange) -> NSRange? {
+        /// The symbol in the speaker's column of a silence line.
+        private static func silenceGlyph(_ cause: MeetingMicrophoneSilence.Cause) -> NSAttributedString {
+            let symbol = switch cause {
+            case .mute: "mic.slash"
+            }
+            let configuration = NSImage.SymbolConfiguration(pointSize: bodyFont.pointSize, weight: .regular)
+                .applying(NSImage.SymbolConfiguration(hierarchicalColor: .secondaryLabelColor))
+            guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else {
+                return NSAttributedString()
+            }
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            attachment.bounds = NSRect(x: 0, y: (bodyFont.capHeight - image.size.height) / 2, width: image.size.width, height: image.size.height)
+            let glyph = NSMutableAttributedString(attachment: attachment)
+            glyph.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: glyph.length))
+            return glyph
+        }
+
+        /// The text of the line of speech that holds `range`: from after the
+        /// speaker's tab to the line end. Nil when `range` is in more than one
+        /// line or in a silence line.
+        static func editableRange(in storage: NSTextStorage, around range: NSRange) -> NSRange? {
+            let string = storage.string as NSString
             let start = string.paragraphRange(for: NSRange(location: range.location, length: 0))
             let end = string.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))
-            guard start == end else { return nil }
+            guard start == end, start.location < string.length, storage.attribute(lineID, at: start.location, effectiveRange: nil) != nil else { return nil }
             return textRange(ofParagraph: start, in: string)
         }
 

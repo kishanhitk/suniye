@@ -20,6 +20,10 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 
 - Other sounds that play on the Mac go into "Them" too: music, videos, notification sounds.
 - The mute button of the call app does not mute Suniye. When you mute yourself in the call, Suniye still records your microphone.
+- **Mute Microphone** (the microphone button on the pill, between Pause and Stop, and on the meeting page) makes the "You" track record silence. "Them" keeps recording. It does not mute the call app: the call still hears you.
+  - The pill shows a crossed microphone in place of the meter, the meeting page shows "You muted", and the transcript shows the line "Microphone muted" at that time.
+  - A second click ends the mute. The mute also ends when the meeting stops.
+  - A dictation during a mute works, and the mute stays on after it.
 - During a Suniye dictation, the "You" track records silence: the dictated words do not go into the meeting. The call app still sends your voice to the call unless you mute it there.
 - On macOS before 14.4, Suniye records the microphone only, and the transcript has no speaker labels.
 - On speakers, the microphone also hears the call. Suniye removes "You" lines that repeat a "Them" line. Headphones give the best transcript.
@@ -76,7 +80,7 @@ After a quit or a crash, the next launch writes no transcript by itself: it does
 - The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records.
 - Lines are saved as they show. After a quit or a crash, **Finish Transcript** starts after the last saved line.
 - When the transcript model cannot load at the start, the Transcript tab says "The transcript comes after you stop." with the cause, and the stop tries the model again.
-- The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time.
+- The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time. With the pointer over the pill, it shows Pause, Mute Microphone, Stop and Open Notes.
 - After the stop, the transcript model writes the rest of the transcript from the audio files: the audio after the last saved line of each track. The meeting page shows "Finishing the transcript…" with the minutes done. Lines shown during the call stay, except a "You" line that the echo filter drops because the call moved to speakers, and lines after the end of a call that a recording followed.
 - **Settings → Meetings → Transcript model**:
   - **Same as Dictation** (default): the dictation model, on the dictation engine.

@@ -160,6 +160,44 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(coordinator.transcriptPasses[id])
     }
 
+    func testMuteMicrophoneSilencesYouUntilTheUserOrTheStopEndsItAndADictationKeepsIt() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        clock += 3
+        await coordinator.setMicrophoneMuted(true)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        coordinator.dictationChanged(active: true)
+        coordinator.dictationCaptureEnded()
+        coordinator.dictationChanged(active: false)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        let mutedAfterTheDictation = coordinator.live?.microphoneMuted
+        clock += 6
+        await coordinator.setMicrophoneMuted(false)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        clock += 3
+        await coordinator.setMicrophoneMuted(true)
+        clock += 1
+        await coordinator.stop()
+        let record = try XCTUnwrap(coordinator.record(id))
+        let lines = await MeetingTranscriptLine.lines(of: coordinator.transcript(of: id), in: record)
+
+        XCTAssertEqual(mutedAfterTheDictation, true, "the end of a dictation keeps the mute")
+        XCTAssertEqual(
+            record.microphoneSilences.map { [$0.start, $0.end] },
+            [[3 * rate, 9 * rate], [12 * rate, 13 * rate]],
+            "the stop ends the mute"
+        )
+        XCTAssertEqual(
+            lines.map(\.text),
+            ["Them speaks here.", "Microphone muted", longSentence, "Microphone muted"],
+            "only the talk after the mute ended is in the transcript"
+        )
+    }
+
     func testAMeetingShowsItsLinesWhileItRecordsAndStopDecodesOnlyTheRest() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
