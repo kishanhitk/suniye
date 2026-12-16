@@ -511,6 +511,35 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(notes, "- Release date")
     }
 
+    func testAOneOnOneCallNamesTheOtherPersonAndAutomaticPicksTheOneOnOneTemplate() async throws {
+        calendar.access = .granted
+        calendar.events = [calendarEvent("Catch-up", in: 2 * 60, link: "https://meet.google.com/abc-defg-hij", people: ["Priya Shah"])]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let read = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summaryInput = await summaryModel.inputs.joined(separator: "\n")
+        let record = try XCTUnwrap(coordinator.record(id))
+        let export = MeetingExport.transcript(record: record, segments: await store.segments(of: id))
+
+        XCTAssertTrue(read)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(record.templateID, MeetingTemplate.automaticID, "the meeting keeps Automatic, so a later link can change the pick")
+        XCTAssertTrue(summaryInput.contains(MeetingTemplate.oneOnOne.sections), "Automatic picks 1:1 for an event with one other person")
+        XCTAssertTrue(summaryInput.contains("Priya: Them speaks here."))
+        XCTAssertTrue(summaryInput.contains("\"Priya\" is the other person on the call."))
+        XCTAssertTrue(export.contains("Priya: Them speaks here."))
+        XCTAssertTrue(export.contains("You: "))
+    }
+
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {
         let cases: [(status: MeetingStatus, keep: MeetingAudioRetention, endedDaysAgo: Double, kept: Bool)] = [
             (.done, .untilTranscript, 0, false),

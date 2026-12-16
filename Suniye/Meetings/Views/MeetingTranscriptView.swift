@@ -6,6 +6,7 @@ struct MeetingTranscriptLine: Equatable {
     let time: String
     /// Nil when the meeting had no call track, so no line has a speaker.
     let speaker: MeetingTrack?
+    let speakerLabel: String?
     let text: String
 
     /// The live and the final transcript both take their times and speakers
@@ -17,6 +18,7 @@ struct MeetingTranscriptLine: Equatable {
                 id: segment.id,
                 time: MeetingTranscript.clock(timeline.wallSeconds(forSample: segment.audioStart)),
                 speaker: record.hasCallTrack ? segment.track : nil,
+                speakerLabel: record.speakerLabels?.label(segment.track),
                 text: segment.text
             )
         }
@@ -291,7 +293,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
             let texts = current.filter { touched.contains($0.key) }
             rendered = rendered.map { line in
                 guard let text = texts[line.id] else { return line }
-                return MeetingTranscriptLine(id: line.id, time: line.time, speaker: line.speaker, text: text)
+                return MeetingTranscriptLine(id: line.id, time: line.time, speaker: line.speaker, speakerLabel: line.speakerLabel, text: text)
             }
             edited(texts, ended)
         }
@@ -325,7 +327,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
                     .paragraphStyle: paragraph,
                     lineID: line.id,
                 ]))
-                output.append(NSAttributedString(string: (line.speaker?.speakerLabel ?? "") + "\t", attributes: [
+                output.append(NSAttributedString(string: (line.speakerLabel ?? "") + "\t", attributes: [
                     .font: NSFont.systemFont(ofSize: bodyFont.pointSize, weight: .semibold),
                     .foregroundColor: line.speaker == .you ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
                     .paragraphStyle: paragraph,

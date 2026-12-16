@@ -22,6 +22,23 @@ enum MeetingTrack: String, Codable, CaseIterable, Comparable, Sendable {
     }
 }
 
+/// Who speaks in a meeting with a call track: "You", and "Them", or the
+/// first name of the other person of a 1:1 calendar meeting.
+struct MeetingSpeakerLabels: Equatable, Sendable {
+    let them: String
+
+    func label(_ track: MeetingTrack) -> String {
+        track == .you ? MeetingTrack.you.speakerLabel : them
+    }
+
+    /// "Priya" for "Priya Shah", "dev.malhotra" for an attendee known only
+    /// by "dev.malhotra@northwind.dev".
+    static func firstName(of name: String) -> String {
+        let word = name.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? name
+        return word.split(separator: "@").first.map(String.init) ?? word
+    }
+}
+
 struct MeetingSegment: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let track: MeetingTrack
@@ -216,6 +233,13 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
 
     var hasCallTrack: Bool {
         tracks.contains(.them)
+    }
+
+    /// Nil for a meeting without a call track: its transcript does not say
+    /// who speaks.
+    var speakerLabels: MeetingSpeakerLabels? {
+        guard hasCallTrack else { return nil }
+        return MeetingSpeakerLabels(them: event?.otherPerson.map(MeetingSpeakerLabels.firstName) ?? MeetingTrack.them.speakerLabel)
     }
 
     /// The title before a summary or an event names the meeting: "Zoom call",

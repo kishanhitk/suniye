@@ -40,11 +40,11 @@ enum MeetingTranscript {
 
     /// One line per turn: segments of one track in a row join into one turn.
     /// `timeline` adds the wall-clock time of each turn; `speakerLabels`
-    /// adds "You" or "Them", and is false when the meeting had no call track.
+    /// adds who speaks, and is nil when the meeting had no call track.
     static func turns(
         _ segments: [MeetingSegment],
         timeline: MeetingTimeline?,
-        speakerLabels: Bool
+        speakerLabels: MeetingSpeakerLabels?
     ) -> [String] {
         var turns: [(track: MeetingTrack, start: Int, text: String)] = []
         for segment in ordered(segments) {
@@ -59,8 +59,8 @@ enum MeetingTranscript {
             if let timeline {
                 line += "[\(clock(timeline.wallSeconds(forSample: turn.start)))] "
             }
-            if speakerLabels {
-                line += "\(turn.track.speakerLabel): "
+            if let speakerLabels {
+                line += "\(speakerLabels.label(turn.track)): "
             }
             return line + turn.text
         }

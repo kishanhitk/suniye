@@ -115,9 +115,9 @@ struct MeetingSummaryInput: Sendable {
     let notes: String
     let template: MeetingTemplate
     /// False when the meeting had no call track, so no line has a speaker.
-    let speakerLabels: Bool
+    let speakerLabels: MeetingSpeakerLabels?
 
-    init(segments: [MeetingSegment], notes: String, template: MeetingTemplate, speakerLabels: Bool) {
+    init(segments: [MeetingSegment], notes: String, template: MeetingTemplate, speakerLabels: MeetingSpeakerLabels?) {
         self.segments = segments
         self.notes = MarkdownPlainText.lines(of: notes, headings: true).joined(separator: "\n")
         self.template = template
@@ -420,7 +420,7 @@ actor MeetingSummaryWriter {
         let fullText = MeetingTranscript.turns(segments, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
         let tokensPerCharacter = Double(await tokens(in: fullText)) / Double(max(1, fullText.count))
         // A segment costs its text, a speaker label with ": ", and a line break.
-        let labelCost = (MeetingTrack.allCases.map(\.speakerLabel.count).max() ?? 0) + 3
+        let labelCost = max(MeetingTrack.allCases.map(\.speakerLabel.count).max() ?? 0, input.speakerLabels?.them.count ?? 0) + 3
         return Self.pack(segments, room: room) { Double($0.text.count + labelCost) * tokensPerCharacter }
     }
 
@@ -512,7 +512,7 @@ actor MeetingSummaryWriter {
 /// so each request puts the transcript or the notes first and the rules
 /// after them.
 enum MeetingSummaryPrompt {
-    static func summary(template: MeetingTemplate, notes: String, transcript: String, speakerLabels: Bool) -> MeetingSummaryRequest {
+    static func summary(template: MeetingTemplate, notes: String, transcript: String, speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .summary,
             instructions: "You write the summary of a meeting from its transcript.",
@@ -520,7 +520,7 @@ enum MeetingSummaryPrompt {
         )
     }
 
-    static func summary(template: MeetingTemplate, notes: String, partNotes: [String], speakerLabels: Bool) -> MeetingSummaryRequest {
+    static func summary(template: MeetingTemplate, notes: String, partNotes: [String], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .summary,
             instructions: "You write the summary of a meeting from notes on the parts of its transcript.",
@@ -528,7 +528,7 @@ enum MeetingSummaryPrompt {
         )
     }
 
-    static func part(transcript: String, number: Int, of count: Int, speakerLabels: Bool) -> MeetingSummaryRequest {
+    static func part(transcript: String, number: Int, of count: Int, speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .part(number: number, count: count),
             instructions: "You take notes on one part of a long meeting.",
@@ -572,7 +572,7 @@ enum MeetingSummaryPrompt {
     }
 
     /// The items of one part under the template's list sections.
-    static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: Bool) -> MeetingSummaryRequest {
+    static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         let rules = [noteItemRule, labelRule, onlyLinesRule, itemLimitRule]
             + sections.compactMap { sectionRules[$0] }
             + [
@@ -674,7 +674,7 @@ enum MeetingSummaryPrompt {
         datesAndNumbers: "- Put a date or a number with the item it belongs to. Under \"\(datesAndNumbers)\", put each one that fits no other line, with what it is about.",
     ]
 
-    private static func summaryRules(template: MeetingTemplate, speakerLabels: Bool) -> String {
+    private static func summaryRules(template: MeetingTemplate, speakerLabels: MeetingSpeakerLabels?) -> String {
         """
         <template>
         \(template.sections)
@@ -708,10 +708,15 @@ enum MeetingSummaryPrompt {
     private static let onlyLinesRule = "- Write only these lines: no other section, no heading and no text before or after them."
     private static let itemLimitRule = "- Write at most 3 items after each label: the ones that matter most."
 
-    private static func speakerRule(_ speakerLabels: Bool) -> String {
-        speakerLabels
-            ? "- \"\(MeetingTrack.you.speakerLabel)\" is the user. \"\(MeetingTrack.them.speakerLabel)\" is the other people on the call."
-            : "- The transcript does not say who speaks."
+    private static func speakerRule(_ speakerLabels: MeetingSpeakerLabels?) -> String {
+        guard let speakerLabels else {
+            return "- The transcript does not say who speaks."
+        }
+        let you = "- \"\(MeetingTrack.you.speakerLabel)\" is the user."
+        guard speakerLabels.them != MeetingTrack.them.speakerLabel else {
+            return "\(you) \"\(MeetingTrack.them.speakerLabel)\" is the other people on the call."
+        }
+        return "\(you) \"\(speakerLabels.them)\" is the other person on the call."
     }
 
     private static func notesBlock(_ notes: String) -> String {
