@@ -115,7 +115,7 @@ final class MeetingSummaries {
         let input = MeetingSummaryInput(
             segments: segments,
             notes: await store.notes(of: id) ?? "",
-            template: await templates.template(id: record.templateID),
+            template: await templates.template(for: record),
             speakerLabels: record.hasCallTrack
         )
         let change: (inout MeetingRecord) -> Void

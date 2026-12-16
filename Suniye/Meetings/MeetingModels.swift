@@ -227,6 +227,11 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
 
     static let defaultTitle = "Meeting"
 
+    /// The template the summary uses: Automatic resolves to a template here.
+    var summaryTemplateID: String {
+        templateID == MeetingTemplate.automaticID ? MeetingTemplate.automaticChoice(title: title, event: event) : templateID
+    }
+
     /// The record that keeps the notes of `event` before it records.
     static func planned(for event: MeetingEvent, templateID: String) -> MeetingRecord {
         var record = MeetingRecord(title: event.title, startedAt: event.start, tracks: [], status: .planned, templateID: templateID)

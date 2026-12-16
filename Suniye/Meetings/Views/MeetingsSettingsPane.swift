@@ -77,6 +77,8 @@ struct MeetingsSettingsPane: View {
                                 set: { id in meetings.updateSettings { $0.templateID = id } }
                             )
                         ) {
+                            Text(MeetingTemplate.automaticName).tag(MeetingTemplate.automaticID)
+                            Divider()
                             ForEach(templates) { template in
                                 Text(template.name).tag(template.id)
                             }

@@ -180,10 +180,11 @@ struct MeetingRegenerateMenu: View {
         Menu {
             Section("Regenerate With") {
                 ForEach(templates) { template in
-                    let isCurrent = template.id == record.templateID
+                    let isCurrent = template.id == record.summaryTemplateID
                     Button {
-                        // Another template also becomes the default; the
-                        // current one leaves the default as it is.
+                        // Another template also becomes the default, unless
+                        // the default is Automatic; the current one leaves
+                        // the default as it is.
                         regenerate(templateID: isCurrent ? nil : template.id, templateName: template.name)
                     } label: {
                         if isCurrent {

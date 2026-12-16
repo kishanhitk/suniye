@@ -42,7 +42,8 @@ struct MeetingSettings: Codable, Equatable, Sendable {
     /// recording.
     var neverAskBundleIDs: [String] = []
     /// The template that the user picked last.
-    var templateID = MeetingTemplate.general.id
+    /// The template of new meetings: a template's ID, or Automatic.
+    var templateID = MeetingTemplate.automaticID
     /// The speech model that writes the transcripts; nil is the dictation
     /// model.
     var transcriptModel: ASRModelID?

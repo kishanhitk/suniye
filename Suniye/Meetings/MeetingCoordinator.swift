@@ -525,7 +525,7 @@ final class MeetingCoordinator {
             throw MeetingTemplateError.emptyName(templateID: unnamed.id)
         }
         let list = try await templates.save(drafts, since: baseline)
-        if !list.contains(where: { $0.id == settings.templateID }) {
+        if settings.templateID != MeetingTemplate.automaticID, !list.contains(where: { $0.id == settings.templateID }) {
             updateSettings { $0.templateID = MeetingTemplate.general.id }
         }
     }
@@ -1138,7 +1138,7 @@ final class MeetingCoordinator {
         guard record(id)?.status.canRegenerate == true else { return }
         await host?.meetingSummaryAskedAgain()
         await textSaves.finish(id)
-        if let templateID {
+        if let templateID, settings.templateID != MeetingTemplate.automaticID {
             updateSettings { $0.templateID = templateID }
         }
         let enough = await hasEnoughSpeech(id, segments: transcript(of: id))
