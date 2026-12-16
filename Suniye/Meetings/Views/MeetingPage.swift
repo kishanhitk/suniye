@@ -30,8 +30,10 @@ struct MeetingPage: View {
     @State private var summary: String?
     /// Nil for a summary that an older build wrote.
     @State private var summarySource: MeetingSummarySource?
-    /// Finds the matching lines of a summary line; nil until it is built.
-    @State private var matcher: MeetingLineMatcher?
+    /// The matching transcript lines of each summary line that has some,
+    /// for the transcript and the summary of `matched`.
+    @State private var matches: [String: [MeetingSegment]] = [:]
+    @State private var matched: MatchesKey?
     /// The lines that Show in Transcript marks.
     @State private var reveal: MeetingTranscriptReveal?
     @State private var reveals = 0
@@ -111,11 +113,14 @@ struct MeetingPage: View {
             .task(id: meetings.transcriptPasses[id]?.kind == .again) {
                 segments = await meetings.transcript(of: id)
             }
-            .task(id: segments) {
-                let lines = segments
-                let built = await Task.detached { MeetingLineMatcher(segments: lines) }.value
+            // An edit on the Transcript tab changes the segments at each
+            // keystroke: the lines match again when the summary shows.
+            .task(id: tab == .summary ? matchesKey : nil) {
+                guard tab == .summary, let key = matchesKey, key != matched else { return }
+                let found = await meetings.matchingLines(of: id)
                 if !Task.isCancelled {
-                    matcher = built
+                    matches = found
+                    matched = key
                 }
             }
             .task(id: id) {
@@ -374,9 +379,13 @@ struct MeetingPage: View {
         meetings.audioOnMac.contains(id) && record.status.hasFinalTranscript
     }
 
+    private var matchesKey: MatchesKey? {
+        summarySource.map { MatchesKey(segments: segments, source: $0) }
+    }
+
     private func matchingLines(of line: String, in record: MeetingRecord) -> [MeetingTranscriptLine] {
-        guard let matcher, let text = MeetingSummarySource.line(line) else { return [] }
-        return MeetingTranscriptLine.lines(of: matcher.matches(for: text), in: record)
+        guard let text = MeetingSummarySource.line(line), let found = matches[text] else { return [] }
+        return MeetingTranscriptLine.lines(of: found, in: record)
     }
 
     /// The Transcript tab shows the player, and sound plays only with it in
@@ -426,6 +435,12 @@ struct MeetingPage: View {
             meetings.textEdited(part)
         }
     }
+}
+
+/// The transcript and the summary that the matching lines are found for.
+private struct MatchesKey: Equatable {
+    let segments: [MeetingSegment]
+    let source: MeetingSummarySource
 }
 
 /// The tabs in one native segmented control.

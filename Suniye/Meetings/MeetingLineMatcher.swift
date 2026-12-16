@@ -27,12 +27,25 @@ struct MeetingLineMatcher: Sendable {
         self.counts = counts
     }
 
+    /// The matches of each line that has some.
+    func matches(for lines: some Sequence<String>) -> [String: [MeetingSegment]] {
+        let tagger = Self.tagger()
+        var found: [String: [MeetingSegment]] = [:]
+        for line in lines {
+            let segments = matches(for: line, tagger: tagger)
+            if !segments.isEmpty {
+                found[line] = segments
+            }
+        }
+        return found
+    }
+
     /// Up to `limit` segments, in time order. A segment matches when it
     /// shares two terms of the line that are in at most half of the
     /// segments (one, for a line of one term), and when the shared terms
     /// carry `minimumShare` of the line's weight. Rare terms weigh more.
-    func matches(for line: String) -> [MeetingSegment] {
-        let wanted = Self.terms(in: line, tagger: Self.tagger())
+    private func matches(for line: String, tagger: NLTagger) -> [MeetingSegment] {
+        let wanted = Self.terms(in: line, tagger: tagger)
         guard !wanted.isEmpty, !segments.isEmpty else { return [] }
         let total = wanted.reduce(0) { $0 + weight($1) }
         let needed = min(2, wanted.count)

@@ -697,14 +697,15 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id) ?? ""
-        let source = await coordinator.summarySource(of: id)
-        let matcher = MeetingLineMatcher(segments: await coordinator.transcript(of: id))
+        let summary = await coordinator.summary(of: id)
+        let matches = await coordinator.matchingLines(of: id)
 
         XCTAssertTrue(finished)
-        XCTAssertTrue(source?.isWritten("- Ship on Friday") == true && summary.contains("- Ship on Friday"))
-        XCTAssertEqual(matcher.matches(for: "Ship on Friday").map(\.text), ["We ship the release on Friday.", "Friday is too late to ship."], "the lines that share its words, in time order")
-        XCTAssertEqual(matcher.matches(for: "Book the room"), [], "no shared words, no matching lines")
+        XCTAssertEqual(summary, "## Overview\nThe team agreed to ship on Friday.\n\n## Decisions\n- Ship on Friday")
+        XCTAssertEqual(matches.mapValues { $0.map(\.text) }, [
+            "The team agreed to ship on Friday.": ["We ship the release on Friday.", "Friday is too late to ship."],
+            "Ship on Friday": ["We ship the release on Friday.", "Friday is too late to ship."],
+        ], "the lines that share its words, in time order")
     }
 
     /// A meeting that ended `days` days before the clock, with 3 s of audio:

@@ -961,6 +961,16 @@ final class MeetingCoordinator {
         dropListText(id)
     }
 
+    /// The transcript lines that share the words of each line of the
+    /// summary that the model wrote, by a text match on the Mac; no entry
+    /// for a line with none.
+    func matchingLines(of id: UUID) async -> [String: [MeetingSegment]] {
+        await textSaves.finish(id)
+        guard let source = await store.summarySource(of: id) else { return [:] }
+        let segments = await transcript(of: id)
+        return await Task.detached { MeetingLineMatcher(segments: segments).matches(for: source.written) }.value
+    }
+
     /// The meeting's summary uses `templateID`, also while the meeting
     /// records, and the template becomes the default.
     func useTemplate(_ templateID: String, for id: UUID) async {
