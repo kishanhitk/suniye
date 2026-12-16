@@ -8,6 +8,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - No transcript, notes or summary leaves the Mac while **Summary model** is Automatic and **Command line access** is off, the defaults.
 - With **Command line access** on, a coding agent or a script that runs the `suniye` command can read meeting text, and an agent sends what it reads to its own service. See [CLI.md](CLI.md).
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
+- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link).
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
 - Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), and the first play of its audio in a visit. The [privacy page](https://suniye.app/privacy) lists them.
 
@@ -29,6 +30,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - Menu bar: **Record Meeting**.
 - Meetings page: **Record Meeting**.
 - A call (see [Calls](#calls)).
+- An event of the calendar: **Join and Record** or **Record** (see [Calendar](#calendar)).
 
 Suniye does not tell the other people in a call that you record it. Some places need the consent of every person in a call: you are responsible for telling them.
 
@@ -56,6 +58,57 @@ A call ends when the call app releases the microphone, or holds it with its audi
 - A recording that you started: "Suniye is still recording." with **Stop Recording** and **Keep Recording**. The recording goes on until you choose. **Stop Recording** stops it at that moment and keeps the talk after the call.
 
 Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay, and every 5 s otherwise. It opens no audio device.
+
+## Calendar
+
+Suniye reads the calendar accounts of the Mac (iCloud, Google, Exchange and the others in Calendar) through EventKit. It needs full calendar access: macOS asks at **Connect Calendar**. It reads no account by its own sign-in.
+
+**Settings → Meetings**:
+
+- **Calendar**: **Connect Calendar**, then "N calendars". The Calendars sheet lists the calendars by account, with a checkbox for each, and **Stop Using Calendar**. When macOS has access off, the row shows **Open System Settings**.
+- **Remind me before meetings** (on): a card shows 1 minute before an event with other people or a call link.
+- **Show next meeting in menu bar** (off): "Weekly product sync · in 12 min" next to the icon.
+
+The Meetings page shows "Connect your calendar" once, with **Connect Calendar** and **Not Now**. When access is off in System Settings, it shows "Suniye can’t read your calendar" with **Open System Settings**.
+
+Suniye reads the calendar at launch, every 30 s, and when Calendar reports a change. It reads today and tomorrow, and leaves out all-day events, events that you declined and canceled events.
+
+### Coming up
+
+- Above the search field, while the field is empty: the events of today and tomorrow that did not end, 3 at most, then **Show All · N**. Tomorrow's events are under "Tomorrow".
+- A row: start time, title, the call service or the place, the other people (3 names, then "+N"), and the length.
+- The event that runs, or starts in 5 minutes or less, has a tint, a countdown and **Join and Record** (with a call link) or **Record**. The buttons hide while a meeting records.
+- A click on a row opens the event page, or the meeting when the event recorded.
+
+### Event page
+
+- Title, "Today · 2:30 to 3:00 PM · Zoom · in 4 min", and "With" and every other person.
+- Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch.
+- A planned record shows under Coming up while its event shows there. After that, it shows in the meetings list ("Not recorded." when it has no notes line).
+- "Earlier in this series": the last 5 meetings of the same repeating event.
+
+### Link
+
+- A recording links to an event that runs, or starts in 15 minutes or less. With more than one, the event whose call link the call app opens wins, then the nearest start.
+- The meeting takes the event's title. A title that you typed stays. A summary title does not replace the event's title.
+- The meeting page shows "With" and the other people.
+- The ··· menu: **Link to Event…** (or **Link to Another Event…**), **Unlink Event** and **Earlier in This Series**. Link to Event lists the events near the meeting; **Show All of Today** lists the whole day. Unlink gives back "Meeting" or the call name, unless you typed the title.
+
+### Reminder
+
+- 1 minute before an event with other people or a call link: "Weekly product sync", "Starts in 1 min · Zoom", **Join and Record** (or **Record**) and **Not Now**. It stays until an answer, or 5 minutes after the start. A card that shows already is not covered.
+- The ··· menu: **Record Without Joining**, **Join Without Recording**, **Don’t Remind for This Event** and **Meeting Settings…**.
+- During another recording: "Starts in 1 min · Google Meet. This stops the recording of Weekly product sync." with **Stop, Join and Record** and **Keep Recording**. The stopped meeting gets its transcript and summary.
+- **Join and Record** opens the call link and starts the recording at once, before the call connects. A meeting that never starts stops after 15 minutes with no speech.
+- When the call starts while the reminder shows, the call card takes its place.
+
+### Menu bar
+
+- Today's next event, when the calendar is connected and nothing records: its title, "Today · 2:30 PM · in 12 min", and **Join and Record** or **Record**.
+
+### Speaker names
+
+- In a 1:1 calendar meeting (one other person) with a call track, the first name of the other person replaces "Them": the transcript, Copy, Export, the command line and the summary. Group calls keep "Them".
 
 ## Stop
 
@@ -205,14 +258,15 @@ Measured limits, 14 Nov 2026: synthetic meetings of 45 and 120 minutes, two sets
 The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL_GEMMA.md)), 21 Nov 2026, same meetings, one run: set A 4 and 4, set B 2 and 1. Before, on llama.cpp `06938ac1`: set A 4 and 4, set B 2 and 2. The summary of a 120-minute meeting takes 18 to 23 s, down from 51 to 58 s.
 
 - Templates: General, 1:1, Stand-up, Interview, and your own (**Settings → Meetings → Summary templates**).
+- **Default template** is **Automatic** at first. Automatic picks Interview or Stand-up by words in the title ("interview"; "stand-up", "standup", "stand up", "daily scrum"), then 1:1 for an event with one other person, else General. The meeting keeps "Automatic", so the pick follows a later link or title change.
 - You can rename and edit a built-in template. **Reset to Default** brings back its shipped name and text.
-- When you delete the template that is the **Default template**, General is the default again.
+- When you delete the template that is the **Default template**, General is the default again. Automatic stays.
 - A template's "## " headings are the sections of the summary. A section named Overview or Summary is a short paragraph; every other section is a list.
 - On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part, and your notes, with a request for at most three items for each section. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the overview. No last step can drop an item.
 - The built-in sections (Decisions, Action items, Dates and numbers, Open questions) have fixed rules for what goes in them. A template that you wrote or edited goes to each part as a guide to its sections.
 - The built-in templates have a **Dates and numbers** section for the dates and numbers that fit no other section.
 - A template with no list section is summarized by the model in one step, or from notes on the parts when the transcript is long. So is a template so long that a part would hold less than 1,000 tokens of transcript.
-- **Regenerate** (the arrow at the right of the tabs, on the Summary tab) opens the templates; the current one has a checkmark. The template that you pick writes the summary again, with the model of **Summary model**. Another template also becomes the **Default template**. A summary that you edited is replaced only after you answer "Replace your edited summary?".
+- **Regenerate** (the arrow at the right of the tabs, on the Summary tab) opens the templates; the current one has a checkmark. The menu lists **Automatic** first. The template that you pick writes the summary again, with the model of **Summary model**. Another template also becomes the **Default template**, unless the default is Automatic. A summary that you edited is replaced only after you answer "Replace your edited summary?".
 
 ## Edit
 
@@ -233,7 +287,7 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 
 | File | Content |
 |---|---|
-| `meeting.json` | Title, times, tracks, pauses, call app, status |
+| `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event |
 | `segments.jsonl` | Transcript lines |
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
