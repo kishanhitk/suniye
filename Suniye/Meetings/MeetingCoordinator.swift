@@ -271,6 +271,7 @@ final class MeetingCoordinator {
     let notesDrafts: MeetingNotesDrafts
     @ObservationIgnored let playback: MeetingPlayback
     @ObservationIgnored let templates: MeetingTemplateStore
+    @ObservationIgnored let agenda: MeetingAgenda
 
     @ObservationIgnored private let settingsStore: MeetingSettingsStore
     /// The dictation engine.
@@ -303,6 +304,7 @@ final class MeetingCoordinator {
     /// Requests that wait for `start()` to load the meetings.
     @ObservationIgnored private var startWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     @ObservationIgnored private var liveCheck: Task<Void, Never>?
+    @ObservationIgnored private var calendarLoop: Task<Void, Never>?
     @ObservationIgnored private var changedInputReset: Task<Void, Never>?
 
     init(
@@ -323,10 +325,12 @@ final class MeetingCoordinator {
         self.makeTranscriptEngine = makeTranscriptEngine
         self.environment = environment
         self.analytics = analytics
-        settings = settingsStore.load()
+        let settings = settingsStore.load()
+        self.settings = settings
         notesDrafts = MeetingNotesDrafts(store: store, textSaves: textSaves)
         playback = MeetingPlayback(store: store, makePlayer: environment.makePlayer)
         detector = MeetingCallDetector(reader: environment.makeMicrophoneUsers(), uptime: environment.uptime)
+        agenda = MeetingAgenda(reader: environment.makeCalendar(), now: environment.now, settings: settings)
         summaries = MeetingSummaries(
             store: store,
             templates: templates,
@@ -367,6 +371,7 @@ final class MeetingCoordinator {
             resumeStartWaiter(id, started: true)
         }
         updateCallDetection()
+        startCalendar()
         await deleteExpiredAudio()
     }
 
@@ -470,10 +475,15 @@ final class MeetingCoordinator {
     // MARK: - Settings
 
     func updateSettings(_ change: (inout MeetingSettings) -> Void) {
+        let before = settings
         change(&settings)
         settingsStore.save(settings)
         updateCallDetection()
         summaries.availabilityChanged()
+        agenda.settings = settings
+        if settings.calendarConnected != before.calendarConnected || settings.hiddenCalendarIDs != before.hiddenCalendarIDs {
+            Task { await refreshCalendar() }
+        }
     }
 
     /// Before a ChatGPT disconnect: the setting goes back to Automatic, and
@@ -512,6 +522,60 @@ final class MeetingCoordinator {
         if !list.contains(where: { $0.id == settings.templateID }) {
             updateSettings { $0.templateID = MeetingTemplate.general.id }
         }
+    }
+
+    // MARK: - Calendar
+
+    /// Connect Calendar: asks macOS for access the first time. When access is
+    /// off, the calendar still counts as connected, so the page says how to
+    /// turn it on.
+    func connectCalendar() async {
+        if agenda.access != .granted {
+            _ = await agenda.requestAccess()
+        }
+        updateSettings {
+            $0.calendarConnected = true
+            $0.calendarCardAnswered = true
+        }
+    }
+
+    /// Not Now on the "Connect your calendar" card.
+    func declineCalendar() {
+        updateSettings { $0.calendarCardAnswered = true }
+    }
+
+    /// Stop Using Calendar: Suniye reads no event until Connect Calendar.
+    func stopUsingCalendar() {
+        updateSettings { $0.calendarConnected = false }
+    }
+
+    func showCalendar(_ id: String, _ shown: Bool) {
+        updateSettings { settings in
+            settings.hiddenCalendarIDs.removeAll { $0 == id }
+            if !shown {
+                settings.hiddenCalendarIDs.append(id)
+            }
+        }
+    }
+
+    /// Reads the calendar now, each `calendarRefreshInterval`, and when an
+    /// event or a calendar changes.
+    private func startCalendar() {
+        agenda.onChange = { [weak self] in
+            Task { await self?.refreshCalendar() }
+        }
+        calendarLoop?.cancel()
+        calendarLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.refreshCalendar()
+                try? await Task.sleep(for: self.environment.calendarRefreshInterval)
+            }
+        }
+    }
+
+    private func refreshCalendar() async {
+        await agenda.refresh()
     }
 
     // MARK: - Recording

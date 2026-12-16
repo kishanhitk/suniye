@@ -55,6 +55,16 @@ struct MeetingSettings: Codable, Equatable, Sendable {
     /// The host of the API endpoint when the user agreed to send meeting
     /// text to it.
     var apiSummaryAgreedHost: String?
+    /// The user connected the calendar. Suniye reads it while macOS allows.
+    var calendarConnected = false
+    /// The calendars that the user turned off; a new calendar is on.
+    var hiddenCalendarIDs: [String] = []
+    var remindBeforeMeetings = true
+    var showNextMeetingInMenuBar = false
+    /// The user answered the "Connect your calendar" card.
+    var calendarCardAnswered = false
+    /// Events that get no reminder.
+    var unremindedEventIDs: [MeetingEventID] = []
 
     init() {}
 
@@ -76,6 +86,12 @@ struct MeetingSettings: Codable, Equatable, Sendable {
         chatGPTModel = try container.decodeIfPresent(String.self, forKey: .chatGPTModel)
         apiSummaryModelID = try container.decodeIfPresent(String.self, forKey: .apiSummaryModelID) ?? apiSummaryModelID
         apiSummaryAgreedHost = try container.decodeIfPresent(String.self, forKey: .apiSummaryAgreedHost)
+        calendarConnected = try container.decodeIfPresent(Bool.self, forKey: .calendarConnected) ?? calendarConnected
+        hiddenCalendarIDs = try container.decodeIfPresent([String].self, forKey: .hiddenCalendarIDs) ?? hiddenCalendarIDs
+        remindBeforeMeetings = try container.decodeIfPresent(Bool.self, forKey: .remindBeforeMeetings) ?? remindBeforeMeetings
+        showNextMeetingInMenuBar = try container.decodeIfPresent(Bool.self, forKey: .showNextMeetingInMenuBar) ?? showNextMeetingInMenuBar
+        calendarCardAnswered = try container.decodeIfPresent(Bool.self, forKey: .calendarCardAnswered) ?? calendarCardAnswered
+        unremindedEventIDs = try container.decodeIfPresent([MeetingEventID].self, forKey: .unremindedEventIDs) ?? unremindedEventIDs
     }
 }
 

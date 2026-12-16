@@ -24,10 +24,13 @@ struct MeetingEnvironment {
     var freeDiskBytes: () -> Int64?
     var callPlaysOnSpeakers: () -> Bool
     var makeMicrophoneUsers: @MainActor () -> MicrophoneUserReading
+    var makeCalendar: @MainActor () -> MeetingCalendarReading
     var now: () -> Date
     /// A clock that does not jump, for call detection.
     var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var liveCheckInterval: Duration = .seconds(5)
+    /// The calendar is read again this often, and when it changes.
+    var calendarRefreshInterval: Duration = .seconds(30)
     /// A recording stops after this much recorded time with no speech.
     var speechlessLimit: TimeInterval = 15 * 60
     var makeSpeechDetector: @Sendable () throws -> SpeechDetecting = { try SpeechDetector.bundled() }

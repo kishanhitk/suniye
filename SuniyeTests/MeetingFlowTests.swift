@@ -39,6 +39,7 @@ final class MeetingFlowTests: XCTestCase {
     private var freeBytes: Int64 = 10_000_000_000
     private var callOnSpeakers = false
     private var microphone: FakeMicrophoneUsers!
+    private var calendar: FakeCalendar!
     private var analytics: SpyAnalytics!
     private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
@@ -59,6 +60,7 @@ final class MeetingFlowTests: XCTestCase {
         hostedSummaryModel = GatedSummaryModel()
         clock = Date(timeIntervalSince1970: 1_800_000_000)
         microphone = FakeMicrophoneUsers()
+        calendar = FakeCalendar()
         analytics = SpyAnalytics()
     }
 
@@ -75,6 +77,7 @@ final class MeetingFlowTests: XCTestCase {
             freeDiskBytes: { [unowned self] in freeBytes },
             callPlaysOnSpeakers: { [unowned self] in callOnSpeakers },
             makeMicrophoneUsers: { [unowned self] in microphone },
+            makeCalendar: { [unowned self] in calendar },
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),

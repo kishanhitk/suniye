@@ -252,6 +252,7 @@ func makeTestMeetingCoordinator(engine: TranscriptionServiceProtocol, root: URL,
             freeDiskBytes: { nil },
             callPlaysOnSpeakers: { false },
             makeMicrophoneUsers: { FakeMicrophoneUsers() },
+            makeCalendar: { FakeCalendar() },
             now: Date.init
         ),
         summaryAvailability: { _ in .unavailable },
@@ -281,6 +282,37 @@ final class FakeMicrophoneUsers: MicrophoneUserReading {
     /// What a Core Audio listener does when an input device starts or stops.
     func inputActivityChanged() {
         onInputActivityChanged?()
+    }
+}
+
+/// The calendars of the Mac, as EventKit reports them.
+@MainActor
+final class FakeCalendar: MeetingCalendarReading {
+    var access = MeetingCalendarAccess.notAsked
+    /// The answer to the macOS prompt.
+    var grants = true
+    var onChange: (() -> Void)?
+    var calendarList = [MeetingCalendarInfo(id: "work", title: "Work", account: "Google", red: 1, green: 0.6, blue: 0)]
+    var events: [MeetingEvent] = []
+
+    func requestAccess() async -> Bool {
+        if access == .notAsked {
+            access = grants ? .granted : .denied
+        }
+        return access == .granted
+    }
+
+    func calendars() async -> [MeetingCalendarInfo] {
+        calendarList
+    }
+
+    func events(from start: Date, to end: Date, in calendarIDs: [String]) async -> [MeetingEvent] {
+        events.filter { calendarIDs.contains($0.calendarID) && $0.start < end && start < $0.end }
+    }
+
+    /// An event or a calendar changed.
+    func change() {
+        onChange?()
     }
 }
 

@@ -6,14 +6,35 @@ struct MeetingsSettingsPane: View {
     let appState: AppState
     @State private var editingTemplates = false
     @State private var editingNeverAsk = false
+    @State private var choosingCalendars = false
     @State private var diskBytes: Int64?
     @State private var templates: [MeetingTemplate] = []
 
-    /// Four sections: calls, models, templates, files. Each sheet and load sits
-    /// on the row that uses it, because a modifier on a group of sections would
-    /// apply to every section in it.
+    /// Five sections: calendar, calls, models, templates, files. Each sheet
+    /// and load sits on the row that uses it, because a modifier on a group of
+    /// sections would apply to every section in it.
     var body: some View {
         SettingsForm(title: SettingsPane.meetings.title) {
+            SettingsSection {
+                calendarRow
+                ToggleSettingRow(
+                    .remindBeforeMeetings,
+                    in: appState,
+                    isOn: Binding(
+                        get: { meetings.settings.remindBeforeMeetings },
+                        set: { on in meetings.updateSettings { $0.remindBeforeMeetings = on } }
+                    )
+                )
+                ToggleSettingRow(
+                    .showNextMeetingInMenuBar,
+                    in: appState,
+                    isOn: Binding(
+                        get: { meetings.settings.showNextMeetingInMenuBar },
+                        set: { on in meetings.updateSettings { $0.showNextMeetingInMenuBar = on } }
+                    )
+                )
+            }
+
             SettingsSection {
                 ControlSettingRow(.whenACallStarts, in: appState) {
                     Picker(
@@ -115,6 +136,40 @@ struct MeetingsSettingsPane: View {
         appState.meetings
     }
 
+    /// Connect Calendar before access, Open System Settings when access is
+    /// off, and the chosen calendars after.
+    @ViewBuilder
+    private var calendarRow: some View {
+        if meetings.agenda.isConnected {
+            DisclosureSettingRow(.calendar, in: appState, value: calendarsValue) {
+                choosingCalendars = true
+            }
+            .sheet(isPresented: $choosingCalendars) {
+                CalendarsSheet(meetings: meetings)
+            }
+        } else if meetings.agenda.isBlocked {
+            ControlSettingRow(.calendar, in: appState) {
+                HStack(spacing: 10) {
+                    Button("Stop Using Calendar") { meetings.stopUsingCalendar() }
+                    Button("Open System Settings") { appState.openCalendarPrivacySettings() }
+                }
+            }
+        } else {
+            ControlSettingRow(.calendar, in: appState) {
+                Button("Connect Calendar") {
+                    Task { await meetings.connectCalendar() }
+                }
+            }
+        }
+    }
+
+    /// "3 calendars"
+    private var calendarsValue: String {
+        let hidden = Set(meetings.settings.hiddenCalendarIDs)
+        let count = meetings.agenda.calendars.filter { !hidden.contains($0.id) }.count
+        return count == 1 ? "1 calendar" : "\(count) calendars"
+    }
+
     /// "0 bytes", not ByteCountFormatter's "Zero KB".
     private static func size(_ bytes: Int64) -> String {
         let formatter = ByteCountFormatter()
@@ -166,6 +221,64 @@ private struct NeverAskSheet: View {
         }
         .padding(20)
         .frame(width: 360)
+    }
+}
+
+/// The calendars whose events Suniye reads, by account.
+private struct CalendarsSheet: View {
+    let meetings: MeetingCoordinator
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Calendars")
+                .font(AppTypography.cardTitle)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(accounts, id: \.self) { account in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(account)
+                                .font(AppTypography.caption)
+                                .foregroundStyle(MainWindowPalette.secondaryText)
+                            ForEach(meetings.agenda.calendars.filter { $0.account == account }) { calendar in
+                                Toggle(isOn: Binding(
+                                    get: { !meetings.settings.hiddenCalendarIDs.contains(calendar.id) },
+                                    set: { meetings.showCalendar(calendar.id, $0) }
+                                )) {
+                                    HStack(spacing: 8) {
+                                        Circle()
+                                            .fill(Color(.sRGB, red: calendar.red, green: calendar.green, blue: calendar.blue))
+                                            .frame(width: 9, height: 9)
+                                        Text(calendar.title)
+                                    }
+                                }
+                                .toggleStyle(.checkbox)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 420)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Stop Using Calendar") {
+                    meetings.stopUsingCalendar()
+                    dismiss()
+                }
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+    }
+
+    /// Accounts in the order of their first calendar.
+    private var accounts: [String] {
+        var seen = Set<String>()
+        return meetings.agenda.calendars.map(\.account).filter { seen.insert($0).inserted }
     }
 }
 

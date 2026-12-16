@@ -32,6 +32,7 @@ extension MeetingEnvironment {
                 return MeetingCallOutput.playsOnSpeakers(transport: output.transport, dataSource: output.dataSource)
             },
             makeMicrophoneUsers: { CoreAudioMicrophoneUsers() },
+            makeCalendar: { EventKitMeetingCalendar() },
             now: Date.init
         )
     }
