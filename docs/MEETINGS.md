@@ -223,6 +223,13 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 - The summary text has no marks for this: Copy, Export and the command line give the text only. `summary-source.json` lists the lines that the model wrote.
 - A summary that an older version wrote has no lighter lines.
 
+### Changes after the summary
+
+- When your notes or the transcript change after the summary, the Summary tab shows "Your notes changed after this summary.", "The transcript changed after this summary." or "Your notes and the transcript changed after this summary.".
+- **Regenerate** writes the summary again with its template. A summary that you edited is replaced only after you answer "Replace your edited summary?".
+- The close button keeps the summary: the notice shows again only after a new change.
+- `summary-source.json` keeps a SHA-256 digest of the notes and of the transcript that the summary is up to date with, not their text.
+
 ### Matching lines
 
 - A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
@@ -258,7 +265,7 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
 | `summary.md` | The summary |
-| `summary-source.json` | The lines of the summary that the model wrote |
+| `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
 
 **Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.

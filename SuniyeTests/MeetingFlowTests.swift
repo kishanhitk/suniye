@@ -616,6 +616,50 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(source.written, ["Ship on Friday."])
     }
 
+    func testANoticeShowsWhenTheNotesOrTheTranscriptChangeAfterTheSummary() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "Book the room", base: "", ended: true)
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        /// The notice of the page, from the notes and the transcript that it shows.
+        func notice() async -> String? {
+            let source = await coordinator.summarySource(of: id)
+            let transcript = await coordinator.transcript(of: id)
+            return source?.changes(notes: coordinator.notesDrafts.texts[id] ?? "", transcript: transcript).message
+        }
+
+        let afterSummary = await notice()
+        coordinator.notesDrafts.edit(id, markdown: "Book the big room", base: "Book the room", ended: true)
+        let afterNotesEdit = await notice()
+        let lines = await coordinator.transcript(of: id)
+        let line = try XCTUnwrap(lines.first)
+        await coordinator.editTranscript(id, texts: [line.id: "Ship it on Monday."], deleteEmpty: true)
+        let afterTranscriptEdit = await notice()
+        let acknowledged = await coordinator.acknowledgeSummaryChanges(id)
+        let afterDismiss = await notice()
+        await coordinator.editTranscript(id, texts: [line.id: "Ship it on Tuesday."], deleteEmpty: true)
+        let afterSecondEdit = await notice()
+        let regenerated = await coordinator.regenerateUnlessEdited(id)
+        let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
+        let afterRegenerate = await notice()
+
+        XCTAssertTrue(finished)
+        XCTAssertNil(afterSummary)
+        XCTAssertEqual(afterNotesEdit, "Your notes changed after this summary.")
+        XCTAssertEqual(afterTranscriptEdit, "Your notes and the transcript changed after this summary.")
+        XCTAssertNotNil(acknowledged)
+        XCTAssertNil(afterDismiss, "the close button keeps the summary as it is")
+        XCTAssertEqual(afterSecondEdit, "The transcript changed after this summary.")
+        XCTAssertTrue(regenerated)
+        XCTAssertTrue(rewritten)
+        XCTAssertNil(afterRegenerate)
+    }
+
     func testAWrittenSummaryLineFindsTheTranscriptLinesThatShareItsWords() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,

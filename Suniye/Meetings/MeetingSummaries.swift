@@ -124,7 +124,8 @@ final class MeetingSummaries {
         var parts: Int?
         do {
             let summary = try await writer.write(input)
-            try await store.saveSummarySource(MeetingSummarySource(body: summary.body, noteLines: input.noteLines), for: id)
+            let source = MeetingSummarySource(body: summary.body, input: input, transcript: MeetingTranscript.final(segments, of: record))
+            try await store.saveSummarySource(source, for: id)
             try await store.saveSummary(summary.body, for: id)
             change = {
                 $0.adoptGeneratedTitle(summary.title)

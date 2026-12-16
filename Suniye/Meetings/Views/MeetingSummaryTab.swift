@@ -15,13 +15,23 @@ struct MeetingSummaryTab: View {
     var canPlay = false
     var play: (UUID) -> Void = { _ in }
     var show: ([UUID]) -> Void = { _ in }
+    /// The notes or the transcript changed after the summary.
+    var changes: MeetingSummaryChanges = []
+    var acknowledgeChanges: () -> Void = {}
     var isEditable = false
     var edited: (_ markdown: String, _ ended: Bool) -> Void = { _, _ in }
 
     var body: some View {
         if record.status == .done, let summary {
-            MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks) { markdown, ended, _ in
-                edited(markdown, ended)
+            VStack(alignment: .leading, spacing: 12) {
+                if let message = changes.message {
+                    MeetingSummaryChangesNotice(message: message, acknowledge: acknowledgeChanges) {
+                        actions.regenerateSummary(record.id, meetings: meetings)
+                    }
+                }
+                MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks) { markdown, ended, _ in
+                    edited(markdown, ended)
+                }
             }
         } else {
             ScrollView(.vertical) {
@@ -193,6 +203,41 @@ struct MeetingSummaryTab: View {
     }
 }
 
+/// The notes or the transcript changed after the summary: Regenerate
+/// writes it again with its template, and the close button keeps it.
+struct MeetingSummaryChangesNotice: View {
+    let message: String
+    let acknowledge: () -> Void
+    let regenerate: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "pencil")
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(AppTypography.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Regenerate", action: regenerate)
+                .buttonStyle(.link)
+            Button(action: acknowledge) {
+                Image(systemName: "xmark")
+                    .fontWeight(.semibold)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .help("Dismiss")
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: AppMetrics.cardCornerRadius, style: .continuous)
+                .fill(Color.accentColor.opacity(0.09))
+        )
+    }
+}
+
 /// The regenerate icon. Its menu writes the summary again with the template
 /// that the user picks; the current template has a checkmark.
 struct MeetingRegenerateMenu: View {
@@ -209,7 +254,7 @@ struct MeetingRegenerateMenu: View {
                     Button {
                         // Another template also becomes the default; the
                         // current one leaves the default as it is.
-                        regenerate(templateID: isCurrent ? nil : template.id, templateName: template.name)
+                        actions.regenerateSummary(record.id, templateID: isCurrent ? nil : template.id, meetings: meetings)
                     } label: {
                         if isCurrent {
                             Label(template.name, systemImage: "checkmark")
@@ -233,15 +278,6 @@ struct MeetingRegenerateMenu: View {
         .accessibilityLabel("Regenerate Summary")
         .task(id: actions.editingTemplates) {
             templates = await meetings.templates.templates()
-        }
-    }
-
-    /// A summary that the user edited is replaced only after a question.
-    private func regenerate(templateID: String?, templateName: String) {
-        Task {
-            if await !meetings.regenerateUnlessEdited(record.id, templateID: templateID) {
-                actions.replacingSummary = MeetingActions.SummaryReplacement(meetingID: record.id, templateID: templateID, templateName: templateName)
-            }
         }
     }
 }

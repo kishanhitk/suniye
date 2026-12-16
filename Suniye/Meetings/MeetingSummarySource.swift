@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Which lines of a summary the model wrote. Every other line is the
@@ -7,11 +8,46 @@ import Foundation
 struct MeetingSummarySource: Codable, Equatable, Sendable {
     /// The lines that the model wrote, as `line(_:)` reads them.
     let written: Set<String>
+    /// Digests of the notes and of the transcript that the summary is up to
+    /// date with.
+    private var notes: String
+    private var transcript: String
 
-    /// The lines of `body` that are not lines of the notes.
-    init(body: String, noteLines: [String]) {
-        let notes = Set(noteLines)
-        written = Set(body.components(separatedBy: .newlines).compactMap { Self.line($0) }.filter { !notes.contains($0) })
+    /// The lines of `body` that are not lines of the notes. `transcript` is
+    /// the transcript as the page shows it.
+    init(body: String, input: MeetingSummaryInput, transcript: [MeetingSegment]) {
+        let noteLines = Set(input.noteLines)
+        written = Set(body.components(separatedBy: .newlines).compactMap { Self.line($0) }.filter { !noteLines.contains($0) })
+        notes = Self.digest(input.notes)
+        self.transcript = Self.digest(transcript)
+    }
+
+    /// What changed after the summary: `notes` is the Markdown of the notes.
+    func changes(notes: String, transcript: [MeetingSegment]) -> MeetingSummaryChanges {
+        var changes: MeetingSummaryChanges = []
+        if Self.digest(MeetingSummaryInput.plainNotes(notes)) != self.notes {
+            changes.insert(.notes)
+        }
+        if Self.digest(transcript) != self.transcript {
+            changes.insert(.transcript)
+        }
+        return changes
+    }
+
+    /// The same lines, up to date with these notes and this transcript.
+    func acknowledging(notes: String, transcript: [MeetingSegment]) -> MeetingSummarySource {
+        var source = self
+        source.notes = Self.digest(MeetingSummaryInput.plainNotes(notes))
+        source.transcript = Self.digest(transcript)
+        return source
+    }
+
+    private static func digest(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func digest(_ transcript: [MeetingSegment]) -> String {
+        digest(transcript.map { "\($0.track.rawValue)\t\($0.text)" }.joined(separator: "\n"))
     }
 
     /// The model wrote this line, and the user did not change it.
@@ -33,5 +69,22 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
             return String(rest.dropFirst(2)).trimmingCharacters(in: .whitespaces)
         }
         return text
+    }
+}
+
+/// The texts that changed after a summary was written.
+struct MeetingSummaryChanges: OptionSet, Sendable {
+    let rawValue: Int
+
+    static let notes = MeetingSummaryChanges(rawValue: 1 << 0)
+    static let transcript = MeetingSummaryChanges(rawValue: 1 << 1)
+
+    var message: String? {
+        switch self {
+        case [.notes, .transcript]: "Your notes and the transcript changed after this summary."
+        case .notes: "Your notes changed after this summary."
+        case .transcript: "The transcript changed after this summary."
+        default: nil
+        }
     }
 }

@@ -312,6 +312,8 @@ struct MeetingPage: View {
                 canPlay: hasAudio(record) && !meetings.playback.isBlocked,
                 play: playLine,
                 show: showLines,
+                changes: summaryChanges,
+                acknowledgeChanges: acknowledgeSummaryChanges,
                 isEditable: canEditText(record) && record.status == .done
             ) { markdown, ended in
                 editSummary(markdown, ended: ended)
@@ -346,6 +348,21 @@ struct MeetingPage: View {
                         editTranscript(texts, ended: ended)
                     }
                 }
+            }
+        }
+    }
+
+    /// Nil notes are not read yet, and a summary that an older build wrote
+    /// has no source: neither shows a change.
+    private var summaryChanges: MeetingSummaryChanges {
+        guard let summarySource, let notes else { return [] }
+        return summarySource.changes(notes: notes, transcript: segments)
+    }
+
+    private func acknowledgeSummaryChanges() {
+        Task {
+            if let current = await meetings.acknowledgeSummaryChanges(id) {
+                summarySource = current
             }
         }
     }

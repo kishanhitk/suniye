@@ -961,6 +961,21 @@ final class MeetingCoordinator {
         dropListText(id)
     }
 
+    /// Makes the summary up to date with the notes and the transcript as
+    /// they are now, so the page stops showing their changes.
+    func acknowledgeSummaryChanges(_ id: UUID) async -> MeetingSummarySource? {
+        await textSaves.finish(id)
+        guard let source = await store.summarySource(of: id) else { return nil }
+        let current = source.acknowledging(notes: await store.notes(of: id) ?? "", transcript: await transcript(of: id))
+        do {
+            try await store.saveSummarySource(current, for: id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting summary source not saved id=\(id.uuidString) error=\(error.localizedDescription)")
+            return nil
+        }
+        return current
+    }
+
     /// Writes the summary again, unless the user edited it, also in text
     /// that waited for its save: then it writes nothing and returns false,
     /// and the page asks before the edit is replaced.
