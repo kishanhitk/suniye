@@ -107,14 +107,14 @@ final class NanoInstaller {
                 files[index] = .downloading(task: task.taskIdentifier, bytes: task.countOfBytesReceived)
             }
         }
-        if files.allSatisfy({ $0 == .stored }) {
-            reportStart()
-            await prepare()
-            return
-        }
         let shortfall = storageNeeded() - availableStorage()
         guard shortfall <= 0 else {
             state = .failed(.storage(shortfall))
+            return
+        }
+        if files.allSatisfy({ $0 == .stored }) {
+            reportStart()
+            await prepare()
             return
         }
         let missing = files.indices.filter { files[$0] == .missing }
@@ -250,6 +250,11 @@ final class NanoInstaller {
     /// step is skipped when it is already done, so a prepare that the system stopped can run again.
     private func prepare() async {
         guard state != .preparing, state != .ready else { return }
+        let shortfall = storageNeeded() - availableStorage()
+        guard shortfall <= 0 else {
+            state = .failed(.storage(shortfall))
+            return
+        }
         state = .preparing
         do {
             try await Self.prepare(store.partialFolder(of: release), into: store.folder(of: release))
