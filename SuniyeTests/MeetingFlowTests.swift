@@ -534,15 +534,43 @@ final class MeetingFlowTests: XCTestCase {
         you.push(silence(10))
         them.push(silence(10))
         let warnedAgain = await waitUntil { coordinator.callCard != nil }
+        let secondCard = coordinator.callCard
         let stopped = await waitUntil { coordinator.live == nil }
 
         XCTAssertTrue(warned)
         XCTAssertEqual(firstCard, .noSpeech(after: 10, stopsAt: start + 0.5))
         XCTAssertTrue(keptRecording, "Keep Recording counts the time with no speech again from then")
         XCTAssertTrue(warnedAgain)
+        XCTAssertEqual(secondCard, .noSpeech(after: 10, stopsAt: start + 10.5), "the count starts again at Keep Recording")
         XCTAssertTrue(stopped, "with no answer, the recording stops when the card's time is over")
         XCTAssertEqual(cardAnswers, ["no_speech keep_recording", "no_speech timeout"])
         XCTAssertEqual(event("meeting_ended")?["reason"], .label("no_speech"))
+    }
+
+    func testTheCallEndedCardComesBackAfterTheNoSpeechCard() async throws {
+        speechlessLimit = 10
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        hold([], after: 1)
+        let callEnded = coordinator.callCard
+
+        you.push(silence(10))
+        them.push(silence(10))
+        let warned = await waitUntil { if case .noSpeech = coordinator.callCard { true } else { false } }
+        coordinator.keepRecording()
+        let cardAfterTheAnswer = coordinator.callCard
+
+        guard case .callEnded(zoom, silent: false, _, stopsAt: nil) = callEnded else {
+            return XCTFail("a recording that the user started asks at the call end, not \(String(describing: callEnded))")
+        }
+        XCTAssertTrue(warned, "the no-speech card shows over the call-ended card")
+        XCTAssertEqual(cardAfterTheAnswer, callEnded, "the call-ended question comes back")
+        XCTAssertEqual(cardAnswers, ["offer record", "no_speech keep_recording"])
+        await coordinator.stop()
     }
 
     func testAFewWordsCardAsksAfterTheTranscriptUnlessTheMeetingHasNotes() async throws {

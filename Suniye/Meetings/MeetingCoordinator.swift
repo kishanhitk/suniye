@@ -17,8 +17,8 @@ enum MeetingCallCard: Equatable {
     /// No track had speech for `after`: the recording stops at `stopsAt`.
     case noSpeech(after: TimeInterval, stopsAt: Date)
     /// The final transcript of a recording that stopped has few words, and
-    /// the meeting has no notes. `recorded` leaves out the pauses. It waits
-    /// while another card shows, and closes by itself, keeping the meeting.
+    /// the meeting has no notes. `recorded` leaves out the pauses. It closes
+    /// by itself, keeping the meeting.
     case fewWords(meetingID: UUID, title: String, recorded: TimeInterval)
 
     struct Durations {
@@ -37,6 +37,39 @@ enum MeetingCallCard: Equatable {
         case .offer, .fewWords:
             return false
         }
+    }
+
+    /// How much the answer matters now. A card that ranks below the shown
+    /// card waits for it, when it can wait, or else goes. Any other card
+    /// replaces the shown card, which comes back after it when it can wait.
+    var rank: Int {
+        switch self {
+        case .fewWords:
+            return 0
+        case .callEnded(_, _, _, nil):
+            return 1
+        case .noSpeech:
+            return 2
+        case .offer, .startedAutomatically, .callEnded:
+            return 3
+        }
+    }
+
+    /// A card with no countdown can wait while another card shows.
+    var canWait: Bool {
+        switch self {
+        case .fewWords, .callEnded(_, _, _, nil):
+            return true
+        case .offer, .startedAutomatically, .callEnded, .noSpeech:
+            return false
+        }
+    }
+
+    func isFewWords(about id: UUID) -> Bool {
+        if case let .fewWords(meetingID, _, _) = self {
+            return meetingID == id
+        }
+        return false
     }
 }
 
@@ -314,8 +347,10 @@ final class MeetingCoordinator {
     @ObservationIgnored private var launched = false
     @ObservationIgnored private var isStarting = false
     @ObservationIgnored private var cardTimer: Task<Void, Never>?
-    /// Few-words cards that wait while another card shows, oldest first.
-    @ObservationIgnored private var waitingCards: [MeetingCallCard] = []
+    /// The time that the shown card shows for.
+    @ObservationIgnored private var cardSeconds: TimeInterval?
+    /// Cards that wait while another card shows, highest rank first.
+    @ObservationIgnored private var waitingCards: [(card: MeetingCallCard, seconds: TimeInterval?)] = []
     /// The pass asked for last: each pass starts when the one before it ends.
     @ObservationIgnored private var lastPass: Task<Void, Never>?
     /// The passes that decode now. Each one waits while a dictation runs.
@@ -842,7 +877,7 @@ final class MeetingCoordinator {
     /// Delete on the question that Delete Meeting… on the few-words card
     /// asks. The card may have closed by itself while the question showed.
     func deleteMeetingWithFewWords(_ id: UUID) async throws {
-        if isFewWordsCard(callCard, of: id) {
+        if callCard?.isFewWords(about: id) == true {
             answerCallCard(.deleteMeeting)
         }
         try await delete(id)
@@ -888,9 +923,7 @@ final class MeetingCoordinator {
             }
         case let .followed(app):
             guard let session = live else { return }
-            if case .callEnded = callCard {
-                closeCallCard()
-            }
+            closeCards { if case .callEnded = $0 { true } else { false } }
             if session.record.callAppBundleID == nil {
                 Task {
                     await update(session.id) {
@@ -916,9 +949,7 @@ final class MeetingCoordinator {
             let delay = environment.callCardDurations.stop
             showCard(.callEnded(app, silent: silent, endedAt: ended, stopsAt: now.addingTimeInterval(delay)), for: delay)
         case .recordedCallResumed:
-            if case .callEnded(_, silent: true, _, _) = callCard {
-                closeCallCard()
-            }
+            closeCards { if case .callEnded(_, silent: true, _, _) = $0 { true } else { false } }
         }
     }
 
@@ -939,14 +970,24 @@ final class MeetingCoordinator {
 
     /// Shows `card` until an answer, or for `seconds`: then the card closes
     /// by itself, and the call-ended and the no-speech card stop the
-    /// recording. With no `seconds`, the card stays until an answer.
+    /// recording. With no `seconds`, the card stays until an answer. The
+    /// shown card decides by `rank` whether `card` shows now.
     private func showCard(_ card: MeetingCallCard, for seconds: TimeInterval?) {
+        if let shown = callCard, shown != card {
+            if card.rank < shown.rank {
+                if card.canWait {
+                    wait(card, for: seconds, beforeItsRank: false)
+                }
+                return
+            }
+            if shown.canWait {
+                wait(shown, for: cardSeconds, beforeItsRank: true)
+            }
+        }
         cardTimer?.cancel()
         cardTimer = nil
-        if case .fewWords = callCard, let shown = callCard, shown != card {
-            waitingCards.insert(shown, at: 0)
-        }
         callCard = card
+        cardSeconds = seconds
         guard let seconds else { return }
         cardTimer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
@@ -970,31 +1011,30 @@ final class MeetingCoordinator {
         closeCallCard()
     }
 
-    /// Closes the card, and shows the card that waits for it.
+    /// Closes the card, and shows the card that waits first.
     private func closeCallCard() {
         cardTimer?.cancel()
         cardTimer = nil
         callCard = nil
-        if !waitingCards.isEmpty {
-            showCard(waitingCards.removeFirst(), for: environment.callCardDurations.fewWords)
+        cardSeconds = nil
+        guard !waitingCards.isEmpty else { return }
+        let next = waitingCards.removeFirst()
+        showCard(next.card, for: next.seconds)
+    }
+
+    /// Closes the cards that `match`, shown or waiting.
+    private func closeCards(where match: (MeetingCallCard) -> Bool) {
+        waitingCards.removeAll { match($0.card) }
+        if let card = callCard, match(card) {
+            closeCallCard()
         }
     }
 
-    /// A card about a meeting that does not record waits while another card
-    /// shows.
-    private func showWhenFree(_ card: MeetingCallCard) {
-        if callCard == nil {
-            showCard(card, for: environment.callCardDurations.fewWords)
-        } else {
-            waitingCards.append(card)
-        }
-    }
-
-    private func isFewWordsCard(_ card: MeetingCallCard?, of id: UUID) -> Bool {
-        if case let .fewWords(meetingID, _, _) = card {
-            return meetingID == id
-        }
-        return false
+    /// A card that a card of its rank replaced comes back before the cards
+    /// of its rank that wait.
+    private func wait(_ card: MeetingCallCard, for seconds: TimeInterval?, beforeItsRank: Bool) {
+        let index = waitingCards.firstIndex { beforeItsRank ? $0.card.rank <= card.rank : $0.card.rank < card.rank }
+        waitingCards.insert((card, seconds), at: index ?? waitingCards.endIndex)
     }
 
     /// After the final transcript of a recording: the few-words card, when
@@ -1009,7 +1049,7 @@ final class MeetingCoordinator {
               let record = record(id), let duration = record.duration
         else { return }
         let recorded = MeetingTimeline(pauses: record.pauses).audioSeconds(forWallSeconds: duration)
-        showWhenFree(.fewWords(meetingID: id, title: record.title, recorded: recorded))
+        showCard(.fewWords(meetingID: id, title: record.title, recorded: recorded), for: environment.callCardDurations.fewWords)
     }
 
     // MARK: - The finished meeting
@@ -1119,10 +1159,7 @@ final class MeetingCoordinator {
 
     func delete(_ id: UUID) async throws {
         guard live?.id != id, transcriptPasses[id] == nil else { return }
-        waitingCards.removeAll { isFewWordsCard($0, of: id) }
-        if isFewWordsCard(callCard, of: id) {
-            closeCallCard()
-        }
+        closeCards { $0.isFewWords(about: id) }
         playback.close(id)
         summaries.remove(id)
         try await store.delete(id)
@@ -1195,9 +1232,7 @@ final class MeetingCoordinator {
         session.speech.stop()
         liveCheck?.cancel()
         liveCheck = nil
-        if callCard?.isAboutTheRecording == true {
-            closeCallCard()
-        }
+        closeCards(where: \.isAboutTheRecording)
         detector.recordingStopped()
         return session
     }
@@ -1538,13 +1573,10 @@ final class MeetingCoordinator {
 
     /// The no-speech card, `callCardDurations.stop` before the recording
     /// stops. A countdown of the call-ended card stops it sooner, so that
-    /// card stays.
+    /// card stays: it ranks higher.
     private func warnOfNoSpeech() {
-        switch callCard {
-        case .noSpeech, .callEnded(_, _, _, .some):
+        if case .noSpeech = callCard {
             return
-        case .offer, .startedAutomatically, .callEnded, .fewWords, nil:
-            break
         }
         let delay = environment.callCardDurations.stop
         showCard(.noSpeech(after: environment.speechlessLimit, stopsAt: environment.now().addingTimeInterval(delay)), for: delay)
