@@ -62,11 +62,16 @@ struct MeetingPage: View {
                         MeetingLiveMeta(session: live)
                         MeetingLiveTemplateMenu(meetings: meetings, actions: actions, record: record)
                     }
-                    MeetingLiveBanner(session: live, meetings: meetings)
                 } else {
                     Text(numbers: metaLine(record))
                         .font(AppTypography.body)
                         .foregroundStyle(MainWindowPalette.secondaryText)
+                }
+                if let event = record.event {
+                    MeetingAttendeesLine(event: event)
+                }
+                if let live {
+                    MeetingLiveBanner(session: live, meetings: meetings)
                 }
                 if let failure = meetings.writeFailure, failure.meetingID == id, let duration = record.duration {
                     InlineStatusBanner(
@@ -566,11 +571,15 @@ private struct MeetingLiveMeta: View {
         .foregroundStyle(MainWindowPalette.secondaryText)
     }
 
+    private func label(_ track: MeetingTrack) -> String {
+        session.record.speakerLabels?.label(track) ?? track.speakerLabel
+    }
+
     /// A failed track shows its cause in place of the meter.
     @ViewBuilder
     private func track(_ track: MeetingTrack, level: Float) -> some View {
         if let problem = session.failedTracks[track] {
-            Label(track.speakerLabel, systemImage: "exclamationmark.triangle.fill")
+            Label(label(track), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .help(problem)
         } else if track == .you, session.microphoneMuted {
@@ -578,7 +587,7 @@ private struct MeetingLiveMeta: View {
                 .foregroundStyle(.orange)
         } else {
             HStack(spacing: 6) {
-                Text(track.speakerLabel)
+                Text(label(track))
                 MeetingLevelMeter(level: level, tint: track == .you ? .accentColor : MainWindowPalette.secondaryText, isPaused: session.isPaused)
             }
         }

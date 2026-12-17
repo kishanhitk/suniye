@@ -2,10 +2,16 @@ import AppKit
 import SwiftUI
 
 struct MeetingTranscriptLine: Equatable {
+    struct Speaker: Equatable {
+        let track: MeetingTrack
+        /// "You", "Them", or the first name of the other person of a 1:1.
+        let label: String
+    }
+
     enum Kind: Equatable {
         /// What a track said. The speaker is nil when the meeting had no call
         /// track, so no line has a speaker.
-        case speech(speaker: MeetingTrack?)
+        case speech(speaker: Speaker?)
         /// The "You" track records silence from here on purpose. The line
         /// cannot be edited and does not play.
         case silence(MeetingMicrophoneSilence.Cause)
@@ -30,6 +36,7 @@ struct MeetingTranscriptLine: Equatable {
     /// length: no line decodes while it runs.
     static func lines(of segments: [MeetingSegment], in record: MeetingRecord, through: Int = .max) -> [MeetingTranscriptLine] {
         let timeline = MeetingTimeline(pauses: record.pauses)
+        let labels = record.speakerLabels
         func time(_ position: Int) -> String {
             MeetingTranscript.clock(timeline.wallSeconds(forSample: position))
         }
@@ -37,7 +44,7 @@ struct MeetingTranscriptLine: Equatable {
             (position: segment.audioStart, line: MeetingTranscriptLine(
                 id: segment.id,
                 time: time(segment.audioStart),
-                kind: .speech(speaker: record.hasCallTrack ? segment.track : nil),
+                kind: .speech(speaker: labels.map { Speaker(track: segment.track, label: $0.label(segment.track)) }),
                 text: segment.text
             ))
         }
@@ -401,9 +408,9 @@ struct MeetingTranscriptView: NSViewRepresentable {
                 case let .speech(speaker):
                     time[lineID] = line.id
                     output.append(NSAttributedString(string: line.time + "\t", attributes: time))
-                    output.append(NSAttributedString(string: (speaker?.speakerLabel ?? "") + "\t", attributes: [
+                    output.append(NSAttributedString(string: (speaker?.label ?? "") + "\t", attributes: [
                         .font: NSFont.systemFont(ofSize: bodyFont.pointSize, weight: .semibold),
-                        .foregroundColor: speaker == .you ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
+                        .foregroundColor: speaker?.track == .you ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
                         .paragraphStyle: paragraph,
                     ]))
                     output.append(NSAttributedString(string: line.text + "\n", attributes: textAttributes))

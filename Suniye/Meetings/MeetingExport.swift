@@ -8,7 +8,7 @@ enum MeetingExport {
         MeetingTranscript.turns(
             segments,
             timeline: MeetingTimeline(pauses: record.pauses),
-            speakerLabels: record.hasCallTrack
+            speakerLabels: record.speakerLabels
         )
         .joined(separator: "\n")
     }

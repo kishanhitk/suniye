@@ -27,9 +27,9 @@ struct MeetingMatchingLinesView: View {
                         .foregroundStyle(MainWindowPalette.secondaryText)
                         .help(canPlay ? "Play from \(line.time)" : "Show in Transcript")
                         if case let .speech(speaker?) = line.kind {
-                            Text(speaker.speakerLabel)
+                            Text(speaker.label)
                                 .fontWeight(.semibold)
-                                .foregroundStyle(speaker == .you ? Color.accentColor : MainWindowPalette.secondaryText)
+                                .foregroundStyle(speaker.track == .you ? Color.accentColor : MainWindowPalette.secondaryText)
                         }
                         Text(line.text)
                             .fixedSize(horizontal: false, vertical: true)

@@ -16,7 +16,8 @@ extension MeetingTracks {
 }
 
 extension MeetingCallCard {
-    var analyticsKind: MeetingCallCardKind {
+    /// Nil for the reminder: its answers are not counted.
+    var analyticsKind: MeetingCallCardKind? {
         switch self {
         case .offer:
             return .offer
@@ -28,6 +29,8 @@ extension MeetingCallCard {
             return .noSpeech
         case .fewWords:
             return .fewWords
+        case .reminder:
+            return nil
         }
     }
 }

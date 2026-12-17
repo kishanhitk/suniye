@@ -18,6 +18,27 @@ struct MeetingTemplate: Codable, Equatable, Identifiable, Sendable {
         Self.builtIn.first { $0.id == id }
     }
 
+    /// The default template "Automatic": a record keeps this ID, and its
+    /// summary picks the template by the meeting's title and people.
+    static let automaticID = "automatic"
+    static let automaticName = "Automatic"
+
+    /// Interview and Stand-up by title words, 1:1 for an event with one
+    /// other person, else General.
+    static func automaticChoice(title: String, event: MeetingEvent?) -> String {
+        let title = title.lowercased()
+        if title.contains("interview") {
+            return interview.id
+        }
+        if ["stand-up", "standup", "stand up", "daily scrum"].contains(where: title.contains) {
+            return standUp.id
+        }
+        if event?.otherPerson != nil {
+            return oneOnOne.id
+        }
+        return general.id
+    }
+
     static let general = MeetingTemplate(id: "general", name: "General", sections: """
     Write a summary of the meeting.
     Use these sections, in this order:
@@ -110,6 +131,17 @@ actor MeetingTemplateStore {
             saved.first { $0.id == template.id } ?? template
         }
         return builtIn + saved.filter { !$0.isBuiltIn }
+    }
+
+    /// The template of the record's summary: its own, or the one that
+    /// Automatic picks.
+    func template(for record: MeetingRecord) -> MeetingTemplate {
+        template(id: record.summaryTemplateID)
+    }
+
+    /// "Automatic", or the name of the template with `id`.
+    func name(of id: String) -> String {
+        id == MeetingTemplate.automaticID ? MeetingTemplate.automaticName : template(id: id).name
     }
 
     /// The template with `id`, or General when it was deleted.

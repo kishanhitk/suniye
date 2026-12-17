@@ -32,6 +32,8 @@ extension MeetingEnvironment {
                 return MeetingCallOutput.playsOnSpeakers(transport: output.transport, dataSource: output.dataSource)
             },
             makeMicrophoneUsers: { CoreAudioMicrophoneUsers() },
+            makeCalendar: { EventKitMeetingCalendar() },
+            openCallLink: { NSWorkspace.shared.open($0) },
             now: Date.init
         )
     }

@@ -198,10 +198,18 @@ extension ControlRouter {
 
     // MARK: - Templates
 
+    /// Automatic first, as in the template menus.
     func listTemplates() async -> TemplatesListResult {
         let defaultID = meetings.settings.templateID
         let templates = await meetings.templates.templates()
-        return TemplatesListResult(templates: templates.map { template in
+        let automatic = TemplateItem(
+            id: MeetingTemplate.automaticID,
+            name: MeetingTemplate.automaticName,
+            builtIn: true,
+            edited: false,
+            isDefault: defaultID == MeetingTemplate.automaticID
+        )
+        return TemplatesListResult(templates: [automatic] + templates.map { template in
             TemplateItem(
                 id: template.id,
                 name: template.name,
@@ -213,6 +221,7 @@ extension ControlRouter {
     }
 
     func showTemplate(_ params: IDParams) async throws -> TemplateDetail {
+        try Self.checkHasSections(params.id)
         guard let template = await meetings.templates.templates().first(where: { $0.id == params.id }) else {
             throw ControlError(.notFound, "No template with the ID \(params.id).")
         }
@@ -220,6 +229,7 @@ extension ControlRouter {
     }
 
     func setTemplate(_ params: TemplateSetParams) async throws -> TemplateDetail {
+        try Self.checkHasSections(params.id)
         guard !params.sections.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ControlError(.invalidValue, "A template needs at least one section.")
         }
@@ -233,5 +243,11 @@ extension ControlRouter {
             throw ControlError(.notFound, "No template with the ID \(params.id).")
         }
         return TemplateDetail(id: template.id, name: template.name, sections: template.sections)
+    }
+
+    private static func checkHasSections(_ id: String) throws {
+        guard id != MeetingTemplate.automaticID else {
+            throw ControlError(.invalidValue, "Automatic has no sections. It picks Interview, Stand-up, 1:1 or General for each meeting.")
+        }
     }
 }

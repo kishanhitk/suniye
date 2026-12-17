@@ -53,6 +53,11 @@ final class MeetingNotesDrafts {
         return await draft(id)
     }
 
+    /// A page or an append holds the draft.
+    func isHeld(_ id: UUID) -> Bool {
+        holds[id] != nil
+    }
+
     /// The page goes away: its waiting saves start, and the draft goes once
     /// nothing holds it.
     func close(_ id: UUID) {

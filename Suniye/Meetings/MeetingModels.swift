@@ -22,6 +22,23 @@ enum MeetingTrack: String, Codable, CaseIterable, Comparable, Sendable {
     }
 }
 
+/// Who speaks in a meeting with a call track: "You", and "Them", or the
+/// first name of the other person of a 1:1 calendar meeting.
+struct MeetingSpeakerLabels: Equatable, Sendable {
+    let them: String
+
+    func label(_ track: MeetingTrack) -> String {
+        track == .you ? MeetingTrack.you.speakerLabel : them
+    }
+
+    /// "Priya" for "Priya Shah", "dev.malhotra" for an attendee known only
+    /// by "dev.malhotra@northwind.dev".
+    static func firstName(of name: String) -> String {
+        let word = name.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? name
+        return word.split(separator: "@").first.map(String.init) ?? word
+    }
+}
+
 struct MeetingSegment: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let track: MeetingTrack
@@ -38,6 +55,9 @@ struct MeetingSegment: Codable, Equatable, Identifiable, Sendable {
 }
 
 enum MeetingStatus: String, Codable, Sendable {
+    /// Notes typed on an event page before any recording. A recording of
+    /// the event takes this record and its notes.
+    case planned
     case recording
     case paused
     case finishing
@@ -67,7 +87,7 @@ enum MeetingStatus: String, Codable, Sendable {
         switch self {
         case .done, .summaryFailed, .noSpeech:
             return true
-        case .recording, .paused, .finishing, .summarizing, .interrupted, .notTranscribed:
+        case .planned, .recording, .paused, .finishing, .summarizing, .interrupted, .notTranscribed:
             return false
         }
     }
@@ -77,7 +97,7 @@ enum MeetingStatus: String, Codable, Sendable {
         switch self {
         case .summarizing, .done, .summaryFailed, .noSpeech:
             return true
-        case .recording, .paused, .finishing, .interrupted, .notTranscribed:
+        case .planned, .recording, .paused, .finishing, .interrupted, .notTranscribed:
             return false
         }
     }
@@ -88,7 +108,7 @@ enum MeetingStatus: String, Codable, Sendable {
         switch self {
         case .recording, .paused, .finishing:
             return true
-        case .summarizing, .done, .summaryFailed, .noSpeech, .interrupted, .notTranscribed:
+        case .planned, .summarizing, .done, .summaryFailed, .noSpeech, .interrupted, .notTranscribed:
             return false
         }
     }
@@ -97,6 +117,8 @@ enum MeetingStatus: String, Codable, Sendable {
 enum MeetingTitleSource: String, Codable, Sendable {
     case placeholder
     case generated
+    /// The title of the calendar event: it wins over a generated title.
+    case event
     case user
 }
 
@@ -162,6 +184,9 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     /// after a new summary.
     var summaryEditedAt: Date?
     var microphoneSilences: [MeetingMicrophoneSilence] = []
+    /// The calendar event of the meeting, as it was when the meeting linked
+    /// to it.
+    var event: MeetingEvent?
 
     init(
         id: UUID = UUID(),
@@ -218,6 +243,7 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         transcriptEditedAt = try container.decodeIfPresent(Date.self, forKey: .transcriptEditedAt)
         summaryEditedAt = try container.decodeIfPresent(Date.self, forKey: .summaryEditedAt)
         microphoneSilences = try container.decodeIfPresent([MeetingMicrophoneSilence].self, forKey: .microphoneSilences) ?? []
+        event = try container.decodeIfPresent(MeetingEvent.self, forKey: .event)
     }
 
     var duration: TimeInterval? {
@@ -226,6 +252,52 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
 
     var hasCallTrack: Bool {
         tracks.contains(.them)
+    }
+
+    /// Nil for a meeting without a call track: its transcript does not say
+    /// who speaks.
+    var speakerLabels: MeetingSpeakerLabels? {
+        guard hasCallTrack else { return nil }
+        return MeetingSpeakerLabels(them: event?.otherPerson.map(MeetingSpeakerLabels.firstName) ?? MeetingTrack.them.speakerLabel)
+    }
+
+    /// The title before a summary or an event names the meeting: "Zoom call",
+    /// or "Meeting" without a call.
+    var placeholderTitle: String {
+        guard let callAppName, let callAppBundleID else { return MeetingRecord.defaultTitle }
+        return MeetingCallApp(name: callAppName, bundleID: callAppBundleID, isBrowser: MeetingCallApps.browsers[callAppBundleID] != nil).title
+    }
+
+    static let defaultTitle = "Meeting"
+
+    /// The template the summary uses: Automatic resolves to a template here,
+    /// from the title that the user typed or the event's title, never from a
+    /// title that a summary wrote.
+    var summaryTemplateID: String {
+        guard templateID == MeetingTemplate.automaticID else { return templateID }
+        let title = titleSource == .user ? title : event?.title ?? ""
+        return MeetingTemplate.automaticChoice(title: title, event: event)
+    }
+
+    /// The record that keeps the notes of `event` before it records.
+    static func planned(for event: MeetingEvent, templateID: String) -> MeetingRecord {
+        var record = MeetingRecord(title: event.title, startedAt: event.start, tracks: [], status: .planned, templateID: templateID)
+        record.link(to: event)
+        return record
+    }
+
+    /// Takes the event's title, unless the user typed one, and its people.
+    /// Nil unlinks: the title of the event goes too.
+    mutating func link(to event: MeetingEvent?) {
+        self.event = event
+        if let event {
+            guard titleSource != .user else { return }
+            title = event.title
+            titleSource = .event
+        } else if titleSource == .event {
+            title = placeholderTitle
+            titleSource = .placeholder
+        }
     }
 
     /// Ends the open microphone silence at `position`, and opens `next`. A

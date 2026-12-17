@@ -1804,6 +1804,13 @@ final class AppState {
         ])
     }
 
+    func openCalendarPrivacySettings() {
+        openSystemSettings(urlCandidates: [
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Calendars",
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
+        ])
+    }
+
     func refreshSystemGlobeKeyAction() {
         let action = systemGlobeKeyActionProvider()
         if action != systemGlobeKeyAction {
