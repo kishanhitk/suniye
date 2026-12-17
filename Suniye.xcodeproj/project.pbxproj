@@ -42,6 +42,7 @@
 		143EB012DF06F3D2D38CFE2A /* MagicFormatProviderPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B8EEC37CB377B353D706D8 /* MagicFormatProviderPresentation.swift */; };
 		147821DD30212BB0F273AC40 /* SoundFeedbackService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49246F8ED590A88D4F99B0F9 /* SoundFeedbackService.swift */; };
 		14ABF89F63C4BD2E9C27D242 /* LLMSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE28518E01082E1EF26C541 /* LLMSettings.swift */; };
+		14CE360780F951CBD029AE0D /* LiveText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82D8DA9E9DEA133D1B44F57C /* LiveText.swift */; };
 		15D4D33DEF6311FB09D5C4E1 /* CohereTranscribeDecoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C9096A76DF0F31897E428C4 /* CohereTranscribeDecoding.swift */; };
 		16D4A0EEE15FB5A3582EDC72 /* Locked.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CE28B6A7898EBDF50573E5C /* Locked.swift */; };
 		186C1A5E7213B6D1701D1C56 /* PartialTranscriptionScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC2879BBD54F536AA9A09125 /* PartialTranscriptionScheduler.swift */; };
@@ -664,6 +665,7 @@
 		8267B8FD6FD19D9822EF7DD9 /* AppCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCopies.swift; sourceTree = "<group>"; };
 		82A0E18B3840338008C19C79 /* MagicFormatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicFormatComponents.swift; sourceTree = "<group>"; };
 		82B9324F23E0707C4D71A016 /* AccessibilityOnboarding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityOnboarding.swift; sourceTree = "<group>"; };
+		82D8DA9E9DEA133D1B44F57C /* LiveText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveText.swift; sourceTree = "<group>"; };
 		84F30429A39F840703124772 /* MeetingPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingPage.swift; sourceTree = "<group>"; };
 		8540E0D83B2556BDEBE870A5 /* AppPromptBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPromptBinding.swift; sourceTree = "<group>"; };
 		85BCA4A71724B17FDD57DFAD /* Suniye-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Suniye-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -1781,6 +1783,7 @@
 				25232DC8B2C9FC771A1FE54D /* DictationPreviewView.swift */,
 				91FDB1CF161BA58E6BB2B00F /* DictationWave.swift */,
 				EA79A5E7A679EB1BB125D088 /* KeyboardAnalytics.swift */,
+				82D8DA9E9DEA133D1B44F57C /* LiveText.swift */,
 				5766E040C7E737ED5EEC2195 /* WebMicrophone.swift */,
 			);
 			path = Dictation;
@@ -2396,6 +2399,7 @@
 				5154DD2A82E432250E060A8C /* KeyboardViewController.swift in Sources */,
 				EB1D07FA9CB62499A0E52831 /* KeysView.swift in Sources */,
 				9FB2F85619EC2A9B4CE4EE5B /* LLMPostProcessorError.swift in Sources */,
+				14CE360780F951CBD029AE0D /* LiveText.swift in Sources */,
 				CAD9975381425A56EA3095CF /* Log.swift in Sources */,
 				9435596AA4865CFB1CD3CA55 /* LogMelFrontEnd.swift in Sources */,
 				BD993A75AED941F8E8B9AB11 /* MagicFormat.swift in Sources */,
