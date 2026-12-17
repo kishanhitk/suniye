@@ -427,8 +427,14 @@ final class MeetingCoordinator {
         summaries.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
         detector.onEvent = { [weak self] in self?.handle($0) }
         // The cached list text goes after each write, so no read that ran
-        // during it keeps the old notes.
-        notesDrafts.onWrite = { [weak self] id in self?.dropListText(id) }
+        // during it keeps the old notes. Notes make a meeting worth keeping,
+        // so its few-words card goes, shown or waiting.
+        notesDrafts.onWrite = { [weak self] id, notes in
+            self?.dropListText(id)
+            if !MeetingSummaryWriter.isBlank(notes) {
+                self?.closeCards { $0.isFewWords(about: id) }
+            }
+        }
     }
 
     var canRecordCallAudio: Bool {
@@ -1394,7 +1400,9 @@ final class MeetingCoordinator {
             outcome = segments == 0 ? .noSpeech : .done
             let notes = await savedNotes(of: id)
             let enough = MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: notes)
+            // A draft that could not be saved still counts as notes.
             fewWords = MeetingTranscript.wordCount(of: transcript) < Self.fewWordLimit && MeetingSummaryWriter.isBlank(notes)
+                && MeetingSummaryWriter.isBlank(notesDrafts.texts[id] ?? "")
             await update(id) {
                 $0.status = enough ? .summarizing : .noSpeech
                 $0.transcriptFailure = nil
