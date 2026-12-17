@@ -548,7 +548,9 @@ final class DictationController {
         self.transcription = nil
         leftTranscriptions.append(transcription)
         let transcripts = transcripts
+        let saved = Self.askForTime("Save a dictation")
         Task { [weak self] in
+            defer { saved.signal() }
             let text = await transcription.text()?.text
             self?.leftTranscriptions.removeAll { $0 === transcription }
             guard let text else { return }
@@ -560,6 +562,20 @@ final class DictationController {
                 await Self.write(formatted, to: transcripts, ifStillThere: true)
             }
         }
+    }
+
+    /// Asks iOS to keep the hidden keyboard running until the returned semaphore is signaled, iOS
+    /// ends the time, or 60 s pass.
+    private nonisolated static func askForTime(_ reason: String) -> DispatchSemaphore {
+        let done = DispatchSemaphore(value: 0)
+        ProcessInfo.processInfo.performExpiringActivity(withReason: reason) { expired in
+            if expired {
+                done.signal()
+            } else {
+                _ = done.wait(timeout: .now() + 60)
+            }
+        }
+        return done
     }
 
     /// Stops the microphone and the speech models.
