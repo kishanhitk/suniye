@@ -298,6 +298,13 @@ final class CommandLineFlowTests: XCTestCase {
         XCTAssertEqual(savedGeneral.sections, "## Decisions", "the command line change stays")
         XCTAssertEqual(savedGeneral.name, "Team meeting", "the editor's change stays")
         XCTAssertEqual(saved.first { $0.id == MeetingTemplate.standUp.id }?.name, "Daily stand-up")
+
+        let listed = try await call(.templatesList, EmptyParams(), as: TemplatesListResult.self, socket).templates
+        meetings.updateSettings { $0.templateID = MeetingTemplate.oneOnOne.id }
+        let listedAfterAPick = try await call(.templatesList, EmptyParams(), as: TemplatesListResult.self, socket).templates
+        XCTAssertEqual(listed.first, TemplateItem(id: MeetingTemplate.automaticID, name: "Automatic", builtIn: true, edited: false, isDefault: true), "Automatic comes first, as the default")
+        XCTAssertEqual(listed.filter(\.isDefault).map(\.id), [MeetingTemplate.automaticID])
+        XCTAssertEqual(listedAfterAPick.filter(\.isDefault).map(\.id), [MeetingTemplate.oneOnOne.id])
     }
 
     // MARK: - Skill and server
