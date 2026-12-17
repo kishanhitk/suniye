@@ -9,13 +9,14 @@ enum FloatingIndicatorMetrics {
     /// above or below it. So neither a state change nor a change of the
     /// anchored edges moves or resizes the window: the pill only changes
     /// shape and alignment inside it.
-    static let panelSize = CGSize(width: 736, height: 300)
+    static let panelSize = CGSize(width: 736, height: 380)
     /// The idle bar's bottom center sits this far above the panel's bottom.
-    static let anchorHeight: CGFloat = 147
+    static let anchorHeight: CGFloat = 187
     /// The widest thing the panel shows, for the edge check of the anchor.
     static let widestContent: CGFloat = previewBubbleSize.width
-    /// The tallest stack: the bubble, its gap, and a two-line notice.
-    static let tallestContent: CGFloat = previewBubbleSize.height + accessoryGap + 52
+    /// The tallest stack: the transcript peek, its gap and the hovered
+    /// meeting pill.
+    static let tallestContent: CGFloat = peekMaxHeight + accessoryGap + 36
 
     static let idlePillSize = CGSize(width: 74, height: 7)
     static let hoverPillSize = CGSize(width: 152, height: 32)
@@ -36,20 +37,28 @@ enum FloatingIndicatorMetrics {
     static let previewBubbleSize = CGSize(width: 380, height: 56)
     static let accessoryGap: CGFloat = 8
 
+    /// The transcript peek above the hovered meeting pill: the last
+    /// `peekLines` lines, each at most two rows of text.
+    static let peekLines = 3
+    static let peekWidth = previewBubbleSize.width
+    static let peekMaxHeight: CGFloat = 132
+
     /// The meeting pill, sized to what it shows. At rest: the dot, the time
-    /// when it shows, then one level meter, or one glyph while paused or while
-    /// a track has a problem. On hover: the dot, the time when it shows, and
-    /// Pause (or Resume), Stop and Open Notes.
-    static func meetingPillSize(expanded: Bool, isPaused: Bool, hasProblem: Bool, showsTime: Bool) -> CGSize {
+    /// when it shows, then one level meter, or one glyph while paused, while
+    /// a track has a problem or while the microphone is muted. On hover: the
+    /// dot, the time when it shows, and Pause (or Resume), Mute Microphone,
+    /// Stop and Open Notes.
+    static func meetingPillSize(expanded: Bool, isPaused: Bool, hasProblem: Bool, isMuted: Bool, showsTime: Bool) -> CGSize {
         let lead = meetingPillDotWidth + (showsTime ? meetingPillGap + meetingPillTimeWidth : 0)
         guard expanded else {
-            let trailing = isPaused || hasProblem ? meetingPillGlyphWidth : meetingPillMeterWidth
+            let trailing = isPaused || hasProblem || isMuted ? meetingPillGlyphWidth : meetingPillMeterWidth
             return CGSize(width: 2 * 14 + lead + meetingPillGap + trailing, height: pillHeight)
         }
         let buttons = meetingPillButtonWidth(isPaused ? "Resume" : "Pause", hasIcon: true)
+            + meetingPillIconButtonSide
             + meetingPillButtonWidth("Stop", hasIcon: true)
             + meetingPillButtonWidth("Open Notes", hasIcon: false)
-        return CGSize(width: 2 * 11 + lead + 3 * meetingPillGap + buttons, height: 36)
+        return CGSize(width: 2 * 11 + lead + 4 * meetingPillGap + buttons, height: 36)
     }
 
     static let meetingPillGap: CGFloat = 10
@@ -58,6 +67,8 @@ enum FloatingIndicatorMetrics {
     static let meetingPillMeterWidth: CGFloat = 18
     static let meetingPillGlyphWidth: CGFloat = 14
     static let meetingPillIconWidth: CGFloat = 11
+    /// A round button of the hovered pill that shows only its icon.
+    static let meetingPillIconButtonSide: CGFloat = 24
     static let meetingPillTimeFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .medium)
     static let meetingPillButtonFont = NSFont.systemFont(ofSize: 12, weight: .medium)
     /// "0:00:00": the widest time of a recording, which stops at 4 hours.
@@ -199,6 +210,12 @@ enum FloatingIndicatorState: Equatable {
 extension FloatingIndicatorMetrics {
     @MainActor
     static func meetingPillSize(for session: MeetingSession, expanded: Bool, showsTime: Bool) -> CGSize {
-        meetingPillSize(expanded: expanded, isPaused: session.isPaused, hasProblem: session.hasTrackProblem, showsTime: showsTime)
+        meetingPillSize(
+            expanded: expanded,
+            isPaused: session.isPaused,
+            hasProblem: session.hasTrackProblem,
+            isMuted: session.microphoneMuted,
+            showsTime: showsTime
+        )
     }
 }
