@@ -50,6 +50,8 @@ extension SettingsRowID {
             return appState.currentASRModelEntry.family.supportsLivePreview
         case .neverAskFor:
             return !appState.meetings.settings.neverAskBundleIDs.isEmpty
+        case .remindBeforeMeetings, .showNextMeetingInMenuBar:
+            return appState.meetings.agenda.isConnected
         default:
             return true
         }
@@ -70,6 +72,8 @@ extension SettingsRowID {
             return appState.updatesEnabled ? info : "Updates are off in this build."
         case .liveTranscriptionPreview:
             return isEnabled(in: appState) ? info : "Not available with \(appState.currentASRModelEntry.displayName)."
+        case .calendar:
+            return appState.meetings.agenda.isBlocked ? "Calendar access is off in System Settings." : nil
         case .meetingFiles:
             guard let days = appState.meetings.settings.audioRetention.days else {
                 return "Audio is deleted when the transcript is ready."

@@ -3,7 +3,7 @@ import SuniyeControl
 
 extension ControlRouter {
     func listMeetings(_ params: ListParams) throws -> MeetingsListResult {
-        var records = meetings.meetings
+        var records = meetings.recordedMeetings
         if let since = params.since {
             records = records.filter { $0.startedAt >= since }
         }
@@ -58,7 +58,7 @@ extension ControlRouter {
         }
         let limit = try Self.limit(params.limit)
         var matches: [MeetingMatch] = []
-        for record in meetings.meetings where matches.count < limit {
+        for record in meetings.recordedMeetings where matches.count < limit {
             let line: String?
             if record.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
                 line = record.title
@@ -103,7 +103,7 @@ extension ControlRouter {
     // MARK: - Helpers
 
     private func meeting(_ text: String) throws -> MeetingRecord {
-        try Self.resolve(text, in: meetings.meetings, newestWord: "latest", noun: "meeting", id: \.id)
+        try Self.resolve(text, in: meetings.recordedMeetings, newestWord: "latest", noun: "meeting", id: \.id)
     }
 
     /// The record of a meeting that records lives in its session.
@@ -149,7 +149,7 @@ extension ControlRouter {
                 time: MeetingTranscript.clock(Double(start) / 1000),
                 startMs: start,
                 endMs: milliseconds(timeline.wallSeconds(forSample: segment.audioEnd)),
-                speaker: record.hasCallTrack ? segment.track.speakerLabel : nil,
+                speaker: record.speakerLabels?.label(segment.track),
                 text: segment.text
             )
         }

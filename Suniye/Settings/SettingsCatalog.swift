@@ -48,6 +48,9 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case modelOnDisk
     case modelStatus
     case revealModelInFinder
+    case calendar
+    case remindBeforeMeetings
+    case showNextMeetingInMenuBar
     case whenACallStarts
     case neverAskFor
     case transcriptModel
@@ -117,6 +120,12 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Status"
         case .revealModelInFinder:
             return "Reveal in Finder"
+        case .calendar:
+            return "Calendar"
+        case .remindBeforeMeetings:
+            return "Remind me before meetings"
+        case .showNextMeetingInMenuBar:
+            return "Show next meeting in menu bar"
         case .whenACallStarts:
             return "When a call starts"
         case .neverAskFor:
@@ -188,6 +197,10 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Hide the floating indicator when \(AppIdentity.current.displayName) is ready but not actively dictating. When hidden, floating click-to-start is unavailable until the indicator appears again for recording, processing, or errors."
         case .indicatorPosition:
             return "Drag the floating indicator to place it somewhere that stays out of the way."
+        case .remindBeforeMeetings:
+            return "A card shows 1 minute before a meeting with other people or a call link."
+        case .showNextMeetingInMenuBar:
+            return "Shows the next meeting and the time until it next to the \(AppIdentity.current.displayName) icon."
         case .whenACallStarts:
             return "\(AppIdentity.current.displayName) notices when a call app starts a call."
         case .transcriptModel:
@@ -205,7 +218,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .inputDevice, .soundFeedback, .pressEnterAfterPasting, .hideFromClipboardHistory,
              .restoreClipboardAfterPaste, .liveTranscriptionPreview, .showMeetingTime,
              .speechModel, .modelLanguages, .modelSpeed, .modelOnDisk, .modelStatus, .revealModelInFinder,
-             .neverAskFor, .defaultTemplate, .summaryTemplates, .meetingFiles, .theme,
+             .calendar, .neverAskFor, .defaultTemplate, .summaryTemplates, .meetingFiles, .theme,
              .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .version, .updateChannel,
              .checkAutomatically, .reportAProblem, .magicFormat, .magicFormatEngine, .baseInstructions,
              .appSpecificWritingStyle, .keepLearning:
@@ -258,6 +271,12 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return ["download", "install", "missing"]
         case .revealModelInFinder:
             return ["folder", "files", "location"]
+        case .calendar:
+            return ["calendars", "events", "eventkit", "google calendar", "icloud", "exchange", "connect"]
+        case .remindBeforeMeetings:
+            return ["reminder", "notification", "alert", "calendar", "join"]
+        case .showNextMeetingInMenuBar:
+            return ["menu bar", "status bar", "upcoming", "calendar", "countdown"]
         case .whenACallStarts:
             return ["call", "auto record", "record automatically", "zoom", "teams", "detect"]
         case .neverAskFor:
@@ -330,7 +349,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return .pane(.indicator)
         case .speechModel, .modelLanguages, .modelSpeed, .modelOnDisk, .modelStatus, .revealModelInFinder:
             return .pane(.speechModel)
-        case .whenACallStarts, .neverAskFor, .transcriptModel, .summaryModel, .defaultTemplate, .summaryTemplates,
+        case .calendar, .remindBeforeMeetings, .showNextMeetingInMenuBar, .whenACallStarts, .neverAskFor, .transcriptModel, .summaryModel, .defaultTemplate, .summaryTemplates,
              .keepMeetingAudio, .meetingFiles:
             return .pane(.meetings)
         case .theme, .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .commandLineAccess, .version,

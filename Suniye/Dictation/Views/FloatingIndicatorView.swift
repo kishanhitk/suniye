@@ -772,9 +772,9 @@ private struct MeetingTranscriptPeek: View {
     private func speaker(_ kind: MeetingTranscriptLine.Kind) -> some View {
         switch kind {
         case let .speech(speaker):
-            Text(speaker?.speakerLabel ?? "")
+            Text(speaker?.label ?? "")
                 .font(Self.font.weight(.semibold))
-                .foregroundStyle(speaker == .you ? Color.accentColor : theme.text)
+                .foregroundStyle(speaker?.track == .you ? Color.accentColor : theme.text)
         case let .silence(cause):
             Image(systemName: cause.symbolName)
                 .font(Self.font)

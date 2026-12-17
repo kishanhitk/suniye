@@ -56,8 +56,8 @@ final class MeetingCallDetector {
         watch.forgetHolders()
     }
 
-    func recordingStarted(call: MeetingCallApp?) {
-        send(watch.recordingStarted(call: call, at: uptime()))
+    func recordingStarted(call: MeetingCallApp?, service: MeetingCallService?) {
+        send(watch.recordingStarted(call: call, service: service, at: uptime()))
     }
 
     func recordingStopped() {

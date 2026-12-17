@@ -107,7 +107,7 @@ struct MeetingSummaryTab: View {
                 Button("Finish Transcript") { meetings.finishTranscript(record.id) }
                     .buttonStyle(.borderedProminent)
             }
-        case .recording, .paused:
+        case .planned, .recording, .paused:
             EmptyView()
         }
     }
@@ -248,10 +248,8 @@ struct MeetingRegenerateMenu: View {
     let record: MeetingRecord
 
     var body: some View {
-        MeetingTemplateMenu(meetings: meetings, actions: actions, record: record, title: "Regenerate With") { template, isCurrent in
-            // Another template also becomes the default; the current one
-            // leaves the default as it is.
-            actions.regenerateSummary(record.id, templateID: isCurrent ? nil : template.id, meetings: meetings)
+        MeetingTemplateMenu(meetings: meetings, actions: actions, record: record, title: "Regenerate With") { templateID, isCurrent in
+            actions.regenerateSummary(record.id, templateID: isCurrent ? nil : templateID, meetings: meetings)
         } label: { _ in
             MeetingIcon(systemName: "arrow.clockwise")
         }
@@ -265,59 +263,66 @@ struct MeetingRegenerateMenu: View {
     }
 }
 
-/// While the meeting records: the template that writes its summary. The
-/// template that the user picks also becomes the default.
+/// While the meeting records: the template that writes its summary.
 struct MeetingLiveTemplateMenu: View {
     let meetings: MeetingCoordinator
     let actions: MeetingActions
     let record: MeetingRecord
 
     var body: some View {
-        MeetingTemplateMenu(meetings: meetings, actions: actions, record: record, title: "Summary Template") { template, isCurrent in
+        MeetingTemplateMenu(meetings: meetings, actions: actions, record: record, title: "Summary Template") { templateID, isCurrent in
             guard !isCurrent else { return }
-            Task { await meetings.useTemplate(template.id, for: record.id) }
+            Task { await meetings.useTemplate(templateID, for: record.id) }
         } label: { current in
-            Text(current.map { "Template: \($0.name)" } ?? "Template")
+            Text(current.map { "Template: \($0)" } ?? "Template")
         }
         .fixedSize()
     }
 }
 
-/// The templates, with a checkmark on the meeting's template, and Edit
-/// Templates…. `pick` gets the template and whether it is the meeting's;
-/// `label` gets the meeting's template, nil until the templates are read.
+/// Automatic and the templates, with a checkmark on the meeting's template,
+/// and Edit Templates…. `pick` gets the template's ID and whether it is the
+/// meeting's; `label` gets the name of the meeting's template, nil until the
+/// templates are read.
 struct MeetingTemplateMenu<MenuLabel: View>: View {
     let meetings: MeetingCoordinator
     let actions: MeetingActions
     let record: MeetingRecord
     let title: String
-    let pick: (_ template: MeetingTemplate, _ isCurrent: Bool) -> Void
-    @ViewBuilder let label: (_ current: MeetingTemplate?) -> MenuLabel
+    let pick: (_ templateID: String, _ isCurrent: Bool) -> Void
+    @ViewBuilder let label: (_ current: String?) -> MenuLabel
     @State private var templates: [MeetingTemplate] = []
 
     var body: some View {
         Menu {
             Section(title) {
+                choice(MeetingTemplate.automaticID, name: MeetingTemplate.automaticName)
                 ForEach(templates) { template in
-                    let isCurrent = template.id == record.templateID
-                    Button {
-                        pick(template, isCurrent)
-                    } label: {
-                        if isCurrent {
-                            Label(template.name, systemImage: "checkmark")
-                        } else {
-                            Text(template.name)
-                        }
-                    }
+                    choice(template.id, name: template.name)
                 }
             }
             Divider()
             Button("Edit Templates…") { actions.editingTemplates = true }
         } label: {
-            label(templates.first { $0.id == record.templateID })
+            label(record.templateID == MeetingTemplate.automaticID
+                ? MeetingTemplate.automaticName
+                : templates.first { $0.id == record.templateID }?.name)
         }
         .task(id: actions.editingTemplates) {
             templates = await meetings.templates.templates()
+        }
+    }
+
+    private func choice(_ id: String, name: String) -> some View {
+        let isCurrent = id == record.templateID
+        return Button {
+            pick(id, isCurrent)
+        } label: {
+            if isCurrent {
+                Label(name, systemImage: "checkmark")
+            } else {
+                Text(name)
+            }
         }
     }
 }

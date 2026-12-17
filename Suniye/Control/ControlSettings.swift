@@ -257,7 +257,7 @@ struct ControlSetting {
             row: .defaultTemplate,
             read: { $0.meetings.settings.templateID },
             write: { appState, value in
-                let ids = await appState.meetings.templates.templates().map(\.id)
+                let ids = [MeetingTemplate.automaticID] + (await appState.meetings.templates.templates().map(\.id))
                 guard ids.contains(value) else {
                     throw ControlError(.invalidValue, "No template with the ID \(value). templates list shows them.", allowed: ids)
                 }

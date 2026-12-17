@@ -15,6 +15,8 @@ final class MeetingActions {
     var replacingSummary: SummaryReplacement?
     var failure: MeetingActionFailure?
     var editingTemplates = false
+    /// The meeting of the Link to Event sheet.
+    var linking: MeetingRecord?
 
     /// Regenerate on a summary that the user edited, waiting for its answer.
     struct SummaryReplacement: Equatable {
@@ -36,14 +38,35 @@ final class MeetingActions {
         }
     }
 
+    /// A Coming up row: the event's page, or its recording.
+    func open(_ event: MeetingEvent, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                try await meetings.openEvent(event)
+            } catch {
+                failure = MeetingActionFailure(title: "Couldn’t open the event", message: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Join and Record, or Record for an event without a call link, then
+    /// the page of the recording.
+    func record(_ event: MeetingEvent, meetings: MeetingCoordinator) {
+        Task {
+            await meetings.startRecording(for: event, joins: true)
+            if let live = meetings.live, live.record.event?.id == event.id {
+                meetings.openMeetingID = live.id
+            }
+        }
+    }
+
     /// Writes the summary again with `templateID`, or with its template when
     /// nil. A summary that the user edited is replaced only after a question.
     func regenerateSummary(_ id: UUID, templateID: String? = nil, meetings: MeetingCoordinator) {
         Task {
             guard await !meetings.regenerateUnlessEdited(id, templateID: templateID),
                   let current = templateID ?? meetings.record(id)?.templateID else { return }
-            let template = await meetings.templates.template(id: current)
-            replacingSummary = SummaryReplacement(meetingID: id, templateID: templateID, templateName: template.name)
+            replacingSummary = SummaryReplacement(meetingID: id, templateID: templateID, templateName: await meetings.templates.name(of: current))
         }
     }
 
@@ -167,6 +190,9 @@ private struct MeetingActionDialogs: ViewModifier {
             .sheet(isPresented: $actions.editingTemplates) {
                 MeetingTemplateEditor(meetings: meetings)
             }
+            .sheet(item: $actions.linking) { record in
+                MeetingLinkSheet(meetings: meetings, record: record)
+            }
     }
 }
 
@@ -191,6 +217,27 @@ struct MeetingMenuItems: View {
             }
         }
         Button("Show in Finder") { actions.revealInFinder(record, meetings: meetings) }
+        if record.status != .planned, meetings.agenda.isConnected || record.event != nil {
+            Divider()
+            if meetings.agenda.isConnected {
+                Button(record.event == nil ? "Link to Event…" : "Link to Another Event…") { actions.linking = record }
+            }
+            if record.event != nil {
+                Button("Unlink Event") {
+                    Task { await meetings.link(record.id, to: nil) }
+                }
+            }
+            if let seriesID = record.event?.seriesID {
+                let earlier = meetings.series(seriesID, before: record.startedAt).prefix(MeetingEventPage.seriesCount)
+                if !earlier.isEmpty {
+                    Menu("Earlier in This Series") {
+                        ForEach(Array(earlier)) { meeting in
+                            Button(seriesItemTitle(meeting)) { meetings.openMeetingID = meeting.id }
+                        }
+                    }
+                }
+            }
+        }
         if !isLive {
             Divider()
             Button("Delete Meeting…") { actions.confirmDelete(record) }
@@ -198,6 +245,12 @@ struct MeetingMenuItems: View {
                 .disabled(meetings.transcriptPasses[record.id] != nil)
         }
     }
+}
+
+/// "Tue, 17 Nov · 41 min"
+private func seriesItemTitle(_ record: MeetingRecord) -> String {
+    let day = record.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    return [day, record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
 }
 
 /// The words of Mute Microphone, on the pill and the meeting page.

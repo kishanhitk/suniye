@@ -77,7 +77,7 @@ final class MeetingSummaryEvalTests: XCTestCase {
         let segments = meeting.segments.map {
             MeetingSegment(id: UUID(), track: $0.track, audioStart: $0.audioStart, audioEnd: $0.audioEnd, text: $0.text)
         }
-        let input = MeetingSummaryInput(segments: segments, notes: meeting.notes, template: .general, speakerLabels: true)
+        let input = MeetingSummaryInput(segments: segments, notes: meeting.notes, template: .general, speakerLabels: MeetingSpeakerLabels(them: MeetingTrack.them.speakerLabel))
         let started = ContinuousClock.now
         do {
             let summary = try await MeetingSummaryWriter(model: model).write(input)
