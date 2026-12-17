@@ -107,6 +107,23 @@ struct MeetingPause: Codable, Equatable, Sendable {
     var end: Double?
 }
 
+/// A stretch in which the "You" track records silence on purpose, in sample
+/// positions of the audio files.
+struct MeetingMicrophoneSilence: Codable, Equatable, Identifiable, Sendable {
+    enum Cause: String, Codable, Sendable {
+        /// A Suniye dictation: the dictated words are not meeting talk.
+        case dictation
+        /// Mute Microphone.
+        case mute
+    }
+
+    let id: UUID
+    let cause: Cause
+    let start: Int
+    /// Nil while it goes on.
+    var end: Int?
+}
+
 struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     var title: String
@@ -144,6 +161,7 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     /// When the user first changed the summary; nil until then, and again
     /// after a new summary.
     var summaryEditedAt: Date?
+    var microphoneSilences: [MeetingMicrophoneSilence] = []
 
     init(
         id: UUID = UUID(),
@@ -199,6 +217,7 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         summaryOnThisMac = try container.decodeIfPresent(Bool.self, forKey: .summaryOnThisMac) ?? false
         transcriptEditedAt = try container.decodeIfPresent(Date.self, forKey: .transcriptEditedAt)
         summaryEditedAt = try container.decodeIfPresent(Date.self, forKey: .summaryEditedAt)
+        microphoneSilences = try container.decodeIfPresent([MeetingMicrophoneSilence].self, forKey: .microphoneSilences) ?? []
     }
 
     var duration: TimeInterval? {
@@ -209,12 +228,35 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         tracks.contains(.them)
     }
 
+    /// Ends the open microphone silence at `position`, and opens `next`. A
+    /// silence that ends where it starts goes.
+    mutating func switchMicrophoneSilence(to next: MeetingMicrophoneSilence?, at position: Int) {
+        if let open = microphoneSilences.indices.last, microphoneSilences[open].end == nil {
+            if position > microphoneSilences[open].start {
+                microphoneSilences[open].end = position
+            } else {
+                microphoneSilences.removeLast()
+            }
+        }
+        if let next {
+            microphoneSilences.append(next)
+        }
+    }
+
     /// Ends the meeting `seconds` after its start on the wall clock. A pause
-    /// that runs past that moment ends there, and a later pause goes.
+    /// or a microphone silence that runs past that moment ends there, and a
+    /// later one goes.
     mutating func end(atWallSeconds seconds: Double) {
         pauses = pauses.compactMap { pause in
             guard pause.start < seconds else { return nil }
             return MeetingPause(start: pause.start, end: min(pause.end ?? seconds, seconds))
+        }
+        let end = MeetingTimeline(pauses: pauses).audioPosition(forWallSeconds: seconds)
+        microphoneSilences = microphoneSilences.compactMap { silence in
+            guard silence.start < end else { return nil }
+            var ended = silence
+            ended.end = min(silence.end ?? end, end)
+            return ended
         }
         endedAt = startedAt.addingTimeInterval(seconds)
     }
