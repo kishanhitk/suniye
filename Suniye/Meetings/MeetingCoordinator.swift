@@ -1595,7 +1595,8 @@ final class MeetingCoordinator {
                 }
                 let silent = await session.speech.secondsWithoutSpeech(on: session.workingTracks)
                 let counted = session.speechCountsFrom.map { min(silent, session.elapsed(at: self.environment.now()) - $0) } ?? silent
-                if self.live === session {
+                // The stop closed the cards and can still await its writes.
+                if self.live === session, !session.isStopping {
                     if counted >= self.environment.speechlessLimit {
                         self.warnOfNoSpeech()
                     } else if case .noSpeech = self.callCard {
