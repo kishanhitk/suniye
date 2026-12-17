@@ -39,6 +39,16 @@ nonisolated struct TranscriptStore: Sendable {
         try JSONEncoder().encode(transcript).write(to: file(of: transcript.id), options: .atomic)
     }
 
+    /// Writes over a transcript that is still there. Returns false, and writes nothing, when the
+    /// transcript was deleted.
+    @discardableResult
+    func replace(_ transcript: Transcript) throws -> Bool {
+        let file = file(of: transcript.id)
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return false }
+        try JSONEncoder().encode(transcript).write(to: file, options: .atomic)
+        return true
+    }
+
     /// The newest first. A file that does not decode is left out.
     func all() -> [Transcript] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []

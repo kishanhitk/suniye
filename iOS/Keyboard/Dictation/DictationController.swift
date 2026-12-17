@@ -101,6 +101,10 @@ final class DictationController {
     private let analytics: SpoolingAnalytics?
     private var record: DictationRecord?
     private var transcription: Transcription?
+    /// The speech models of the dictations that the keyboard left before their text came.
+    private var leftTranscriptions: [Transcription] = []
+    /// The microphone went away during this dictation.
+    private var wasInterrupted = false
     /// Magic Format's run on the dictated text, which goes in as it is when the user taps the
     /// preview.
     private var formatting: (text: String, task: Task<Void, Never>)?
@@ -278,12 +282,15 @@ final class DictationController {
 
     func memoryWarning() {
         transcription?.memoryWarning()
+        leftTranscriptions.forEach { $0.memoryWarning() }
     }
 
-    /// The keyboard is going away, or its dictation controls are. The app's dictation goes on.
+    /// The keyboard is going away, or its dictation controls are. A dictation that has no text yet
+    /// ends here, and its text goes to Transcripts. The app's dictation goes on.
     func reset() {
         if isBusy {
             trackCancel()
+            saveLeftDictation()
             end()
         }
         remoteWatch?.cancel()
@@ -305,6 +312,7 @@ final class DictationController {
             fail(.setupNeeded)
         }
         record = DictationRecord(source: .keyboard, destination: .systemInsertion, insertion: .textDocumentProxy)
+        wasInterrupted = false
         voice.loudness = AudioLevelMeter.silentLoudness
         onPreview?(DictationPreview())
         state = .listening
@@ -315,17 +323,23 @@ final class DictationController {
 
     /// The microphone stops after the tail, and the text comes when its last samples are in.
     private func stop() {
-        pressedAt = nil
-        record?.stop()
-        state = .transcribing
-        tap.impactOccurred()
-        VoiceOver.announce(String(localized: "Transcribing"))
+        awaitText()
         let current = dictation
         Task {
             try? await Task.sleep(for: Transcription.captureTail)
             guard current == dictation else { return }
             microphone.stop()
         }
+    }
+
+    /// The dictation listens no more. Its text has `transcriptionLimit` to come.
+    private func awaitText() {
+        pressedAt = nil
+        record?.stop()
+        state = .transcribing
+        tap.impactOccurred()
+        VoiceOver.announce(String(localized: "Transcribing"))
+        let current = dictation
         Task {
             try? await Task.sleep(for: Transcription.captureTail + Self.transcriptionLimit)
             guard current == dictation, state == .transcribing else { return }
@@ -365,7 +379,7 @@ final class DictationController {
         guard let text = heard.text else {
             record = nil
             analytics?.track(.dictationEmpty(reason: .noSpeech))
-            fail(.noSpeech)
+            fail(wasInterrupted ? .interrupted : .noSpeech)
             return
         }
         record?.transcribed(appleReason: heard.appleReason)
@@ -394,7 +408,7 @@ final class DictationController {
                 trackCompleted(formatted.text)
             }
             if formatted != transcript {
-                await Self.write(formatted, to: transcripts)
+                await Self.write(formatted, to: transcripts, ifStillThere: true)
             }
         }
         formatting = (text, task)
@@ -443,12 +457,20 @@ final class DictationController {
         Task(priority: .utility) { await Self.write(transcript, to: transcripts) }
     }
 
-    /// Writes off the main actor, and tells the app. A second write of a transcript replaces the
-    /// first.
-    @concurrent private nonisolated static func write(_ transcript: Transcript, to transcripts: TranscriptStore?) async {
+    /// Writes off the main actor, and tells the app. With `ifStillThere`, Magic Format's text goes
+    /// over the dictated text only when the user did not delete the transcript meanwhile.
+    @concurrent private nonisolated static func write(
+        _ transcript: Transcript,
+        to transcripts: TranscriptStore?,
+        ifStillThere: Bool = false
+    ) async {
         guard let transcripts else { return }
         do {
-            try transcripts.add(transcript)
+            if ifStillThere {
+                guard try transcripts.replace(transcript) else { return }
+            } else {
+                try transcripts.add(transcript)
+            }
             DarwinSignal.transcriptsChanged.post()
         } catch {
             log.error("The transcript was not saved: \(error, privacy: .public)")
@@ -481,12 +503,13 @@ final class DictationController {
             transcription?.append(samples)
         case .failed(let failure):
             guard isBusy else { return }
-            end()
             switch failure {
             case .denied:
+                end()
                 analytics?.track(.dictationBlocked(reason: .micDenied))
                 fail(.microphoneDenied)
             case .unavailable:
+                end()
                 analytics?.track(.dictationBlocked(reason: .micUnavailable))
                 Task { await Self.letOtherAudioResume() }
                 alert.notificationOccurred(.warning)
@@ -495,7 +518,7 @@ final class DictationController {
             case .interrupted:
                 analytics?.track(.audioCaptureInterrupted(reason: .unknown))
                 Task { await Self.letOtherAudioResume() }
-                fail(.interrupted)
+                transcribeInterrupted()
             }
         case .stopped:
             Task { await Self.letOtherAudioResume() }
@@ -504,6 +527,55 @@ final class DictationController {
                 Task { await transcribe(current) }
             }
         }
+    }
+
+    /// The microphone went away while the dictation listened, or in the tail after the stop. No
+    /// `stopped` comes, and the audio so far gives the text.
+    private func transcribeInterrupted() {
+        guard state == .listening || state == .transcribing else { return }
+        wasInterrupted = true
+        if state == .listening {
+            awaitText()
+        }
+        let current = dictation
+        Task { await transcribe(current) }
+    }
+
+    /// The text of a dictation that listens or transcribes goes to Transcripts, with Magic Format
+    /// when it is on. The keyboard that took the dictation can be gone when the text comes.
+    private func saveLeftDictation() {
+        guard state == .listening || state == .transcribing, let transcription else { return }
+        self.transcription = nil
+        leftTranscriptions.append(transcription)
+        let transcripts = transcripts
+        let saved = Self.askForTime("Save a dictation")
+        Task { [weak self] in
+            defer { saved.signal() }
+            let text = await transcription.text()?.text
+            self?.leftTranscriptions.removeAll { $0 === transcription }
+            guard let text else { return }
+            let transcript = Transcript(text: text)
+            await Self.write(transcript, to: transcripts)
+            guard MagicFormat.isOn else { return }
+            let formatted = transcript.formatted(await MagicFormat.format(text).text)
+            if formatted != transcript {
+                await Self.write(formatted, to: transcripts, ifStillThere: true)
+            }
+        }
+    }
+
+    /// Asks iOS to keep the hidden keyboard running until the returned semaphore is signaled, iOS
+    /// ends the time, or 60 s pass.
+    private nonisolated static func askForTime(_ reason: String) -> DispatchSemaphore {
+        let done = DispatchSemaphore(value: 0)
+        ProcessInfo.processInfo.performExpiringActivity(withReason: reason) { expired in
+            if expired {
+                done.signal()
+            } else {
+                _ = done.wait(timeout: .now() + 60)
+            }
+        }
+        return done
     }
 
     /// Stops the microphone and the speech models.
