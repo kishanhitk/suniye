@@ -574,6 +574,10 @@ final class MeetingCoordinator {
         await store.summary(of: id)
     }
 
+    func summarySource(of id: UUID) async -> MeetingSummarySource? {
+        await store.summarySource(of: id)
+    }
+
     /// nil when the notes cannot be read.
     func notes(of id: UUID) async -> String? {
         await store.notes(of: id)
@@ -1482,6 +1486,45 @@ final class MeetingCoordinator {
         dropListText(id)
     }
 
+    /// The transcript lines that share the words of each line of the
+    /// summary that the model wrote, by a text match on the Mac; no entry
+    /// for a line with none.
+    func matchingLines(of id: UUID) async -> [String: [MeetingSegment]] {
+        await textSaves.finish(id)
+        guard let source = await store.summarySource(of: id) else { return [:] }
+        let segments = await transcript(of: id)
+        return await Task.detached { MeetingLineMatcher(segments: segments).matches(for: source.written) }.value
+    }
+
+    /// While the meeting records: its summary uses `templateID`, and the
+    /// template becomes the default, as in `regenerate`.
+    func useTemplate(_ templateID: String, for id: UUID) async {
+        pickDefaultTemplate(templateID)
+        await update(id) { $0.templateID = templateID }
+    }
+
+    /// A template that the user picks for a meeting becomes the default,
+    /// unless the default is Automatic.
+    private func pickDefaultTemplate(_ templateID: String) {
+        guard settings.templateID != MeetingTemplate.automaticID else { return }
+        updateSettings { $0.templateID = templateID }
+    }
+
+    /// Makes the summary up to date with the notes and the transcript as
+    /// they are now, so the page stops showing their changes.
+    func acknowledgeSummaryChanges(_ id: UUID) async -> MeetingSummarySource? {
+        await textSaves.finish(id)
+        guard let source = await store.summarySource(of: id) else { return nil }
+        let current = source.acknowledging(notes: await store.notes(of: id) ?? "", transcript: await transcript(of: id))
+        do {
+            try await store.saveSummarySource(current, for: id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting summary source not saved id=\(id.uuidString) error=\(error.localizedDescription)")
+            return nil
+        }
+        return current
+    }
+
     /// Writes the summary again, unless the user edited it, also in text
     /// that waited for its save: then it writes nothing and returns false,
     /// and the page asks before the edit is replaced.
@@ -1498,8 +1541,8 @@ final class MeetingCoordinator {
         guard record(id)?.status.canRegenerate == true else { return }
         await host?.meetingSummaryAskedAgain()
         await textSaves.finish(id)
-        if let templateID, settings.templateID != MeetingTemplate.automaticID {
-            updateSettings { $0.templateID = templateID }
+        if let templateID {
+            pickDefaultTemplate(templateID)
         }
         let enough = MeetingSummaryWriter.hasEnoughSpeech(await transcript(of: id), notes: await savedNotes(of: id))
         await update(id) {

@@ -336,3 +336,40 @@ uv run evals/asr-compare/score.py wer --references <sets>/ami-in1016/references.
 ```
 
 `score.py` normalizes both sides with the Whisper English normalizer, as the Open ASR Leaderboard does, and drops a word that repeats the word before it, because clean transcripts leave such repeats out.
+
+## Meeting summary (`evals/meeting-summary`)
+
+Synthetic meetings with planted facts, summarized by the app's `MeetingSummaryWriter` with the General template.
+
+- 2 fact sets, each as a 45-minute and a 120-minute meeting. Set A says each of its 6 facts plainly. Set B says them in passing, inside casual talk.
+- The rest of the talk is filler: no decision, task, date, number or name.
+- Each meeting has the same notes: the heading `## Follow-ups` and 4 typed tasks.
+
+### Run
+
+```bash
+# Local model: APFS clones of the installed model files, and the pinned llama-server
+mkdir -p /tmp/summary-eval/llm
+cp -c ~/Library/Application\ Support/Suniye/llm/*.gguf /tmp/summary-eval/llm/
+./scripts/setup_llama_cpp.sh
+export SUNIYE_SUMMARY_EVAL_LLM_DIR=/tmp/summary-eval/llm
+export SUNIYE_LLAMA_SERVER_PATH="$PWD/Suniye/LocalLLM/llama-server"
+
+evals/meeting-summary/run.sh . local /tmp/summary-eval/out-branch
+evals/meeting-summary/run.sh . apple /tmp/summary-eval/out-branch
+python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
+```
+
+- `run.sh` writes the meetings with `make_meetings.py`, then runs `SuniyeTests/MeetingSummaryEvalTests` in the test host of the checkout. The output has one JSON file for each meeting and model.
+- To measure another commit, make a worktree, copy `SuniyeTests/MeetingSummaryEvalTests.swift` into it, run `xcodegen generate --spec project.yml` there, and give the worktree as the first argument.
+- Run one model at a time: the summary time is one of the results.
+- Hosted models are not in the eval: they need a user account.
+- `score.py --other` also prints each other item.
+
+### Scores
+
+- Facts: a fact is found when, for each group of its `match` list in `make_meetings.py`, one pattern of the group is in the summary.
+- Other items: list items that hold no whole planted fact and share less than 60% of the words of each typed line: filler talk, or a part of a fact without its key words.
+- Typed lines: typed lines that are a summary line word for word, of 4.
+- In their section: typed lines under **Action items**, where each of the 4 tasks belongs.
+- Heading as a line: the notes heading is a summary line.

@@ -10,6 +10,7 @@ struct MeetingTranscriptPane: View {
     let lines: [MeetingTranscriptLine]
     let timeline: MeetingTimeline
     let hasAudio: Bool
+    var reveal: MeetingTranscriptReveal?
     let isEditable: Bool
     let edited: (_ texts: [UUID: String], _ ended: Bool) -> Void
 
@@ -22,7 +23,7 @@ struct MeetingTranscriptPane: View {
                 lines: lines,
                 isEditable: isEditable,
                 marked: marked,
-                follow: playback.moves,
+                follow: MeetingTranscriptFollow(moves: moves, reveals: reveal?.count ?? 0),
                 seek: hasAudio && !playback.isBlocked ? seek : nil,
                 edited: edited
             )
@@ -30,17 +31,35 @@ struct MeetingTranscriptPane: View {
         }
     }
 
-    /// No line is marked until the audio plays or its position moves.
+    private var moves: Int {
+        playback.meetingID == id ? playback.moves : 0
+    }
+
+    /// The lines that Show in Transcript chose, until the playback moves.
+    /// Else no line is marked until the audio plays or its position moves.
     private var marked: Set<UUID> {
+        if let reveal, reveal.moves == moves {
+            return reveal.lines
+        }
         guard hasAudio, playback.meetingID == id, playback.moves > 0 else { return [] }
         return MeetingPlayback.playingLines(at: Int(playback.position * Double(MeetingAudioFormat.sampleRate)), in: segments)
     }
 
     private func seek(_ lineID: UUID) {
         guard let segment = segments.first(where: { $0.id == lineID }) else { return }
-        playback.open(id)
-        playback.play(from: Double(segment.audioStart) / Double(MeetingAudioFormat.sampleRate))
+        playback.play(segment, of: id)
     }
+}
+
+/// The transcript lines that Show in Transcript marks.
+struct MeetingTranscriptReveal: Equatable {
+    let lines: Set<UUID>
+    /// The playback's moves when the lines were chosen: a later move marks
+    /// the lines that play instead.
+    let moves: Int
+    /// Goes up at each Show in Transcript, so the view scrolls to the lines
+    /// again.
+    let count: Int
 }
 
 /// Play or pause, the position, and the time as the lines show it.

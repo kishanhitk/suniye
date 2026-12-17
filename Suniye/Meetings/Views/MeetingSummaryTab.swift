@@ -7,13 +7,31 @@ struct MeetingSummaryTab: View {
     let actions: MeetingActions
     let record: MeetingRecord
     let summary: String?
+    /// Which lines the model wrote: they show lighter than the user's lines.
+    let source: MeetingSummarySource?
+    /// The transcript lines that share the words of a summary line.
+    let matches: (String) -> [MeetingTranscriptLine]
+    /// The meeting's audio can play.
+    let canPlay: Bool
+    let play: (UUID) -> Void
+    let show: ([UUID]) -> Void
+    /// The notes or the transcript changed after the summary.
+    let changes: MeetingSummaryChanges
+    let acknowledgeChanges: () -> Void
     var isEditable = false
     var edited: (_ markdown: String, _ ended: Bool) -> Void = { _, _ in }
 
     var body: some View {
         if record.status == .done, let summary {
-            MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable) { markdown, ended, _ in
-                edited(markdown, ended)
+            VStack(alignment: .leading, spacing: 12) {
+                if let message = changes.message {
+                    MeetingSummaryChangesNotice(message: message, acknowledge: acknowledgeChanges) {
+                        actions.regenerateSummary(record.id, meetings: meetings)
+                    }
+                }
+                MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks) { markdown, ended, _ in
+                    edited(markdown, ended)
+                }
             }
         } else {
             ScrollView(.vertical) {
@@ -22,6 +40,25 @@ struct MeetingSummaryTab: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .padding(.vertical, 4)
+            }
+        }
+    }
+
+    /// A line that the model wrote shows lighter, and gets a button for its
+    /// matching lines when it has some.
+    private var marks: MarkdownLineMarks? {
+        source.map { source in
+            MarkdownLineMarks(
+                isLight: { source.isWritten($0) },
+                popoverTitle: "Matching lines",
+                hasPopover: { !matches($0).isEmpty }
+            ) { line, close in
+                AnyView(MeetingMatchingLinesView(
+                    lines: matches(line),
+                    canPlay: canPlay,
+                    play: { close(); play($0) },
+                    show: { close(); show($0) }
+                ))
             }
         }
     }
@@ -168,25 +205,54 @@ struct MeetingSummaryTab: View {
     }
 }
 
+/// The notes or the transcript changed after the summary: Regenerate
+/// writes it again with its template, and the close button keeps it.
+struct MeetingSummaryChangesNotice: View {
+    let message: String
+    let acknowledge: () -> Void
+    let regenerate: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "pencil")
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(AppTypography.body)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Regenerate", action: regenerate)
+                .buttonStyle(.link)
+            Button(action: acknowledge) {
+                Image(systemName: "xmark")
+                    .fontWeight(.semibold)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .help("Dismiss")
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: AppMetrics.cardCornerRadius, style: .continuous)
+                .fill(Color.accentColor.opacity(0.09))
+        )
+    }
+}
+
 /// The regenerate icon. Its menu writes the summary again with the template
 /// that the user picks; the current template has a checkmark.
 struct MeetingRegenerateMenu: View {
     let meetings: MeetingCoordinator
     let actions: MeetingActions
     let record: MeetingRecord
-    @State private var templates: [MeetingTemplate] = []
 
     var body: some View {
-        Menu {
-            Section("Regenerate With") {
-                choice(MeetingTemplate.automaticID, name: MeetingTemplate.automaticName)
-                ForEach(templates) { template in
-                    choice(template.id, name: template.name)
-                }
-            }
-            Divider()
-            Button("Edit Templates…") { actions.editingTemplates = true }
-        } label: {
+        MeetingTemplateMenu(meetings: meetings, actions: actions, record: record, title: "Regenerate With") { templateID, isCurrent in
+            // Another template also becomes the default, unless the default
+            // is Automatic; the current one leaves the default as it is.
+            actions.regenerateSummary(record.id, templateID: isCurrent ? nil : templateID, meetings: meetings)
+        } label: { _ in
             MeetingIcon(systemName: "arrow.clockwise")
         }
         .menuStyle(.button)
@@ -196,31 +262,69 @@ struct MeetingRegenerateMenu: View {
         .disabled(!record.status.canRegenerate)
         .help("Regenerate Summary")
         .accessibilityLabel("Regenerate Summary")
+    }
+}
+
+/// While the meeting records: the template that writes its summary. The
+/// template that the user picks also becomes the default.
+struct MeetingLiveTemplateMenu: View {
+    let meetings: MeetingCoordinator
+    let actions: MeetingActions
+    let record: MeetingRecord
+
+    var body: some View {
+        MeetingTemplateMenu(meetings: meetings, actions: actions, record: record, title: "Summary Template") { templateID, isCurrent in
+            guard !isCurrent else { return }
+            Task { await meetings.useTemplate(templateID, for: record.id) }
+        } label: { current in
+            Text(current.map { "Template: \($0)" } ?? "Template")
+        }
+        .fixedSize()
+    }
+}
+
+/// Automatic and the templates, with a checkmark on the meeting's template,
+/// and Edit Templates…. `pick` gets the template's ID and whether it is the
+/// meeting's; `label` gets the name of the meeting's template, nil until the
+/// templates are read.
+struct MeetingTemplateMenu<MenuLabel: View>: View {
+    let meetings: MeetingCoordinator
+    let actions: MeetingActions
+    let record: MeetingRecord
+    let title: String
+    let pick: (_ templateID: String, _ isCurrent: Bool) -> Void
+    @ViewBuilder let label: (_ current: String?) -> MenuLabel
+    @State private var templates: [MeetingTemplate] = []
+
+    var body: some View {
+        Menu {
+            Section(title) {
+                choice(MeetingTemplate.automaticID, name: MeetingTemplate.automaticName)
+                ForEach(templates) { template in
+                    choice(template.id, name: template.name)
+                }
+            }
+            Divider()
+            Button("Edit Templates…") { actions.editingTemplates = true }
+        } label: {
+            label(record.templateID == MeetingTemplate.automaticID
+                ? MeetingTemplate.automaticName
+                : templates.first { $0.id == record.templateID }?.name)
+        }
         .task(id: actions.editingTemplates) {
             templates = await meetings.templates.templates()
         }
     }
 
-    /// Another template also becomes the default, unless the default is
-    /// Automatic; the current one leaves the default as it is.
     private func choice(_ id: String, name: String) -> some View {
         let isCurrent = id == record.templateID
         return Button {
-            regenerate(templateID: isCurrent ? nil : id, templateName: name)
+            pick(id, isCurrent)
         } label: {
             if isCurrent {
                 Label(name, systemImage: "checkmark")
             } else {
                 Text(name)
-            }
-        }
-    }
-
-    /// A summary that the user edited is replaced only after a question.
-    private func regenerate(templateID: String?, templateName: String) {
-        Task {
-            if await !meetings.regenerateUnlessEdited(record.id, templateID: templateID) {
-                actions.replacingSummary = MeetingActions.SummaryReplacement(meetingID: record.id, templateID: templateID, templateName: templateName)
             }
         }
     }

@@ -28,6 +28,15 @@ struct MeetingPage: View {
     @State private var actions = MeetingActions()
     @State private var segments: [MeetingSegment] = []
     @State private var summary: String?
+    /// Nil for a summary that an older build wrote.
+    @State private var summarySource: MeetingSummarySource?
+    /// The matching transcript lines of each summary line that has some,
+    /// for the transcript and the summary of `matched`.
+    @State private var matches: [String: [MeetingSegment]] = [:]
+    @State private var matched: MatchesKey?
+    /// The lines that Show in Transcript marks.
+    @State private var reveal: MeetingTranscriptReveal?
+    @State private var reveals = 0
     /// The page holds the notes draft from its first read until it goes away.
     @State private var holdsNotes = false
     @State private var notesUnreadable = false
@@ -49,7 +58,11 @@ struct MeetingPage: View {
                 backLink
                 header(record)
                 if let live {
-                    MeetingLiveMeta(session: live)
+                    HStack(spacing: 14) {
+                        MeetingLiveMeta(session: live)
+                        MeetingLiveTemplateMenu(meetings: meetings, actions: actions, record: record)
+                    }
+                    MeetingLiveBanner(session: live, meetings: meetings)
                 } else {
                     Text(numbers: metaLine(record))
                         .font(AppTypography.body)
@@ -101,9 +114,20 @@ struct MeetingPage: View {
             .task(id: record.status) {
                 segments = await meetings.transcript(of: id)
                 summary = await meetings.summary(of: id)
+                summarySource = await meetings.summarySource(of: id)
             }
             .task(id: meetings.transcriptPasses[id]?.kind == .again) {
                 segments = await meetings.transcript(of: id)
+            }
+            // An edit on the Transcript tab changes the segments at each
+            // keystroke: the lines match again when the summary shows.
+            .task(id: tab == .summary ? matchesKey : nil) {
+                guard tab == .summary, let key = matchesKey, key != matched else { return }
+                let found = await meetings.matchingLines(of: id)
+                if !Task.isCancelled {
+                    matches = found
+                    matched = key
+                }
             }
             .task(id: id) {
                 holdsNotes = true
@@ -305,6 +329,13 @@ struct MeetingPage: View {
                 actions: actions,
                 record: record,
                 summary: summary,
+                source: summarySource,
+                matches: { line in matchingLines(of: line, in: record) },
+                canPlay: hasAudio(record) && !meetings.playback.isBlocked,
+                play: playLine,
+                show: showLines,
+                changes: summaryChanges,
+                acknowledgeChanges: acknowledgeSummaryChanges,
                 isEditable: canEditText(record) && record.status == .done
             ) { markdown, ended in
                 editSummary(markdown, ended: ended)
@@ -332,7 +363,8 @@ struct MeetingPage: View {
                         segments: segments,
                         lines: MeetingTranscriptLine.lines(of: segments, in: record),
                         timeline: MeetingTimeline(pauses: record.pauses),
-                        hasAudio: meetings.audioOnMac.contains(id) && record.status.hasFinalTranscript,
+                        hasAudio: hasAudio(record),
+                        reveal: reveal,
                         isEditable: canEditText(record)
                     ) { texts, ended in
                         editTranscript(texts, ended: ended)
@@ -340,6 +372,49 @@ struct MeetingPage: View {
                 }
             }
         }
+    }
+
+    /// Nil notes are not read yet, and a summary that an older build wrote
+    /// has no source: neither shows a change.
+    private var summaryChanges: MeetingSummaryChanges {
+        guard let summarySource, let notes else { return [] }
+        return summarySource.changes(notes: notes, transcript: segments)
+    }
+
+    private func acknowledgeSummaryChanges() {
+        Task {
+            if let current = await meetings.acknowledgeSummaryChanges(id) {
+                summarySource = current
+            }
+        }
+    }
+
+    private func hasAudio(_ record: MeetingRecord) -> Bool {
+        meetings.audioOnMac.contains(id) && record.status.hasFinalTranscript
+    }
+
+    private var matchesKey: MatchesKey? {
+        summarySource.map { MatchesKey(segments: segments, source: $0) }
+    }
+
+    private func matchingLines(of line: String, in record: MeetingRecord) -> [MeetingTranscriptLine] {
+        guard let text = MeetingSummarySource.line(line), let found = matches[text] else { return [] }
+        return MeetingTranscriptLine.lines(of: found, in: record)
+    }
+
+    /// The Transcript tab shows the player, and sound plays only with it in
+    /// sight.
+    private func playLine(_ lineID: UUID) {
+        guard let segment = segments.first(where: { $0.id == lineID }) else { return }
+        tab = .transcript
+        meetings.playback.play(segment, of: id)
+    }
+
+    private func showLines(_ lineIDs: [UUID]) {
+        tab = .transcript
+        reveals += 1
+        let playback = meetings.playback
+        reveal = MeetingTranscriptReveal(lines: Set(lineIDs), moves: playback.meetingID == id ? playback.moves : 0, count: reveals)
     }
 
     /// No edit while a transcript or a summary is written: either would
@@ -374,6 +449,12 @@ struct MeetingPage: View {
             meetings.textEdited(part)
         }
     }
+}
+
+/// The transcript and the summary that the matching lines are found for.
+private struct MatchesKey: Equatable {
+    let segments: [MeetingSegment]
+    let source: MeetingSummarySource
 }
 
 /// The tabs in one native segmented control.

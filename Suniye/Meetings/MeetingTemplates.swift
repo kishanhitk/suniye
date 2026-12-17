@@ -139,6 +139,11 @@ actor MeetingTemplateStore {
         template(id: record.summaryTemplateID)
     }
 
+    /// "Automatic", or the name of the template with `id`.
+    func name(of id: String) -> String {
+        id == MeetingTemplate.automaticID ? MeetingTemplate.automaticName : template(id: id).name
+    }
+
     /// The template with `id`, or General when it was deleted.
     func template(id: String) -> MeetingTemplate {
         let all = templates()

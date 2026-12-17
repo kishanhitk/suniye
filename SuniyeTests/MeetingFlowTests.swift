@@ -61,7 +61,7 @@ final class MeetingFlowTests: XCTestCase {
         engine = WordEngine(words: [0.3: longSentence, 0.5: "Them speaks here."])
         transcriptEngine = WordEngine(words: [0.3: longSentence, 0.5: "Them speaks here."])
         summaryModel = GatedSummaryModel()
-        hostedSummaryModel = GatedSummaryModel()
+        hostedSummaryModel = GatedSummaryModel(writesWholeSummary: true)
         clock = Date(timeIntervalSince1970: 1_800_000_000)
         microphone = FakeMicrophoneUsers()
         calendar = FakeCalendar()
@@ -995,6 +995,162 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
     }
 
+    func testTypedNotesStayInTheSummaryWordForWordAndAnEditedLineBecomesTheUsers() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "## Plan\nWe ship on **Friday** if QA passes.\n\n- Book the room", base: "", ended: true)
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let savedSummary = await coordinator.summary(of: id)
+        let savedSource = await coordinator.summarySource(of: id)
+        let summary = try XCTUnwrap(savedSummary)
+        let source = try XCTUnwrap(savedSource)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Decisions
+        - We ship on Friday if QA passes.
+        - Ship on Friday
+
+        ## Notes
+        - Book the room
+        """, "a typed line goes first in the section that the model picks, and a line that fits none goes under Notes")
+        XCTAssertEqual(summary.components(separatedBy: "\n").filter { source.isWritten($0) }, ["The team agreed to ship on Friday.", "- Ship on Friday"])
+
+        let edited = summary.replacingOccurrences(of: "- Ship on Friday\n", with: "- Ship on Friday at noon\n")
+        await coordinator.editSummary(id, markdown: edited)
+        let sourceAfterEdit = await coordinator.summarySource(of: id)
+
+        XCTAssertEqual(sourceAfterEdit, source)
+        XCTAssertFalse(source.isWritten("- Ship on Friday at noon"), "an edited line is the user's")
+    }
+
+    func testAHostedSummaryKeepsEveryTypedLineWordForWord() async throws {
+        await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.\n\n## Decisions\n- we ship on friday, if QA passes")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "We ship on Friday if QA passes.\nBook the room", base: "", ended: true)
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+        let savedSource = await coordinator.summarySource(of: id)
+        let source = try XCTUnwrap(savedSource)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, "## Overview\nShip on Friday.\n\n## Decisions\n- We ship on Friday if QA passes.\n\n## Notes\n- Book the room")
+        XCTAssertEqual(source.written, ["Ship on Friday."])
+    }
+
+    func testATemplatePickedWhileTheMeetingRecordsWritesItsSummary() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+
+        await coordinator.useTemplate(MeetingTemplate.standUp.id, for: id)
+        let pickedWhileRecording = coordinator.record(id)?.templateID
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertEqual(pickedWhileRecording, MeetingTemplate.standUp.id)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(coordinator.record(id)?.templateID, MeetingTemplate.standUp.id, "the stop keeps the pick")
+        XCTAssertEqual(summary, "## Done\n- Shipped the beta", "the Stand-up sections")
+        XCTAssertEqual(coordinator.settings.templateID, MeetingTemplate.automaticID, "an Automatic default stays")
+
+        coordinator.updateSettings { $0.templateID = MeetingTemplate.general.id }
+        await coordinator.useTemplate(MeetingTemplate.oneOnOne.id, for: id)
+        XCTAssertEqual(coordinator.settings.templateID, MeetingTemplate.oneOnOne.id, "the pick becomes a template default")
+    }
+
+    func testANoticeShowsWhenTheNotesOrTheTranscriptChangeAfterTheSummary() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "Book the room", base: "", ended: true)
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        /// The notice of the page, from the notes and the transcript that it shows.
+        func notice() async -> String? {
+            let source = await coordinator.summarySource(of: id)
+            let transcript = await coordinator.transcript(of: id)
+            return source?.changes(notes: coordinator.notesDrafts.texts[id] ?? "", transcript: transcript).message
+        }
+
+        let afterSummary = await notice()
+        coordinator.notesDrafts.edit(id, markdown: "Book the big room", base: "Book the room", ended: true)
+        let afterNotesEdit = await notice()
+        let lines = await coordinator.transcript(of: id)
+        let line = try XCTUnwrap(lines.first)
+        await coordinator.editTranscript(id, texts: [line.id: "Ship it on Monday."], deleteEmpty: true)
+        let afterTranscriptEdit = await notice()
+        let acknowledged = await coordinator.acknowledgeSummaryChanges(id)
+        let afterDismiss = await notice()
+        await coordinator.editTranscript(id, texts: [line.id: "Ship it on Tuesday."], deleteEmpty: true)
+        let afterSecondEdit = await notice()
+        let regenerated = await coordinator.regenerateUnlessEdited(id)
+        let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
+        let afterRegenerate = await notice()
+
+        XCTAssertTrue(finished)
+        XCTAssertNil(afterSummary)
+        XCTAssertEqual(afterNotesEdit, "Your notes changed after this summary.")
+        XCTAssertEqual(afterTranscriptEdit, "Your notes and the transcript changed after this summary.")
+        XCTAssertNotNil(acknowledged)
+        XCTAssertNil(afterDismiss, "the close button keeps the summary as it is")
+        XCTAssertEqual(afterSecondEdit, "The transcript changed after this summary.")
+        XCTAssertTrue(regenerated)
+        XCTAssertTrue(rewritten)
+        XCTAssertNil(afterRegenerate)
+    }
+
+    func testAWrittenSummaryLineFindsTheTranscriptLinesThatShareItsWords() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "We ship the release on Friday.",
+            0.6: "Friday is too late to ship.",
+            0.7: "Lunch is at noon.",
+        ])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.6, 0.7] {
+            you.push(tone(2.5, level: level) + silence(0.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+        let matches = await coordinator.matchingLines(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, "## Overview\nThe team agreed to ship on Friday.\n\n## Decisions\n- Ship on Friday")
+        XCTAssertEqual(matches.mapValues { $0.map(\.text) }, [
+            "The team agreed to ship on Friday.": ["We ship the release on Friday.", "Friday is too late to ship."],
+            "Ship on Friday": ["We ship the release on Friday.", "Friday is too late to ship."],
+        ], "the lines that share its words, in time order")
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.
@@ -1197,14 +1353,24 @@ private actor WordEngine: TranscriptionServiceProtocol {
 /// Answers each summary request by its kind; while closed, a request waits
 /// until it opens or its task is canceled.
 private actor GatedSummaryModel: MeetingSummaryModel {
+    nonisolated let writesWholeSummary: Bool
     private(set) var kinds: [MeetingSummaryRequest.Kind] = []
     private(set) var inputs: [String] = []
     private(set) var waiting = false
     private var isOpen = true
     private var failure: MeetingSummaryFailure?
+    private var summaryAnswer = "Release plan\n## Overview\nShip on Friday."
+
+    init(writesWholeSummary: Bool = false) {
+        self.writesWholeSummary = writesWholeSummary
+    }
 
     func fail(with failure: MeetingSummaryFailure) {
         self.failure = failure
+    }
+
+    func answerSummary(with answer: String) {
+        summaryAnswer = answer
     }
 
     func close() {
@@ -1235,12 +1401,15 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             throw MeetingSummaryError.failed(failure)
         }
         switch request.kind {
-        case .part, .userNotes:
+        case .userNotes:
+            // The line about shipping is a decision.
+            return request.input.contains("\nDone:") ? "Done: - we ship on friday; if QA passes" : "Decisions: - we ship on friday; if QA passes"
+        case .part:
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
             return "Title: Release plan\nThe team agreed to ship on Friday."
         case .summary, .join:
-            return "Release plan\n## Overview\nShip on Friday."
+            return summaryAnswer
         }
     }
 }

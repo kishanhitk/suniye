@@ -166,9 +166,10 @@ struct MeetingTranscriptView: NSViewRepresentable {
     var isEditable = false
     /// The lines that play.
     var marked: Set<UUID> = []
-    /// Changes at each start of the playback and each move of its position,
-    /// so the view follows the marked lines again after the user scrolled.
-    var follow = 0
+    /// Changes at each start of the playback, each move of its position and
+    /// each Show in Transcript, so the view follows the marked lines again
+    /// after the user scrolled.
+    var follow = MeetingTranscriptFollow()
     /// Plays from the line with this id; nil when no audio can play.
     var seek: ((UUID) -> Void)?
     /// New lines come at the end while the meeting records: the view follows
@@ -221,7 +222,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
         /// The lines that the user touched since the last full draw.
         private var touched: Set<UUID> = []
         private var marked: Set<UUID> = []
-        private var follow = 0
+        private var follow = MeetingTranscriptFollow()
         /// False after the user scrolls, until the playback starts or moves.
         private var following = true
         private weak var textView: MeetingTranscriptTextView?
@@ -244,6 +245,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
 
         @objc private func scrolledByUser() {
             following = false
+            textView?.cancelPendingScroll()
         }
 
         private static func configure(_ textView: NSTextView) {
@@ -294,7 +296,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
         /// Marks the lines that play. The view scrolls to them when they
         /// change or the playback moves, unless the user scrolled since the
         /// playback last started or moved.
-        func mark(_ lines: Set<UUID>, follow: Int, in textView: MeetingTranscriptTextView) {
+        func mark(_ lines: Set<UUID>, follow: MeetingTranscriptFollow, in textView: MeetingTranscriptTextView) {
             let moved = follow != self.follow
             if moved {
                 self.follow = follow
@@ -533,6 +535,14 @@ struct MeetingTranscriptView: NSViewRepresentable {
     }
 }
 
+/// What makes the transcript follow its marked lines again.
+struct MeetingTranscriptFollow: Equatable {
+    /// The playback's starts and moves.
+    var moves = 0
+    /// The Show in Transcript requests.
+    var reveals = 0
+}
+
 /// The transcript's text view. It draws a band behind each line that plays.
 final class MeetingTranscriptTextView: MeetingTextView {
     /// The ranges of the lines that play.
@@ -571,9 +581,36 @@ final class MeetingTranscriptTextView: MeetingTextView {
         scrollToEndOfDocument(nil)
     }
 
+    /// A view that is not in sight yet scrolls once it has a visible height.
+    private var scrollsWhenShown = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scrollIfShown()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        scrollIfShown()
+    }
+
+    func cancelPendingScroll() {
+        scrollsWhenShown = false
+    }
+
+    private func scrollIfShown() {
+        guard scrollsWhenShown, window != nil, let visible = enclosingScrollView?.documentVisibleRect, visible.height > 0 else { return }
+        scrollToMarked()
+    }
+
     /// Scrolls a marked line that is out of sight to a third of the way down.
     func scrollToMarked() {
-        guard let band = bands(layingOut: true).first, let visible = enclosingScrollView?.documentVisibleRect, !visible.contains(band) else { return }
+        guard window != nil, let visible = enclosingScrollView?.documentVisibleRect, visible.height > 0 else {
+            scrollsWhenShown = true
+            return
+        }
+        scrollsWhenShown = false
+        guard let band = bands(layingOut: true).first, !visible.contains(band) else { return }
         // The view grows to the laid-out text only when its viewport lays
         // out; until then the scroll stops at its old height.
         textLayoutManager?.textViewportLayoutController.layoutViewport()

@@ -60,6 +60,16 @@ final class MeetingActions {
         }
     }
 
+    /// Writes the summary again with `templateID`, or with its template when
+    /// nil. A summary that the user edited is replaced only after a question.
+    func regenerateSummary(_ id: UUID, templateID: String? = nil, meetings: MeetingCoordinator) {
+        Task {
+            guard await !meetings.regenerateUnlessEdited(id, templateID: templateID),
+                  let current = templateID ?? meetings.record(id)?.templateID else { return }
+            replacingSummary = SummaryReplacement(meetingID: id, templateID: templateID, templateName: await meetings.templates.name(of: current))
+        }
+    }
+
     func confirmDelete(_ record: MeetingRecord) {
         deleting = record
     }

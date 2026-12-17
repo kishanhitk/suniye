@@ -263,25 +263,68 @@ When a hosted summary fails, the meeting page shows the cause. Suniye does not s
 
 After a plan limit, Suniye sends no new ChatGPT request until you click Try Again, open the ChatGPT sheet, or start Suniye again.
 
-Measured limits, 14 Nov 2026: synthetic meetings of 45 and 120 minutes, two sets, each with 6 planted facts in talk that is mostly filler, General template.
+### Measured limits
 
-| Model | Facts in the summary, of 6 | Filler items | Filler items under Decisions |
-|---|---|---|---|
-| The local model | Set A: 4 to 5. Set B: 1 to 2. | 0 to 1 | 0 |
-| Apple Intelligence | 4 to 5 | 14 to 79 | 0 to 38 |
+17 Dec 2026, with `evals/meeting-summary`: synthetic meetings of 45 and 120 minutes, two sets, each with 6 planted facts in talk that is mostly filler, General template. The notes have a heading and 4 typed tasks. Set A says each fact plainly; set B says it in passing. The local model runs on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL_GEMMA.md)); Apple Intelligence on macOS 27.2.1. "Before" is `7bc79136`, before the summary kept your notes word for word.
 
-The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL_GEMMA.md)), 21 Nov 2026, same meetings, one run: set A 4 and 4, set B 2 and 1. Before, on llama.cpp `06938ac1`: set A 4 and 4, set B 2 and 2. The summary of a 120-minute meeting takes 18 to 23 s, down from 51 to 58 s.
+| Model | Meeting | Facts in the summary, of 6 (before / after) | Other items (before / after) | Typed tasks word for word, of 4 (before / after) | In their section, of 4 (before / after) | Seconds (before / after) |
+|---|---|---|---|---|---|---|
+| The local model | A, 45 min | 4 / 4 | 1 / 1 | 4 / 4 | 4 / 4 | 14-22 / 9-18 |
+| The local model | A, 120 min | 3 / 3 | 2 / 2 | 4 / 4 | 4 / 4 | 19-30 / 11-25 |
+| The local model | B, 45 min | 2 / 2 | 0 / 0 | 4 / 4 | 4 / 4 | 11-13 / 7-12 |
+| The local model | B, 120 min | 1 / 1 | 0 / 0 | 4 / 4 | 4 / 4 | 22-26 / 12-25 |
+| Apple Intelligence | A, 45 min | 6 / 6 | 7 / 7 | 4 / 4 | 4 / 4 | 18-19 / 19-23 |
+| Apple Intelligence | A, 120 min | 6 / 6 | 18 / 18 | 4 / 4 | 4 / 4 | 37-40 / 37 |
+| Apple Intelligence | B, 45 min | 5 / 5 | 11 / 11 | 4 / 4 | 4 / 4 | 18-20 / 20-21 |
+| Apple Intelligence | B, 120 min | 6 / 6 | 19 / 19 | 4 / 4 | 4 / 4 | 38-40 / 40-43 |
+
+- "Other items" are list items with no whole planted fact: filler talk, or a part of a fact without its key words.
+- "In their section" counts the typed tasks under **Action items**.
+- The heading of the notes is a summary line in no run.
+- Seconds are the range over 2 or 3 runs on a loaded Mac; the ranges of the two versions overlap.
+- Hosted models are not measured: they need a user account.
+
+### Templates
 
 - Templates: General, 1:1, Stand-up, Interview, and your own (**Settings → Meetings → Summary templates**).
 - **Default template** is **Automatic** at first. Automatic picks Interview or Stand-up by words in the title ("interview"; "stand-up", "standup", "stand up", "daily scrum"), then 1:1 for an event with one other person, else General. The meeting keeps "Automatic", so the pick follows a later link or title change.
 - You can rename and edit a built-in template. **Reset to Default** brings back its shipped name and text.
 - When you delete the template that is the **Default template**, General is the default again. Automatic stays.
 - A template's "## " headings are the sections of the summary. A section named Overview or Summary is a short paragraph; every other section is a list.
-- On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part, and your notes, with a request for at most three items for each section. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the overview. No last step can drop an item.
+- On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the overview. No last step can drop an item.
 - The built-in sections (Decisions, Action items, Dates and numbers, Open questions) have fixed rules for what goes in them. A template that you wrote or edited goes to each part as a guide to its sections.
 - The built-in templates have a **Dates and numbers** section for the dates and numbers that fit no other section.
 - A template with no list section is summarized by the model in one step, or from notes on the parts when the transcript is long. So is a template so long that a part would hold less than 1,000 tokens of transcript.
 - **Regenerate** (the arrow at the right of the tabs, on the Summary tab) opens the templates; the current one has a checkmark. The menu lists **Automatic** first. The template that you pick writes the summary again, with the model of **Summary model**. Another template also becomes the **Default template**, unless the default is Automatic. A summary that you edited is replaced only after you answer "Replace your edited summary?".
+- While the meeting records, **Template:** next to the meters shows the template of its summary, or Automatic. The template that you pick there writes the summary after the stop, and becomes the **Default template**, unless the default is Automatic.
+
+### Your notes in the summary
+
+- The summary keeps each line of your notes word for word. Your lines show in full ink; the lines that the model wrote show lighter.
+- The headings of your notes are not lines of the summary. The model reads them with the notes.
+- On the Mac, the model lists the lines of your notes under the sections. Each line goes first in the section of the item with its words, in the order of the notes. A line that no item holds goes under **Notes** at the end of the summary.
+- A hosted model, and a template with no list section, write the whole summary in one step. The model copies each line into the section where it fits. A line of its summary with the same words as a line of your notes gets your exact words. A line of your notes that the summary does not hold goes under **Notes**.
+- A line that you type or change in the summary is yours, and shows in full ink.
+- The summary text has no marks for this: Copy, Export and the command line give the text only. `summary-source.json` lists the lines that the model wrote.
+- A summary that an older version wrote has no lighter lines.
+
+### Changes after the summary
+
+- When your notes or the transcript change after the summary, the Summary tab shows "Your notes changed after this summary.", "The transcript changed after this summary." or "Your notes and the transcript changed after this summary.".
+- **Regenerate** writes the summary again with its template. A summary that you edited is replaced only after you answer "Replace your edited summary?".
+- The close button keeps the summary: the notice shows again only after a new change.
+- `summary-source.json` keeps a SHA-256 digest of the notes and of the transcript that the summary is up to date with, not their text.
+
+### Matching lines
+
+- A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
+- Suniye finds the lines on the Mac with a text match. The model does not choose the lines.
+  - Apple's language tagger gives the base form of each word, and drops words such as "the", "we" and "to".
+  - A transcript line must share 2 words with the summary line, or 1 when the summary line has only 1 word. A word in more than half of the transcript lines does not count.
+  - A rare word weighs more than a common word. The shared words must hold at least a quarter of the summary line's weight. The 3 lines with the most weight show.
+- A line with no matching transcript lines has no button.
+- While the meeting audio is on the Mac, **Play** and a line's time play the audio from that line on the Transcript tab. Without the audio, **Play** does not show, and a line's time shows that line in the transcript.
+- **Show in Transcript** opens the Transcript tab, marks the matching lines and scrolls to the first one. The mark stays until the audio plays or moves.
 
 ## Edit
 
@@ -307,6 +350,7 @@ The local model on llama.cpp `7e960f40` with the drafter ([LOCAL_GEMMA.md](LOCAL
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
 | `summary.md` | The summary |
+| `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
 
 **Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.
