@@ -249,8 +249,6 @@ struct MeetingRegenerateMenu: View {
 
     var body: some View {
         MeetingTemplateMenu(meetings: meetings, actions: actions, record: record, title: "Regenerate With") { templateID, isCurrent in
-            // Another template also becomes the default, unless the default
-            // is Automatic; the current one leaves the default as it is.
             actions.regenerateSummary(record.id, templateID: isCurrent ? nil : templateID, meetings: meetings)
         } label: { _ in
             MeetingIcon(systemName: "arrow.clockwise")
@@ -265,8 +263,7 @@ struct MeetingRegenerateMenu: View {
     }
 }
 
-/// While the meeting records: the template that writes its summary. The
-/// template that the user picks also becomes the default.
+/// While the meeting records: the template that writes its summary.
 struct MeetingLiveTemplateMenu: View {
     let meetings: MeetingCoordinator
     let actions: MeetingActions

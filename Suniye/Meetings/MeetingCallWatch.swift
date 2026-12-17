@@ -94,6 +94,8 @@ struct MicrophoneUser: Equatable, Sendable {
 ///   for, or else a call that goes on at its start or starts later. That
 ///   call also ends when its app's audio output stays off for
 ///   `silentCallLimit`, counted from the moment the recording follows it.
+/// - A recording for a calendar event with a call link follows only a call
+///   of that call service. Another call asks, as a new call does.
 /// - A call that starts while the followed call goes on asks whether to
 ///   stop the recording and record it.
 /// - After the followed call ended, a call that starts waits for the
@@ -135,6 +137,8 @@ struct MeetingCallWatch {
     private var holders: [String: Holder] = [:]
     private var isRecording = false
     private var recordedCall: MeetingCallApp?
+    /// The call service of the recording's event: nil follows any call.
+    private var followedService: MeetingCallService?
     /// When the recording started to follow `recordedCall`: a silent end
     /// counts from then, not from before the recording.
     private var followedSince: TimeInterval = 0
@@ -153,9 +157,10 @@ struct MeetingCallWatch {
     }
 
     /// `call` is the call that the new recording is for, or nil: then it
-    /// follows a call that goes on and that `follows` accepts.
-    mutating func recordingStarted(call: MeetingCallApp?, follows: (MeetingCallApp) -> Bool, at now: TimeInterval) -> [Event] {
+    /// follows a call of `service` that goes on, or of any service.
+    mutating func recordingStarted(call: MeetingCallApp?, service: MeetingCallService?, at now: TimeInterval) -> [Event] {
         isRecording = true
+        followedService = service
         followedCallEnded = false
         stopWaiting()
         if let call {
@@ -172,6 +177,7 @@ struct MeetingCallWatch {
     mutating func recordingStopped() {
         isRecording = false
         recordedCall = nil
+        followedService = nil
         followedCallEnded = false
     }
 
@@ -254,11 +260,14 @@ struct MeetingCallWatch {
             holder.waits = true
             return []
         }
-        if let recordedCall {
-            return recordedCall.bundleID == holder.app.bundleID ? [] : [.callStarted(holder.app, confirmed: holder.confirmed)]
-        }
+        guard recordedCall?.bundleID != holder.app.bundleID else { return [] }
+        guard recordedCall == nil, follows(holder.app) else { return [.callStarted(holder.app, confirmed: holder.confirmed)] }
         follow(holder.app, at: now)
         return [.followed(holder.app)]
+    }
+
+    private func follows(_ app: MeetingCallApp) -> Bool {
+        followedService.map { $0.runs(in: app) } ?? true
     }
 
     private mutating func stopWaiting() {

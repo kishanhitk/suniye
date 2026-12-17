@@ -713,8 +713,7 @@ final class MeetingCoordinator {
         let schedule = MeetingReminderSchedule(events: events, reminded: remindedEvents.union(settings.unremindedEventIDs), now: now)
         for event in schedule.due {
             remindedEvents.insert(event.id)
-            let card = MeetingCallCard.reminder(event)
-            showCard(card, for: card.endsAt?.timeIntervalSince(now))
+            showCard(.reminder(event), for: event.start.addingTimeInterval(MeetingEvent.reminderStay).timeIntervalSince(now))
         }
         guard let wakeAt = schedule.wakeAt else { return }
         reminderTimer = Task { [weak self] in
@@ -847,14 +846,14 @@ final class MeetingCoordinator {
     // MARK: - Recording
 
     /// `event` is the calendar event the user started the recording for: the
-    /// recording follows only a call of its call service. Without one, the
-    /// recording links to the event that runs or starts in 15 minutes or
-    /// less, except the event with ID `besides`.
+    /// recording follows only a call of its call service, when it has a call
+    /// link. Without one, the recording links to the event that runs or
+    /// starts in 15 minutes or less, unless `findsEvent` is false.
     func startMeeting(
         source: MeetingSource,
         callApp: MeetingCallApp? = nil,
         event chosen: MeetingEvent? = nil,
-        besides: MeetingEventID? = nil
+        findsEvent: Bool = true
     ) async throws {
         guard live == nil, !isStarting else { throw MeetingStartError.alreadyRecording }
         isStarting = true
@@ -862,7 +861,7 @@ final class MeetingCoordinator {
         try await checkCanStart()
 
         let startedAt = environment.now()
-        let event = chosen ?? MeetingAgenda.event(for: startedAt, callApp: callApp, in: agenda.upcoming.filter { $0.id != besides })
+        let event = chosen ?? (findsEvent ? MeetingAgenda.event(for: startedAt, callApp: callApp, in: agenda.upcoming) : nil)
         // The recording takes the record of the notes typed before it.
         let plan = event.flatMap { plannedRecord(for: $0) }
         let id = plan?.id ?? UUID()
@@ -954,9 +953,7 @@ final class MeetingCoordinator {
         if case .offer = callCard {
             closeCallCard()
         }
-        detector.recordingStarted(call: callApp) { app in
-            chosen.map { $0.callLink?.service.runs(in: app) == true } ?? true
-        }
+        detector.recordingStarted(call: callApp, service: chosen?.callLink?.service)
         startPass(of: session)
         checkLive(session)
         analytics.track(.meetingStarted(source: source))
@@ -1140,11 +1137,11 @@ final class MeetingCoordinator {
     // MARK: - Calls
 
     /// Record on the offer card. During another recording: Stop and Record.
+    /// The recording links to the event that the card named, or to none.
     func recordOfferedCall() async {
         guard case let .offer(app, event) = callCard else { return }
         answerCallCard(.record)
-        let stopped = live?.record.event?.id
-        await stopAndStart { await startForCall(app, source: .offer, event: event, besides: stopped) }
+        await stopAndStart { await startForCall(app, source: .offer, event: event, findsEvent: false) }
     }
 
     /// Not Now on the offer card. During another recording: Keep Recording.
@@ -1303,9 +1300,9 @@ final class MeetingCoordinator {
         showCard(.startedAutomatically(app, cancelEndsAt: environment.now().addingTimeInterval(window)), for: window)
     }
 
-    private func startForCall(_ app: MeetingCallApp, source: MeetingSource, event: MeetingEvent? = nil, besides: MeetingEventID? = nil) async {
+    private func startForCall(_ app: MeetingCallApp, source: MeetingSource, event: MeetingEvent? = nil, findsEvent: Bool = true) async {
         do {
-            try await startMeeting(source: source, callApp: app, event: event, besides: besides)
+            try await startMeeting(source: source, callApp: app, event: event, findsEvent: findsEvent)
         } catch {
             host?.meetingCouldNotStart(error)
         }
@@ -1496,8 +1493,7 @@ final class MeetingCoordinator {
         return await Task.detached { MeetingLineMatcher(segments: segments).matches(for: source.written) }.value
     }
 
-    /// While the meeting records: its summary uses `templateID`, and the
-    /// template becomes the default, as in `regenerate`.
+    /// While the meeting records: its summary uses `templateID`.
     func useTemplate(_ templateID: String, for id: UUID) async {
         pickDefaultTemplate(templateID)
         await update(id) { $0.templateID = templateID }

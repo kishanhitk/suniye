@@ -706,6 +706,79 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
     }
 
+    func testAnOfferKeepsTheRemindersOfItsEventAndStopAndRecordLinksOnlyTheEventOfTheCard() async throws {
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        _ = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+        coordinator.declineOffer()
+
+        clock += 3 * 60 + 10
+        calendar.change()
+        let reminded = await waitUntil { coordinator.callCard == .reminder(sync) }
+        await coordinator.recordReminder(joins: false)
+        let first = try XCTUnwrap(coordinator.live?.record)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        let followedZoom = await waitUntil { coordinator.live?.record.callAppBundleID == zoom.bundleID }
+        hold(holding(zoom, teams), after: 1)
+        hold(holding(zoom, teams), after: 2)
+        let offeredDuring = coordinator.callCard
+        await coordinator.recordOfferedCall()
+        let second = coordinator.live?.record
+        let firstFinished = await waitUntil { coordinator.record(first.id)?.status == .done }
+
+        XCTAssertEqual(offered, .offer(zoom, event: sync))
+        XCTAssertTrue(reminded, "Not Now on the offer keeps the reminder of its event")
+        XCTAssertEqual(first.event?.id, sync.id)
+        XCTAssertTrue(followedZoom, "the recording of the event follows its Zoom call that goes on")
+        XCTAssertEqual(offeredDuring, .offer(teams, event: nil), "the event that records is not the event of the new call")
+        XCTAssertNil(second?.event, "Stop and Record links only the event that the card names")
+        XCTAssertEqual(second?.title, "Microsoft Teams call")
+        XCTAssertTrue(firstFinished)
+        await coordinator.stop()
+    }
+
+    func testACallThatWaitedAsksWhenTheRecordingAfterAStopCannotStart() async throws {
+        let review = calendarEvent("Design review", in: 50, people: ["Lena Ortiz"])
+        calendar.access = .granted
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let first = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        calendar.events = [review]
+        calendar.change()
+        let reminded = await waitUntil { coordinator.callCard == .reminder(review) }
+
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+        you.failsToStart = true
+        them.failsToStart = true
+        await coordinator.recordReminder(joins: false)
+        let card = coordinator.callCard
+        let firstFinished = await waitUntil { coordinator.record(first)?.status == .done }
+
+        XCTAssertTrue(reminded)
+        XCTAssertNil(coordinator.live)
+        XCTAssertEqual(host.startErrors.count, 1)
+        XCTAssertTrue(firstFinished, "the stopped recording gets its transcript and summary")
+        guard case .offer(faceTime, _) = card else {
+            return XCTFail("the call that waited for the stop asks when nothing records, not \(String(describing: card))")
+        }
+    }
+
     func testAReminderWaitsWhileACardThatRanksHigherShows() async throws {
         speechlessLimit = 10
         cardDurations.stop = 60
@@ -1075,7 +1148,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.settings.templateID, MeetingTemplate.automaticID, "an Automatic default stays")
 
         coordinator.updateSettings { $0.templateID = MeetingTemplate.general.id }
-        await coordinator.useTemplate(MeetingTemplate.oneOnOne.id, for: id)
+        await coordinator.regenerate(id, templateID: MeetingTemplate.oneOnOne.id)
         XCTAssertEqual(coordinator.settings.templateID, MeetingTemplate.oneOnOne.id, "the pick becomes a template default")
     }
 
