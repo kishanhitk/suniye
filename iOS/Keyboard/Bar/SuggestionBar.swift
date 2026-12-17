@@ -2,26 +2,29 @@ import SuniyeTyping
 import UIKit
 
 /// Three word cells above the keys, as on iOS, with a divider after each. The cell that the
-/// space key applies sits in the middle on a key-colored capsule. With clipboard history on, the
-/// bar shows the clipboard button and the newest copy while it has no words.
+/// space key applies sits in the middle on a key-colored capsule. While it has no words, the bar
+/// shows the button of the history panel, and the newest copy with clipboard history on.
 final class SuggestionBar: UIView {
-    /// What the bar shows of the clipboard history.
-    struct Clipboard {
+    /// What the bar shows of the history panel.
+    struct History {
+        /// The tab that the button opens.
+        var tab: HistoryPanel.Tab
         /// The newest copy, which a tap types.
         var offer: Clip?
     }
 
     var onPick: ((Suggestion) -> Void)?
-    var onClipboard: (() -> Void)?
+    var onHistory: (() -> Void)?
     var onOffer: ((Clip) -> Void)?
 
     private var cells: [WordCell] = []
     private var dividers: [UIView] = []
     private var suggestions: [Suggestion] = []
-    private let clipboardButton = UIButton(type: .system)
+    private let historyButton = UIButton(type: .system)
+    private var historyTab: HistoryPanel.Tab?
     private let offerButton = OfferButton()
     private var offer: Clip?
-    private static let clipboardWidth: CGFloat = 48
+    private static let historyWidth: CGFloat = 48
     private static let dividerHeight: CGFloat = 70.0 / 3
     fileprivate static let wordFont = UIFont.systemFont(ofSize: 17)
 
@@ -43,12 +46,10 @@ final class SuggestionBar: UIView {
             addSubview(divider)
             dividers.append(divider)
         }
-        clipboardButton.setImage(UIImage(systemName: "clipboard", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)), for: .normal)
-        clipboardButton.tintColor = KeyboardTheme.barIcon
-        clipboardButton.accessibilityLabel = String(localized: "Clipboard")
-        clipboardButton.addAction(UIAction { [weak self] _ in self?.onClipboard?() }, for: .touchUpInside)
-        clipboardButton.isHidden = true
-        addSubview(clipboardButton)
+        historyButton.tintColor = KeyboardTheme.barIcon
+        historyButton.addAction(UIAction { [weak self] _ in self?.onHistory?() }, for: .touchUpInside)
+        historyButton.isHidden = true
+        addSubview(historyButton)
         offerButton.addAction(UIAction { [weak self] _ in
             guard let self, let offer else { return }
             onOffer?(offer)
@@ -60,15 +61,20 @@ final class SuggestionBar: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// - Parameter clipboard: nil while clipboard history is off, and in password and code fields.
-    func show(_ suggestions: [Suggestion], clipboard: Clipboard?) {
+    /// - Parameter history: nil without Full Access, and in password and code fields.
+    func show(_ suggestions: [Suggestion], history: History?) {
         self.suggestions = Array(suggestions.prefix(3))
         for (index, cell) in cells.enumerated() {
             let suggestion = index < self.suggestions.count ? self.suggestions[index] : nil
             cell.show(suggestion)
         }
-        let shown = self.suggestions.isEmpty ? clipboard : nil
-        clipboardButton.isHidden = shown == nil
+        let shown = self.suggestions.isEmpty ? history : nil
+        historyButton.isHidden = shown == nil
+        if let tab = shown?.tab, tab != historyTab {
+            historyTab = tab
+            historyButton.setImage(UIImage(systemName: tab.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)), for: .normal)
+            historyButton.accessibilityLabel = tab.title
+        }
         offer = shown?.offer
         offerButton.show(offer)
         setNeedsLayout()
@@ -87,10 +93,10 @@ final class SuggestionBar: UIView {
             let besideHighlight = highlighted.map { index == $0 || index + 1 == $0 } ?? false
             divider.isHidden = besideHighlight || suggestions.isEmpty
         }
-        clipboardButton.frame = CGRect(x: 0, y: 0, width: Self.clipboardWidth, height: bounds.height)
+        historyButton.frame = CGRect(x: 0, y: 0, width: Self.historyWidth, height: bounds.height)
         let offerHeight = min(32, bounds.height - 6)
-        let offerWidth = min(offerButton.width(height: offerHeight), bounds.width - Self.clipboardWidth - 8)
-        offerButton.frame = CGRect(x: Self.clipboardWidth, y: (bounds.height - offerHeight) / 2, width: max(offerWidth, 0), height: offerHeight)
+        let offerWidth = min(offerButton.width(height: offerHeight), bounds.width - Self.historyWidth - 8)
+        offerButton.frame = CGRect(x: Self.historyWidth, y: (bounds.height - offerHeight) / 2, width: max(offerWidth, 0), height: offerHeight)
     }
 
     private func pick(_ index: Int) {

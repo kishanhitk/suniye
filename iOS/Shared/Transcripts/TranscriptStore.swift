@@ -23,8 +23,8 @@ nonisolated struct Transcript: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// The transcripts in the App Group container, one file for each. The keyboard and the app add
-/// files and only the app removes them, so no writer waits for another.
+/// The transcripts in the App Group container, one file for each. Each change adds or removes one
+/// file, so no writer waits for another.
 nonisolated struct TranscriptStore: Sendable {
     let folder: URL
 
@@ -51,10 +51,26 @@ nonisolated struct TranscriptStore: Sendable {
 
     /// The newest first. A file that does not decode is left out.
     func all() -> [Transcript] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        read(files())
+    }
+
+    /// The `count` transcripts that were written last, newest first. A transcript is written when
+    /// its dictation ends, so the other files are not read.
+    func newest(_ count: Int) -> [Transcript] {
+        let written = files().map { file in
+            (file, (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast)
+        }
+        return read(written.sorted { $0.1 > $1.1 }.prefix(count).map(\.0))
+    }
+
+    private func files() -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return files.filter { $0.pathExtension == "json" }
+    }
+
+    private func read(_ files: [URL]) -> [Transcript] {
         let decoder = JSONDecoder()
         return files
-            .filter { $0.pathExtension == "json" }
             .compactMap { file in (try? Data(contentsOf: file)).flatMap { try? decoder.decode(Transcript.self, from: $0) } }
             .sorted { $0.date > $1.date }
     }

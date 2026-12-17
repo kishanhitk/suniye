@@ -1,18 +1,30 @@
 import UIKit
 
-/// The clipboard history in place of the bar and the keys: the recent copies, newest first, then
-/// the pinned clips. A tap types a clip. A hold shows Pin and Delete on it, and VoiceOver offers
-/// them as actions.
-final class ClipboardPanel: UIView {
-    var onPick: ((Clip) -> Void)?
-    var onPin: ((Clip) -> Void)?
-    var onUnpin: ((Clip) -> Void)?
-    var onDelete: ((Clip) -> Void)?
-    var onLetters: (() -> Void)?
-
-    private nonisolated enum Section: Hashable {
-        case recent, pinned
+/// Texts on key-colored tiles, in sections. A tap picks a tile. A hold shows the tile's actions
+/// on it, and VoiceOver offers them as actions.
+final class HistoryList: UIView {
+    struct Action {
+        let title: String
+        let symbol: String
+        var color = KeyboardTheme.ink
+        var isEnabled = true
+        let run: () -> Void
     }
+
+    struct Tile {
+        let id: UUID
+        let text: String
+        let actions: [Action]
+    }
+
+    /// At most one section has no title.
+    struct Section {
+        var title: String?
+        let tiles: [Tile]
+    }
+
+    /// Gets the text of the tile.
+    var onPick: ((String) -> Void)?
 
     private static let tileHeight: CGFloat = 72
     /// The gap and side margin of the keys when the iPhone is upright.
@@ -21,24 +33,27 @@ final class ClipboardPanel: UIView {
     private static let minTileWidth: CGFloat = 170
     private static let headerHeight: CGFloat = 30
 
-    private var clips: [Clip.ID: Clip] = [:]
-    private var canPin = true
-    /// The clip that shows Pin and Delete.
-    private var actionsClip: Clip.ID?
+    private var tiles: [UUID: Tile] = [:]
+    /// The tile that shows its actions.
+    private var actionsTile: UUID?
     private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
-    private var dataSource: UICollectionViewDiffableDataSource<Section, Clip.ID>?
+    /// A section's identifier is its title, or the empty string.
+    private var dataSource: UICollectionViewDiffableDataSource<String, UUID>?
     private let hint = UILabel()
     private let empty = UILabel()
-    private let lettersButton = PanelControls.lettersButton()
     private lazy var holdHaptic = UIImpactFeedbackGenerator(style: .medium, view: self)
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    /// - Parameters:
+    ///   - empty: what the list says when it has no tiles.
+    ///   - hint: a note above the tiles, which `show` turns on.
+    init(empty emptyText: String, hint hintText: String? = nil) {
+        super.init(frame: .zero)
         hint.font = .systemFont(ofSize: 13)
         hint.textColor = KeyboardTheme.word
         hint.textAlignment = .center
         hint.numberOfLines = 0
-        hint.text = String(localized: "To save copies without the paste prompt, set Settings > Apps > Suniye > Paste from Other Apps to Allow.")
+        hint.text = hintText
+        hint.isHidden = true
         addSubview(hint)
 
         collection.backgroundColor = .clear
@@ -57,36 +72,35 @@ final class ClipboardPanel: UIView {
         empty.textColor = KeyboardTheme.word
         empty.textAlignment = .center
         empty.numberOfLines = 0
-        empty.text = String(localized: "Text you copy shows here for 1 hour.\nHold an item to pin it.")
+        empty.text = emptyText
+        empty.isHidden = true
         addSubview(empty)
-
-        lettersButton.addAction(UIAction { [weak self] _ in self?.onLetters?() }, for: .touchUpInside)
-        addSubview(lettersButton)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func show(_ history: ClipboardHistory) {
-        let recent = history.recent
-        let pinned = history.pinned
-        clips = Dictionary(uniqueKeysWithValues: (recent + pinned).map { ($0.id, $0) })
-        canPin = history.canPin
-        if let actionsClip, clips[actionsClip] == nil {
-            self.actionsClip = nil
+    /// - Parameter loaded: false while the first read runs, so that the list does not say that
+    ///   it is empty.
+    func show(_ sections: [Section], showsHint: Bool = false, loaded: Bool = true) {
+        let sections = sections.filter { !$0.tiles.isEmpty }
+        tiles = Dictionary(uniqueKeysWithValues: sections.flatMap(\.tiles).map { ($0.id, $0) })
+        if let actionsTile, tiles[actionsTile] == nil {
+            self.actionsTile = nil
         }
         guard let dataSource else { return }
         let shown = Set(dataSource.snapshot().itemIdentifiers)
-        var snapshot = NSDiffableDataSourceSnapshot<Section, Clip.ID>()
-        for (section, list) in [(Section.recent, recent), (.pinned, pinned)] where !list.isEmpty {
-            snapshot.appendSections([section])
-            snapshot.appendItems(list.map(\.id), toSection: section)
+        var snapshot = NSDiffableDataSourceSnapshot<String, UUID>()
+        for section in sections {
+            let identifier = section.title ?? ""
+            snapshot.appendSections([identifier])
+            snapshot.appendItems(section.tiles.map(\.id), toSection: identifier)
         }
-        // A clip that stays can change: pinned, or unpinned.
+        // A tile that stays can change its actions.
         snapshot.reconfigureItems(snapshot.itemIdentifiers.filter(shown.contains))
         dataSource.apply(snapshot, animatingDifferences: window != nil)
-        empty.isHidden = !clips.isEmpty
-        hint.isHidden = history.access != .asks
+        empty.isHidden = !tiles.isEmpty || !loaded
+        hint.isHidden = !showsHint
         setNeedsLayout()
     }
 
@@ -96,7 +110,6 @@ final class ClipboardPanel: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let barTop = bounds.height - PanelControls.barHeight
         var top: CGFloat = 8
         if !hint.isHidden {
             let width = bounds.width - 32
@@ -104,9 +117,8 @@ final class ClipboardPanel: UIView {
             hint.frame = CGRect(x: 16, y: top, width: width, height: height)
             top = hint.frame.maxY + 8
         }
-        collection.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(barTop - top, 0))
+        collection.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top, 0))
         empty.frame = collection.frame.insetBy(dx: 24, dy: 0)
-        lettersButton.frame = CGRect(x: 0, y: barTop, width: 88, height: PanelControls.barHeight)
     }
 
     private func makeLayout() -> UICollectionViewCompositionalLayout {
@@ -124,7 +136,7 @@ final class ClipboardPanel: UIView {
             let section = NSCollectionLayoutSection(group: group)
             section.interGroupSpacing = Self.gap
             section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: Self.side, bottom: Self.gap, trailing: Self.side)
-            if self?.dataSource?.sectionIdentifier(for: index) == .pinned {
+            if self?.dataSource?.sectionIdentifier(for: index)?.isEmpty == false {
                 let header = NSCollectionLayoutBoundarySupplementaryItem(
                     layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(Self.headerHeight)),
                     elementKind: UICollectionView.elementKindSectionHeader,
@@ -136,21 +148,18 @@ final class ClipboardPanel: UIView {
         }
     }
 
-    private func makeDataSource() -> UICollectionViewDiffableDataSource<Section, Clip.ID> {
-        let cells = UICollectionView.CellRegistration<ClipCell, Clip.ID> { [weak self] cell, _, id in
-            guard let self, let clip = clips[id] else { return }
-            cell.show(clip, actions: actionsClip == id, canPin: canPin)
-            cell.onPin = { [weak self] in
+    private func makeDataSource() -> UICollectionViewDiffableDataSource<String, UUID> {
+        let cells = UICollectionView.CellRegistration<TileCell, UUID> { [weak self] cell, _, id in
+            guard let self, let tile = tiles[id] else { return }
+            cell.show(tile, showsActions: actionsTile == id) { [weak self] action in
                 self?.setActions(nil)
-                if clip.pinned == nil { self?.onPin?(clip) } else { self?.onUnpin?(clip) }
-            }
-            cell.onDelete = { [weak self] in
-                self?.setActions(nil)
-                self?.onDelete?(clip)
+                action.run()
             }
         }
-        let headers = UICollectionView.SupplementaryRegistration<PinnedHeader>(elementKind: UICollectionView.elementKindSectionHeader) { _, _, _ in }
-        let dataSource = UICollectionViewDiffableDataSource<Section, Clip.ID>(collectionView: collection) { collection, indexPath, id in
+        let headers = UICollectionView.SupplementaryRegistration<SectionHeader>(elementKind: UICollectionView.elementKindSectionHeader) { [weak self] header, _, indexPath in
+            header.show(self?.dataSource?.sectionIdentifier(for: indexPath.section) ?? "")
+        }
+        let dataSource = UICollectionViewDiffableDataSource<String, UUID>(collectionView: collection) { collection, indexPath, id in
             collection.dequeueConfiguredReusableCell(using: cells, for: indexPath, item: id)
         }
         dataSource.supplementaryViewProvider = { collection, _, indexPath in
@@ -168,26 +177,26 @@ final class ClipboardPanel: UIView {
         setActions(id)
     }
 
-    private func setActions(_ id: Clip.ID?) {
-        guard id != actionsClip, let dataSource else { return }
-        let changed = [actionsClip, id].compactMap { $0 }
-        actionsClip = id
+    private func setActions(_ id: UUID?) {
+        guard id != actionsTile, let dataSource else { return }
+        let changed = [actionsTile, id].compactMap { $0 }
+        actionsTile = id
         var snapshot = dataSource.snapshot()
         snapshot.reconfigureItems(changed.filter { snapshot.indexOfItem($0) != nil })
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 }
 
-extension ClipboardPanel: UICollectionViewDelegate {
-    /// A tap while Pin and Delete show closes them.
+extension HistoryList: UICollectionViewDelegate {
+    /// A tap while a tile shows its actions closes them.
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: false)
-        guard actionsClip == nil else {
+        guard actionsTile == nil else {
             setActions(nil)
             return
         }
-        guard let id = dataSource?.itemIdentifier(for: indexPath), let clip = clips[id] else { return }
-        onPick?(clip)
+        guard let id = dataSource?.itemIdentifier(for: indexPath), let tile = tiles[id] else { return }
+        onPick?(tile.text)
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -195,14 +204,10 @@ extension ClipboardPanel: UICollectionViewDelegate {
     }
 }
 
-/// A clip: the start of its text on a key-colored tile, or Pin and Delete after a hold.
-private final class ClipCell: UICollectionViewCell {
-    var onPin: (() -> Void)?
-    var onDelete: (() -> Void)?
+/// A tile: the start of its text, or its actions after a hold.
+private final class TileCell: UICollectionViewCell {
     private let label = UILabel()
     private let actions = UIStackView()
-    private let pinButton = UIButton(type: .system)
-    private let deleteButton = UIButton(type: .system)
     private static let inset = UIEdgeInsets(top: 9, left: 11, bottom: 9, right: 11)
 
     override init(frame: CGRect) {
@@ -215,12 +220,6 @@ private final class ClipCell: UICollectionViewCell {
         label.numberOfLines = 3
         label.lineBreakMode = .byTruncatingTail
         contentView.addSubview(label)
-
-        pinButton.addAction(UIAction { [weak self] _ in self?.onPin?() }, for: .touchUpInside)
-        deleteButton.configuration = Self.action(String(localized: "Delete"), symbol: "trash", color: .systemRed)
-        deleteButton.addAction(UIAction { [weak self] _ in self?.onDelete?() }, for: .touchUpInside)
-        actions.addArrangedSubview(pinButton)
-        actions.addArrangedSubview(deleteButton)
         actions.distribution = .fillEqually
         contentView.addSubview(actions)
         isAccessibilityElement = true
@@ -230,28 +229,27 @@ private final class ClipCell: UICollectionViewCell {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func show(_ clip: Clip, actions showsActions: Bool, canPin: Bool) {
-        // Three lines need only the start, and a long copy would slow the layout.
-        label.text = String(clip.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+    func show(_ tile: HistoryList.Tile, showsActions: Bool, run: @escaping (HistoryList.Action) -> Void) {
+        // Three lines need only the start, and a long text would slow the layout.
+        label.text = String(tile.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
         label.isHidden = showsActions
         actions.isHidden = !showsActions
-        let pinned = clip.pinned != nil
-        let pinTitle = pinned ? String(localized: "Unpin") : String(localized: "Pin")
-        pinButton.configuration = Self.action(pinTitle, symbol: pinned ? "pin.slash" : "pin", color: KeyboardTheme.ink)
-        pinButton.isEnabled = pinned || canPin
+        actions.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        if showsActions {
+            for action in tile.actions {
+                let button = UIButton(configuration: Self.configuration(action), primaryAction: UIAction { _ in run(action) })
+                button.isEnabled = action.isEnabled
+                actions.addArrangedSubview(button)
+            }
+        }
         isAccessibilityElement = !showsActions
         accessibilityLabel = label.text
-        var custom = [UIAccessibilityCustomAction(name: String(localized: "Delete")) { [weak self] _ in
-            self?.onDelete?()
-            return true
-        }]
-        if pinned || canPin {
-            custom.insert(UIAccessibilityCustomAction(name: pinTitle) { [weak self] _ in
-                self?.onPin?()
+        accessibilityCustomActions = tile.actions.filter(\.isEnabled).map { action in
+            UIAccessibilityCustomAction(name: action.title) { _ in
+                run(action)
                 return true
-            }, at: 0)
+            }
         }
-        accessibilityCustomActions = custom
     }
 
     override var isHighlighted: Bool {
@@ -266,13 +264,13 @@ private final class ClipCell: UICollectionViewCell {
         actions.frame = contentView.bounds
     }
 
-    private static func action(_ title: String, symbol: String, color: UIColor) -> UIButton.Configuration {
+    private static func configuration(_ action: HistoryList.Action) -> UIButton.Configuration {
         var configuration = UIButton.Configuration.plain()
-        configuration.title = title
-        configuration.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15))
+        configuration.title = action.title
+        configuration.image = UIImage(systemName: action.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15))
         configuration.imagePlacement = .top
         configuration.imagePadding = 4
-        configuration.baseForegroundColor = color
+        configuration.baseForegroundColor = action.color
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = .systemFont(ofSize: 13)
@@ -282,17 +280,21 @@ private final class ClipCell: UICollectionViewCell {
     }
 }
 
-private final class PinnedHeader: UICollectionReusableView {
+private final class SectionHeader: UICollectionReusableView {
     private let label = UILabel()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        PanelControls.styleTitle(label, String(localized: "Pinned"))
         addSubview(label)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func show(_ title: String) {
+        PanelControls.styleTitle(label, title)
+        setNeedsLayout()
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
