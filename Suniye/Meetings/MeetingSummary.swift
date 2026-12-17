@@ -258,8 +258,11 @@ actor MeetingSummaryWriter {
 
     /// A summary needs `minimumWords` spoken words, or notes.
     static func hasEnoughSpeech(_ segments: [MeetingSegment], notes: String) -> Bool {
-        let spokenWords = segments.reduce(0) { $0 + MeetingTranscript.words(in: $1.text).count }
-        return spokenWords >= minimumWords || !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        MeetingTranscript.wordCount(of: segments) >= minimumWords || !isBlank(notes)
+    }
+
+    static func isBlank(_ notes: String) -> Bool {
+        notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func write(_ input: MeetingSummaryInput) async throws -> MeetingSummary {

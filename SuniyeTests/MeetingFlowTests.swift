@@ -13,6 +13,8 @@ private func silence(_ seconds: Double) -> [Float] {
 }
 
 private let zoom = MeetingCallApp(name: "Zoom", bundleID: "us.zoom.xos", isBrowser: false)
+private let faceTime = MeetingCallApp(name: "FaceTime", bundleID: "com.apple.FaceTime", isBrowser: false)
+private let teams = MeetingCallApp(name: "Microsoft Teams", bundleID: "com.microsoft.teams2", isBrowser: false)
 
 private func holding(_ apps: MeetingCallApp...) -> [MicrophoneUser] {
     apps.map { MicrophoneUser(app: $0, runsOutput: true) }
@@ -42,6 +44,7 @@ final class MeetingFlowTests: XCTestCase {
     private var analytics: SpyAnalytics!
     private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
+    private var speechlessLimit: TimeInterval = 15 * 60
     private var summaryAvailability = MeetingSummaryAvailability.ready(.localModel)
 
     override func setUp() async throws {
@@ -78,7 +81,7 @@ final class MeetingFlowTests: XCTestCase {
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
-            speechlessLimit: 15 * 60,
+            speechlessLimit: speechlessLimit,
             makeSpeechDetector: { LoudSpeechDetector() },
             callCardDurations: cardDurations,
             makePlayer: { _ in SilentMeetingAudioPlayer(duration: 3) }
@@ -158,6 +161,82 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(warmUps, 0, "the meeting decodes on the dictation engine, so it stays warm")
         XCTAssertEqual(segments.map(\.track), [.them, .you], "the dictated words are not meeting talk; talk after the capture ends is")
         XCTAssertNil(coordinator.transcriptPasses[id])
+    }
+
+    func testMuteMicrophoneSilencesYouUntilTheUserOrTheStopEndsItAndADictationKeepsIt() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        clock += 3
+        coordinator.setMicrophoneMuted(true)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        coordinator.dictationChanged(active: true)
+        coordinator.dictationCaptureEnded()
+        coordinator.dictationChanged(active: false)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        let mutedAfterTheDictation = coordinator.live?.microphoneMuted
+        clock += 6
+        coordinator.setMicrophoneMuted(false)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        clock += 3
+        coordinator.setMicrophoneMuted(true)
+        clock += 1
+        await coordinator.stop()
+        let record = try XCTUnwrap(coordinator.record(id))
+        let lines = await MeetingTranscriptLine.lines(of: coordinator.transcript(of: id), in: record)
+
+        XCTAssertEqual(mutedAfterTheDictation, true, "the end of a dictation keeps the mute")
+        XCTAssertEqual(
+            record.microphoneSilences.map { [$0.start, $0.end] },
+            [[3 * rate, 9 * rate], [12 * rate, 13 * rate]],
+            "the stop ends the mute"
+        )
+        XCTAssertEqual(
+            lines.map(\.text),
+            ["Them speaks here.", "Microphone muted", longSentence, "Microphone muted"],
+            "only the talk after the mute ended is in the transcript"
+        )
+    }
+
+    func testADictationShowsAsOneLineWithItsLengthUnlessTheMicrophoneIsMuted() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        clock += 2
+        coordinator.dictationChanged(active: true)
+        clock += 14
+        coordinator.dictationCaptureEnded()
+        clock += 1
+        coordinator.dictationChanged(active: false)
+        coordinator.setMicrophoneMuted(true)
+        coordinator.dictationChanged(active: true)
+        clock += 5
+        coordinator.setMicrophoneMuted(false)
+        clock += 2
+        coordinator.dictationChanged(active: false)
+        clock += 1
+        coordinator.dictationChanged(active: true)
+        clock += 3
+        // The transcript waits for the dictation, so it ends after the stop.
+        let stopping = Task { await coordinator.stop() }
+        let stopped = await waitUntil { coordinator.live == nil }
+        coordinator.dictationChanged(active: false)
+        await stopping.value
+        let record = try XCTUnwrap(coordinator.record(id))
+        let lines = await MeetingTranscriptLine.lines(of: coordinator.transcript(of: id), in: record)
+
+        XCTAssertTrue(stopped)
+        XCTAssertEqual(
+            lines.map { "\($0.time) \($0.text)" },
+            ["00:00 Them speaks here.", "00:02 Dictation, 14 s", "00:17 Microphone muted", "00:22 Dictation, 2 s", "00:25 Dictation, 3 s"],
+            "a dictation during a mute adds no line until the unmute; a stop ends the dictation that captures"
+        )
     }
 
     func testAMeetingShowsItsLinesWhileItRecordsAndStopDecodesOnlyTheRest() async throws {
@@ -434,6 +513,141 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(event("meeting_ended")?["reason"], .label("call_ended"))
         XCTAssertEqual(try XCTUnwrap(coordinator.record(id)?.endedAt).timeIntervalSince(start), 4.5, accuracy: 0.001)
         XCTAssertEqual(segments.map(\.text), [longSentence], "the words after the call ended go")
+    }
+
+    func testACardWarnsBeforeTheNoSpeechStopAndKeepRecordingCountsAgain() async throws {
+        speechlessLimit = 10
+        cardDurations.stop = 0.5
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let start = clock!
+
+        you.push(silence(10))
+        them.push(silence(10))
+        let warned = await waitUntil { coordinator.callCard != nil }
+        let firstCard = coordinator.callCard
+        coordinator.keepRecording()
+        try await Task.sleep(for: .milliseconds(100))
+        let keptRecording = coordinator.live != nil && coordinator.callCard == nil
+        clock += 10
+        you.push(silence(10))
+        them.push(silence(10))
+        let warnedAgain = await waitUntil { coordinator.callCard != nil }
+        let secondCard = coordinator.callCard
+        let stopped = await waitUntil { coordinator.live == nil }
+
+        XCTAssertTrue(warned)
+        XCTAssertEqual(firstCard, .noSpeech(after: 10, stopsAt: start + 0.5))
+        XCTAssertTrue(keptRecording, "Keep Recording counts the time with no speech again from then")
+        XCTAssertTrue(warnedAgain)
+        XCTAssertEqual(secondCard, .noSpeech(after: 10, stopsAt: start + 10.5), "the count starts again at Keep Recording")
+        XCTAssertTrue(stopped, "with no answer, the recording stops when the card's time is over")
+        XCTAssertEqual(cardAnswers, ["no_speech keep_recording", "no_speech timeout"])
+        XCTAssertEqual(event("meeting_ended")?["reason"], .label("no_speech"))
+    }
+
+    func testTheCallEndedCardComesBackAfterTheNoSpeechCard() async throws {
+        speechlessLimit = 10
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        hold([], after: 1)
+        let callEnded = coordinator.callCard
+
+        you.push(silence(10))
+        them.push(silence(10))
+        let warned = await waitUntil { if case .noSpeech = coordinator.callCard { true } else { false } }
+        coordinator.keepRecording()
+        let cardAfterTheAnswer = coordinator.callCard
+
+        guard case .callEnded(zoom, silent: false, _, stopsAt: nil) = callEnded else {
+            return XCTFail("a recording that the user started asks at the call end, not \(String(describing: callEnded))")
+        }
+        XCTAssertTrue(warned, "the no-speech card shows over the call-ended card")
+        XCTAssertEqual(cardAfterTheAnswer, callEnded, "the call-ended question comes back")
+        XCTAssertEqual(cardAnswers, ["offer record", "no_speech keep_recording"])
+        await coordinator.stop()
+    }
+
+    func testAFewWordsCardAsksAfterTheTranscriptUnlessTheMeetingHasNotes() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let withNotes = try XCTUnwrap(coordinator.live?.id)
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        try await store.saveNotes("Ask legal.", for: withNotes)
+        await coordinator.stop()
+        let cardWithNotes = coordinator.callCard
+
+        try await coordinator.startMeeting(source: .manual)
+        let fewWords = try XCTUnwrap(coordinator.live?.id)
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        clock += 120
+        await coordinator.stop()
+        let asked = await waitUntil { coordinator.callCard != nil }
+        let card = coordinator.callCard
+        try await coordinator.deleteMeetingWithFewWords(fewWords)
+
+        XCTAssertNil(cardWithNotes, "notes make a meeting worth keeping")
+        XCTAssertTrue(asked)
+        XCTAssertEqual(card, .fewWords(meetingID: fewWords, title: "Meeting", recorded: 120), "3 words: \"Them speaks here.\"")
+        XCTAssertNil(coordinator.record(fewWords))
+        XCTAssertNil(coordinator.callCard)
+        XCTAssertEqual(cardAnswers, ["few_words delete_meeting"])
+    }
+
+    func testACallThatStartsAfterTheRecordedCallEndedWaitsForTheStop() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let first = try XCTUnwrap(coordinator.live?.id)
+
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime, teams), after: 1)
+        hold(holding(faceTime, teams), after: 2)
+        let cardWhileRecording = coordinator.callCard
+        await coordinator.stopEndedCall()
+        let started = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
+        try await Task.sleep(for: .milliseconds(100))
+
+        guard case .callEnded(zoom, silent: false, _, _) = cardWhileRecording else {
+            return XCTFail("the call-ended card stays while the new call waits, not \(String(describing: cardWhileRecording))")
+        }
+        XCTAssertTrue(started, "the new call records on its own after the first recording stops")
+        XCTAssertEqual(coordinator.live?.record.callAppBundleID, teams.bundleID, "of two calls that waited, the newest records")
+        XCTAssertEqual(host.startErrors, [])
+        XCTAssertEqual(coordinator.record(first)?.callAppBundleID, zoom.bundleID)
+        await coordinator.stop()
+    }
+
+    func testKeepRecordingFollowsTheCallThatWaits() async throws {
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+        let cardWhileRecording = coordinator.callCard
+        coordinator.keepRecording()
+        hold([], after: 1)
+        let card = coordinator.callCard
+
+        guard case .callEnded(zoom, silent: false, _, stopsAt: nil) = cardWhileRecording else {
+            return XCTFail("no offer while the call-ended card shows, not \(String(describing: cardWhileRecording))")
+        }
+        guard case .callEnded(faceTime, silent: false, _, stopsAt: nil) = card else {
+            return XCTFail("the recording follows the call that waited, so its end shows the card, not \(String(describing: card))")
+        }
+        await coordinator.stop()
     }
 
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {
@@ -811,7 +1025,11 @@ private final class FakeHost: MeetingHost {
 
     func meetingSummaryAskedAgain() async {}
 
-    func meetingCouldNotStart(_ error: Error) {}
+    private(set) var startErrors: [String] = []
+
+    func meetingCouldNotStart(_ error: Error) {
+        startErrors.append(error.localizedDescription)
+    }
 }
 
 /// Hears speech in audio that peaks at 0.25 or more.

@@ -20,7 +20,11 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 
 - Other sounds that play on the Mac go into "Them" too: music, videos, notification sounds.
 - The mute button of the call app does not mute Suniye. When you mute yourself in the call, Suniye still records your microphone.
-- During a Suniye dictation, the "You" track records silence: the dictated words do not go into the meeting. The call app still sends your voice to the call unless you mute it there.
+- **Mute Microphone** (the microphone button on the pill, between Pause and Stop, and on the meeting page) makes the "You" track record silence. "Them" keeps recording. It does not mute the call app: the call still hears you.
+  - The pill shows a crossed microphone in place of the meter, the meeting page shows "You muted", and the transcript shows the line "Microphone muted" at that time.
+  - A second click ends the mute. The mute also ends when the meeting stops.
+  - A dictation during a mute works, and the mute stays on after it.
+- During a Suniye dictation, the "You" track records silence: the dictated words do not go into the meeting. The call app still sends your voice to the call unless you mute it there. The transcript shows one line at that time with the length of the silence, for example "Dictation, 14 s". A dictation during a mute adds no line. When the mute ends during a dictation, the dictation line starts at the unmute.
 - On macOS before 14.4, Suniye records the microphone only, and the transcript has no speaker labels.
 - On speakers, the microphone also hears the call. Suniye removes "You" lines that repeat a "Them" line. Headphones give the best transcript.
 
@@ -55,17 +59,21 @@ A call ends when the call app releases the microphone, or holds it with its audi
 - A recording that started by itself: "Recording stops in 30 s." with **Stop Now** and **Keep Recording**. With no click, it stops after 30 s. It keeps nothing after the moment the call ended.
 - A recording that you started: "Suniye is still recording." with **Stop Recording** and **Keep Recording**. The recording goes on until you choose. **Stop Recording** stops it at that moment and keeps the talk after the call.
 
+When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for sleep, a full disk, a write error or a quit shows no card for them.
+
 Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay, and every 5 s otherwise. It opens no audio device.
 
 ## Stop
 
 - The pill, the menu bar or the meeting page: **Stop**.
 - The call-ended card.
-- 15 minutes with no speech on any track. The speech detector checks the audio in 10 s windows.
+- 15 minutes with no speech on any track. The speech detector checks the audio in 10 s windows. Then a card says "No speech for 15 min" and "Recording stops in 30 s.", with **Stop Now** and **Keep Recording**. With no click, the recording stops after 30 s. **Keep Recording** counts the 15 minutes again from then. Speech during the 30 s closes the card. While the call-ended card counts down to its own stop, no card shows. The card shows over the call-ended card of a recording that you started, and that card comes back after it.
 - 4 hours of recorded time.
 - Sleep, or a closed lid with no external display.
 - A full disk.
 - **Quit Suniye** asks first: "Quitting stops the recording. Finish the transcript when you open Suniye again." A logout, restart or shutdown stops and saves with no question.
+
+After the stop, when the final transcript has fewer than 20 words and the meeting has no notes, a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Delete Meeting…**. **Delete Meeting…** asks first, with the question of the meeting page. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
 
 After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Delete**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
@@ -73,10 +81,11 @@ After a quit or a crash, the next launch writes no transcript by itself: it does
 
 - While the meeting records, the meeting page has two tabs: **Notes** (first) and **Transcript**. The Transcript tab shows the lines a few seconds after the speech, with "You" and "Them". It follows new lines while it is scrolled to the end. The lines have no copy, edit, player or time links until the meeting ends.
 - A shown line never changes, moves or goes during the call. A line shows when no earlier line can still come: the transcript of each track has reached its start. When the call plays on speakers, a "You" line also waits until the "Them" lines near it are written; a "You" line that repeats them (the microphone heard the call) never shows.
-- The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records.
+- The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records. A line "Dictation, 14 s" shows in its place, after the dictation ends.
+- A line "Dictation" or "Microphone muted" cannot be edited, has no time link and is not in Copy Transcript or Export as Markdown.
 - Lines are saved as they show. After a quit or a crash, **Finish Transcript** starts after the last saved line.
 - When the transcript model cannot load at the start, the Transcript tab says "The transcript comes after you stop." with the cause, and the stop tries the model again.
-- The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time.
+- The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time. With the pointer over the pill, it shows Pause, Mute Microphone, Stop and Open Notes, and the last 3 lines of the live transcript above it (below it when the pill is at the top of the screen). The lines have no scroll and no copy.
 - After the stop, the transcript model writes the rest of the transcript from the audio files: the audio after the last saved line of each track. The meeting page shows "Finishing the transcript…" with the minutes done. Lines shown during the call stay, except a "You" line that the echo filter drops because the call moved to speakers, and lines after the end of a call that a recording followed.
 - **Settings → Meetings → Transcript model**:
   - **Same as Dictation** (default): the dictation model, on the dictation engine.
