@@ -84,7 +84,7 @@ struct MeetingCallCardView: View {
         Group {
             switch card {
             case let .offer(app, event):
-                offer(app, event: event)
+                offer(app, event: event, recording: meetings.live?.record.title)
             case let .startedAutomatically(app, cancelEndsAt):
                 started(app, cancelEndsAt: cancelEndsAt)
             case let .callEnded(app, silent, _, stopsAt):
@@ -102,38 +102,45 @@ struct MeetingCallCardView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
     }
 
-    /// "Record Weekly product sync?" for a call of a calendar event.
-    private func offer(_ app: MeetingCallApp, event: MeetingEvent?) -> some View {
+    /// "Record Weekly product sync?" for a call of a calendar event. During
+    /// another recording, the card says that a yes stops it.
+    private func offer(_ app: MeetingCallApp, event: MeetingEvent?, recording: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 AppGlyph()
                 Heading(
                     title: event.map { "Record \($0.title)?" } ?? "Record this \(app.callName)?",
-                    detail: "\(app.name) is using the microphone."
+                    detail: recording.map { "This stops the recording of \($0)." } ?? "\(app.name) is using the microphone."
                 )
                 Spacer(minLength: 0)
-                Menu {
-                    Button("Never Ask for \(app.name)") { meetings.neverAsk(for: app) }
-                    Divider()
-                    Button("Meeting Settings…", action: openSettings)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 16))
-                        .foregroundStyle(.secondary)
+                if recording == nil {
+                    Menu {
+                        Button("Never Ask for \(app.name)") { meetings.neverAsk(for: app) }
+                        Divider()
+                        Button("Meeting Settings…", action: openSettings)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 16))
+                            .foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel("More")
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .accessibilityLabel("More")
             }
             HStack(spacing: 8) {
                 Button {
                     Task { await meetings.recordOfferedCall() }
                 } label: {
-                    Label("Record", systemImage: "record.circle")
+                    if recording == nil {
+                        Label("Record", systemImage: "record.circle")
+                    } else {
+                        Text("Stop and Record")
+                    }
                 }
                 .buttonStyle(.borderedProminent)
-                Button("Not Now") { meetings.declineOffer() }
+                Button(recording == nil ? "Not Now" : "Keep Recording") { meetings.declineOffer() }
             }
             .controlSize(.large)
             .buttonBorderShape(.roundedRectangle)

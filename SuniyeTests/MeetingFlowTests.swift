@@ -649,6 +649,48 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(openedLinks.map(\.host), ["us02web.zoom.us", "meet.google.com"])
     }
 
+    func testANewCallDuringARecordingOffersItsEventAndStopAndRecordSwitches() async throws {
+        let sync = calendarEvent("Weekly product sync", in: -60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        let review = calendarEvent("Design review", in: 3 * 60, link: "https://teams.microsoft.com/l/meetup-join/19", people: ["Lena Ortiz"])
+        calendar.access = .granted
+        calendar.events = [sync, review]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        _ = await waitUntil { coordinator.agenda.upcoming.count == 2 }
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+        await coordinator.recordOfferedCall()
+        let first = try XCTUnwrap(coordinator.live?.record)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+
+        hold(holding(zoom, teams), after: 1)
+        hold(holding(zoom, teams), after: 2)
+        let offeredDuring = coordinator.callCard
+        coordinator.declineOffer()
+        let keptID = coordinator.live?.id
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom, teams), after: 1)
+        hold(holding(zoom, teams), after: 2)
+        await coordinator.recordOfferedCall()
+        let second = coordinator.live?.record
+        let firstFinished = await waitUntil { coordinator.record(first.id)?.status == .done }
+
+        XCTAssertEqual(offered, .offer(zoom, event: sync), "the offer names the event whose call runs")
+        XCTAssertEqual(first.event?.id, sync.id)
+        XCTAssertEqual(offeredDuring, .offer(teams, event: review), "a new call during a recording asks, and names its own event")
+        XCTAssertEqual(keptID, first.id, "Keep Recording leaves the recording alone")
+        XCTAssertEqual(second?.event?.id, review.id)
+        XCTAssertEqual(second?.callAppBundleID, teams.bundleID)
+        XCTAssertNotEqual(second?.id, first.id)
+        XCTAssertTrue(firstFinished, "the stopped recording gets its transcript and summary")
+        XCTAssertEqual(cardAnswers, ["offer record", "offer keep_recording", "offer record"])
+        XCTAssertEqual(host.startErrors, [])
+        await coordinator.stop()
+    }
+
     func testACardWarnsBeforeTheNoSpeechStopAndKeepRecordingCountsAgain() async throws {
         speechlessLimit = 10
         cardDurations.stop = 0.5

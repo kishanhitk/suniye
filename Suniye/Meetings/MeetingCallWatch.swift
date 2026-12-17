@@ -94,6 +94,8 @@ struct MicrophoneUser: Equatable, Sendable {
 ///   for, or else a call that goes on at its start or starts later. That
 ///   call also ends when its app's audio output stays off for
 ///   `silentCallLimit`, counted from the moment the recording follows it.
+/// - A call that starts while the followed call goes on asks whether to
+///   stop the recording and record it.
 /// - After the followed call ended, a call that starts waits for the
 ///   recording to stop, unless the user keeps the recording: then the
 ///   recording follows it.
@@ -103,9 +105,10 @@ struct MeetingCallWatch {
     static let silentCallLimit: TimeInterval = 120
 
     enum Event: Equatable {
-        /// A call started while no meeting records, or a call that waited for
-        /// the recording to stop goes on. `confirmed` is false for a browser
-        /// whose window title names no call service.
+        /// A call started while no meeting records or while the followed call
+        /// goes on, or a call that waited for the recording to stop goes on.
+        /// `confirmed` is false for a browser whose window title names no
+        /// call service.
         case callStarted(MeetingCallApp, confirmed: Bool)
         /// The recording follows this call from now on.
         case followed(MeetingCallApp)
@@ -250,7 +253,7 @@ struct MeetingCallWatch {
             holder.waits = true
             return []
         }
-        guard recordedCall == nil else { return [] }
+        guard recordedCall == nil else { return [.callStarted(holder.app, confirmed: holder.confirmed)] }
         follow(holder.app, at: now)
         return [.followed(holder.app)]
     }

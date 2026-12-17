@@ -4,7 +4,8 @@ import SuniyeAnalytics
 /// The card about a call or a recording at the top right of the screen.
 enum MeetingCallCard: Equatable {
     /// Asks to record the call, and names the calendar event that the
-    /// recording would link to. It closes by itself after a while.
+    /// recording would link to. During another recording, a yes stops that
+    /// one first. It closes by itself after a while.
     case offer(MeetingCallApp, event: MeetingEvent?)
     /// A recording that started by itself. Cancel deletes it until
     /// `cancelEndsAt`.
@@ -1117,17 +1118,23 @@ final class MeetingCoordinator {
 
     // MARK: - Calls
 
-    /// Record on the offer card.
+    /// Record on the offer card. During another recording: Stop and Record.
     func recordOfferedCall() async {
         guard case let .offer(app, event) = callCard else { return }
         answerCallCard(.record)
+        do {
+            try await stopForNewRecording()
+        } catch {
+            host?.meetingCouldNotStart(error)
+            return
+        }
         await startForCall(app, source: .offer, event: event)
     }
 
-    /// Not Now on the offer card.
+    /// Not Now on the offer card. During another recording: Keep Recording.
     func declineOffer() {
         guard case .offer = callCard else { return }
-        answerCallCard(.notNow)
+        answerCallCard(live == nil ? .notNow : .keepRecording)
     }
 
     func neverAsk(for app: MeetingCallApp) {
@@ -1222,8 +1229,8 @@ final class MeetingCoordinator {
     private func handle(_ event: MeetingCallWatch.Event) {
         switch event {
         case let .callStarted(app, confirmed):
-            guard live == nil, !isStarting, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
-            if settings.callStartAction == .recordAutomatically, confirmed {
+            guard !isStarting, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
+            if live == nil, settings.callStartAction == .recordAutomatically, confirmed {
                 Task { await startAutomatically(app) }
             } else {
                 offer(app)
@@ -1264,6 +1271,7 @@ final class MeetingCoordinator {
     /// the place of its reminder.
     private func offer(_ app: MeetingCallApp) {
         let event = MeetingAgenda.event(for: environment.now(), callApp: app, in: agenda.upcoming)
+            .flatMap { $0.id == live?.record.event?.id ? nil : $0 }
         if let event {
             remindedEvents.insert(event.id)
             closeCards { $0.isReminder(of: event.id) }
