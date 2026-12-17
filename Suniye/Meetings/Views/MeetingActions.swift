@@ -40,6 +40,22 @@ final class MeetingActions {
         deleting = record
     }
 
+    static func deleteQuestion(title: String) -> String {
+        "Delete “\(title)”?"
+    }
+
+    static let deleteMessage = "This deletes the summary, notes, transcript and audio. You can’t undo it."
+
+    /// The delete question outside the main window: from a card.
+    static func deleteAlert(title: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = deleteQuestion(title: title)
+        alert.informativeText = deleteMessage
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        return alert
+    }
+
     /// Asks once the typed text is saved, so the question knows about the
     /// edits that a new transcript would replace.
     func askTranscribeAgain(_ record: MeetingRecord, meetings: MeetingCoordinator) {
@@ -88,7 +104,7 @@ private struct MeetingActionDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .confirmationDialog(
-                actions.deleting.map { "Delete “\($0.title)”?" } ?? "",
+                actions.deleting.map { MeetingActions.deleteQuestion(title: $0.title) } ?? "",
                 isPresented: Binding(get: { actions.deleting != nil }, set: { if !$0 { actions.deleting = nil } }),
                 presenting: actions.deleting
             ) { record in
@@ -96,9 +112,6 @@ private struct MeetingActionDialogs: ViewModifier {
                     Task {
                         do {
                             try await meetings.delete(record.id)
-                            if meetings.openMeetingID == record.id {
-                                meetings.openMeetingID = nil
-                            }
                         } catch {
                             AppLogger.shared.log(.error, "meeting delete failed id=\(record.id.uuidString) error=\(error.localizedDescription)")
                             actions.failure = MeetingActionFailure(title: "Couldn’t delete the meeting", message: error.localizedDescription)
@@ -107,7 +120,7 @@ private struct MeetingActionDialogs: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("This deletes the summary, notes, transcript and audio. You can’t undo it.")
+                Text(MeetingActions.deleteMessage)
             }
             .alert(
                 actions.askingTranscribeAgain.map { "Transcribe “\($0.title)” again?" } ?? "",
@@ -174,6 +187,13 @@ struct MeetingMenuItems: View {
                 .disabled(meetings.transcriptPasses[record.id] != nil)
         }
     }
+}
+
+/// The words of Mute Microphone, on the pill and the meeting page.
+enum MeetingMute {
+    static let muteTitle = "Mute Microphone"
+    static let unmuteTitle = "Unmute Microphone"
+    static let help = "Mute Microphone\nSuniye stops recording your microphone. The call still hears you."
 }
 
 /// Recorded time, without the pauses: "12:04", or "1:02:31".

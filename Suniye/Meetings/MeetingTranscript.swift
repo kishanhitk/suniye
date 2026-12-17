@@ -95,4 +95,8 @@ enum MeetingTranscript {
         tokenizer.string = text
         return tokenizer.tokens(for: text.startIndex ..< text.endIndex).map { text[$0].lowercased() }
     }
+
+    static func wordCount(of segments: [MeetingSegment]) -> Int {
+        segments.reduce(0) { $0 + words(in: $1.text).count }
+    }
 }

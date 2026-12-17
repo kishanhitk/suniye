@@ -89,6 +89,10 @@ struct MeetingCallCardView: View {
                 started(app, cancelEndsAt: cancelEndsAt)
             case let .callEnded(app, silent, _, stopsAt):
                 ended(app, silent: silent, stopsAt: stopsAt)
+            case let .noSpeech(after, stopsAt):
+                noSpeech(after: after, stopsAt: stopsAt)
+            case let .fewWords(meetingID, title, recorded):
+                fewWords(meetingID: meetingID, title: title, recorded: recorded)
             }
         }
         .padding(14)
@@ -156,10 +160,7 @@ struct MeetingCallCardView: View {
             HStack(alignment: .top, spacing: 10) {
                 AppGlyph()
                 if let stopsAt {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let seconds = max(0, Int(stopsAt.timeIntervalSince(context.date).rounded(.up)))
-                        Heading(title: title, detail: "Recording stops in \(seconds) s.")
-                    }
+                    CountdownHeading(title: title, stopsAt: stopsAt)
                 } else {
                     Heading(title: title, detail: "Suniye is still recording.")
                 }
@@ -176,6 +177,62 @@ struct MeetingCallCardView: View {
             .buttonBorderShape(.roundedRectangle)
         }
         .frame(width: 328, alignment: .leading)
+    }
+
+    private func noSpeech(after: TimeInterval, stopsAt: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                AppGlyph()
+                CountdownHeading(title: "No speech for \(MeetingDurationText.text(after))", stopsAt: stopsAt)
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button("Stop Now") {
+                    Task { await meetings.stopWithoutSpeech() }
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Keep Recording") { meetings.keepRecording() }
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle)
+        }
+        .frame(width: 328, alignment: .leading)
+    }
+
+    private func fewWords(meetingID: UUID, title: String, recorded: TimeInterval) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                AppGlyph()
+                Heading(title: "Only a few words were recorded", detail: "\(title) · \(MeetingDurationText.text(recorded))")
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button("Keep Meeting") { meetings.keepMeetingWithFewWords() }
+                    .buttonStyle(.borderedProminent)
+                Button("Delete Meeting…") { confirmDelete(meetingID, title: title) }
+                    .disabled(meetings.transcriptPasses[meetingID] != nil)
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle)
+        }
+        .frame(width: 328, alignment: .leading)
+    }
+
+    /// The card takes no focus, so the question is an alert of the app.
+    private func confirmDelete(_ id: UUID, title: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        guard MeetingActions.deleteAlert(title: title).runModal() == .alertFirstButtonReturn else { return }
+        Task {
+            do {
+                try await meetings.deleteMeetingWithFewWords(id)
+            } catch {
+                AppLogger.shared.log(.error, "meeting delete failed id=\(id.uuidString) error=\(error.localizedDescription)")
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t delete the meeting"
+                alert.informativeText = error.localizedDescription
+                alert.runModal()
+            }
+        }
     }
 }
 
@@ -208,6 +265,19 @@ private struct Heading: View {
                 .foregroundStyle(.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// "Recording stops in 30 s.", counted down each second.
+private struct CountdownHeading: View {
+    let title: String
+    let stopsAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let seconds = max(0, Int(stopsAt.timeIntervalSince(context.date).rounded(.up)))
+            Heading(title: title, detail: "Recording stops in \(seconds) s.")
+        }
     }
 }
 
