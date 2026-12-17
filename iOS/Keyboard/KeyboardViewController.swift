@@ -143,6 +143,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidDisappear(animated)
         endSearch()
         keyboard.hideHistory()
+        dictations?.forget()
         heightAsk = nil
         setHeightEditing(false)
     }

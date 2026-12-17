@@ -11,6 +11,8 @@ final class RecentDictations {
     private let files: TranscriptFiles
     /// Counts the deletes, so that a read that a delete overtook is read again.
     private var deletes = 0
+    /// Counts the forgets, so that a read that a forget overtook is dropped.
+    private var forgets = 0
 
     init(store: TranscriptStore) {
         files = TranscriptFiles(store: store)
@@ -18,15 +20,23 @@ final class RecentDictations {
 
     func reload() async {
         while true {
-            let mark = deletes
+            let mark = (deletes, forgets)
             let read = await files.newest(Self.count)
-            if mark == deletes {
+            guard mark.1 == forgets else { return }
+            if mark.0 == deletes {
                 transcripts = read
                 isLoaded = true
                 onChange?()
                 return
             }
         }
+    }
+
+    /// Drops the list while the keyboard is away, because the app can change the transcripts then.
+    func forget() {
+        forgets += 1
+        transcripts = []
+        isLoaded = false
     }
 
     /// Deletes the transcript for the app too.
