@@ -107,7 +107,7 @@ public final class TypingEngine {
             applyAutocorrection()
         }
         var spaceToAdd = false
-        if addedSpace, Self.attaches.contains(first) {
+        if addedSpace, !target.hasSelection, Self.attaches.contains(first) {
             target.deleteBackward()
             spaceToAdd = Self.spaceAfter.contains(first)
         }
@@ -132,7 +132,8 @@ public final class TypingEngine {
     }
 
     public func space() {
-        if lastKeyWasSpace, settings.periodShortcut, traits.kind == .text, TextRules.endsWithWordAndSpace(target.textBeforeCursor) {
+        if lastKeyWasSpace, settings.periodShortcut, traits.kind == .text, !target.hasSelection,
+           TextRules.endsWithWordAndSpace(target.textBeforeCursor) {
             target.deleteBackward()
             target.insert(". ")
             lastKeyWasSpace = false
@@ -219,6 +220,11 @@ public final class TypingEngine {
     }
 
     public func pick(_ suggestion: Suggestion) {
+        // The cells are from before the selection, and a replace would delete the selection.
+        guard !target.hasSelection else {
+            refresh()
+            return
+        }
         let word = String(TextRules.currentWord(in: target.textBeforeCursor))
         switch suggestion.kind {
         case .revert:
@@ -326,11 +332,11 @@ public final class TypingEngine {
         correction = (word, fix)
     }
 
-    /// The word before the cursor, unless autocorrection must leave it: the cursor is
-    /// inside the word, the word ends a hashtag, a handle, a path, an email address
+    /// The word before the cursor, unless autocorrection must leave it: text is selected, the
+    /// cursor is inside the word, the word ends a hashtag, a handle, a path, an email address
     /// or a domain name, or it ends inserted text.
     private func correctableWord(_ before: String) -> String? {
-        guard traits.autocorrects, traits.kind == .text, !cursorInsideWord, before != insertedBefore else { return nil }
+        guard traits.autocorrects, traits.kind == .text, !target.hasSelection, !cursorInsideWord, before != insertedBefore else { return nil }
         let word = TextRules.currentWord(in: before)
         guard !word.isEmpty else { return nil }
         let tokenStart = before.dropLast(word.count).reversed().prefix { !$0.isWhitespace }
