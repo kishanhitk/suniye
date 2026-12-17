@@ -152,8 +152,9 @@ struct MeetingCallWatch {
         holders.values.contains { !$0.isCall }
     }
 
-    /// `call` is the call that the new recording is for, or nil.
-    mutating func recordingStarted(call: MeetingCallApp?, at now: TimeInterval) -> [Event] {
+    /// `call` is the call that the new recording is for, or nil: then it
+    /// follows a call that goes on and that `follows` accepts.
+    mutating func recordingStarted(call: MeetingCallApp?, follows: (MeetingCallApp) -> Bool, at now: TimeInterval) -> [Event] {
         isRecording = true
         followedCallEnded = false
         stopWaiting()
@@ -162,7 +163,7 @@ struct MeetingCallWatch {
             return []
         }
         recordedCall = nil
-        let calls = holders.values.filter(\.isCall)
+        let calls = holders.values.filter { $0.isCall && follows($0.app) }
         guard let first = calls.min(by: { ($0.app.isBrowser ? 1 : 0, $0.since) < ($1.app.isBrowser ? 1 : 0, $1.since) }) else { return [] }
         follow(first.app, at: now)
         return [.followed(first.app)]
@@ -253,7 +254,9 @@ struct MeetingCallWatch {
             holder.waits = true
             return []
         }
-        guard recordedCall == nil else { return [.callStarted(holder.app, confirmed: holder.confirmed)] }
+        if let recordedCall {
+            return recordedCall.bundleID == holder.app.bundleID ? [] : [.callStarted(holder.app, confirmed: holder.confirmed)]
+        }
         follow(holder.app, at: now)
         return [.followed(holder.app)]
     }

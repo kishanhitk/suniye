@@ -61,7 +61,9 @@ A call ends when the call app releases the microphone, or holds it with its audi
 - A recording that started by itself: "Recording stops in 30 s." with **Stop Now** and **Keep Recording**. With no click, it stops after 30 s. It keeps nothing after the moment the call ended.
 - A recording that you started: "Suniye is still recording." with **Stop Recording** and **Keep Recording**. The recording goes on until you choose. **Stop Recording** stops it at that moment and keeps the talk after the call.
 
-When a call starts while a meeting records and its call goes on, the card asks "Record this Google Meet call?" (or names its event), "This stops the recording of Weekly product sync.", with **Stop and Record** and **Keep Recording**. This happens also with **Record Automatically**. **Stop and Record** stops the recording, which gets its transcript and summary, and records the new call.
+When a call starts while a meeting records and its call goes on, the card asks "Record this Microsoft Teams call?" (or names its event), "This stops the recording of Weekly product sync.", with **Stop and Record** and **Keep Recording**, and no ··· menu. It asks also with **Record Automatically**, and does not show with **Do Nothing**. **Stop and Record** stops the recording, which gets its transcript and summary, and records the new call. The new recording does not link to the event of the stopped one.
+
+A recording that starts for a calendar event (from the reminder, Coming up, the event page or the menu bar) follows only a call of the event's call service, such as Zoom for a Zoom link. Another call that goes on is not its call.
 
 When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for sleep, a full disk, a write error or a quit shows no card for them.
 
@@ -105,9 +107,10 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 ### Reminder
 
-- 1 minute before an event with other people or a call link: "Weekly product sync", "Starts in 1 min · Zoom", **Join and Record** (or **Record**) and **Not Now**. It stays until an answer, until the event records, or 5 minutes after the start. While a card that ranks higher shows (a call card, the no-sound or call-ended warning), the reminder waits, and shows when that card closes, until 5 minutes after the start.
+- 1 minute before an event with other people or a call link: "Weekly product sync", "Starts in 1 min · Zoom", **Join and Record** (or **Record**) and **Not Now**. It stays until an answer, until the event records, or 5 minutes after the start. It closes when the event leaves the calendar or when reminders are turned off.
+- While another card shows, the reminder waits until that card closes, and then shows, until 5 minutes after the start. The "Only a few words were recorded" card is the exception: the reminder takes its place, and that card waits. A "Suniye is still recording" card that comes while the reminder shows waits for the reminder.
 - The ··· menu: **Record Without Joining**, **Join Without Recording**, **Don’t Remind for This Event** and **Meeting Settings…**.
-- During another recording: "Starts in 1 min · Google Meet. This stops the recording of Weekly product sync." with **Stop, Join and Record** and **Keep Recording**. The stopped meeting gets its transcript and summary.
+- During another recording: "Starts in 1 min · Google Meet. This stops the recording of Weekly product sync." with **Stop, Join and Record** and **Keep Recording**, and no ··· menu. The stopped meeting gets its transcript and summary.
 - **Join and Record** opens the call link and starts the recording at once, before the call connects. A meeting that never starts stops after 15 minutes with no speech.
 - When the event's call starts, the call card for the event takes the place of its reminder.
 

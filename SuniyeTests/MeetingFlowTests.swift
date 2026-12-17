@@ -621,7 +621,7 @@ final class MeetingFlowTests: XCTestCase {
 
     func testTheReminderJoinsAndRecordsAndDuringARecordingStopsItFirst() async throws {
         let sync = calendarEvent("Weekly product sync", in: 50, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
-        let review = calendarEvent("Design review", in: 55, link: "https://meet.google.com/abc-defg-hij", people: ["Lena Ortiz"])
+        let review = calendarEvent("Design review", in: 55, link: "https://teams.microsoft.com/l/meetup-join/19", people: ["Lena Ortiz"])
         let lunch = calendarEvent("Lunch", in: 40)
         calendar.access = .granted
         calendar.events = [sync, review, lunch]
@@ -634,11 +634,17 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.recordReminder(joins: true)
         let first = try XCTUnwrap(coordinator.live?.record)
         you.push(tone(2.5, level: 0.3) + silence(0.5))
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
         calendar.change()
         let remindedDuring = await waitUntil { coordinator.callCard == .reminder(review) && coordinator.live?.id == first.id }
         await coordinator.recordReminder(joins: true)
         let second = coordinator.live?.record
         let firstFinished = await waitUntil { coordinator.record(first.id)?.status == .done }
+        hold(holding(zoom, teams), after: 1)
+        hold(holding(zoom, teams), after: 2)
+        let followed = await waitUntil { coordinator.live?.record.callAppBundleID == teams.bundleID }
+        let cardForTheEventCall = coordinator.callCard
 
         XCTAssertTrue(reminded, "Lunch has no people and no call link, so it gets no reminder")
         XCTAssertEqual(first.event?.id, sync.id)
@@ -646,7 +652,9 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(second?.event?.id, review.id)
         XCTAssertNotEqual(second?.id, first.id)
         XCTAssertTrue(firstFinished, "the stopped recording gets its transcript and summary")
-        XCTAssertEqual(openedLinks.map(\.host), ["us02web.zoom.us", "meet.google.com"])
+        XCTAssertTrue(followed, "the recording of the event follows the event's Teams call, not the Zoom call that goes on")
+        XCTAssertNil(cardForTheEventCall, "the event's own call does not ask to stop its recording")
+        XCTAssertEqual(openedLinks.map(\.host), ["us02web.zoom.us", "teams.microsoft.com"])
     }
 
     func testANewCallDuringARecordingOffersItsEventAndStopAndRecordSwitches() async throws {
@@ -665,6 +673,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.recordOfferedCall()
         let first = try XCTUnwrap(coordinator.live?.record)
         you.push(tone(2.5, level: 0.3) + silence(0.5))
+        coordinator.updateSettings { $0.callStartAction = .recordAutomatically }
 
         hold(holding(zoom, teams), after: 1)
         hold(holding(zoom, teams), after: 2)
@@ -677,17 +686,57 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.recordOfferedCall()
         let second = coordinator.live?.record
         let firstFinished = await waitUntil { coordinator.record(first.id)?.status == .done }
+        coordinator.updateSettings { $0.callStartAction = .doNothing }
+        hold(holding(zoom, teams, faceTime), after: 1)
+        hold(holding(zoom, teams, faceTime), after: 2)
+        let cardWithDoNothing = coordinator.callCard
 
         XCTAssertEqual(offered, .offer(zoom, event: sync), "the offer names the event whose call runs")
         XCTAssertEqual(first.event?.id, sync.id)
-        XCTAssertEqual(offeredDuring, .offer(teams, event: review), "a new call during a recording asks, and names its own event")
+        XCTAssertEqual(offeredDuring, .offer(teams, event: review), "a new call during a recording asks, also with Record Automatically, and names its own event")
         XCTAssertEqual(keptID, first.id, "Keep Recording leaves the recording alone")
         XCTAssertEqual(second?.event?.id, review.id)
         XCTAssertEqual(second?.callAppBundleID, teams.bundleID)
         XCTAssertNotEqual(second?.id, first.id)
         XCTAssertTrue(firstFinished, "the stopped recording gets its transcript and summary")
         XCTAssertEqual(cardAnswers, ["offer record", "offer keep_recording", "offer record"])
+        XCTAssertNil(cardWithDoNothing, "Do Nothing asks nothing")
+        XCTAssertEqual(coordinator.live?.id, second?.id)
         XCTAssertEqual(host.startErrors, [])
+        await coordinator.stop()
+    }
+
+    func testAReminderWaitsWhileACardThatRanksHigherShows() async throws {
+        speechlessLimit = 10
+        cardDurations.stop = 60
+        calendar.access = .granted
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        try await coordinator.startMeeting(source: .manual)
+        you.push(silence(10))
+        them.push(silence(10))
+        let warned = await waitUntil { coordinator.callCard != nil }
+
+        let review = calendarEvent("Design review", in: 50, people: ["Lena Ortiz"])
+        calendar.events = [review]
+        calendar.change()
+        let read = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        let cardWhileWarned = coordinator.callCard
+        coordinator.keepRecording()
+        let cardAfterAnswer = coordinator.callCard
+        calendar.events = []
+        calendar.change()
+        let gone = await waitUntil { coordinator.callCard == nil }
+
+        XCTAssertTrue(warned)
+        XCTAssertTrue(read)
+        guard case .noSpeech = cardWhileWarned else {
+            return XCTFail("the reminder waits while the no-speech card shows, not \(String(describing: cardWhileWarned))")
+        }
+        XCTAssertEqual(cardAfterAnswer, .reminder(review), "the reminder shows when the card before it closes")
+        XCTAssertTrue(gone, "the reminder goes when its event leaves the calendar")
         await coordinator.stop()
     }
 

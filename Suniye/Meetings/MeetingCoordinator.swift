@@ -94,7 +94,7 @@ enum MeetingCallCard: Equatable {
         return nil
     }
 
-    func isReminder(of id: MeetingEventID?) -> Bool {
+    func isReminder(of id: MeetingEventID) -> Bool {
         if case let .reminder(event) = self {
             return event.id == id
         }
@@ -709,7 +709,8 @@ final class MeetingCoordinator {
         let schedule = MeetingReminderSchedule(events: events, reminded: remindedEvents.union(settings.unremindedEventIDs), now: now)
         for event in schedule.due {
             remindedEvents.insert(event.id)
-            showCard(.reminder(event), for: event.start.addingTimeInterval(MeetingEvent.reminderStay).timeIntervalSince(now))
+            let card = MeetingCallCard.reminder(event)
+            showCard(card, for: card.endsAt?.timeIntervalSince(now))
         }
         guard let wakeAt = schedule.wakeAt else { return }
         reminderTimer = Task { [weak self] in
@@ -724,13 +725,13 @@ final class MeetingCoordinator {
     func recordReminder(joins: Bool) async {
         guard case let .reminder(event) = callCard else { return }
         answerCallCard(.record)
-        do {
-            try await stopForNewRecording()
-        } catch {
-            host?.meetingCouldNotStart(error)
-            return
-        }
-        await startRecording(for: event, joins: joins)
+        await stopAndStart { await startRecording(for: event, joins: joins) }
+    }
+
+    /// The event records: its reminder ends, and does not come.
+    private func endReminder(of id: MeetingEventID) {
+        remindedEvents.insert(id)
+        closeCards { $0.isReminder(of: id) }
     }
 
     /// Join Without Recording on the reminder.
@@ -841,17 +842,23 @@ final class MeetingCoordinator {
 
     // MARK: - Recording
 
-    /// `event` is the calendar event the user started the recording for.
-    /// Without one, the recording links to the event that runs or starts in
-    /// 15 minutes or less.
-    func startMeeting(source: MeetingSource, callApp: MeetingCallApp? = nil, event: MeetingEvent? = nil) async throws {
+    /// `event` is the calendar event the user started the recording for: the
+    /// recording follows only a call of its call service. Without one, the
+    /// recording links to the event that runs or starts in 15 minutes or
+    /// less, except the event with ID `besides`.
+    func startMeeting(
+        source: MeetingSource,
+        callApp: MeetingCallApp? = nil,
+        event chosen: MeetingEvent? = nil,
+        besides: MeetingEventID? = nil
+    ) async throws {
         guard live == nil, !isStarting else { throw MeetingStartError.alreadyRecording }
         isStarting = true
         defer { isStarting = false }
         try await checkCanStart()
 
         let startedAt = environment.now()
-        let event = event ?? MeetingAgenda.event(for: startedAt, callApp: callApp, in: agenda.upcoming)
+        let event = chosen ?? MeetingAgenda.event(for: startedAt, callApp: callApp, in: agenda.upcoming.filter { $0.id != besides })
         // The recording takes the record of the notes typed before it.
         let plan = event.flatMap { plannedRecord(for: $0) }
         let id = plan?.id ?? UUID()
@@ -873,8 +880,7 @@ final class MeetingCoordinator {
         )
         record.link(to: event)
         if let event {
-            // The event records: its reminder does not come.
-            remindedEvents.insert(event.id)
+            endReminder(of: event.id)
         }
         try await store.create(record)
         let speech = MeetingSpeechWatch(makeDetector: environment.makeSpeechDetector)
@@ -941,11 +947,12 @@ final class MeetingCoordinator {
         meetings.removeAll { $0.id == id }
         meetings.insert(record, at: 0)
         audioOnMac.insert(record.id)
-        closeCards { $0.isReminder(of: event?.id) }
         if case .offer = callCard {
             closeCallCard()
         }
-        detector.recordingStarted(call: callApp)
+        detector.recordingStarted(call: callApp) { app in
+            chosen.map { $0.callLink?.service.runs(in: app) == true } ?? true
+        }
         startPass(of: session)
         checkLive(session)
         analytics.track(.meetingStarted(source: source))
@@ -953,12 +960,22 @@ final class MeetingCoordinator {
     }
 
     /// Stop and Record: stops the meeting that records, once a new one can
-    /// start. A call that waited for the stop does not ask then.
-    private func stopForNewRecording() async throws {
-        guard live != nil else { return }
-        try await checkCanStart()
+    /// start, and runs `start`. A call that waited for the stop asks only
+    /// when nothing records after it.
+    private func stopAndStart(_ start: () async -> Void) async {
+        guard live != nil else { return await start() }
+        do {
+            try await checkCanStart()
+        } catch {
+            host?.meetingCouldNotStart(error)
+            return
+        }
         if let session = await endRecording(.user, endingAt: nil, startsAnother: true) {
             Task { await finishStopped(session) }
+        }
+        await start()
+        if live == nil {
+            detector.sendWaitingCall()
         }
     }
 
@@ -1122,13 +1139,8 @@ final class MeetingCoordinator {
     func recordOfferedCall() async {
         guard case let .offer(app, event) = callCard else { return }
         answerCallCard(.record)
-        do {
-            try await stopForNewRecording()
-        } catch {
-            host?.meetingCouldNotStart(error)
-            return
-        }
-        await startForCall(app, source: .offer, event: event)
+        let stopped = live?.record.event?.id
+        await stopAndStart { await startForCall(app, source: .offer, event: event, besides: stopped) }
     }
 
     /// Not Now on the offer card. During another recording: Keep Recording.
@@ -1229,7 +1241,7 @@ final class MeetingCoordinator {
     private func handle(_ event: MeetingCallWatch.Event) {
         switch event {
         case let .callStarted(app, confirmed):
-            guard !isStarting, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
+            guard !isStarting, settings.callStartAction != .doNothing, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
             if live == nil, settings.callStartAction == .recordAutomatically, confirmed {
                 Task { await startAutomatically(app) }
             } else {
@@ -1267,13 +1279,12 @@ final class MeetingCoordinator {
         }
     }
 
-    /// The offer names the event that the recording would link to, and takes
-    /// the place of its reminder.
+    /// The offer names the event that the recording would link to, not the
+    /// one that records now, and takes the place of its reminder.
     private func offer(_ app: MeetingCallApp) {
-        let event = MeetingAgenda.event(for: environment.now(), callApp: app, in: agenda.upcoming)
-            .flatMap { $0.id == live?.record.event?.id ? nil : $0 }
+        let recording = live?.record.event?.id
+        let event = MeetingAgenda.event(for: environment.now(), callApp: app, in: agenda.upcoming.filter { $0.id != recording })
         if let event {
-            remindedEvents.insert(event.id)
             closeCards { $0.isReminder(of: event.id) }
         }
         showCard(.offer(app, event: event), for: environment.callCardDurations.offer)
@@ -1288,9 +1299,9 @@ final class MeetingCoordinator {
         showCard(.startedAutomatically(app, cancelEndsAt: environment.now().addingTimeInterval(window)), for: window)
     }
 
-    private func startForCall(_ app: MeetingCallApp, source: MeetingSource, event: MeetingEvent? = nil) async {
+    private func startForCall(_ app: MeetingCallApp, source: MeetingSource, event: MeetingEvent? = nil, besides: MeetingEventID? = nil) async {
         do {
-            try await startMeeting(source: source, callApp: app, event: event)
+            try await startMeeting(source: source, callApp: app, event: event, besides: besides)
         } catch {
             host?.meetingCouldNotStart(error)
         }
@@ -1396,8 +1407,7 @@ final class MeetingCoordinator {
     /// Links the meeting to `event`, or unlinks it with nil.
     func link(_ id: UUID, to event: MeetingEvent?) async {
         if let event {
-            remindedEvents.insert(event.id)
-            closeCards { $0.isReminder(of: event.id) }
+            endReminder(of: event.id)
         }
         await update(id) { $0.link(to: event) }
     }
