@@ -200,6 +200,14 @@ struct MeetingPage: View {
 
             if let live {
                 Button {
+                    meetings.setMicrophoneMuted(!live.microphoneMuted)
+                } label: {
+                    MeetingIcon(systemName: live.microphoneMuted ? "mic.slash" : "mic", tint: live.microphoneMuted ? .orange : nil)
+                }
+                .buttonStyle(.plain)
+                .help(live.microphoneMuted ? MeetingMute.unmuteTitle : MeetingMute.help)
+                .accessibilityLabel(live.microphoneMuted ? MeetingMute.unmuteTitle : MeetingMute.muteTitle)
+                Button {
                     Task {
                         if live.isPaused {
                             do {
@@ -446,18 +454,19 @@ struct MeetingCopyButton: View {
 /// themselves and leave out this frame.
 struct MeetingIcon: View {
     let systemName: String
+    var tint: Color?
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Image(systemName: systemName)
-            .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(isEnabled ? tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             .frame(width: AppMetrics.iconButtonSize, height: AppMetrics.iconButtonSize)
             .contentShape(Rectangle())
     }
 }
 
 /// While the meeting records: the timer, and a meter for each track with its
-/// problem in place of the meter.
+/// problem, or the mute of the microphone, in place of the meter.
 private struct MeetingLiveMeta: View {
     let session: MeetingSession
 
@@ -493,6 +502,9 @@ private struct MeetingLiveMeta: View {
             Label(label(track), systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .help(problem)
+        } else if track == .you, session.microphoneMuted {
+            Label("\(track.speakerLabel) muted", systemImage: "mic.slash")
+                .foregroundStyle(.orange)
         } else {
             HStack(spacing: 6) {
                 Text(label(track))

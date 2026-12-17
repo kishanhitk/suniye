@@ -346,20 +346,19 @@ final class MeetingAgenda {
     }
 }
 
-/// Which reminder shows now, and when the next one is due. An event gets a
-/// reminder from `reminderLead` before its start until `reminderStay` after
-/// it, when it has other people or a call link, has no answer yet, and does
-/// not record now. A reminder waits while another card shows.
+/// Which reminders are due now, and when the next one is due. An event gets
+/// a reminder from `reminderLead` before its start until `reminderStay`
+/// after it, when it has other people or a call link, and got no reminder
+/// yet.
 struct MeetingReminderSchedule: Equatable {
-    let show: MeetingEvent?
+    let due: [MeetingEvent]
     let wakeAt: Date?
 
-    init(events: [MeetingEvent], answered: Set<MeetingEventID>, recording: MeetingEventID?, cardIsFree: Bool, now: Date) {
+    init(events: [MeetingEvent], reminded: Set<MeetingEventID>, now: Date) {
         let waiting = events.filter { event in
-            event.isMeeting && !answered.contains(event.id) && event.id != recording
-                && now < event.start.addingTimeInterval(MeetingEvent.reminderStay)
+            event.isMeeting && !reminded.contains(event.id) && now < event.start.addingTimeInterval(MeetingEvent.reminderStay)
         }
-        show = cardIsFree ? waiting.first { $0.start.addingTimeInterval(-MeetingEvent.reminderLead) <= now } : nil
+        due = waiting.filter { $0.start.addingTimeInterval(-MeetingEvent.reminderLead) <= now }
         wakeAt = waiting.lazy.map { $0.start.addingTimeInterval(-MeetingEvent.reminderLead) }.first { $0 > now }
     }
 }

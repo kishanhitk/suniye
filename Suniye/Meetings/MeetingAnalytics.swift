@@ -25,6 +25,10 @@ extension MeetingCallCard {
             return .started
         case .callEnded:
             return .callEnded
+        case .noSpeech:
+            return .noSpeech
+        case .fewWords:
+            return .fewWords
         case .reminder:
             return nil
         }

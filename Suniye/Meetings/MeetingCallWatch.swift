@@ -94,14 +94,18 @@ struct MicrophoneUser: Equatable, Sendable {
 ///   for, or else a call that goes on at its start or starts later. That
 ///   call also ends when its app's audio output stays off for
 ///   `silentCallLimit`, counted from the moment the recording follows it.
+/// - After the followed call ended, a call that starts waits for the
+///   recording to stop, unless the user keeps the recording: then the
+///   recording follows it.
 struct MeetingCallWatch {
     static let callAppDelay: TimeInterval = 2
     static let browserDelay: TimeInterval = 20
     static let silentCallLimit: TimeInterval = 120
 
     enum Event: Equatable {
-        /// A call started while no meeting records. `confirmed` is false for
-        /// a browser whose window title names no call service.
+        /// A call started while no meeting records, or a call that waited for
+        /// the recording to stop goes on. `confirmed` is false for a browser
+        /// whose window title names no call service.
         case callStarted(MeetingCallApp, confirmed: Bool)
         /// The recording follows this call from now on.
         case followed(MeetingCallApp)
@@ -120,6 +124,9 @@ struct MeetingCallWatch {
         let since: TimeInterval
         var lastOutput: TimeInterval
         var isCall = false
+        var confirmed = false
+        /// The call started after the followed call ended.
+        var waits = false
     }
 
     private var holders: [String: Holder] = [:]
@@ -129,6 +136,8 @@ struct MeetingCallWatch {
     /// counts from then, not from before the recording.
     private var followedSince: TimeInterval = 0
     private var silentEndReported = false
+    /// The followed call ended, and the user did not keep the recording.
+    private var followedCallEnded = false
 
     /// True while an app holds the microphone.
     var isWatching: Bool {
@@ -143,6 +152,8 @@ struct MeetingCallWatch {
     /// `call` is the call that the new recording is for, or nil.
     mutating func recordingStarted(call: MeetingCallApp?, at now: TimeInterval) -> [Event] {
         isRecording = true
+        followedCallEnded = false
+        stopWaiting()
         if let call {
             follow(call, at: now)
             return []
@@ -157,6 +168,28 @@ struct MeetingCallWatch {
     mutating func recordingStopped() {
         isRecording = false
         recordedCall = nil
+        followedCallEnded = false
+    }
+
+    /// The newest call that waited for the recording to stop and goes on,
+    /// as Keep Recording picks it. Call it after `recordingStopped()`.
+    mutating func waitingCallStarted() -> [Event] {
+        guard !isRecording else { return [] }
+        let newest = holders.values.filter(\.waits).max { $0.since < $1.since }
+        stopWaiting()
+        return newest.map { [.callStarted($0.app, confirmed: $0.confirmed)] } ?? []
+    }
+
+    /// Keep Recording after the followed call ended: the recording follows
+    /// the newest call that waits. With none, it follows the next call that
+    /// starts, or, after a silent end, the same call.
+    mutating func keepRecording(at now: TimeInterval) -> [Event] {
+        followedCallEnded = false
+        let newest = holders.values.filter(\.waits).max { $0.since < $1.since }
+        stopWaiting()
+        guard isRecording, let newest else { return [] }
+        follow(newest.app, at: now)
+        return [.followed(newest.app)]
     }
 
     /// For a detector that stops reading: the next read starts every timer
@@ -174,6 +207,7 @@ struct MeetingCallWatch {
             holders[id] = nil
             if recordedCall?.bundleID == id {
                 recordedCall = nil
+                followedCallEnded = true
                 events.append(.recordedCallEnded(holder.app, endedAt: now, silent: false))
             } else if holder.isCall {
                 events.append(.callEnded(holder.app))
@@ -185,6 +219,7 @@ struct MeetingCallWatch {
                 holder.lastOutput = now
                 if silentEndReported, recordedCall?.bundleID == user.app.bundleID {
                     silentEndReported = false
+                    followedCallEnded = false
                     events.append(.recordedCallResumed(user.app))
                 }
             }
@@ -192,7 +227,8 @@ struct MeetingCallWatch {
                 let confirmed = !user.app.isBrowser || showsMeeting(user.app)
                 if now - holder.since >= (confirmed ? Self.callAppDelay : Self.browserDelay) {
                     holder.isCall = true
-                    events += callStarted(user.app, confirmed: confirmed, at: now)
+                    holder.confirmed = confirmed
+                    events += callStarted(&holder, at: now)
                 }
             }
             holders[user.app.bundleID] = holder
@@ -201,17 +237,28 @@ struct MeetingCallWatch {
             let lastOutput = max(holder.lastOutput, followedSince)
             if now - lastOutput >= Self.silentCallLimit {
                 silentEndReported = true
+                followedCallEnded = true
                 events.append(.recordedCallEnded(call, endedAt: lastOutput, silent: true))
             }
         }
         return events
     }
 
-    private mutating func callStarted(_ app: MeetingCallApp, confirmed: Bool, at now: TimeInterval) -> [Event] {
-        guard isRecording else { return [.callStarted(app, confirmed: confirmed)] }
+    private mutating func callStarted(_ holder: inout Holder, at now: TimeInterval) -> [Event] {
+        guard isRecording else { return [.callStarted(holder.app, confirmed: holder.confirmed)] }
+        if followedCallEnded {
+            holder.waits = true
+            return []
+        }
         guard recordedCall == nil else { return [] }
-        follow(app, at: now)
-        return [.followed(app)]
+        follow(holder.app, at: now)
+        return [.followed(holder.app)]
+    }
+
+    private mutating func stopWaiting() {
+        for id in holders.keys {
+            holders[id]?.waits = false
+        }
     }
 
     private mutating func follow(_ app: MeetingCallApp, at now: TimeInterval) {

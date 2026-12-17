@@ -31,8 +31,8 @@ enum MeetingNotesError: Error, Equatable {
 @Observable
 final class MeetingNotesDrafts {
     private(set) var texts: [UUID: String] = [:]
-    /// Called after each write, also a failed one.
-    @ObservationIgnored var onWrite: ((UUID) -> Void)?
+    /// Called after each write, also a failed one, with the notes it wrote.
+    @ObservationIgnored var onWrite: ((UUID, String) -> Void)?
 
     @ObservationIgnored private let store: MeetingStore
     @ObservationIgnored private let textSaves: MeetingTextSaves
@@ -126,7 +126,7 @@ final class MeetingNotesDrafts {
     }
 
     private func write(_ notes: String, for id: UUID) async -> Bool {
-        defer { onWrite?(id) }
+        defer { onWrite?(id, notes) }
         do {
             try await store.saveNotes(notes, for: id)
             return true
