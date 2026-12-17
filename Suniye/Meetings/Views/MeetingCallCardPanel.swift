@@ -210,6 +210,7 @@ struct MeetingCallCardView: View {
                 Button("Keep Meeting") { meetings.keepMeetingWithFewWords() }
                     .buttonStyle(.borderedProminent)
                 Button("Delete Meeting…") { confirmDelete(meetingID, title: title) }
+                    .disabled(meetings.transcriptPasses[meetingID] != nil)
             }
             .controlSize(.large)
             .buttonBorderShape(.roundedRectangle)
