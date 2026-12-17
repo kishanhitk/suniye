@@ -48,8 +48,12 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var lastHistoryTab = lastHistoryTabStore.tab
 
     // iOS can make a new controller for each time the keyboard shows, in the same process.
+    // When the host app closes, iOS frees the controller without viewWillDisappear.
     isolated deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
+        if isViewLoaded {
+            dictation.reset()
+        }
     }
 
     override func loadView() {
