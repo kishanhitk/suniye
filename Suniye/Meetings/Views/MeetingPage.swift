@@ -62,7 +62,6 @@ struct MeetingPage: View {
                         MeetingLiveMeta(session: live)
                         MeetingLiveTemplateMenu(meetings: meetings, actions: actions, record: record)
                     }
-                    MeetingLiveBanner(session: live, meetings: meetings)
                 } else {
                     Text(numbers: metaLine(record))
                         .font(AppTypography.body)
