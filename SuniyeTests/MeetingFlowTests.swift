@@ -480,7 +480,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.recordOfferedCall()
         let record = coordinator.live?.record
 
-        XCTAssertEqual(offered, .offer(zoom))
+        XCTAssertEqual(offered, .offer(zoom, event: nil))
         XCTAssertNil(coordinator.callCard)
         XCTAssertEqual(cardAnswers, ["offer record"])
         XCTAssertEqual(event("meeting_started")?["source"], .label("offer"))

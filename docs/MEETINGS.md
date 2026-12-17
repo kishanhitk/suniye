@@ -50,7 +50,7 @@ Suniye finds a call from the apps that hold the microphone:
 
 **Settings → Meetings → When a call starts**:
 
-- **Ask** (default): a card asks "Record this Zoom call?". It closes after 20 s. Its ··· menu has **Never Ask for Zoom** and **Meeting Settings…**.
+- **Ask** (default): a card asks "Record this Zoom call?", or "Record Weekly product sync?" when the call belongs to a calendar event. It closes after 20 s. Its ··· menu has **Never Ask for Zoom** and **Meeting Settings…**.
 - **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording.
 - **Do Nothing**: no offer and no automatic start. A meeting that records still follows its call: the call-ended card and the no-sound warning work as with the other choices.
 
@@ -107,7 +107,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 - The ··· menu: **Record Without Joining**, **Join Without Recording**, **Don’t Remind for This Event** and **Meeting Settings…**.
 - During another recording: "Starts in 1 min · Google Meet. This stops the recording of Weekly product sync." with **Stop, Join and Record** and **Keep Recording**. The stopped meeting gets its transcript and summary.
 - **Join and Record** opens the call link and starts the recording at once, before the call connects. A meeting that never starts stops after 15 minutes with no speech.
-- When the call starts while the reminder shows, the call card takes its place.
+- When the event's call starts, the call card for the event takes the place of its reminder.
 
 ### Menu bar
 

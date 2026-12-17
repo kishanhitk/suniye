@@ -3,8 +3,9 @@ import SuniyeAnalytics
 
 /// The card about a call or a recording at the top right of the screen.
 enum MeetingCallCard: Equatable {
-    /// Asks to record the call. It closes by itself after a while.
-    case offer(MeetingCallApp)
+    /// Asks to record the call, and names the calendar event that the
+    /// recording would link to. It closes by itself after a while.
+    case offer(MeetingCallApp, event: MeetingEvent?)
     /// A recording that started by itself. Cancel deletes it until
     /// `cancelEndsAt`.
     case startedAutomatically(MeetingCallApp, cancelEndsAt: Date)
@@ -1118,9 +1119,9 @@ final class MeetingCoordinator {
 
     /// Record on the offer card.
     func recordOfferedCall() async {
-        guard case let .offer(app) = callCard else { return }
+        guard case let .offer(app, event) = callCard else { return }
         answerCallCard(.record)
-        await startForCall(app, source: .offer)
+        await startForCall(app, source: .offer, event: event)
     }
 
     /// Not Now on the offer card.
@@ -1130,7 +1131,7 @@ final class MeetingCoordinator {
     }
 
     func neverAsk(for app: MeetingCallApp) {
-        guard callCard == .offer(app) else { return }
+        guard case let .offer(offered, _) = callCard, offered == app else { return }
         answerCallCard(.never)
         guard !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
         updateSettings { $0.neverAskBundleIDs.append(app.bundleID) }
@@ -1225,7 +1226,7 @@ final class MeetingCoordinator {
             if settings.callStartAction == .recordAutomatically, confirmed {
                 Task { await startAutomatically(app) }
             } else {
-                showCard(.offer(app), for: environment.callCardDurations.offer)
+                offer(app)
             }
         case let .followed(app):
             guard let session = live else { return }
@@ -1241,7 +1242,7 @@ final class MeetingCoordinator {
                 }
             }
         case let .callEnded(app):
-            if callCard == .offer(app) {
+            if case let .offer(offered, _) = callCard, offered == app {
                 answerCallCard(.callEnded)
             }
         case let .recordedCallEnded(app, endedAt, silent):
@@ -1259,6 +1260,17 @@ final class MeetingCoordinator {
         }
     }
 
+    /// The offer names the event that the recording would link to, and takes
+    /// the place of its reminder.
+    private func offer(_ app: MeetingCallApp) {
+        let event = MeetingAgenda.event(for: environment.now(), callApp: app, in: agenda.upcoming)
+        if let event {
+            remindedEvents.insert(event.id)
+            closeCards { $0.isReminder(of: event.id) }
+        }
+        showCard(.offer(app, event: event), for: environment.callCardDurations.offer)
+    }
+
     /// Calls that start in one read start one recording.
     private func startAutomatically(_ app: MeetingCallApp) async {
         guard live == nil, !isStarting else { return }
@@ -1268,9 +1280,9 @@ final class MeetingCoordinator {
         showCard(.startedAutomatically(app, cancelEndsAt: environment.now().addingTimeInterval(window)), for: window)
     }
 
-    private func startForCall(_ app: MeetingCallApp, source: MeetingSource) async {
+    private func startForCall(_ app: MeetingCallApp, source: MeetingSource, event: MeetingEvent? = nil) async {
         do {
-            try await startMeeting(source: source, callApp: app)
+            try await startMeeting(source: source, callApp: app, event: event)
         } catch {
             host?.meetingCouldNotStart(error)
         }

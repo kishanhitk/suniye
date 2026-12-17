@@ -83,8 +83,8 @@ struct MeetingCallCardView: View {
     var body: some View {
         Group {
             switch card {
-            case let .offer(app):
-                offer(app)
+            case let .offer(app, event):
+                offer(app, event: event)
             case let .startedAutomatically(app, cancelEndsAt):
                 started(app, cancelEndsAt: cancelEndsAt)
             case let .callEnded(app, silent, _, stopsAt):
@@ -102,11 +102,15 @@ struct MeetingCallCardView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
     }
 
-    private func offer(_ app: MeetingCallApp) -> some View {
+    /// "Record Weekly product sync?" for a call of a calendar event.
+    private func offer(_ app: MeetingCallApp, event: MeetingEvent?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 AppGlyph()
-                Heading(title: "Record this \(app.callName)?", detail: "\(app.name) is using the microphone.")
+                Heading(
+                    title: event.map { "Record \($0.title)?" } ?? "Record this \(app.callName)?",
+                    detail: "\(app.name) is using the microphone."
+                )
                 Spacer(minLength: 0)
                 Menu {
                     Button("Never Ask for \(app.name)") { meetings.neverAsk(for: app) }
