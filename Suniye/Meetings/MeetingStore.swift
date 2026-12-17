@@ -281,6 +281,7 @@ actor MeetingStore {
                 record.pauses.removeLast()
             }
             if record.endedAt == nil {
+                record.switchMicrophoneSilence(to: nil, at: audioSamples)
                 let audioSeconds = Double(audioSamples) / Double(MeetingAudioFormat.sampleRate)
                 let wallSeconds = MeetingTimeline(pauses: record.pauses).wallSeconds(forAudioSeconds: audioSeconds)
                 record.endedAt = record.startedAt.addingTimeInterval(wallSeconds)
