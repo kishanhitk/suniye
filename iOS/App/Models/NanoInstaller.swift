@@ -380,7 +380,7 @@ final class NanoInstaller {
 extension NanoInstaller.Failure {
     /// The button that runs the installer again.
     var retry: LocalizedStringResource {
-        self == .install ? "Try again" : "Retry download"
+        self == .download ? "Retry download" : "Try again"
     }
 }
 
