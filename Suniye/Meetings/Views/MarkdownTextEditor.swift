@@ -5,7 +5,8 @@ import SwiftUI
 /// Markdown with a live preview: the marks hide, except on the line or the
 /// span that holds the caret. The text goes in and comes back as Markdown.
 /// Each change reports it, and the end of an edit reports it once more when
-/// the edit changed the text. ⌘F opens the find bar.
+/// the edit changed the text. ⌘F opens the find bar. `marks` can show lines
+/// lighter and give a line a button that opens a popover.
 struct MarkdownTextEditor: NSViewRepresentable {
     /// What a change reports: the new text, whether the edit ended, and the
     /// editor's text before the change. The page compares `base` with its own
@@ -18,12 +19,17 @@ struct MarkdownTextEditor: NSViewRepresentable {
     var isEditable = false
     /// Puts the caret in the text when the editor opens.
     var focusesOnOpen = false
+    var marks: MarkdownLineMarks?
     var edited: Edited = { _, _, _ in }
 
     func makeNSView(context: Context) -> Host {
         let model = Model(markdown: markdown, documentID: documentID)
         model.isEditable = isEditable
         return Host(model: model, focusesOnOpen: focusesOnOpen)
+    }
+
+    static func dismantleNSView(_ host: Host, coordinator: ()) {
+        host.lineMarker.detach()
     }
 
     func updateNSView(_ host: Host, context: Context) {
@@ -33,6 +39,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
         host.editorTextView?.isEditable = isEditable
         host.model.documentID = documentID
         host.model.load(markdown)
+        host.lineMarker.marks = marks
     }
 
     /// The text that the editor shows and what the page last gave it.
@@ -67,6 +74,9 @@ struct MarkdownTextEditor: NSViewRepresentable {
             changed = false
         }
 
+        /// The engine's menu for a right click, with the host's items added.
+        @ObservationIgnored var buildMenu: (NSMenu, NSRange) -> NSMenu = { menu, _ in menu }
+
         /// Text from the engine, as the user changed it.
         func typed(_ markdown: String) {
             guard markdown != text else { return }
@@ -93,6 +103,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
     /// show.
     final class Host: NSView {
         let model: Model
+        let lineMarker = MarkdownLineMarker()
         private var focusesOnOpen: Bool
         private let hosting: NSHostingView<EditorView>
         private weak var textView: NSTextView?
@@ -104,6 +115,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
             self.focusesOnOpen = focusesOnOpen
             hosting = NSHostingView(rootView: EditorView(model: model))
             super.init(frame: .zero)
+            model.buildMenu = { [lineMarker] menu, selection in lineMarker.menu(menu, at: selection) }
             hosting.translatesAutoresizingMaskIntoConstraints = false
             addSubview(hosting)
             NSLayoutConstraint.activate([
@@ -153,6 +165,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
             heightObservation = found.textLayoutManager?.observe(\.usageBoundsForTextContainer, options: .initial) { [weak found] _, _ in
                 DispatchQueue.main.async { found?.needsLayout = true }
             }
+            lineMarker.attach(to: found)
             guard let undoManager = found.undoManager else { return }
             for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
                 // Queued behind the engine's own binding update for the text
@@ -189,7 +202,8 @@ struct MarkdownTextEditor: NSViewRepresentable {
                 fontSize: MarkdownTextEditor.bodyFont.pointSize,
                 documentId: model.documentID,
                 isEditable: model.isEditable,
-                isFocused: $model.isFocused
+                isFocused: $model.isFocused,
+                onBuildContextMenu: { menu, selection in model.buildMenu(menu, selection) }
             )
         }
     }

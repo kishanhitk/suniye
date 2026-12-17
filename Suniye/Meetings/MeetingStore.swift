@@ -204,6 +204,19 @@ actor MeetingStore {
         try text.write(to: summaryURL(id), atomically: true, encoding: .utf8)
     }
 
+    /// Nil for a summary that an older build wrote, or that no model wrote.
+    func summarySource(of id: UUID) -> MeetingSummarySource? {
+        guard let data = try? Data(contentsOf: summarySourceURL(id)) else { return nil }
+        return try? decoder.decode(MeetingSummarySource.self, from: data)
+    }
+
+    func saveSummarySource(_ source: MeetingSummarySource, for id: UUID) throws {
+        guard fileManager.fileExists(atPath: folder(for: id).path) else {
+            throw StoreError.unknownMeeting(id)
+        }
+        try encoder.encode(source).write(to: summarySourceURL(id), options: .atomic)
+    }
+
     func diskUsage() -> Int64 {
         guard let files = fileManager.enumerator(at: rootDirectory, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
         var total: Int64 = 0
@@ -330,5 +343,9 @@ actor MeetingStore {
 
     private func summaryURL(_ id: UUID) -> URL {
         folder(for: id).appendingPathComponent("summary.md")
+    }
+
+    private func summarySourceURL(_ id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("summary-source.json")
     }
 }
