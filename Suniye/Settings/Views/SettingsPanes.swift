@@ -53,12 +53,7 @@ struct PermissionsPane: View {
 
                 if SettingsRowID.accessibilityPermission.isAvailable(in: appState) {
                     ControlSettingRow(.accessibilityPermission, in: appState) {
-                        grantButtons(
-                            // A stale grant is fixed in System Settings only.
-                            canAsk: !appState.accessibilityGrantLikelyStale,
-                            grant: { appState.beginAccessibilityOnboarding() },
-                            openSettings: { appState.openAccessibilityPrivacySettings() }
-                        )
+                        accessibilityButtons
                     }
                 }
             }
@@ -72,6 +67,33 @@ struct PermissionsPane: View {
         let missing = [appState.hasMicPermission, appState.hasAccessibilityPermission].filter { !$0 }.count
         let what = missing == 1 ? "this is" : "these are"
         return "\(AppIdentity.current.displayName) cannot dictate until \(what) granted."
+    }
+
+    @ViewBuilder
+    private var accessibilityButtons: some View {
+        let action = appState.accessibilityAction
+        switch action {
+        case .none:
+            EmptyView()
+        case .allow:
+            HStack(spacing: 8) {
+                Button("Open System Settings") { appState.openAccessibilitySettingsForGrant() }
+                Button("Grant") { appState.requestAccessibilityAccess(action, askSurface: .settings) }
+                    .buttonStyle(.borderedProminent)
+            }
+        case .reset, .resetRunning:
+            HStack(spacing: 8) {
+                if action == .reset {
+                    Button("Open System Settings") { appState.openAccessibilitySettingsForGrant() }
+                }
+                Button("Reset access") { appState.requestAccessibilityAccess(action, askSurface: .settings) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!action.isEnabled)
+            }
+        case .manual:
+            Button("Open System Settings") { appState.requestAccessibilityAccess(action, askSurface: .settings) }
+                .buttonStyle(.borderedProminent)
+        }
     }
 
     @ViewBuilder

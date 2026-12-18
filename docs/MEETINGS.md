@@ -155,10 +155,10 @@ After a quit or a crash, the next launch writes no transcript by itself: it does
 - One transcript at a time: when two meetings wait for a transcript, the second one starts after the first one ends, with the transcript model that was set when it was asked for. Until then its page shows "Waiting for another transcript…". A meeting that starts while another transcript is written shows its live lines after that transcript ends. A transcript asked for during a recording (Finish Transcript, Transcribe Again) starts after that recording's transcript.
 - Picking a model that is not on the Mac downloads it. It becomes the transcript model when the download is done.
 - When the transcript model is not on the Mac at the stop, the meeting shows that cause and **Finish Transcript**.
-- The audio goes to the model in pieces of 2 to 12 s, cut at pauses.
+- The audio goes to the model in pieces of 6 to 12 s, cut at pauses. From the moment the call plays on speakers, the "You" pieces are 2 to 12 s, so a reply right after the call's echo is not dropped with it.
 - The audio files go when the transcript is final, or later when you keep them (see [Meeting audio](#meeting-audio)).
 
-Measured on 14 Nov 2026 with one hour of a real meeting: AMI Meeting Corpus IN1016, 60.1 min, 4 people in a room. "You" is one person's headset and "Them" the other three; each headset is silent outside its speaker's annotated speech. The dictation model is Parakeet TDT 0.6B v3.
+Measured on 14 Nov 2026 with one hour of a real meeting: AMI Meeting Corpus IN1016, 60.1 min, 4 people in a room. "You" is one person's headset and "Them" the other three; each headset is silent outside its speaker's annotated speech. The dictation model is Parakeet TDT 0.6B v3. The pieces were 2 to 12 s.
 
 Limits of this measurement: one meeting, in English, with four speakers; each track holds only its own speakers' speech; talk that overlaps in the Them track counts as errors.
 
@@ -173,7 +173,7 @@ Limits of this measurement: one meeting, in English, with four speakers; each tr
 - The longest piece of audio decodes in 2.55 s on Qwen3-ASR and 0.52 s on Apple Speech, so the piece in flight at the key-down ends while you speak.
 - Word error rate: each track against the AMI reference words, lowercase, with no punctuation, no filler words and digits as words. Overlapping talk in the Them track counts as errors.
 
-Measured on an M5 on 8 Dec 2026 (GPU rows: 11 Dec 2026) with the same meeting by `testMeetingPass` in `SuniyeTests/ASRModelComparisonTests.swift`. It writes the tracks to a temporary meeting as the app records them and runs the app's transcript pass (see `evals/README.md`). Its word error rate comes from `evals/asr-compare/score.py`, so compare it only inside this table.
+Measured on an M5 on 8 Dec 2026 (GPU rows: 11 Dec 2026) with the same meeting by `testMeetingPass` in `SuniyeTests/ASRModelComparisonTests.swift`. It writes the tracks to a temporary meeting as the app records them and runs the app's transcript pass (see `evals/README.md`). The pieces were 2 to 12 s. Its word error rate comes from `evals/asr-compare/score.py`, so compare it only inside this table.
 
 | Transcript model | Pass for 60.1 min | Load | Memory the model adds | Word error rate |
 |---|---|---|---|---|

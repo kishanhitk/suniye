@@ -220,20 +220,17 @@ final class AppState {
     private(set) var onboardingRun = OnboardingRun()
     /// User-facing reason the Get Started preflight refused to start (disk space).
     var onboardingDiskSpaceMessage: String?
-    /// The Permiso overlay timed out with no grant — surface a visible hint
-    /// instead of the old silent disappearance.
-    private(set) var accessibilityAssistTimedOut = false
-    /// macOS reset a previously-working Accessibility grant (signing-identity
-    /// change / TCC reset). Suniye is still listed in System Settings, so the
-    /// drag overlay would mislead; the UI shows remove-and-re-add copy instead.
-    private(set) var accessibilityGrantLikelyStale = false
+    private(set) var accessibilityRecovery = AccessibilityRecovery()
 
-    /// A stale entry stays switched on in System Settings while macOS ignores
-    /// it, so toggling it is not reliable. Removing it drops the old code
-    /// requirement; adding it back records the current one.
-    var staleAccessibilityGrantInstruction: String {
-        let name = AppIdentity.current.displayName
-        return "macOS reset this permission after an update. In the Accessibility list, select \(name), remove it with −, then add it back with +."
+    var accessibilityAction: AccessibilityAction {
+        accessibilityRecovery.action(
+            granted: hasAccessibilityPermission,
+            everGranted: generalSettings.lastKnownAccessibilityGranted
+        )
+    }
+
+    var accessibilityRecoveryHint: String? {
+        accessibilityAction.recoveryHint(appName: AppIdentity.current.displayName)
     }
 
     /// A start still waiting on a permission prompt; a key release clears it.
@@ -252,7 +249,7 @@ final class AppState {
 
     @ObservationIgnored private(set) lazy var issueReport = IssueReportForm(
         uploadService: issueReportUploadService,
-        context: { [unowned self] in issueReportContext() },
+        context: { [unowned self] in await issueReportContext() },
         nowProvider: nowProvider,
         fileOpener: fileOpener
     )
@@ -886,12 +883,11 @@ final class AppState {
                 AttentionItem(
                     id: "accessibility-permission-missing",
                     title: "Accessibility permission missing",
-                    detail: accessibilityGrantLikelyStale
-                        ? staleAccessibilityGrantInstruction
-                        : "Grant accessibility access so transcribed text can be inserted.",
+                    detail: accessibilityRecoveryHint
+                        ?? "Grant accessibility access so transcribed text can be inserted.",
                     severity: .warning,
                     recommendedDestination: .settings(.permissions),
-                    fixAction: .requestAccessibilityPermission
+                    fixAction: .requestAccessibilityPermission(accessibilityAction)
                 )
             )
         }
@@ -1010,6 +1006,7 @@ final class AppState {
     /// Same trust read, but macOS shows its "allow Accessibility" dialog when the
     /// process is not trusted.
     private let accessibilityTrustPrompter: () -> Bool
+    private let accessibilityEntryResetter: (String) async -> AccessibilityEntryResetResult
     private let systemGlobeKeyActionProvider: () -> SystemGlobeKeyAction
     /// Injectable free-disk probe for the onboarding download preflight.
     private let availableDiskCapacityProvider: () async -> Int64?
@@ -1124,6 +1121,7 @@ final class AppState {
         accessibilityTrustPrompter: @escaping () -> Bool = {
             AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         },
+        accessibilityEntryResetter: @escaping (String) async -> AccessibilityEntryResetResult = { await AccessibilityEntryReset.run(bundleID: $0) },
         systemGlobeKeyActionProvider: @escaping () -> SystemGlobeKeyAction = SystemGlobeKeyAction.current,
         availableDiskCapacityProvider: (() async -> Int64?)? = nil,
         meetingCoordinator: MeetingCoordinator? = nil,
@@ -1207,6 +1205,7 @@ final class AppState {
         self.micAccessRequester = micAccessRequester
         self.accessibilityTrustProvider = accessibilityTrustProvider
         self.accessibilityTrustPrompter = accessibilityTrustPrompter
+        self.accessibilityEntryResetter = accessibilityEntryResetter
         self.systemGlobeKeyActionProvider = systemGlobeKeyActionProvider
         let modelsRootDirectory = try? modelManager.modelsRootDirectoryURL()
         self.availableDiskCapacityProvider = availableDiskCapacityProvider ?? {
@@ -1297,6 +1296,9 @@ final class AppState {
         }
 
         if startServices {
+            Task {
+                AppLogger.shared.log(.info, "install: \(await AppInstallInfo.read().logDescription)")
+            }
             analytics.start()
             stopMeetingAtSleep()
             emitAppLaunchEvent()
@@ -1697,41 +1699,103 @@ final class AppState {
         case permisoOverlay
     }
 
-    /// The one writer of `hasAccessibilityPermission`. It also records the last
-    /// observed trust, so that a later `false` reads as a stale grant (app
-    /// update, TCC reset) and not as a grant that never happened: the two need
-    /// different recovery text.
+    /// The one writer of `hasAccessibilityPermission`. A grant also records that
+    /// access worked once, which later counts as evidence for an entry that
+    /// macOS ignores, and ends the current try. A running reset keeps its state
+    /// until it completes.
     private func setAccessibilityPermission(_ granted: Bool, source: AccessibilityGrantSource = .trustCheck) {
         let wasGranted = hasAccessibilityPermission
         hasAccessibilityPermission = granted
         if source == .trustCheck, !wasGranted, granted {
             analytics.track(.permissionTransition(kind: .accessibility, granted: true))
         }
-        if granted {
-            accessibilityGrantLikelyStale = false
-            accessibilityAssistTimedOut = false
-            updateGeneralSettings { $0.lastKnownAccessibilityGranted = true }
-        } else {
-            accessibilityGrantLikelyStale = generalSettings.lastKnownAccessibilityGranted
+        guard granted else {
+            return
+        }
+        accessibilityRecovery.recordGrant()
+        updateGeneralSettings { $0.lastKnownAccessibilityGranted = true }
+    }
+
+    /// Runs the Accessibility action a surface showed. A press on an action that
+    /// is no longer current does nothing: activation can change the action
+    /// between the render and the click.
+    func requestAccessibilityAccess(_ shown: AccessibilityAction, askSurface: PermissionAskSurface) {
+        guard shown == accessibilityAction else {
+            return
+        }
+        switch shown {
+        case .allow:
+            accessibilityRecovery.startTry(from: .allow)
+            askForAccessibility(askSurface: askSurface)
+        case .reset:
+            Task {
+                await resetAccessibilityAndAskAgain(askSurface: askSurface)
+            }
+        case .manual:
+            openAccessibilitySettingsForGrant()
+        case .none, .resetRunning:
+            break
         }
     }
 
-    /// Entry point for the Accessibility "Enable" / "Request Access" buttons.
-    /// When the drag helper is enabled, presents the Permiso overlay and auto-advances
-    /// once the user drags Suniye into the Accessibility list; otherwise falls back to the
-    /// plain System Settings deep-link.
-    func beginAccessibilityOnboarding(askSurface: PermissionAskSurface = .onboarding) {
-        accessibilityAssistTimedOut = false
+    /// Opens the Accessibility pane from a permission surface. From the first-use
+    /// ask it starts a try; during recovery it keeps the recovery on screen.
+    func openAccessibilitySettingsForGrant() {
+        accessibilityRecovery.startTry(from: accessibilityAction)
+        openAccessibilityPrivacySettings()
+    }
 
-        // Stale TCC entry (post-update): Suniye is already in the Accessibility
-        // list, just untrusted. The drag overlay's "drag Suniye into the list"
-        // instruction would mislead; deep-link with remove-and-re-add copy instead.
-        if generalSettings.lastKnownAccessibilityGranted, !hasAccessibilityPermission {
-            accessibilityGrantLikelyStale = true
+    /// Reads trust before anything else, so a grant made in System Settings is
+    /// seen before the try is judged. A try that is still waiting has failed when
+    /// the user comes back with access still off.
+    func applicationDidBecomeActive() {
+        refreshAccessibilityPermission()
+        if !hasAccessibilityPermission, accessibilityRecovery.failTry() {
+            AppLogger.shared.log(.info, "accessibility try failed: app active again without access")
+            accessibilityOnboarding.dismiss()
+        }
+    }
+
+    /// Removes this app's Accessibility entry, which can hold the code
+    /// requirement of an older build, and asks again. It runs only while access
+    /// is off.
+    private func resetAccessibilityAndAskAgain(askSurface: PermissionAskSurface) async {
+        guard accessibilityAction == .reset else {
+            return
+        }
+        if accessibilityTrustProvider() {
+            setAccessibilityPermission(true)
+            return
+        }
+        guard let bundleID = Bundle.main.bundleIdentifier, !bundleID.isEmpty else {
+            AppLogger.shared.log(.error, "accessibility reset skipped: no bundle identifier")
+            accessibilityRecovery.skipReset()
             openAccessibilityPrivacySettings()
             return
         }
 
+        accessibilityRecovery.beginReset()
+        let result = await accessibilityEntryResetter(bundleID)
+        AppLogger.shared.log(
+            result.succeeded ? .info : .error,
+            "accessibility reset: id=\(bundleID) status=\(result.status.map(String.init) ?? "not started") output=\(result.output)"
+        )
+        accessibilityRecovery.finishReset(succeeded: result.succeeded)
+        refreshAccessibilityPermission()
+        guard !hasAccessibilityPermission else {
+            return
+        }
+
+        if result.succeeded {
+            askForAccessibility(askSurface: askSurface)
+        } else {
+            openAccessibilityPrivacySettings()
+        }
+    }
+
+    /// Presents the drag helper, which auto-advances once the user drags the app
+    /// into the Accessibility list, or opens the pane when the helper is off.
+    private func askForAccessibility(askSurface: PermissionAskSurface) {
         guard accessibilityDragHelperEnabled else {
             openAccessibilityPrivacySettings()
             return
@@ -1758,7 +1822,9 @@ final class AppState {
                 case .dismissed:
                     self.analytics.track(.permissionRequest(kind: .accessibility, surface: askSurface, outcome: .overlayDismissed))
                 case .timedOut:
-                    self.accessibilityAssistTimedOut = true
+                    if self.accessibilityRecovery.failTry() {
+                        AppLogger.shared.log(.info, "accessibility try failed: helper timed out")
+                    }
                     self.analytics.track(.permissionRequest(kind: .accessibility, surface: askSurface, outcome: .overlayTimeout))
                 }
             }
@@ -1781,8 +1847,8 @@ final class AppState {
         switch action {
         case .requestMicrophonePermission:
             requestMicrophonePermission(askSurface: .dashboard)
-        case .requestAccessibilityPermission:
-            beginAccessibilityOnboarding(askSurface: .dashboard)
+        case .requestAccessibilityPermission(let shown):
+            requestAccessibilityAccess(shown, askSurface: .dashboard)
         }
     }
 
@@ -4289,7 +4355,8 @@ final class AppState {
         localLLMModelManager.catalog.first { $0.id == modelID } ?? LocalLLMModelCatalog.entry(for: modelID)
     }
 
-    private func issueReportContext() -> IssueReportContext {
+    private func issueReportContext() async -> IssueReportContext {
+        let install = await AppInstallInfo.read()
         let version = AppVersion.fromBundle()
         return IssueReportContext(
             app: .init(
@@ -4320,7 +4387,8 @@ final class AppState {
                 hideFloatingIndicatorWhenIdle: hideFloatingIndicatorWhenIdle,
                 llmEnabled: llmEnabled,
                 llmHasAPIKey: hasLLMAPIKey
-            )
+            ),
+            install: install
         )
     }
 

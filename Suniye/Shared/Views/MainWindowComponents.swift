@@ -536,6 +536,7 @@ struct InlineStatusBanner: View {
     var action: (() -> Void)?
     /// False draws the trailing button bordered instead of filled.
     var actionIsProminent = true
+    var actionIsEnabled = true
     /// A bordered button before the trailing one, for a second choice.
     var secondaryActionTitle: String?
     var secondaryAction: (() -> Void)?
@@ -588,15 +589,17 @@ struct InlineStatusBanner: View {
                         .controlSize(.small)
                 }
                 if let actionTitle, let action {
-                    if actionIsProminent {
-                        Button(actionTitle, action: action)
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                    } else {
-                        Button(actionTitle, action: action)
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                    Group {
+                        if actionIsProminent {
+                            Button(actionTitle, action: action)
+                                .buttonStyle(.borderedProminent)
+                        } else {
+                            Button(actionTitle, action: action)
+                                .buttonStyle(.bordered)
+                        }
                     }
+                    .controlSize(.small)
+                    .disabled(!actionIsEnabled)
                 }
             }
 
@@ -629,10 +632,11 @@ struct AttentionTile: View {
             tint: item.severity == .error ? .red : .orange,
             title: item.title,
             detail: item.detail,
-            actionTitle: item.fixAction?.title,
+            actionTitle: item.fixTitle,
             action: item.fixAction.map { fixAction in
                 { onFixAction(fixAction) }
             },
+            actionIsEnabled: item.fixAction?.isEnabled ?? true,
             onTap: action
         )
     }
