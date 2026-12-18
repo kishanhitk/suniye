@@ -1,16 +1,16 @@
 import Foundation
 
-/// Where a settings row lives.
+/// Where a settings row lives: a Settings pane, or a page of the main window.
 enum SettingsPlace: Equatable {
     case pane(SettingsPane)
-    case magicFormat
+    case section(MainWindowSection)
 
     var title: String {
         switch self {
         case let .pane(pane):
             return pane.title
-        case .magicFormat:
-            return MainWindowSection.style.title
+        case let .section(section):
+            return section.title
         }
     }
 
@@ -18,8 +18,8 @@ enum SettingsPlace: Equatable {
         switch self {
         case let .pane(pane):
             return pane.icon
-        case .magicFormat:
-            return MainWindowSection.style.icon
+        case let .section(section):
+            return section.icon
         }
     }
 }
@@ -212,7 +212,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .keepAlive:
             return "Shorter frees memory sooner; the next dictation then waits for the model to load again."
         case .vocabulary:
-            return "Words the formatter is told to spell your way."
+            return "Cohere models and Magic Format spell these words your way."
         case .commandLineAccess:
             return "Lets coding agents and scripts read your meetings, transcripts, history and prompts, and change settings. An agent sends what it reads to its own service."
         case .inputDevice, .soundFeedback, .pressEnterAfterPasting, .hideFromClipboardHistory,
@@ -355,9 +355,10 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .theme, .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .commandLineAccess, .version,
              .updateChannel, .checkAutomatically, .reportAProblem:
             return .pane(.general)
-        case .magicFormat, .magicFormatEngine, .keepAlive, .baseInstructions, .appSpecificWritingStyle,
-             .vocabulary, .keepLearning:
-            return .magicFormat
+        case .magicFormat, .magicFormatEngine, .keepAlive, .baseInstructions, .appSpecificWritingStyle:
+            return .section(.style)
+        case .vocabulary, .keepLearning:
+            return .section(.vocabulary)
         }
     }
 }

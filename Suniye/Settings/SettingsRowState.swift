@@ -14,7 +14,7 @@ extension SettingsRowID {
             return !appState.isSelectedModelCurrent
         case .revealModelInFinder:
             return appState.asrModelSecondaryActionsEnabled(for: appState.currentASRModelEntry.id)
-        case .magicFormatEngine, .baseInstructions, .appSpecificWritingStyle, .vocabulary, .keepLearning:
+        case .magicFormatEngine, .baseInstructions, .appSpecificWritingStyle:
             return appState.llmEnabled
         case .keepAlive:
             return appState.llmEnabled && appState.usesLocalGemmaMagicFormatSettings
@@ -30,7 +30,7 @@ extension SettingsRowID {
     /// its switch.
     @MainActor
     func isSearchable(in appState: AppState) -> Bool {
-        isAvailable(in: appState) || (place == .magicFormat && !appState.llmEnabled)
+        isAvailable(in: appState) || (place == .section(.style) && !appState.llmEnabled)
     }
 
     /// The row a search result opens: the row itself, or the Magic Format

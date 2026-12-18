@@ -26,7 +26,7 @@
 |---|---|
 | `suniye status` | Version, setup, permissions, dictation model, Magic Format engine, whether an API key is set (never the key), meeting recording state, access |
 | `suniye version` | Versions of the tool, the app and the protocol |
-| `suniye open [page]` | Opens `dashboard`, `meetings`, `style`, `settings` or `settings/<pane>` |
+| `suniye open [page]` | Opens `dashboard`, `meetings`, `vocabulary`, `style`, `settings` or `settings/<pane>` |
 | `suniye meetings list [--since 7d] [--limit N] [--all]` | Meetings, newest first |
 | `suniye meetings show <id> [--part summary\|notes\|transcript\|all] [--from 10:00] [--to 25:00]` | The text that the meeting page shows; `all` is the Markdown export. `--from` and `--to` need `--part transcript`; times are on the page's clock |
 | `suniye meetings search <text>` | Meetings whose title, summary, notes or transcript has the text |
