@@ -59,6 +59,7 @@ struct IssueReportPayload: Codable, Equatable, Sendable {
     let permissions: PermissionMetadata
     let model: ModelMetadata
     let settings: SettingsMetadata
+    let install: AppInstallInfo
 
     struct AppMetadata: Codable, Equatable, Sendable {
         let version: String

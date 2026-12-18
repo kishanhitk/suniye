@@ -74,7 +74,7 @@ final class UpdateFlowTests: XCTestCase {
 /// Report a Problem: what leaves the Mac, and what is taken out first.
 @MainActor
 final class IssueReportFlowTests: XCTestCase {
-    func testAReportIsSentWithTheSecretsTakenOut() async throws {
+    func testAReportIsSentWithTheSecretsTakenOutAndSaysWhereTheAppRuns() async throws {
         let app = try FlowApp(self)
         await app.launch()
         app.stubEngine.transcribeResult = .failure(FakeError(
@@ -106,6 +106,17 @@ final class IssueReportFlowTests: XCTestCase {
         XCTAssertFalse(payload.contains("sk-secretsecretsecret"))
         XCTAssertFalse(payload.contains(NSHomeDirectory()))
 
+        let install = try JSONDecoder().decode(IssueReportPayload.self, from: Data(payload.utf8)).install
+        let runningBundle = Bundle.main.bundleURL.standardizedFileURL.path
+        XCTAssertTrue(runningBundle.hasPrefix(NSHomeDirectory() + "/"), "the test host is built under the home folder")
+        XCTAssertEqual(install.bundlePath, "~" + runningBundle.dropFirst(NSHomeDirectory().count))
+        XCTAssertFalse(install.translocated)
+        XCTAssertFalse(install.readOnlyVolume)
+        XCTAssertFalse(install.otherCopies.contains(install.bundlePath), "the running copy is not listed as another copy")
+        await waitUntil {
+            ((try? String(contentsOf: logFile, encoding: .utf8)) ?? "").contains("install: path=\(install.bundlePath) ")
+        }
+
         let archive = app.root.appendingPathComponent("uploaded.zip")
         let extracted = app.root.appendingPathComponent("extracted", isDirectory: true)
         try Self.part("diagnostics", of: request.body, boundary: boundary).write(to: archive)
@@ -119,6 +130,15 @@ final class IssueReportFlowTests: XCTestCase {
         XCTAssertTrue(uploadedLog.contains("transcription failed: api_key=[REDACTED]"))
         XCTAssertFalse(uploadedLog.contains("sk-secretsecretsecret"))
         XCTAssertFalse(uploadedLog.contains(NSHomeDirectory()))
+
+        let manifest = try JSONSerialization.jsonObject(
+            with: Data(contentsOf: extracted.appendingPathComponent("manifest.json"))
+        ) as? [String: Any]
+        let manifestInstall = try XCTUnwrap((manifest?["payload"] as? [String: Any])?["install"] as? [String: Any])
+        XCTAssertEqual(manifestInstall["bundlePath"] as? String, install.bundlePath)
+        XCTAssertNotNil(manifestInstall["signatureValid"] as? Bool)
+        XCTAssertNotNil(manifestInstall["quarantined"] as? Bool)
+        XCTAssertNotNil(manifestInstall["otherCopies"] as? [String])
     }
 
     /// The bytes of one form field of a multipart body.

@@ -9,6 +9,7 @@ struct IssueReportContext {
     let permissions: IssueReportPayload.PermissionMetadata
     let model: IssueReportPayload.ModelMetadata
     let settings: IssueReportPayload.SettingsMetadata
+    let install: AppInstallInfo
 }
 
 /// The "Report a Problem" form: what the user typed, its checks, and sending it.
@@ -31,13 +32,13 @@ final class IssueReportForm {
 
     @ObservationIgnored private let uploadService: IssueReportUploadService
     @ObservationIgnored private let diagnosticBundleService = DiagnosticBundleService()
-    @ObservationIgnored private let context: @MainActor () -> IssueReportContext
+    @ObservationIgnored private let context: @MainActor () async -> IssueReportContext
     @ObservationIgnored private let nowProvider: () -> Date
     @ObservationIgnored private let fileOpener: (URL) -> Bool
 
     init(
         uploadService: IssueReportUploadService,
-        context: @escaping @MainActor () -> IssueReportContext,
+        context: @escaping @MainActor () async -> IssueReportContext,
         nowProvider: @escaping () -> Date,
         fileOpener: @escaping (URL) -> Bool
     ) {
@@ -122,12 +123,12 @@ final class IssueReportForm {
             return
         }
 
-        let payload = makePayload(includeDiagnostics: includesDiagnostics)
+        diagnosticsMessage = nil
+        status = includesDiagnostics ? .preparing : .sending
+        let payload = await makePayload(includeDiagnostics: includesDiagnostics)
         var diagnosticsURL: URL?
         do {
-            diagnosticsMessage = nil
             if includesDiagnostics {
-                status = .preparing
                 diagnosticsURL = try await makeDiagnosticBundle(payload: payload)
             }
             status = .sending
@@ -148,7 +149,7 @@ final class IssueReportForm {
         do {
             status = .preparing
             diagnosticsMessage = nil
-            let payload = makePayload(
+            let payload = await makePayload(
                 titleIfEmpty: "Diagnostic preview",
                 descriptionIfEmpty: "Diagnostic preview for manual support.",
                 includeDiagnostics: true
@@ -171,7 +172,7 @@ final class IssueReportForm {
         do {
             status = .preparing
             diagnosticsMessage = nil
-            let payload = makePayload(
+            let payload = await makePayload(
                 titleIfEmpty: "Diagnostic export",
                 descriptionIfEmpty: "Diagnostic export for manual support.",
                 includeDiagnostics: true
@@ -215,8 +216,8 @@ final class IssueReportForm {
         titleIfEmpty: String? = nil,
         descriptionIfEmpty: String? = nil,
         includeDiagnostics: Bool
-    ) -> IssueReportPayload {
-        let context = context()
+    ) async -> IssueReportPayload {
+        let context = await context()
         let email = trimmedContactEmail
         return IssueReportPayload(
             schemaVersion: 1,
@@ -230,7 +231,8 @@ final class IssueReportForm {
             state: context.state,
             permissions: context.permissions,
             model: context.model,
-            settings: context.settings
+            settings: context.settings,
+            install: context.install
         )
     }
 
