@@ -193,7 +193,8 @@ enum CoreAudioDeviceCatalog {
             outputTransport: outputID.map(transport(for:)) ?? .other,
             nominalInputSampleRate: max(8_000, Int(nominalSampleRate(for: resolvedInputID).rounded())),
             inputChannelCount: inputChannelCount(for: resolvedInputID),
-            standIn: resolution.standIn
+            standIn: resolution.standIn,
+            inputIsSystemDefault: resolution.device.isDefault
         )
         return CoreAudioRouteResolution(inputDeviceID: resolvedInputID, route: route)
     }

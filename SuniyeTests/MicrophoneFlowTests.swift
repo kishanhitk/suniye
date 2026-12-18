@@ -20,6 +20,21 @@ final class MicrophoneFlowTests: XCTestCase {
         XCTAssertEqual(hardware.startedBackends, [.voiceProcessingEngine])
     }
 
+    func testEchoCancellationWithAMicrophoneThatIsNotTheDefaultRecordsWithoutIt() async throws {
+        let hardware = FakeMicrophoneHardware()
+        hardware.microphoneIsDefault = false
+        let app = try await launch(echoCancellation: true, on: hardware)
+        app.stubEngine.transcribeResult = .success("Lunch is at noon.")
+
+        XCTAssertEqual(app.appState.microphone.audioRouteWarningText, "Echo cancellation is unavailable for the current audio route.")
+        await app.pressShortcut()
+        await waitUntil { hardware.deliveredBlockCount >= 10 }
+        await app.releaseShortcut()
+
+        XCTAssertEqual(app.focusedApp.text, "Lunch is at noon.")
+        XCTAssertEqual(hardware.startedBackends, [.inputOnlyHAL])
+    }
+
     func testAMicrophoneRateChangeBeforeTheFirstFrameRecordsAtTheNewRate() async throws {
         let hardware = FakeMicrophoneHardware()
         hardware.silentBackends = [.inputOnlyHAL]

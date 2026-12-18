@@ -186,7 +186,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .accessibilityPermission:
             return "Required to paste transcribed text into other apps."
         case .echoCancellation:
-            return "Uses Apple's Voice Processing when the current input and output route supports it. It is bypassed for Bluetooth routes."
+            return "Uses Apple's Voice Processing when the current input and output route supports it. It is bypassed for Bluetooth routes and for a microphone that is not the system default."
         case .holdToDictate:
             return "Hold the shortcut and speak. To dictate hands-free, double-tap it, then press it again to finish. Esc cancels until you type or click in another app."
         case .pasteLastTranscript:

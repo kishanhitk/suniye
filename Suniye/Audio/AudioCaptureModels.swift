@@ -8,6 +8,8 @@ enum AudioCaptureBackend: String, Codable, Equatable, Sendable {
 
 enum AudioCaptureFallbackReason: String, Codable, Equatable, Sendable {
     case bluetoothRoute = "bluetooth_route"
+    /// Voice processing records from the system default input only.
+    case notDefaultInput = "not_default_input"
     case backendStartFailed = "backend_start_failed"
 }
 
@@ -102,6 +104,7 @@ struct AudioDeviceRoute: Equatable, Sendable {
     let nominalInputSampleRate: Int
     let inputChannelCount: Int
     let standIn: AudioInputStandIn?
+    let inputIsSystemDefault: Bool
 }
 
 struct AudioCapturePlan: Equatable, Sendable {
@@ -134,14 +137,14 @@ enum AudioCapturePolicy {
         for route: AudioDeviceRoute,
         echoCancellationEnabled: Bool
     ) -> AudioCapturePlan {
-        let supportsEchoCancellation = !route.inputTransport.isBluetooth && !route.outputTransport.isBluetooth
-        let effectiveEchoCancellation = echoCancellationEnabled && supportsEchoCancellation
+        let bypass = echoCancellationEnabled ? echoCancellationBypass(for: route) : nil
+        let effectiveEchoCancellation = echoCancellationEnabled && bypass == nil
         return AudioCapturePlan(
             deviceRoute: route,
             requestedEchoCancellation: echoCancellationEnabled,
             effectiveEchoCancellation: effectiveEchoCancellation,
             backend: effectiveEchoCancellation ? .voiceProcessingEngine : .inputOnlyHAL,
-            fallbackReason: echoCancellationEnabled && !supportsEchoCancellation ? .bluetoothRoute : nil
+            fallbackReason: bypass
         )
     }
 
@@ -157,6 +160,14 @@ enum AudioCapturePolicy {
             backend: .standardEngine,
             fallbackReason: reason
         )
+    }
+
+    /// Why voice processing cannot run on this route, or nil when it can.
+    private static func echoCancellationBypass(for route: AudioDeviceRoute) -> AudioCaptureFallbackReason? {
+        if route.inputTransport.isBluetooth || route.outputTransport.isBluetooth {
+            return .bluetoothRoute
+        }
+        return route.inputIsSystemDefault ? nil : .notDefaultInput
     }
 }
 

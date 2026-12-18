@@ -72,6 +72,7 @@ If this happened right after the update to the first Developer ID release, grant
 - With **System Default**, Suniye does not record from a Bluetooth default input. It uses the built-in microphone, else another wired microphone, and uses Bluetooth only when nothing else can record. **Settings > Microphone** names the microphone in use.
 - To dictate into the headset on purpose, choose it in **Settings > Microphone**. Suniye then shows the call-quality warning and offers a local microphone.
 - Echo Cancellation uses Apple's Voice Processing only when both the input and output route support it. Suniye bypasses it for Bluetooth routes.
+- Voice Processing records only from the system default input. With another microphone, or when Voice Processing cannot start, Suniye records without Echo Cancellation.
 
 ## Saved microphone is not connected
 - Suniye keeps the saved microphone and records from the **System Default** choice until it is connected again. **Settings > Microphone** names the microphone that stands in.

@@ -17,6 +17,8 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
     @Locked var onChange: ((AudioDeviceChangeReason) -> Void)?
     /// The microphone's sample rate now. A unit records at the rate it read when it started.
     @Locked var sampleRate = 48_000
+    /// Whether the microphone is the system default input.
+    @Locked var microphoneIsDefault = true
     /// Backends whose audio unit fails to start, with this Core Audio status.
     @Locked var failingBackends: [AudioCaptureBackend: OSStatus] = [:]
     /// Backends whose audio unit starts but never calls back with audio.
@@ -45,7 +47,7 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
     // MARK: AudioCaptureHardwareCatalogProtocol
 
     func availableInputDevices() -> [AudioInputDevice] {
-        [AudioInputDevice(id: Self.microphoneID, name: "MacBook Pro Microphone", isDefault: true, transport: .builtIn)]
+        [AudioInputDevice(id: Self.microphoneID, name: "MacBook Pro Microphone", isDefault: microphoneIsDefault, transport: .builtIn)]
     }
 
     func resolveDeviceRoute(preferredInputDeviceID: String?) throws -> CoreAudioRouteResolution {
@@ -59,7 +61,8 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
                 outputTransport: .builtIn,
                 nominalInputSampleRate: sampleRate,
                 inputChannelCount: 1,
-                standIn: nil
+                standIn: nil,
+                inputIsSystemDefault: microphoneIsDefault
             )
         )
     }
