@@ -58,7 +58,9 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
         var route: AudioRouteSnapshot
         var samples: [Float] = []
         var interruption: AudioCaptureInterruption?
-        var engineRestartCount = 0
+        var restartCount = 0
+        /// Off while `startCapture` runs: its result carries the route.
+        var reportsRouteChanges = false
         var lastLoudnessEmissionTime: CFTimeInterval = 0
         var loudnessSum: Double = 0
         var loudnessSquares: Double = 0
@@ -79,7 +81,7 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
     private let driverFactory: AudioCaptureDriverFactoryProtocol
     private let maximumDurationSeconds: Double = 10 * 60
     private let firstFrameDeadline = DispatchTimeInterval.milliseconds(1_500)
-    private let maximumEngineRestarts = 2
+    private let maximumRestarts = 2
 
     private var activeCapture: ActiveCapture?
 
@@ -139,6 +141,7 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
                     let active = ActiveCapture(id: sessionID, stream: stream)
                     self.activeCapture = active
                     try stream.start()
+                    active.reportsRouteChanges = true
 
                     self.deviceMonitor.watch(
                         deviceID: self.hardwareCatalog.deviceID(forUID: active.route.effectiveInputDeviceID)
@@ -263,43 +266,66 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
         }
     }
 
-    /// Handles an `AVAudioEngineConfigurationChange` reported by an active engine driver.
-    ///
-    /// The engine emits a benign configuration change immediately after `start()` (e.g. just after the
-    /// standardEngine fallback re-acquires the input device). Treating that as fatal is what surfaced
-    /// "Microphone changed. Try again." with no audio (KIS-141). We only interrupt when the input
-    /// device actually changed; otherwise we restart the engine in place (up to `maximumEngineRestarts`
-    /// times) so capture continues, because the engine stops itself on a configuration change. Beyond
-    /// that cap we surface the interruption.
-    private func handleEngineConfigurationChange(_ active: ActiveCapture) {
-        guard activeCapture === active, active.interruption == nil else { return }
+    /// An engine backend reads the microphone through AVAudioEngine, which
+    /// posts its own configuration change when the rate or channel count
+    /// changes. Voice processing changes the microphone's channel layout each
+    /// time it turns on or off, so the notification alone means nothing. The
+    /// input-only unit records at the microphone's rate: it restarts when that
+    /// rate changes.
+    private func handleFormatChange(_ active: ActiveCapture) {
+        guard active.route.backend == .inputOnlyHAL else {
+            AppLogger.shared.log(.info, "audio input format notice ignored session=\(active.id.uuidString) \(active.route.privacySafeLogValue)")
+            return
+        }
+        if let microphone = try? hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: active.route.effectiveInputDeviceID).route,
+           microphone.effectiveInputDeviceID == active.route.effectiveInputDeviceID,
+           microphone.nominalInputSampleRate == active.route.inputSampleRate {
+            return
+        }
+        restartInPlace(active, because: .formatChanged)
+    }
 
+    /// Starts the backend again on the same samples, at most `maximumRestarts`
+    /// times in one dictation. One dictation holds one sample rate, so a
+    /// backend that comes back at another rate after audio arrived stops it.
+    private func restartInPlace(_ active: ActiveCapture, because cause: AudioCaptureInterruption) {
+        guard activeCapture === active, active.interruption == nil else { return }
         if let interruption = lostInputInterruption(for: active, devices: hardwareCatalog.availableInputDevices()) {
             interruptActiveCapture(interruption)
             return
         }
-
-        guard active.engineRestartCount < maximumEngineRestarts else {
-            AppLogger.shared.log(
-                .error,
-                "audio engine restart cap reached; giving up session=\(active.id.uuidString) attempts=\(active.engineRestartCount) \(active.route.privacySafeLogValue)"
-            )
-            interruptActiveCapture(.engineConfigurationChanged)
+        guard active.pendingStop == nil else {
+            interruptActiveCapture(cause)
             return
         }
-        active.engineRestartCount += 1
+        guard active.restartCount < maximumRestarts else {
+            AppLogger.shared.log(
+                .error,
+                "audio capture restart cap reached session=\(active.id.uuidString) cause=\(cause.rawValue) attempts=\(active.restartCount) \(active.route.privacySafeLogValue)"
+            )
+            interruptActiveCapture(cause)
+            return
+        }
+        active.restartCount += 1
+        let sampleRate = active.route.inputSampleRate
         do {
             try active.stream.restart()
-            AppLogger.shared.log(
-                .warning,
-                "audio engine reconfigured; restarted in place session=\(active.id.uuidString) attempt=\(active.engineRestartCount) \(active.route.privacySafeLogValue)"
-            )
         } catch {
             AppLogger.shared.log(
                 .error,
-                "audio engine restart failed session=\(active.id.uuidString) attempt=\(active.engineRestartCount) error=\(error.localizedDescription) \(active.route.privacySafeLogValue)"
+                "audio capture restart failed session=\(active.id.uuidString) cause=\(cause.rawValue) attempt=\(active.restartCount) error=\(error.localizedDescription) \(active.route.privacySafeLogValue)"
             )
-            interruptActiveCapture(.engineConfigurationChanged)
+            interruptActiveCapture(
+                lostInputInterruption(for: active, devices: hardwareCatalog.availableInputDevices()) ?? cause
+            )
+            return
+        }
+        AppLogger.shared.log(
+            .warning,
+            "audio capture restarted in place session=\(active.id.uuidString) cause=\(cause.rawValue) attempt=\(active.restartCount) \(active.route.privacySafeLogValue)"
+        )
+        if !active.samples.isEmpty, active.route.inputSampleRate != sampleRate {
+            interruptActiveCapture(.formatChanged)
         }
     }
 
@@ -358,13 +384,16 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
         let interruption: AudioCaptureInterruption?
         switch reason {
         case .defaultInput:
-            interruption = nil
+            let defaultInputID = devices.first(where: \.isDefault)?.id
+            interruption = active.route.backend == .voiceProcessingEngine
+                && defaultInputID != active.route.effectiveInputDeviceID ? .deviceChanged : nil
         case .defaultOutput:
             interruption = active.route.backend == .voiceProcessingEngine ? .deviceChanged : nil
         case .devices, .selectedDeviceAlive:
             interruption = lostInputInterruption(for: active, devices: devices)
         case .selectedDeviceFormat:
-            interruption = .formatChanged
+            handleFormatChange(active)
+            interruption = nil
         case .selectedDeviceChanged:
             interruption = .deviceChanged
         case .serviceRestarted:
@@ -388,7 +417,9 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
 
     /// A dictation keeps the microphone it started with, even when the default
     /// input changes or a better one connects; the next dictation picks again.
-    /// It stops only when its own microphone can no longer record.
+    /// It stops only when its own microphone can no longer record. Voice
+    /// processing records from the default input, so it stops on that change
+    /// instead.
     private func lostInputInterruption(
         for active: ActiveCapture,
         devices: [AudioInputDevice]
@@ -410,7 +441,7 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
         active.interruption = reason
         active.stream.stop()
         active.stream.drain()
-        AppLogger.shared.log(.warning, "audio capture interrupted session=\(active.id.uuidString) reason=\(reason.rawValue) \(active.route.privacySafeLogValue)")
+        AppLogger.shared.log(.warning, "audio capture interrupted session=\(active.id.uuidString) reason=\(reason.rawValue) frames=\(active.samples.count) \(active.route.privacySafeLogValue)")
         onEvent?(.interrupted(sessionID: active.id, reason: reason))
     }
 
@@ -501,20 +532,16 @@ extension AudioCaptureService: MicrophoneStreamDelegate {
         guard let active = activeCapture(for: stream) else { return }
         active.route = plan.snapshot(format: format)
         guard let cause else { return }
-        let reason: Error
-        switch cause {
-        case let .startFailed(error):
-            reason = error
-        case .noFirstFrame:
-            reason = AudioCaptureServiceError.operationFailed("No first audio buffer", kAudio_ParamError)
+        if active.reportsRouteChanges {
+            onEvent?(.routeChanged(sessionID: active.id, route: active.route))
         }
-        onEvent?(.routeChanged(sessionID: active.id, route: active.route))
-        AppLogger.shared.log(.warning, "audio backend fallback session=\(active.id.uuidString) reason=\(reason.localizedDescription) \(active.route.privacySafeLogValue)")
+        AppLogger.shared.log(.warning, "audio backend fallback session=\(active.id.uuidString) reason=\(cause.error.localizedDescription) \(active.route.privacySafeLogValue)")
     }
 
+    /// The engine stopped itself on a configuration change.
     func microphoneStreamConfigurationChanged(_ stream: MicrophoneStream) {
         guard let active = activeCapture(for: stream) else { return }
-        handleEngineConfigurationChange(active)
+        restartInPlace(active, because: .engineConfigurationChanged)
     }
 
     func microphoneStream(_ stream: MicrophoneStream, deliveredNoAudio standardEngineError: Error?) {

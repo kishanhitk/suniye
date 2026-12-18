@@ -61,6 +61,11 @@ private final class EngineCaptureDriver: AudioCaptureDriver {
     private var configurationObserver: NSObjectProtocol?
     private var tapInstalled = false
 
+    /// With voice processing, the input node and the output node share one
+    /// unit whose current device is the output device: writing the microphone
+    /// there fails `engine.start()` with -10875. That unit records from the
+    /// system default input, which `AudioCapturePolicy` requires the
+    /// microphone to be.
     init(
         inputDeviceID: AudioObjectID,
         ring: OpaquePointer,
@@ -85,7 +90,9 @@ private final class EngineCaptureDriver: AudioCaptureDriver {
                     )
             }
 
-            try Self.select(inputDeviceID: inputDeviceID, on: inputNode)
+            if !voiceProcessing {
+                try Self.select(inputDeviceID: inputDeviceID, on: inputNode)
+            }
             let nativeFormat = inputNode.outputFormat(forBus: 0)
             guard nativeFormat.sampleRate > 0, nativeFormat.channelCount > 0 else {
                 throw AudioCaptureServiceError.invalidInputFormat
@@ -128,11 +135,14 @@ private final class EngineCaptureDriver: AudioCaptureDriver {
                 sampleRate: max(8_000, Int(tapFormat.sampleRate.rounded())),
                 channelCount: 1
             )
+            // A change that leaves the engine running needs nothing: a started
+            // engine posts one such change and keeps recording.
             configurationObserver = NotificationCenter.default.addObserver(
                 forName: .AVAudioEngineConfigurationChange,
                 object: engine,
                 queue: nil
-            ) { _ in
+            ) { [weak engine] _ in
+                guard let engine, !engine.isRunning else { return }
                 onConfigurationChange()
             }
         } catch {

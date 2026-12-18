@@ -326,6 +326,7 @@
 		CE5E3884EFB3318DC3202F76 /* RemoteDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC3C8722A3FA01609B10407 /* RemoteDictation.swift */; };
 		CE872291114393F1D42A2030 /* FloatingIndicatorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B294F02CFAE25968B624AF /* FloatingIndicatorState.swift */; };
 		CECE38D35CE20E48B5E0C805 /* DotScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088D2D25B4952E9FCF34E245 /* DotScope.swift */; };
+		CEF388D9486A6CBB88E497EA /* MicrophoneFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E522D21827E130A69D68D72 /* MicrophoneFlowTests.swift */; };
 		CF396D9A633EC0A03B8D1722 /* SettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2156271D33BD46D7EE25856B /* SettingsPane.swift */; };
 		CFAE4F8DF470544033072CF3 /* ASRModelComparisonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09900DB72F300BBB0FD974BA /* ASRModelComparisonTests.swift */; };
 		D005E571193B47ACBD0F6896 /* KeyboardHeights.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDCEA07DD16AA37646125536 /* KeyboardHeights.swift */; };
@@ -368,6 +369,7 @@
 		E471970FE3C67559233C7956 /* SuniyeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8055B5C3266A7BECF8EC90AE /* SuniyeApp.swift */; };
 		E560A940D4D13CCFB0A3BC91 /* ControlRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A8F3D9F53A72125A0A8FECA /* ControlRouter.swift */; };
 		E5749739F449A4A3E935CB13 /* SuggestionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 131AC0EA41F0D0AF3BB449A7 /* SuggestionBar.swift */; };
+		E5B324B9212971CA2D95C848 /* FakeMicrophoneHardware.swift in Sources */ = {isa = PBXBuildFile; fileRef = 577D3B540682375C49A0213D /* FakeMicrophoneHardware.swift */; };
 		E6475CCF298E0F4E795473A6 /* DotScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088D2D25B4952E9FCF34E245 /* DotScope.swift */; };
 		E68584D536C4FF0DEC3A067E /* MeetingEnvironment+Live.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5B1A724E299635D2DB9BB5 /* MeetingEnvironment+Live.swift */; };
 		E69974EDDADA9E26023F28CA /* AppMicrophone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD3A23656DCE6CE657A07AC /* AppMicrophone.swift */; };
@@ -607,6 +609,7 @@
 		563202BED31686A904F6B9CC /* AppDragSourceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDragSourceView.swift; sourceTree = "<group>"; };
 		56E59BDD897A666261E4B200 /* MeetingsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingsPage.swift; sourceTree = "<group>"; };
 		5766E040C7E737ED5EEC2195 /* WebMicrophone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebMicrophone.swift; sourceTree = "<group>"; };
+		577D3B540682375C49A0213D /* FakeMicrophoneHardware.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeMicrophoneHardware.swift; sourceTree = "<group>"; };
 		587C365979A4594F967CC9BA /* GeneralSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneralSettings.swift; sourceTree = "<group>"; };
 		594ED3BCE79B855446ED5C56 /* MagicFormatGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicFormatGenerator.swift; sourceTree = "<group>"; };
 		5AA48F120C5EA26E01C1DDA0 /* KeychainService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainService.swift; sourceTree = "<group>"; };
@@ -668,6 +671,7 @@
 		7CA10EB8C84897F696A908DF /* AppSupportDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSupportDirectory.swift; sourceTree = "<group>"; };
 		7E1E8F156A43681676F677E4 /* SpeechModelPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechModelPage.swift; sourceTree = "<group>"; };
 		7E364F608A86AF8E05A66582 /* SpeechDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechDetector.swift; sourceTree = "<group>"; };
+		7E522D21827E130A69D68D72 /* MicrophoneFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneFlowTests.swift; sourceTree = "<group>"; };
 		7E5B7826AE30DE223A95B24A /* LearningToastPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningToastPresenter.swift; sourceTree = "<group>"; };
 		7F09D034E4849D8EAB301949 /* Guide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guide.swift; sourceTree = "<group>"; };
 		7F09EA2F8A787A2D0C2A858D /* SuniyeControl */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SuniyeControl; path = SuniyeControl; sourceTree = SOURCE_ROOT; };
@@ -1069,6 +1073,7 @@
 				46F2A2EF60D4C674DBC0CE04 /* MagicFormatFlowTests.swift */,
 				19482405959F3A9CEB559629 /* MeetingFlowTests.swift */,
 				A29178A6CF192C13D0BC501F /* MeetingSummaryEvalTests.swift */,
+				7E522D21827E130A69D68D72 /* MicrophoneFlowTests.swift */,
 				7724E3E21E81F5F48274F641 /* ModelDownloadFlowTests.swift */,
 				D0692A951826DDA563E4178E /* OnboardingFlowTests.swift */,
 				D1E5D783AA424AFF674252B2 /* Support */,
@@ -1730,6 +1735,7 @@
 			children = (
 				C031D342DF8E616CDFE46A95 /* AsyncTestHelpers.swift */,
 				33FCCA3D79EAD7E103A8346A /* ChatEndpoint.swift */,
+				577D3B540682375C49A0213D /* FakeMicrophoneHardware.swift */,
 				AF3807637E06767E4802BD8A /* FlowApp.swift */,
 				4C8F1FCB9F6A8B60B7F2ED24 /* SpeechTestAudio.swift */,
 				365ADA0A472B7D01E1B0F9A9 /* StubURLProtocol.swift */,
@@ -2368,10 +2374,12 @@
 				E42B9D9466C39190BE3E0F70 /* ChatGPTFlowTests.swift in Sources */,
 				8173455C754DCC9D5919907A /* CommandLineFlowTests.swift in Sources */,
 				31FC122C7A3CB060655EB972 /* DictationFlowTests.swift in Sources */,
+				E5B324B9212971CA2D95C848 /* FakeMicrophoneHardware.swift in Sources */,
 				7F64CC184D0F8983CE0D1E0D /* FlowApp.swift in Sources */,
 				0826A9BA81847E988ADB57D3 /* MagicFormatFlowTests.swift in Sources */,
 				BA4C117126C93854737CA9FC /* MeetingFlowTests.swift in Sources */,
 				F5A3EEBA58C658CECCD9ACAB /* MeetingSummaryEvalTests.swift in Sources */,
+				CEF388D9486A6CBB88E497EA /* MicrophoneFlowTests.swift in Sources */,
 				EC88BFE097FAF6AAF6F07C8E /* ModelDownloadFlowTests.swift in Sources */,
 				8D42134D4F17B01FF9B46347 /* OnboardingFlowTests.swift in Sources */,
 				2F885E2A4CB54C4058430DB2 /* SpeechTestAudio.swift in Sources */,
