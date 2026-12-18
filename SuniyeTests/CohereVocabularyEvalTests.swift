@@ -35,6 +35,12 @@ final class CohereVocabularyEvalTests: XCTestCase {
         let ms: Int
     }
 
+    /// One clip decoded with no terms and, when the run has terms, with them.
+    private struct Decodes: Encodable {
+        let none: Decode
+        let list: Decode?
+    }
+
     private struct KeyUp: Encodable {
         let text: String
         /// Key up to text: the release tail when the decoder asks for it, then `finish`.
@@ -61,15 +67,23 @@ final class CohereVocabularyEvalTests: XCTestCase {
     private static let keepWarmInterval: Duration = .milliseconds(200)
     private static let environment = ProcessInfo.processInfo.environment
 
-    /// Decodes each clip once, as a final dictation.
+    /// Decodes each clip as a final dictation with no terms and, when the clip
+    /// has terms, with them. The order of the two decodes alternates from clip
+    /// to clip, so that a slow part of the run affects both decodes equally.
     func testDecodeClips() async throws {
         let setup = try await Self.setUp()
-        var results: [String: Decode] = [:]
-        for clip in setup.clips {
-            await setup.service.setVocabulary(setup.terms?.terms(for: clip.id) ?? [])
-            let started = ContinuousClock.now
-            let text = try await Self.transcribe(clip.samples, service: setup.service)
-            results[clip.id] = Decode(text: text, ms: Self.milliseconds(since: started))
+        var results: [String: Decodes] = [:]
+        for (index, clip) in setup.clips.enumerated() {
+            let decode = { (terms: [String]) in try await Self.decode(clip.samples, terms: terms, service: setup.service) }
+            let terms = setup.terms?.terms(for: clip.id) ?? []
+            guard !terms.isEmpty else {
+                results[clip.id] = Decodes(none: try await decode([]), list: nil)
+                continue
+            }
+            let listFirst = !index.isMultiple(of: 2)
+            let first = try await decode(listFirst ? terms : [])
+            let second = try await decode(listFirst ? [] : terms)
+            results[clip.id] = listFirst ? Decodes(none: second, list: first) : Decodes(none: first, list: second)
         }
         await setup.service.unloadModel()
         try Self.write(Report(engine: setup.engine, terms: setup.termsPath, clips: results), to: setup.output)
@@ -190,6 +204,13 @@ final class CohereVocabularyEvalTests: XCTestCase {
             termsPath: termsPath,
             output: URL(fileURLWithPath: output)
         )
+    }
+
+    private static func decode(_ samples: [Float], terms: [String], service: RoutingTranscriptionService) async throws -> Decode {
+        await service.setVocabulary(terms)
+        let started = ContinuousClock.now
+        let text = try await transcribe(samples, service: service)
+        return Decode(text: text, ms: milliseconds(since: started))
     }
 
     private static func transcribe(_ samples: [Float], service: RoutingTranscriptionService) async throws -> String {

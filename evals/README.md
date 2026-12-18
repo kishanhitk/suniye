@@ -345,9 +345,11 @@ Runs the Cohere Transcribe 2 engines with a term list, through the app's routing
 - `SUNIYE_VOCABULARY_EVAL_MODEL_DIR`: the model folder, `cohere-transcribe-2.0-onnx-int8` or `cohere-transcribe-2.0-metal-q8`.
 - `SUNIYE_VOCABULARY_EVAL_CLIPS`: a JSON list of `{"id", "path"}`, 16 kHz WAV files.
 - `SUNIYE_VOCABULARY_EVAL_TERMS` (optional): `{"global": [terms]}` or `{"per_clip": {id: [terms]}}`. Without it, the engine has no terms.
-- `SUNIYE_VOCABULARY_EVAL_OUT`: the output JSON, `{"clips": {id: {"text", "ms"}}}`.
+- `SUNIYE_VOCABULARY_EVAL_OUT`: the output JSON.
 
-`testDecodeClips` decodes each clip once. `testKeyUpTime` plays each clip in real time to the pause decoder of a dictation that keeps sentences, then times key up to text, release tail included.
+`testDecodeClips` decodes each clip with no terms and, when the clip has terms, with them, in alternate order from clip to clip: `{"engine", "terms", "clips": {id: {"none": {"text", "ms"}, "list": {"text", "ms"}}}}`. A clip without terms has no `list`. To check that a longer list does not cost a term that a list of only that term finds, run the clips once with the full list, and once with one entry per clip and term (an id such as `clip#term`, the same path) and a `per_clip` file that gives each entry its one term. `testKeyUpTime` plays each clip in real time to the pause decoder of a dictation that keeps sentences, with keep-warm calls as the app makes them, then times key up to text, release tail included: `{"engine", "terms", "clips": {id: {"text", "ms", "keyUp", "pauseDecodes"}}}`.
+
+The Debug configuration compiles Swift without optimization, so its decode times are not the app's. For times, build with `SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule`, as a Release build does, as below. A Release build also needs the local LLM helper (`scripts/setup_llama_cpp.sh`).
 
 ```bash
 TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_ENGINE=gpu \
@@ -355,7 +357,7 @@ TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_MODEL_DIR="$HOME/Library/Application Support/
 TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_CLIPS=<clips.json> TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_TERMS=<terms.json> \
 TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_OUT=<run.json> \
 xcodebuild test -project Suniye.xcodeproj -scheme Suniye \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath .derivedData \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath .derivedData/optimized SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule \
   -only-testing:SuniyeTests/CohereVocabularyEvalTests/testDecodeClips ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
 ```
 
