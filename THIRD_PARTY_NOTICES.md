@@ -28,8 +28,8 @@ Suniye depends on third-party software and model artifacts.
 - cohere-metal (MIT, Copyright (c) 2026 Bradley Farquharson), from a fork
   - Upstream: https://github.com/BradleyFarquharson/cohere-metal
   - Fork: https://github.com/kishanhitk/cohere-metal, branch `suniye`
-  - Change: nine commits on upstream `03ee5b8`. The beam search runs on an 8-bit output layer, takes a token cap and a cancel check, can build its state before the first search, prefers a text that reached the end token, and reports its token count and whether it reached the end token. The package also links in apps that support macOS 14 (the engine itself still needs macOS 26), and keeps its shader sources in a folder, so that Xcode copies them and does not compile them.
-  - Pinned by: `project.yml` (revision `5f97cd2e65839dbbebe52ef099fb23c096d7fcfb`, the `CohereMetal` product only)
+  - Change: ten commits on upstream `03ee5b8`. The beam search runs on an 8-bit output layer, takes a token cap and a cancel check, can build its state before the first search, prefers a text that reached the end token, and reports its token count and whether it reached the end token. A caller can also run the decoder one token at a time and choose each token. The package also links in apps that support macOS 14 (the engine itself still needs macOS 26), and keeps its shader sources in a folder, so that Xcode copies them and does not compile them.
+  - Pinned by: `project.yml` (revision `f41858efa098729d34de2e1da2f24afa87863dba`, the `CohereMetal` product only)
   - Used for: the Cohere Transcribe engine on the GPU, on Macs with an M3 or later and macOS 26 or later
 - Sparkle 2.9.2 (MIT)
   - Source: https://github.com/sparkle-project/Sparkle
