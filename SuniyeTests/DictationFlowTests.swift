@@ -19,6 +19,19 @@ final class DictationFlowTests: XCTestCase {
         XCTAssertGreaterThan(app.appState.library.stats.lifetimeWords, 0)
     }
 
+    func testTheSpeechEngineGetsTheUserWordsThenTheNewestLearnedWords() async throws {
+        let learned = (1 ... LLMSettings.maxTranscriptionTerms).map { "Learned\($0)" }
+        let app = try FlowApp(self, llm: LLMSettings(autoLearnedKeywordsRaw: learned.joined(separator: "\n")))
+        await app.launch()
+        await waitUntil { app.stubEngine.vocabulary == Array(learned.reversed()) }
+
+        app.appState.addVocabularyTerm("Suniye")
+
+        await waitUntil { app.stubEngine.vocabulary.first == "Suniye" }
+        XCTAssertEqual(app.stubEngine.vocabulary, ["Suniye"] + learned.reversed().dropLast())
+        XCTAssertEqual(LLMDefaults.parseKeywords(from: app.appState.llmAutoLearnedKeywordsRaw), learned, "the stored list keeps every learned word")
+    }
+
     func testNoiseWithoutSpeechIsNeitherTypedNorSaved() async throws {
         let app = try FlowApp(self, speech: .parakeet)
         await app.launch()

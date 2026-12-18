@@ -337,6 +337,28 @@ uv run evals/asr-compare/score.py wer --references <sets>/ami-in1016/references.
 
 `score.py` normalizes both sides with the Whisper English normalizer, as the Open ASR Leaderboard does, and drops a word that repeats the word before it, because clean transcripts leave such repeats out.
 
+## Vocabulary bias (`SuniyeTests/CohereVocabularyEvalTests`)
+
+Runs the Cohere Transcribe 2 engines with a term list, through the app's routing service. Inputs:
+
+- `SUNIYE_VOCABULARY_EVAL_ENGINE`: `cpu` (ONNX Runtime) or `gpu` (cohere-metal).
+- `SUNIYE_VOCABULARY_EVAL_MODEL_DIR`: the model folder, `cohere-transcribe-2.0-onnx-int8` or `cohere-transcribe-2.0-metal-q8`.
+- `SUNIYE_VOCABULARY_EVAL_CLIPS`: a JSON list of `{"id", "path"}`, 16 kHz WAV files.
+- `SUNIYE_VOCABULARY_EVAL_TERMS` (optional): `{"global": [terms]}` or `{"per_clip": {id: [terms]}}`. Without it, the engine has no terms.
+- `SUNIYE_VOCABULARY_EVAL_OUT`: the output JSON, `{"clips": {id: {"text", "ms"}}}`.
+
+`testDecodeClips` decodes each clip once. `testKeyUpTime` plays each clip in real time to the pause decoder of a dictation that keeps sentences, then times key up to text, release tail included.
+
+```bash
+TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_ENGINE=gpu \
+TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_MODEL_DIR="$HOME/Library/Application Support/Suniye/models/cohere-transcribe-2.0-metal-q8" \
+TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_CLIPS=<clips.json> TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_TERMS=<terms.json> \
+TEST_RUNNER_SUNIYE_VOCABULARY_EVAL_OUT=<run.json> \
+xcodebuild test -project Suniye.xcodeproj -scheme Suniye \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath .derivedData \
+  -only-testing:SuniyeTests/CohereVocabularyEvalTests/testDecodeClips ARCHS=arm64 ONLY_ACTIVE_ARCH=YES
+```
+
 ## Meeting summary (`evals/meeting-summary`)
 
 Synthetic meetings with planted facts, summarized by the app's `MeetingSummaryWriter` with the General template.

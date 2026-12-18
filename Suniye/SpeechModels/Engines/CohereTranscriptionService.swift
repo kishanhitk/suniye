@@ -25,6 +25,9 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
     private var model: LoadedModel?
     /// When a decode last touched the model's memory.
     private var lastDecodeEnd: ContinuousClock.Instant?
+    private var terms: [String] = []
+    /// The graph of `terms` for the loaded model; nil when either is missing.
+    private var termGraph: CohereTermGraph?
 
     func loadModel(config: RecognizerConfig) async throws {
         guard let encoderPath = config.encoderPath, let decoderPath = config.decoderPath else {
@@ -63,9 +66,10 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         // ONNX Runtime defers ~1 s of one-time work (arena growth, first touch of the
         // memory-mapped encoder weights) to the first Run; pay it here, behind the
         // load spinner, instead of on the user's first sentence.
-        _ = try await Self.decode(Self.warmupAudio, model: model)
+        _ = try await Self.decode(Self.warmupAudio, model: model, termGraph: nil)
 
         self.model = model
+        termGraph = CohereTranscribe.termGraph(terms, vocabulary: vocabulary)
         lastDecodeEnd = .now
         AppLogger.shared.log(
             .info,
@@ -89,6 +93,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         guard let model else {
             throw CohereTranscribe.ServiceError.notLoaded
         }
+        let termGraph = termGraph
         return try await CohereTranscribe.transcribe(
             samples,
             sampleRate: sampleRate,
@@ -99,7 +104,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         ) { chunk in
             // `model` is captured strongly, so an unload racing a decode only
             // drops the actor's reference.
-            let decoded = try await Self.decode(chunk, model: model)
+            let decoded = try await Self.decode(chunk, model: model, termGraph: termGraph)
             lastDecodeEnd = .now
             if decoded.search != .greedy {
                 AppLogger.shared.log(
@@ -118,7 +123,13 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
 
     func unloadModel() async {
         model = nil
+        termGraph = nil
         lastDecodeEnd = nil
+    }
+
+    func setVocabulary(_ terms: [String]) async {
+        self.terms = terms
+        termGraph = model.flatMap { CohereTranscribe.termGraph(terms, vocabulary: $0.vocabulary) }
     }
 
     /// macOS compresses or swaps out the weights that no decode has read for a
@@ -132,7 +143,7 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         let started = ContinuousClock.now
         lastDecodeEnd = started
         do {
-            _ = try await Self.decode(Self.warmupAudio, model: model)
+            _ = try await Self.decode(Self.warmupAudio, model: model, termGraph: nil)
             lastDecodeEnd = .now
             AppLogger.shared.log(.info, "cohere warm up in \(started.duration(to: .now))")
         } catch is CancellationError {
@@ -170,7 +181,8 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
     private static let warmUpAfterIdle: Duration = .seconds(30)
 
     private struct DecodedChunk {
-        /// Greedy decoding, or a beam search after the greedy text reached the
+        /// Greedy decoding, with the vocabulary bias when there is a term graph,
+        /// or a beam search without the bias after the greedy text reached the
         /// token limit. When no beam text ends within the limit either, the
         /// chunk's text is dropped.
         enum Search: String {
@@ -193,14 +205,14 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
 
     /// Runs one chunk on the inference queue. A cancel of the calling task ends
     /// the chunk and throws `CancellationError`.
-    private static func decode(_ audio: [Float], model: LoadedModel) async throws -> DecodedChunk {
+    private static func decode(_ audio: [Float], model: LoadedModel, termGraph: CohereTermGraph?) async throws -> DecodedChunk {
         let cancellation = try OrtRunCancellation()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 inferenceQueue.async {
                     continuation.resume(with: Result {
                         do {
-                            return try decodeChunk(audio, model: model, cancellation: cancellation)
+                            return try decodeChunk(audio, model: model, termGraph: termGraph, cancellation: cancellation)
                         } catch _ where cancellation.isCancelled {
                             throw CancellationError()
                         }
@@ -212,7 +224,12 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         }
     }
 
-    private static func decodeChunk(_ audio: [Float], model: LoadedModel, cancellation: OrtRunCancellation) throws -> DecodedChunk {
+    private static func decodeChunk(
+        _ audio: [Float],
+        model: LoadedModel,
+        termGraph: CohereTermGraph?,
+        cancellation: OrtRunCancellation
+    ) throws -> DecodedChunk {
         guard !cancellation.isCancelled else {
             throw CancellationError()
         }
@@ -233,8 +250,9 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
             filled: 0
         )
         // ORT never writes an input and gives each run new output tensors, so
-        // both searches start from the prompt's cache, and beams with the same
-        // parent share its cache.
+        // both searches start from the prompt's cache, beams with the same
+        // parent share its cache, and the biased search can go back to an
+        // earlier cache.
         let prompt = try runDecoder(model.promptIDs, cache: emptyCache, cross: cross, model: model, cancellation: cancellation)
         let decode = { (token: Int64, cache: SelfAttentionCache) in
             try runDecoder([token], cache: cache, cross: cross, model: model, cancellation: cancellation)
@@ -243,7 +261,13 @@ actor CohereTranscriptionService: TranscriptionServiceProtocol {
         // Where two next tokens are almost equally likely, as in overlapping
         // speech, greedy decoding can repeat a phrase and not end. A text that
         // reaches the limit is not a transcript, so the chunk is decoded again.
-        if let tokens = try CohereGreedySearch(endOfTextID: endOfTextID, tokenLimit: tokenLimit).run(prompt: prompt, decode: decode) {
+        if let termGraph {
+            let result = try CohereBiasedGreedySearch(graph: termGraph, endOfTextID: endOfTextID, tokenLimit: tokenLimit)
+                .run(prompt: prompt, decode: decode)
+            if result.reachedEnd {
+                return DecodedChunk(tokens: result.tokens, search: .greedy)
+            }
+        } else if let tokens = try CohereGreedySearch(endOfTextID: endOfTextID, tokenLimit: tokenLimit).run(prompt: prompt, decode: decode) {
             return DecodedChunk(tokens: tokens, search: .greedy)
         }
         if let tokens = try CohereBeamSearch(width: CohereTranscribe.beamWidth, endOfTextID: endOfTextID, tokenLimit: tokenLimit)

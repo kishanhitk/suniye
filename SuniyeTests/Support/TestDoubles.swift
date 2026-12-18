@@ -83,6 +83,8 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
     /// The seconds of audio of each decode, oldest first.
     private(set) var decodedSeconds: [Double] = []
     private(set) var keepWarmCount = 0
+    /// The last term list that the app sent.
+    private(set) var vocabulary: [String] = []
     /// When set, each `.final` decode waits until the gate opens.
     var finalDecodeGate: AsyncGate?
 
@@ -113,6 +115,10 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
 
     func keepWarm() async {
         keepWarmCount += 1
+    }
+
+    func setVocabulary(_ terms: [String]) async {
+        vocabulary = terms
     }
 }
 

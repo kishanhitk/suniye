@@ -236,6 +236,7 @@
 		9435596AA4865CFB1CD3CA55 /* LogMelFrontEnd.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486CC0D37F5EF5FCF6609943 /* LogMelFrontEnd.swift */; };
 		944579F38A5FBC568D15F60F /* ClipboardHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77883FCD30E042FF05DEBEC1 /* ClipboardHistory.swift */; };
 		94B686D63557C4A78E6B2DAA /* SetupFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E161BBC33650C5F9379B8CE /* SetupFlow.swift */; };
+		94EFC4EA605647C45B23B78A /* CohereVocabularyBias.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8E18F0094D1C9B71CCE656A /* CohereVocabularyBias.swift */; };
 		95D8AEC0FF0FBC9E85CF2552 /* SpeechModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A88F651CFA669D57B88F35CE /* SpeechModel.swift */; };
 		972BB48E8651A07955FD43FF /* LocalLLMModelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E009E289B5FD5E9CE2E7DE3 /* LocalLLMModelManager.swift */; };
 		9840E58357F352B218E9560E /* IssueReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 720231C08C15D653CB744988 /* IssueReportView.swift */; };
@@ -289,6 +290,7 @@
 		BA455859C0ED45AEF3967A71 /* SuniyeKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1FA4E4F646B105C303B9B706 /* SuniyeKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BA4C117126C93854737CA9FC /* MeetingFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19482405959F3A9CEB559629 /* MeetingFlowTests.swift */; };
 		BAFF7A7E5C6C3518B9E81247 /* OrtSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C453B86C811C114B5582E0C8 /* OrtSession.swift */; };
+		BC573EA0B596CEE3FD8E7847 /* CohereVocabularyEvalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9E43C16CF6FB9A489283BE6 /* CohereVocabularyEvalTests.swift */; };
 		BCB5D574B9FA17E1C05F1986 /* GlobeTouchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EB3AB48DF02340A42D55343 /* GlobeTouchView.swift */; };
 		BD3E112019ED53A49CCC6D4F /* MeetingCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B136EBA8DD18417F908911 /* MeetingCalendar.swift */; };
 		BD993A75AED941F8E8B9AB11 /* MagicFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 538A0451C77275BC2DA40EAB /* MagicFormat.swift */; };
@@ -785,6 +787,7 @@
 		D523756409499792AA10E2E5 /* LibraryCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCommands.swift; sourceTree = "<group>"; };
 		D64A1B4D64D2A183324E5379 /* MeetingSummaries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingSummaries.swift; sourceTree = "<group>"; };
 		D8AAE91358FFD9EDBEFA9ACC /* Suniye.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Suniye.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D8E18F0094D1C9B71CCE656A /* CohereVocabularyBias.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereVocabularyBias.swift; sourceTree = "<group>"; };
 		D9F66A50B99441E0D3F5363A /* ChatGPTOAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTOAuth.swift; sourceTree = "<group>"; };
 		DA6D9C9D8CF9BF854941CE7C /* SuniyeNativeBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = SuniyeNativeBridge.mm; sourceTree = "<group>"; };
 		DB036C514358638F2BA5AB49 /* AnalyticsStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsStorage.swift; sourceTree = "<group>"; };
@@ -813,6 +816,7 @@
 		E567D97F8020D5007B6F9689 /* MeetingTemplateEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingTemplateEditor.swift; sourceTree = "<group>"; };
 		E61DE9A41A2E4D9609E23C2E /* MeetingTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingTranscriber.swift; sourceTree = "<group>"; };
 		E801051B07B298FAF2CBA95F /* SuniyeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SuniyeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E9E43C16CF6FB9A489283BE6 /* CohereVocabularyEvalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereVocabularyEvalTests.swift; sourceTree = "<group>"; };
 		EA79A5E7A679EB1BB125D088 /* KeyboardAnalytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardAnalytics.swift; sourceTree = "<group>"; };
 		EA85018741AA6759EA4673CE /* LLMPostProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LLMPostProcessor.swift; sourceTree = "<group>"; };
 		EACC9F3CC7FD50D069BCEC14 /* EventKitMeetingCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventKitMeetingCalendar.swift; sourceTree = "<group>"; };
@@ -1057,6 +1061,7 @@
 				263B3A92BC4C53EBF53F5D31 /* AppServicesFlowTests.swift */,
 				09900DB72F300BBB0FD974BA /* ASRModelComparisonTests.swift */,
 				C67334A6B88F1804622886B9 /* ChatGPTFlowTests.swift */,
+				E9E43C16CF6FB9A489283BE6 /* CohereVocabularyEvalTests.swift */,
 				CEDC57813BEE4E705EF8FBDB /* CommandLineFlowTests.swift */,
 				46827A76F2FD21D2011AF8EE /* DictationFlowTests.swift */,
 				46F2A2EF60D4C674DBC0CE04 /* MagicFormatFlowTests.swift */,
@@ -1299,6 +1304,7 @@
 				3C9096A76DF0F31897E428C4 /* CohereTranscribeDecoding.swift */,
 				76A56E40784DC5E6BD0C6FB2 /* CohereTranscribePipeline.swift */,
 				640D07E9F442CECD9CB71A62 /* CohereTranscriptionService.swift */,
+				D8E18F0094D1C9B71CCE656A /* CohereVocabularyBias.swift */,
 				38FC5539D380AD2319513871 /* OnnxRuntime.swift */,
 				C453B86C811C114B5582E0C8 /* OrtSession.swift */,
 				38D89888915E77D38B6DD0EE /* Qwen3ASR.swift */,
@@ -2168,6 +2174,7 @@
 				F38754173205C5F3391AEB79 /* CohereTranscribeDecoding.swift in Sources */,
 				386AC9235954D14C8CBDB808 /* CohereTranscribePipeline.swift in Sources */,
 				08523636E7B17C0E40CE33B0 /* CohereTranscriptionService.swift in Sources */,
+				94EFC4EA605647C45B23B78A /* CohereVocabularyBias.swift in Sources */,
 				F02840E18E0827ECE86E0FBD /* CommandLineSetup.swift in Sources */,
 				A866BE6F27C50F9AA8B4D70E /* ControlRouter+App.swift in Sources */,
 				50DA1F6C60317E51221B0936 /* ControlRouter+Library.swift in Sources */,
@@ -2354,6 +2361,7 @@
 				D755242586E211F38B5808F4 /* AsyncTestHelpers.swift in Sources */,
 				CDD31C7A68697C8DD24F5CB1 /* ChatEndpoint.swift in Sources */,
 				E42B9D9466C39190BE3E0F70 /* ChatGPTFlowTests.swift in Sources */,
+				BC573EA0B596CEE3FD8E7847 /* CohereVocabularyEvalTests.swift in Sources */,
 				8173455C754DCC9D5919907A /* CommandLineFlowTests.swift in Sources */,
 				31FC122C7A3CB060655EB972 /* DictationFlowTests.swift in Sources */,
 				7F64CC184D0F8983CE0D1E0D /* FlowApp.swift in Sources */,

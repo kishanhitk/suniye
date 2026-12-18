@@ -1050,6 +1050,7 @@ final class AppState {
     private var activeRecordingSource: RecordingSource? { activeDictationSession?.source }
     private var overlayErrorResetTask: Task<Void, Never>?
     @ObservationIgnored private var keepWarmTask: Task<Void, Never>?
+    @ObservationIgnored private var vocabularyUpdate: Task<Void, Never>?
     /// How often the speech engine gets a `keepWarm` call while a dictation records.
     private static let keepWarmInterval: Duration = .milliseconds(200)
     private var isShowingInsertionRecoveryWarning = false
@@ -1363,6 +1364,7 @@ final class AppState {
         }
         await meetings.start()
         await refreshPermissions()
+        sendVocabularyToSpeechEngine()
 
         var bootstrapCandidates = orderedInstalledASRModelIDs()
         // A chosen system-managed model (Apple Speech) has no files, so the
@@ -4267,6 +4269,20 @@ final class AppState {
         for engine in MagicFormatEngine.allCases where new[keyPath: engine.promptKeyPath] != old[keyPath: engine.promptKeyPath] {
             magicFormatPromptFileStore.saveProviderPrompt(engine, content: new[keyPath: engine.promptKeyPath])
         }
+        if new.transcriptionTerms != old.transcriptionTerms {
+            sendVocabularyToSpeechEngine()
+        }
+    }
+
+    /// Sends the current terms to the speech engine after the lists sent before.
+    private func sendVocabularyToSpeechEngine() {
+        let previous = vocabularyUpdate
+        let terms = llmSettings.transcriptionTerms
+        let transcriptionService = transcriptionService
+        vocabularyUpdate = Task {
+            await previous?.value
+            await transcriptionService.setVocabulary(terms)
+        }
     }
 
     private func localGemmaCatalogEntry(for modelID: LocalLLMModelID) -> LocalLLMModelCatalogEntry {
@@ -4966,6 +4982,7 @@ extension AppState: MeetingHost {
                     throw MeetingTranscriptModelError.notDownloaded(ASRModelCatalog.entry(for: model).displayName)
                 }
                 let engine = RoutingTranscriptionService()
+                await engine.setVocabulary(llmSettingsStore.load().transcriptionTerms)
                 try await engine.loadModel(config: modelManager.makeRecognizerConfig(for: model))
                 return engine
             },

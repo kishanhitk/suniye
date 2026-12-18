@@ -125,10 +125,16 @@ protocol TranscriptionServiceProtocol {
     /// Touches the loaded model's memory, so that the next decode does not
     /// wait for the pages that macOS took back while another model ran.
     func warmUp() async
+    /// The terms that the decodes prefer where the audio allows them. The list
+    /// stays when a model loads or unloads.
+    func setVocabulary(_ terms: [String]) async
 }
 
 extension TranscriptionServiceProtocol {
     func keepWarm() async {}
+
+    /// Only the Cohere engines use a vocabulary.
+    func setVocabulary(_ terms: [String]) async {}
 
     /// Engines whose model is not in the app's memory have nothing to warm.
     func warmUp() async {}
