@@ -322,20 +322,24 @@ final class MeetingFlowTests: XCTestCase {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         try await coordinator.startMeeting(source: .manual)
-        let id = try XCTUnwrap(coordinator.live?.id)
+        let session = try XCTUnwrap(coordinator.live)
         you.push(silence(6))
         them.push(silence(6))
         callOnSpeakers = true
-        let onSpeakers = await waitUntil { await self.store.record(id)?.callPlayedOnSpeakers == true }
+        let onSpeakers = await waitUntil { await self.store.record(session.id)?.callPlayedOnSpeakers == true }
         try await Task.sleep(for: .milliseconds(50))
 
-        them.push(tone(2.5, level: 0.5) + silence(3.5))
+        them.push(tone(2.5, level: 0.5) + silence(9.5))
         you.push(tone(2.5, level: 0.5) + silence(0.5) + tone(2.5, level: 0.3) + silence(0.5))
+        let shown = await waitUntil { session.transcript.lines.count == 2 }
+        let shownDuringTheCall = session.transcript.lines.map(\.text)
         await coordinator.stop()
-        let final = await coordinator.transcript(of: id)
+        let final = await coordinator.transcript(of: session.id)
 
         XCTAssertTrue(onSpeakers)
-        XCTAssertEqual(final.map(\.text), ["Them speaks here.", longSentence], "the echo goes, the reply after it stays")
+        XCTAssertTrue(shown)
+        XCTAssertEqual(shownDuringTheCall, ["Them speaks here.", longSentence], "the echo goes, the reply after it stays")
+        XCTAssertEqual(final.map(\.text), ["Them speaks here.", longSentence])
     }
 
     func testOnSpeakersTheFinalPassKeepsAReplyAfterTheEcho() async throws {
