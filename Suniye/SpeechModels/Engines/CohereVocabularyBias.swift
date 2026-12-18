@@ -237,12 +237,12 @@ nonisolated struct CohereTermGraph: Sendable {
 /// starts a term match gets `bonus` added to its logit, and the best score
 /// wins. When the model's own token is end of text, no token gets the bonus.
 /// While a match that the bonus forced is open, only a token that continues
-/// it can get the bonus. A forced match must complete as a whole term at a
-/// word end. When a match does not complete, the search goes back to the
-/// token that the match started or was forced with, and that token gets no
-/// bonus at that position again, so that another term can start there. The
-/// search goes back for a match that the model chose itself only when
-/// another term would start at that position.
+/// or completes it can get the bonus. A forced match must complete as a whole
+/// term at a word end. When a match does not complete, the search goes back
+/// to the token that the match started or was forced with, and that token gets
+/// no bonus at that position again, so that another term can start there. The
+/// search goes back for a match that the model chose itself only when another
+/// term would start at that position.
 nonisolated struct CohereBiasedGreedySearch {
     /// Only these most likely tokens of a step can get the bonus.
     static let candidateCount = 10
@@ -389,7 +389,7 @@ nonisolated struct CohereBiasedGreedySearch {
     /// The model's token, or the most likely of its top `candidateCount` that
     /// earns the bonus when the bonus lifts it above the model's token. While
     /// a forced match is open, only a token that continues it to
-    /// `forcedDepth` earns the bonus.
+    /// `forcedDepth` or completes it earns the bonus.
     private func choice(
         logits: [Float],
         modelToken: Int64,
@@ -399,9 +399,9 @@ nonisolated struct CohereBiasedGreedySearch {
         excluded: Set<Int64>
     ) -> Int64 {
         for candidate in Self.topTokens(of: logits) where !excluded.contains(candidate) {
-            let following = graph.step(state, token: candidate, start: start).state
+            let (following, completed) = graph.step(state, token: candidate, start: start)
             guard following != graph.root else { continue }
-            if let forcedDepth, graph.depth(of: following) != forcedDepth {
+            if let forcedDepth, !completed, graph.depth(of: following) != forcedDepth {
                 continue
             }
             return candidate == modelToken || logits[Int(candidate)] + Self.bonus > logits[Int(modelToken)] ? candidate : modelToken
