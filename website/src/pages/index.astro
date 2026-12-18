@@ -23,6 +23,18 @@ import {
 // The bars share one scale: the most expensive plan fills the track.
 const priciest = Math.max(...PLAN_PRICES.map((plan) => plan.monthly));
 
+// The painting is cover-cropped and bottom-anchored, so a screen draws it at
+// whichever is wider: the screen, or the screen height times the image's aspect
+// ratio. Tall phone screens get a centered portrait crop (aspect 0.6) instead of
+// downloading the whole landscape for the strip they show.
+const HERO_TALL = "(max-aspect-ratio: 3/5)";
+const HERO_WIDE_SIZES = "max(100vw, 178svh)";
+const HERO_TALL_SIZES = "max(100vw, 60svh)";
+const heroSet = (name: string, ext: string, widths: number[]) =>
+  widths.map((w) => `/${name}-${w}.${ext} ${w}w`).join(", ");
+const HERO_WIDE_WIDTHS = [700, 1100, 1672, 2400, 3200];
+const HERO_TALL_WIDTHS = [800, 1200, 1600];
+
 // Rendered on demand so the middleware can answer `Accept: text/markdown`
 // with the page's Markdown variant; a prerendered page never reaches it.
 export const prerender = false;
@@ -45,9 +57,19 @@ export const prerender = false;
     slot="head"
     rel="preload"
     as="image"
-    imagesrcset="/hero-700.webp 700w, /hero-1100.webp 1100w, /hero-1672.webp 1672w, /hero-2400.webp 2400w, /hero-3200.webp 3200w"
-    imagesizes="max(100vw, 178svh)"
-    type="image/webp"
+    media={HERO_TALL}
+    imagesrcset={heroSet("hero-portrait", "avif", HERO_TALL_WIDTHS)}
+    imagesizes={HERO_TALL_SIZES}
+    type="image/avif"
+  />
+  <link
+    slot="head"
+    rel="preload"
+    as="image"
+    media={`not all and ${HERO_TALL}`}
+    imagesrcset={heroSet("hero", "avif", HERO_WIDE_WIDTHS)}
+    imagesizes={HERO_WIDE_SIZES}
+    type="image/avif"
   />
 
   <Navbar variant="over-art" cta="early-access" />
@@ -70,17 +92,10 @@ export const prerender = false;
            under the headline. The real image fades over it once decoded — the
            browser picks the width. -->
       <picture>
-        <source
-          srcset="
-            /hero-700.webp   700w,
-            /hero-1100.webp 1100w,
-            /hero-1672.webp 1672w,
-            /hero-2400.webp 2400w,
-            /hero-3200.webp 3200w
-          "
-          sizes="max(100vw, 178svh)"
-          type="image/webp"
-        />
+        <source media={HERO_TALL} srcset={heroSet("hero-portrait", "avif", HERO_TALL_WIDTHS)} sizes={HERO_TALL_SIZES} type="image/avif" />
+        <source media={HERO_TALL} srcset={heroSet("hero-portrait", "webp", HERO_TALL_WIDTHS)} sizes={HERO_TALL_SIZES} type="image/webp" />
+        <source srcset={heroSet("hero", "avif", HERO_WIDE_WIDTHS)} sizes={HERO_WIDE_SIZES} type="image/avif" />
+        <source srcset={heroSet("hero", "webp", HERO_WIDE_WIDTHS)} sizes={HERO_WIDE_SIZES} type="image/webp" />
         <img
           src="/hero.jpg"
           alt=""
