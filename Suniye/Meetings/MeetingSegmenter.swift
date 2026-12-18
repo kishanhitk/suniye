@@ -10,11 +10,12 @@ struct MeetingAudioChunk: Equatable, Sendable {
 }
 
 /// Cuts one track into chunks while the meeting records. A chunk ends at the
-/// first pause after `minimumSamples`, or, at `maximumSamples`, at the
-/// quietest window of its last `cutSearchSamples`, so a cut rarely splits a
-/// word. Chunks follow each other with no gap and no overlap.
+/// first pause after the minimum length that `append` gets, or, at
+/// `maximumSamples`, at the quietest window of its last `cutSearchSamples`,
+/// so a cut rarely splits a word. Chunks follow each other with no gap and
+/// no overlap.
 struct MeetingSegmenter {
-    static let minimumSamples = 2 * MeetingAudioFormat.sampleRate
+    static let minimumSamples = 6 * MeetingAudioFormat.sampleRate
     static let maximumSamples = 12 * MeetingAudioFormat.sampleRate
     /// 100 ms.
     static let windowSamples = MeetingAudioFormat.sampleRate / 10
@@ -46,7 +47,7 @@ struct MeetingSegmenter {
 
     /// `position` is where `samples` start in the track's file. Audio that does
     /// not continue the chunk in progress ends that chunk first.
-    mutating func append(_ samples: [Float], at position: Int) -> [MeetingAudioChunk] {
+    mutating func append(_ samples: [Float], at position: Int, minimum: Int) -> [MeetingAudioChunk] {
         var chunks: [MeetingAudioChunk] = []
         if position != pendingStart + pending.count {
             if let chunk = flush() {
@@ -57,7 +58,7 @@ struct MeetingSegmenter {
         // In steps, so a long block of silence does not make `pending` long.
         for start in stride(from: 0, to: samples.count, by: Self.maximumSamples) {
             pending += samples[start ..< min(start + Self.maximumSamples, samples.count)]
-            while let chunk = nextChunk() {
+            while let chunk = nextChunk(minimum: minimum) {
                 chunks.append(chunk)
             }
         }
@@ -70,7 +71,7 @@ struct MeetingSegmenter {
         return cut(at: pending.count)
     }
 
-    private mutating func nextChunk() -> MeetingAudioChunk? {
+    private mutating func nextChunk(minimum: Int) -> MeetingAudioChunk? {
         while (analyzedWindows + 1) * Self.windowSamples <= pending.count {
             let window = analyzedWindows * Self.windowSamples ..< (analyzedWindows + 1) * Self.windowSamples
             analyzedWindows += 1
@@ -80,8 +81,8 @@ struct MeetingSegmenter {
             let quiet = level < max(MeetingAudioFormat.silenceLevel, loudest * Self.quietRatio)
             quietRun = quiet ? quietRun + 1 : 0
             // Silence counts as one long pause, so a silent track still moves
-            // forward in 2 s steps.
-            if quietRun >= Self.pauseWindows, window.upperBound >= Self.minimumSamples {
+            // forward in steps of the minimum.
+            if quietRun >= Self.pauseWindows, window.upperBound >= minimum {
                 return cut(at: window.upperBound)
             }
             if window.upperBound >= Self.maximumSamples {
