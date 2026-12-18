@@ -156,6 +156,7 @@ final class AppLaunchDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         AppLogger.shared.log(.info, "applicationDidBecomeActive; refreshing permission status")
+        sharedAppState.applicationDidBecomeActive()
         sharedAppState.refreshPermissionStatus()
         sharedAppState.microphone.refreshInputDevices()
         sharedAppState.refreshSystemGlobeKeyAction()

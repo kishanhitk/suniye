@@ -53,7 +53,9 @@ Grant permissions when prompted:
 - Microphone
 - Accessibility (for text insertion)
 
-If you are updating from a release older than the first Developer ID release, grant these permissions one more time. If Accessibility shows Suniye as already on but dictation still asks for it, select Suniye in the Accessibility list, remove it with the minus button, and add it again. Later updates keep the grants.
+If you are updating from a release older than the first Developer ID release, grant these permissions one more time. Later updates keep the grants.
+
+If Accessibility shows Suniye as already on but dictation still asks for it, the entry in System Settings can belong to an older build. When you come back to Suniye and access is still off, Suniye offers `Reset access` in the setup screen and in Settings > Permissions. It tries to remove Suniye's entry and asks again. If the reset does not work, select Suniye in the Accessibility list, remove it with the minus button, add it again with the plus button, and turn it on. If you run Suniye from the disk image or from Downloads, move it to Applications and open it from there first.
 
 The first-run onboarding has four screens:
 1. **Welcome** — click `Try your first dictation`. macOS asks for Microphone access here.

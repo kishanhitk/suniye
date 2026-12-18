@@ -28,9 +28,8 @@ struct GeneralSettings: Codable, Equatable {
     /// each install exactly once (quitting on the welcome screen used to
     /// re-count as a new install on every relaunch).
     var firstLaunchRecorded: Bool = false
-    /// Last observed Accessibility trust state. When this is true but
-    /// AXIsProcessTrusted() is false, the grant went stale (app update / TCC
-    /// reset) and the drag overlay would mislead — we show toggle-off/on copy.
+    /// Accessibility worked once on this Mac. While access is off, this is
+    /// evidence of an entry that macOS ignores, so the app offers Reset access.
     var lastKnownAccessibilityGranted: Bool = false
     /// The post-onboarding Magic Format nudge card was dismissed; never re-nag.
     var magicFormatNudgeDismissed: Bool = false
