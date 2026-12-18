@@ -46,7 +46,8 @@ final class CohereVocabularyEvalTests: XCTestCase {
         /// Key up to text: the release tail when the decoder asks for it, then `finish`.
         let ms: Int
         let keyUp: String
-        let pauseDecodes: Int
+        /// Nil for a clip without speech.
+        let pauseDecodes: Int?
     }
 
     private struct Report<Result: Encodable>: Encodable {
@@ -117,13 +118,17 @@ final class CohereVocabularyEvalTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(Self.releaseTailMilliseconds))
                 captured += [Float](repeating: 0, count: CohereTranscribe.sampleRate * Self.releaseTailMilliseconds / 1_000)
             }
-            let outcome = try await decoder.finish(samples: captured, sampleRate: CohereTranscribe.sampleRate) { _ in }
-            results[clip.id] = KeyUp(
-                text: outcome.text,
-                ms: Self.milliseconds(since: keyUp),
-                keyUp: "\(outcome.keyUp)",
-                pauseDecodes: outcome.pauseDecodes
-            )
+            do {
+                let outcome = try await decoder.finish(samples: captured, sampleRate: CohereTranscribe.sampleRate) { _ in }
+                results[clip.id] = KeyUp(
+                    text: outcome.text,
+                    ms: Self.milliseconds(since: keyUp),
+                    keyUp: "\(outcome.keyUp)",
+                    pauseDecodes: outcome.pauseDecodes
+                )
+            } catch is NoSpeechDetected {
+                results[clip.id] = KeyUp(text: "", ms: Self.milliseconds(since: keyUp), keyUp: "noSpeech", pauseDecodes: nil)
+            }
         }
         await setup.service.unloadModel()
         try Self.write(Report(engine: setup.engine, terms: setup.termsPath, clips: results), to: setup.output)
