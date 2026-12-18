@@ -32,11 +32,14 @@ final class DictationFlowTests: XCTestCase {
         XCTAssertEqual(LLMDefaults.parseKeywords(from: app.appState.llmAutoLearnedKeywordsRaw), learned, "the stored list keeps every learned word")
 
         let pasted = Array(repeating: "A pasted paragraph is not a word.", count: 4).joined(separator: " ")
+        let accented = "a" + String(repeating: "\u{301}", count: 200)
         app.appState.addVocabularyTerm(pasted)
+        app.appState.addVocabularyTerm(accented)
         app.appState.addVocabularyTerm("Kishan")
 
         await waitUntil { app.stubEngine.vocabulary.first == "Suniye" && app.stubEngine.vocabulary.dropFirst().first == "Kishan" }
         XCTAssertFalse(app.stubEngine.vocabulary.contains(pasted), "an entry too long for a term does not reach the engine")
+        XCTAssertFalse(app.stubEngine.vocabulary.contains(accented), "the length counts what the tokenizer reads, not the visible characters")
         XCTAssertTrue(LLMDefaults.parseKeywords(from: app.appState.llmKeywordsRaw).contains(pasted), "the entry stays in the list")
     }
 

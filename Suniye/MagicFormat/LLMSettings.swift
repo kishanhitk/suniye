@@ -325,8 +325,9 @@ struct LLMSettings: Codable, Equatable {
     }
 
     static let maxTranscriptionTerms = 1_000
-    /// The longest entry, in characters, that the speech engine gets. The cost
-    /// to split an entry into tokens grows with the square of its length.
+    /// The longest entry that the speech engine gets, in Unicode scalars after
+    /// compatibility normalization, as the tokenizer reads it. The cost to
+    /// split an entry into tokens grows with the square of its length.
     static let maxTranscriptionTermLength = 100
 
     /// The terms that the speech engine prefers: the user-entered terms, then
@@ -336,7 +337,9 @@ struct LLMSettings: Codable, Equatable {
         let entered = LLMDefaults.parseKeywords(from: keywordsRaw)
         let enteredKeys = Set(entered.map { $0.lowercased() })
         let learned = autoLearnedKeywords.reversed().filter { !enteredKeys.contains($0.lowercased()) }
-        let terms = (entered + learned).filter { $0.count <= Self.maxTranscriptionTermLength }
+        let terms = (entered + learned).filter {
+            $0.precomposedStringWithCompatibilityMapping.unicodeScalars.count <= Self.maxTranscriptionTermLength
+        }
         return Array(terms.prefix(Self.maxTranscriptionTerms))
     }
 
