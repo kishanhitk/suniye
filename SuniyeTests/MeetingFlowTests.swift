@@ -301,7 +301,7 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.startMeeting(source: .manual)
         let session = try XCTUnwrap(coordinator.live)
 
-        you.push(tone(2.5, level: 0.5) + silence(3.5))
+        you.push(tone(4.5, level: 0.5) + silence(1.5))
         them.push(tone(2.5, level: 0.5) + silence(3.5))
         let bothDecoded = await waitUntil { await self.engine.calls == 2 }
         try await Task.sleep(for: .milliseconds(50))
@@ -316,6 +316,46 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(released)
         XCTAssertEqual(session.transcript.lines.map(\.track), [.them], "the microphone heard the call: its line never shows")
         XCTAssertEqual(final.map(\.track), [.them])
+    }
+
+    func testWhenTheCallMovesToSpeakersAReplyAfterTheEchoKeepsItsLine() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(silence(6))
+        them.push(silence(6))
+        callOnSpeakers = true
+        let onSpeakers = await waitUntil { await self.store.record(id)?.callPlayedOnSpeakers == true }
+        try await Task.sleep(for: .milliseconds(50))
+
+        them.push(tone(2.5, level: 0.5) + silence(3.5))
+        you.push(tone(2.5, level: 0.5) + silence(0.5) + tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let final = await coordinator.transcript(of: id)
+
+        XCTAssertTrue(onSpeakers)
+        XCTAssertEqual(final.map(\.text), ["Them speaks here.", longSentence], "the echo goes, the reply after it stays")
+    }
+
+    func testOnSpeakersTheFinalPassKeepsAReplyAfterTheEcho() async throws {
+        callOnSpeakers = true
+        transcriptEngineError = MeetingTranscriptModelError.notDownloaded("Cohere Transcribe")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe2 }
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        let failed = await waitUntil { session.transcriptFailure != nil }
+
+        transcriptEngineError = nil
+        them.push(tone(2.5, level: 0.5) + silence(3.5))
+        you.push(tone(2.5, level: 0.5) + silence(0.5) + tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let final = await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(failed, "no line is decoded during the call")
+        XCTAssertEqual(final.map(\.text), ["Them speaks here.", longSentence], "the echo goes, the reply after it stays")
     }
 
     func testAQuitKeepsTheLinesOfTheCallAndFinishTranscriptDecodesOnlyTheRest() async throws {

@@ -197,7 +197,7 @@ actor MeetingTranscriber {
         guard live == nil, liveConsumer == nil else { return }
         live = Live(onChange: onChange, callPlaysOnSpeakers: callPlaysOnSpeakers)
         for track in tracks {
-            segmenters[track] = MeetingSegmenter(track: track)
+            segmenters[track] = MeetingSegmenter(track: track, checksEcho: checksEcho(callPlaysOnSpeakers: callPlaysOnSpeakers))
         }
         liveConsumer = Task { [liveInput] in
             for await input in liveInput {
@@ -216,7 +216,16 @@ actor MeetingTranscriber {
     func callPlaysOnSpeakers() {
         guard live?.callPlaysOnSpeakers == false else { return }
         live?.callPlaysOnSpeakers = true
+        if checksEcho(callPlaysOnSpeakers: true) {
+            segmenters[.you]?.startEchoChecks()
+        }
         releaseLines()
+    }
+
+    /// The echo rule compares "You" lines with the call track's lines, so it
+    /// runs only when there is a call track.
+    private func checksEcho(callPlaysOnSpeakers: Bool) -> Bool {
+        callPlaysOnSpeakers && tracks.contains(.them)
     }
 
     /// Ends the live phase at Stop: no chunk starts after it, the chunk in
@@ -316,7 +325,7 @@ actor MeetingTranscriber {
         guard var live else { return }
         let bounds = tracks.compactMap { bound(of: $0, in: live) }
         var release = bounds.min() ?? live.received.values.max() ?? 0
-        let checksEcho = live.callPlaysOnSpeakers && tracks.contains(.them)
+        let checksEcho = self.checksEcho(callPlaysOnSpeakers: live.callPlaysOnSpeakers)
         // A failed call track adds no line before it returns, so its lines
         // are all there.
         let callLinesComplete = live.closed.contains(.them) && bound(of: .them, in: live) == nil && holes[.them] == nil
@@ -352,8 +361,9 @@ actor MeetingTranscriber {
     /// returns the final transcript, which is also stored.
     func transcribe() async throws -> [MeetingSegment] {
         let stored = await store.segments(of: meetingID, in: file)
+        let record = await store.record(meetingID)
         // The files hold no pause; a pause ends the chunk in progress there.
-        let pauses = await store.record(meetingID)?.pauses ?? []
+        let pauses = record?.pauses ?? []
         let timeline = MeetingTimeline(pauses: pauses)
         let pauseCuts = pauses.map { timeline.audioPosition(forWallSeconds: $0.start) }
         var resumeAt: [MeetingTrack: Int] = [:]
@@ -363,7 +373,11 @@ actor MeetingTranscriber {
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             let from = stored.filter { $0.track == track }.map(\.audioEnd).max() ?? 0
             resumeAt[track] = from
-            segmenters[track] = MeetingSegmenter(track: track, startPosition: from)
+            segmenters[track] = MeetingSegmenter(
+                track: track,
+                startPosition: from,
+                checksEcho: checksEcho(callPlaysOnSpeakers: record?.callPlayedOnSpeakers ?? false)
+            )
             end = max(end, try MeetingAudioFileReader.sampleCount(at: url))
         }
         var position = min(resumeAt.values.min() ?? end, end)

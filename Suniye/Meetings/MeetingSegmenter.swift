@@ -10,11 +10,15 @@ struct MeetingAudioChunk: Equatable, Sendable {
 }
 
 /// Cuts one track into chunks while the meeting records. A chunk ends at the
-/// first pause after `minimumSamples`, or, at `maximumSamples`, at the
+/// first pause after its minimum length, or, at `maximumSamples`, at the
 /// quietest window of its last `cutSearchSamples`, so a cut rarely splits a
 /// word. Chunks follow each other with no gap and no overlap.
 struct MeetingSegmenter {
     static let minimumSamples = 6 * MeetingAudioFormat.sampleRate
+    /// The minimum of the "You" track while the echo rule runs: a short
+    /// chunk keeps the user's own words apart from the echo of the call, so
+    /// the rule drops only the echo.
+    static let echoCheckedMinimumSamples = 2 * MeetingAudioFormat.sampleRate
     static let maximumSamples = 12 * MeetingAudioFormat.sampleRate
     /// 100 ms.
     static let windowSamples = MeetingAudioFormat.sampleRate / 10
@@ -26,6 +30,7 @@ struct MeetingSegmenter {
     static let quietRatio: Float = 0.1
 
     let track: MeetingTrack
+    private var minimum: Int
     private var pending: [Float] = []
     private var pendingStart: Int
     private var analyzedWindows = 0
@@ -34,9 +39,19 @@ struct MeetingSegmenter {
     private var loudest: Float = 0
     private var quietRun = 0
 
-    init(track: MeetingTrack, startPosition: Int = 0) {
+    init(track: MeetingTrack, startPosition: Int = 0, checksEcho: Bool = false) {
         self.track = track
         pendingStart = startPosition
+        minimum = Self.minimum(of: track, checksEcho: checksEcho)
+    }
+
+    /// The echo rule runs from now on.
+    mutating func startEchoChecks() {
+        minimum = Self.minimum(of: track, checksEcho: true)
+    }
+
+    private static func minimum(of track: MeetingTrack, checksEcho: Bool) -> Int {
+        track == .you && checksEcho ? echoCheckedMinimumSamples : minimumSamples
     }
 
     /// The start of the audio that is in no chunk yet; nil when there is none.
@@ -80,8 +95,8 @@ struct MeetingSegmenter {
             let quiet = level < max(MeetingAudioFormat.silenceLevel, loudest * Self.quietRatio)
             quietRun = quiet ? quietRun + 1 : 0
             // Silence counts as one long pause, so a silent track still moves
-            // forward in 6 s steps.
-            if quietRun >= Self.pauseWindows, window.upperBound >= Self.minimumSamples {
+            // forward in steps of the minimum.
+            if quietRun >= Self.pauseWindows, window.upperBound >= minimum {
                 return cut(at: window.upperBound)
             }
             if window.upperBound >= Self.maximumSamples {
