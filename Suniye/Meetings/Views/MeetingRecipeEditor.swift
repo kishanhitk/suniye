@@ -6,6 +6,8 @@ struct MeetingRecipeEditor: View {
     let asks: MeetingAsks
     /// The editor opens with a new recipe selected.
     let startsWithNewRecipe: Bool
+    /// Where a new recipe is used: the page that opened the editor.
+    let newRecipeScope: MeetingRecipe.Scope
     private static let textInset = NSTextContainer().lineFragmentPadding
 
     @Environment(\.dismiss) private var dismiss
@@ -160,7 +162,7 @@ struct MeetingRecipeEditor: View {
     }
 
     private func addRecipe() {
-        let recipe = MeetingRecipe(id: UUID().uuidString, name: "New recipe", instructions: "", scope: .meeting)
+        let recipe = MeetingRecipe(id: UUID().uuidString, name: "New recipe", instructions: "", scope: newRecipeScope)
         drafts.append(recipe)
         selectedID = recipe.id
     }

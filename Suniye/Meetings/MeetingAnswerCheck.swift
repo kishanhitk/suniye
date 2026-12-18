@@ -3,10 +3,17 @@ import NaturalLanguage
 
 /// The sentences of a model's reply and the times that it cites.
 enum MeetingReply {
+    /// A time of the reply, "[00:47]", or "[2 00:47]" for the line at
+    /// 00:47 of meeting 2 of a prompt that numbers its meetings.
+    struct Time: Equatable {
+        let meeting: Int?
+        let seconds: Int
+    }
+
     struct Sentence: Equatable {
         let text: String
         /// The readable times of the sentence, in reply order.
-        let times: [Int]
+        let times: [Time]
         /// The reply line that holds the sentence, counted from 0 over the
         /// lines with a sentence.
         let line: Int
@@ -20,7 +27,7 @@ enum MeetingReply {
     static func sentences(of reply: String) -> (sentences: [Sentence], unreadableTimes: Int) {
         var sentences: [Sentence] = []
         var unreadable = 0
-        var carried: [Int] = []
+        var carried: [Time] = []
         var lineNumber = 0
         for line in reply.components(separatedBy: .newlines) {
             let parsed = parse(line)
@@ -44,19 +51,19 @@ enum MeetingReply {
 
     /// `loose`: the times of a line with no sentence. `isItem`: the line is
     /// a list item.
-    private static func parse(_ line: String) -> (sentences: [(text: String, times: [Int])], loose: [Int], unreadable: Int, isItem: Bool) {
+    private static func parse(_ line: String) -> (sentences: [(text: String, times: [Time])], loose: [Time], unreadable: Int, isItem: Bool) {
         var rest = Substring(line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
         if let mark {
             rest = rest[mark.range.upperBound...]
         }
         var plain = ""
-        var times: [(offset: Int, seconds: Int)] = []
+        var times: [(offset: Int, time: Time)] = []
         var unreadable = 0
         while let match = rest.firstMatch(of: marker) {
             plain += rest[..<match.range.lowerBound]
-            if let seconds = seconds(String(match.output.1)) {
-                times.append((plain.count, seconds))
+            if let seconds = seconds(String(match.output.2)) {
+                times.append((plain.count, Time(meeting: match.output.1.flatMap { Int($0) }, seconds: seconds)))
             } else {
                 unreadable += 1
             }
@@ -69,15 +76,15 @@ enum MeetingReply {
         let tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = plain
         let ranges = tokenizer.tokens(for: plain.startIndex ..< plain.endIndex)
-        var sentences: [(text: String, times: [Int])] = []
+        var sentences: [(text: String, times: [Time])] = []
         for (index, range) in ranges.enumerated() {
             let start = index == 0 ? 0 : plain.distance(from: plain.startIndex, to: range.lowerBound)
             let end = index == ranges.count - 1 ? Int.max : plain.distance(from: plain.startIndex, to: range.upperBound)
             let text = plain[range].trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
-            sentences.append((text, times.filter { $0.offset >= start && $0.offset < end }.map(\.seconds)))
+            sentences.append((text, times.filter { $0.offset >= start && $0.offset < end }.map(\.time)))
         }
-        return (sentences, sentences.isEmpty ? times.map(\.seconds) : [], unreadable, mark != nil)
+        return (sentences, sentences.isEmpty ? times.map(\.time) : [], unreadable, mark != nil)
     }
 
     /// The seconds of "m:ss", "mm:ss" or "h:mm:ss"; nil for anything else.
@@ -94,10 +101,10 @@ enum MeetingReply {
     }
 
     /// A bracketed time, or a range of times whose start counts, with the
-    /// space before it.
-    private static let marker = /\s*\[\s*(\d+(?::\d+)+)\s*(?:[-–]\s*\d+(?::\d+)+\s*)?\]/
+    /// space before it; a meeting number can come before the time.
+    private static let marker = /\s*\[\s*(?:(\d+)\s+)?(\d+(?::\d+)+)\s*(?:[-–]\s*\d+(?::\d+)+\s*)?\]/
     private static let listMark = /(?:[-*•]|\d+[.)])\s+/
-    private static let refusal = /\b(?:(?:transcript|meeting|notes|conversation|text|it|they)\s+(?:does|do|did)(?: not|n't)(?: \w+ly)? (?:say|mention|contain|include|specify|state|have|tell|answer|indicate|provide)|i (?:cannot|can't|could not|couldn't|do not|don't) (?:find|answer|tell|determine|have|see|know)|no (?:information|mention|details?)|(?:is|are|was|were)(?: not|n't)(?: \w+ly)? (?:mentioned|discussed|stated|specified|said|given))\b/
+    private static let refusal = /\b(?:(?:transcript|meetings?|notes|conversation|text|it|they)\s+(?:does|do|did)(?: not|n't)(?: \w+ly)? (?:say|mention|contain|include|specify|state|have|tell|answer|indicate|provide)|i (?:cannot|can't|could not|couldn't|do not|don't) (?:find|answer|tell|determine|have|see|know)|no (?:information|mention|details?)|(?:is|are|was|were)(?: not|n't)(?: \w+ly)? (?:mentioned|discussed|stated|specified|said|given))\b/
 }
 
 /// Which lines a question is about: a line shares a term with the question
@@ -118,9 +125,15 @@ struct MeetingAnswerRelevance {
     }
 
     func lines(_ candidates: some Sequence<Int>, in terms: MeetingTerms) -> [Int] {
-        let limit = max(2, Int((Self.share * Double(terms.lines.count)).rounded(.down)))
+        lines(candidates, of: terms.lines, counts: terms)
+    }
+
+    /// `counts`: of the whole text; for Ask your meetings, of every meeting
+    /// that it reads from.
+    func lines(_ candidates: some Sequence<Int>, of lineTerms: [Set<String>], counts: some MeetingTermCounts) -> [Int] {
+        let limit = max(2, Int((Self.share * Double(counts.lineCount)).rounded(.down)))
         return candidates.filter { index in
-            terms.lines[index].contains { wanted.contains($0) && terms.count(of: $0) <= limit }
+            lineTerms[index].contains { wanted.contains($0) && counts.count(of: $0) <= limit }
         }
     }
 }
@@ -212,6 +225,12 @@ struct MeetingAnswerCheck {
     /// A recipe's reply keeps its first and last line when they hold no
     /// fact: an email's greeting and closing.
     var keepsFrame = false
+    /// The meeting of each number of a prompt that numbers its meetings.
+    /// Each time cites a line of its own meeting only: near the time, else by
+    /// the words. A time with no number, or with a number that the prompt
+    /// does not have, is no time, and a sentence whose times are all no time
+    /// goes. Empty for one meeting: its times have no number.
+    var meetings: [Int: UUID] = [:]
 
     func result(of reply: String) -> MeetingAnswerResult {
         let parsed = MeetingReply.sentences(of: reply)
@@ -246,11 +265,25 @@ struct MeetingAnswerCheck {
         func outcome(_ outcome: Outcome) -> Sentence {
             Sentence(text: sentence.text, outcome: outcome, start: sentence.start)
         }
-        for seconds in sentence.times {
-            let near = candidates.filter { abs(lines[$0].seconds - seconds) <= Self.nearSeconds }
-            if let best = transcript.best(for: terms, in: near) {
-                return outcome(.cited(cite(best.index), moved: lines[best.index].seconds != seconds))
+        if meetings.isEmpty {
+            for time in sentence.times {
+                let near = candidates.filter { abs(lines[$0].seconds - time.seconds) <= Self.nearSeconds }
+                if let best = transcript.best(for: terms, in: near) {
+                    return outcome(.cited(cite(best.index), moved: lines[best.index].seconds != time.seconds))
+                }
             }
+        } else if !sentence.times.isEmpty {
+            for time in sentence.times {
+                guard let meeting = time.meeting.flatMap({ meetings[$0] }) else { continue }
+                let own = candidates.filter { lines[$0].meetingID == meeting }
+                if let best = transcript.best(for: terms, in: own.filter { abs(lines[$0].seconds - time.seconds) <= Self.nearSeconds }) {
+                    return outcome(.cited(cite(best.index), moved: lines[best.index].seconds != time.seconds))
+                }
+                if let line = transcript.best(for: terms, in: own) {
+                    return outcome(.placedByWords(cite(line.index)))
+                }
+            }
+            return outcome(dropped(terms))
         }
         if sentence.times.isEmpty, MeetingReply.isRefusal(sentence.text) {
             return outcome(.refusal)
@@ -263,11 +296,14 @@ struct MeetingAnswerCheck {
         if note != nil {
             return outcome(.fromNotes)
         }
-        if frame {
-            return outcome(.frame)
-        }
+        return outcome(frame ? .frame : dropped(terms))
+    }
+
+    /// Why a sentence with no line goes: a line that the question is not
+    /// about shares its words, or none does.
+    private func dropped(_ terms: Set<String>) -> Outcome {
         let anyLine = transcript.best(for: terms, in: kept) ?? notes.best(for: terms, in: notes.lines.indices)
-        return outcome(anyLine == nil ? .noLine : .irrelevant)
+        return anyLine == nil ? .noLine : .irrelevant
     }
 
     private func cite(_ index: Int) -> MeetingAnswer.Cite {

@@ -94,8 +94,9 @@ final class MeetingRecipeEvalTests: XCTestCase {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         for meeting in meetings {
+            let meetingID = UUID()
             let lines = meeting.segments.sorted { $0.audioStart < $1.audioStart }.map {
-                MeetingAskLine(id: UUID(), track: $0.track, audioStart: $0.audioStart, seconds: $0.audioStart / MeetingAudioFormat.sampleRate, speaker: $0.track.speakerLabel, text: $0.text)
+                MeetingAskLine(meetingID: meetingID, id: UUID(), track: $0.track, audioStart: $0.audioStart, seconds: $0.audioStart / MeetingAudioFormat.sampleRate, speaker: $0.track.speakerLabel, text: $0.text)
             }
             let input = MeetingAskInput(
                 lines: lines,

@@ -2,9 +2,10 @@ import Foundation
 import Observation
 import SuniyeAnalytics
 
-/// The Asks of the meeting pages: the one Ask that the app schedules, the
-/// failed Ask of each meeting, and the last answer of each meeting, which
-/// `answer.json` keeps.
+/// The Asks of the meeting pages and of Ask your meetings: the one Ask that
+/// the app schedules, the failed Ask of each meeting, the last answer of each
+/// meeting, which `answer.json` keeps, and the answer of Ask your meetings,
+/// which stays in memory.
 @MainActor
 @Observable
 final class MeetingAsks {
@@ -19,6 +20,14 @@ final class MeetingAsks {
     /// regenerate or a quit.
     private(set) var proposals: [UUID: MeetingProposalState] = [:]
     private(set) var recipes = MeetingRecipe.builtIn
+    /// The scheduled Ask of Ask your meetings, until its answer or failure
+    /// shows. It and `working` are never both set: the app runs one Ask.
+    private(set) var libraryWorking: MeetingLibrarySubmission?
+    private(set) var libraryAnswer: MeetingLibraryAnswer?
+    private(set) var libraryFailure: MeetingLibraryFailure?
+    /// The question of an Ask of Ask your meetings that stopped with no
+    /// answer and no failure, until the field takes it back.
+    private(set) var libraryQuestionBack: String?
 
     @ObservationIgnored private let modelWork: MeetingModelWork
     @ObservationIgnored private let store: MeetingStore
@@ -31,6 +40,14 @@ final class MeetingAsks {
     /// The summary model of each meeting, which answers its questions. Until
     /// the owner sets it, every meeting stays on the Mac.
     @ObservationIgnored var choice: (UUID) -> MeetingSummaryModelChoice = { _ in .automatic }
+    /// The summary model setting, which answers Ask your meetings.
+    @ObservationIgnored var libraryChoice: () -> MeetingSummaryModelChoice = { .automatic }
+    /// The meetings that changed after the Ask of Ask your meetings was
+    /// submitted: it stops when it selects lines of one of them.
+    @ObservationIgnored private var changedDuringLibraryAsk: Set<UUID> = []
+    /// The meetings whose lines the Ask of Ask your meetings sends to the
+    /// model, once it has selected them: a change of one stops it.
+    @ObservationIgnored private var libraryCandidates: Set<UUID> = []
     /// Runs before Try Again: a hosted model that stopped its requests after
     /// a plan limit can send one again.
     @ObservationIgnored var onAskedAgain: (() async -> Void)?
@@ -57,7 +74,15 @@ final class MeetingAsks {
         self.analytics = analytics
         self.now = now
         self.availability = availability
-        modelWork.onAskFinished = { [weak self] submission, result in self?.finished(submission, with: result) }
+        modelWork.onAskFinished = { [weak self] work, result in
+            switch work {
+            case let .meeting(submission): self?.finished(submission, with: result)
+            case let .library(submission): self?.finished(submission, with: result)
+            }
+        }
+        modelWork.onLibrarySelected = { [weak self] submission, read in
+            self?.librarySelected(submission, read: read) ?? false
+        }
     }
 
     func loadRecipes() async {
@@ -135,6 +160,133 @@ final class MeetingAsks {
     func cancel() {
         modelWork.cancelAsk()
         working = nil
+        if case let .question(question)? = libraryWorking?.request {
+            libraryQuestionBack = question
+        }
+        libraryWorking = nil
+    }
+
+    func takeLibraryQuestionBack() -> String? {
+        defer { libraryQuestionBack = nil }
+        return libraryQuestionBack
+    }
+
+    // MARK: - Ask your meetings
+
+    /// Asks across `meetings`, the finished meetings, once index write
+    /// `indexWrite` has ended; on `engine`, else on the model of the
+    /// setting. With no meeting, the page says so and no model runs; else
+    /// false when no model can answer.
+    func askLibrary(
+        _ request: MeetingAskRequest,
+        meetings: [MeetingRecord],
+        index: MeetingIndex,
+        after indexWrite: Int,
+        on engine: MeetingSummaryEngine? = nil
+    ) -> Bool {
+        guard !meetings.isEmpty else {
+            if libraryWorking != nil {
+                cancel()
+            }
+            libraryQuestionBack = nil
+            libraryFailure = nil
+            libraryAnswer = MeetingLibraryAnswer(request: request, content: .noMeetings, read: [])
+            return true
+        }
+        let chosen: MeetingSummaryEngine
+        if let engine {
+            chosen = engine
+        } else if case let .ready(engine) = availability(libraryChoice()) {
+            chosen = engine
+        } else {
+            return false
+        }
+        submitLibrary(MeetingLibrarySubmission(
+            request: request,
+            meetings: meetings.map(MeetingLibraryMeeting.init),
+            engine: chosen,
+            index: index,
+            indexWrite: indexWrite,
+            now: now()
+        ))
+        return true
+    }
+
+    /// A model can answer Ask your meetings.
+    var canAskLibrary: Bool {
+        if case .ready = availability(libraryChoice()) {
+            return true
+        }
+        return false
+    }
+
+    func closeLibrary() {
+        libraryAnswer = nil
+        libraryFailure = nil
+    }
+
+    /// A meeting was deleted, or its transcript or speaker names changed: an
+    /// answer of Ask your meetings that read it goes, and an Ask that reads
+    /// it stops.
+    func meetingChanged(_ id: UUID) {
+        if libraryAnswer?.read.contains(id) == true {
+            libraryAnswer = nil
+        }
+        guard libraryWorking != nil else { return }
+        changedDuringLibraryAsk.insert(id)
+        if libraryCandidates.contains(id) {
+            AppLogger.shared.log(.info, "meeting library ask stopped: a meeting that it reads changed")
+            cancel()
+        }
+    }
+
+    /// False, and the Ask stops, when one of the meetings that it selected
+    /// changed after it was submitted.
+    private func librarySelected(_ submission: MeetingLibrarySubmission, read: Set<UUID>) -> Bool {
+        guard libraryWorking?.id == submission.id else { return false }
+        guard read.isDisjoint(with: changedDuringLibraryAsk) else {
+            AppLogger.shared.log(.info, "meeting library ask stopped: a meeting that it read changed")
+            cancel()
+            return false
+        }
+        libraryCandidates = read
+        return true
+    }
+
+    private func submitLibrary(_ submission: MeetingLibrarySubmission) {
+        working = nil
+        libraryAnswer = nil
+        libraryFailure = nil
+        changedDuringLibraryAsk = []
+        libraryCandidates = []
+        libraryQuestionBack = nil
+        libraryWorking = submission
+        modelWork.submit(.library(submission))
+    }
+
+    private func finished(_ submission: MeetingLibrarySubmission, with result: Result<MeetingAskOutput, MeetingAnswerError>) {
+        libraryWorking = nil
+        let outcome: MeetingAskOutcome
+        switch result {
+        case let .success(.library(result)):
+            let answer = result.result.answer
+            libraryAnswer = MeetingLibraryAnswer(request: submission.request, content: .answer(answer), read: result.read, lines: result.lines)
+            outcome = answer.sentences.isEmpty ? .notSaid : .answered
+        case .success:
+            return
+        case let .failure(error):
+            libraryFailure = MeetingLibraryFailure(submission: submission, error: error)
+            outcome = MeetingAskOutcome(error)
+            AppLogger.shared.log(.error, "meeting library ask failed engine=\(submission.engine.rawValue) outcome=\(outcome.rawValue)")
+        }
+        analytics.track(.meetingAsked(
+            provider: submission.engine,
+            kind: MeetingAskKind(submission.request),
+            scope: .allMeetings,
+            outcome: outcome,
+            reason: result.failure,
+            durationMs: Int((ContinuousClock.now - submission.started) / .milliseconds(1))
+        ))
     }
 
     func closeFailure(_ id: UUID) {
@@ -200,6 +352,7 @@ final class MeetingAsks {
         if working?.meetingID == id {
             cancel()
         }
+        meetingChanged(id)
         failures[id] = nil
         answers[id] = nil
         proposals[id] = nil
@@ -212,12 +365,15 @@ final class MeetingAsks {
         answers[submission.meetingID] = nil
         write(nil, for: submission.meetingID)
         working = submission
-        modelWork.submit(submission)
+        libraryWorking = nil
+        modelWork.submit(.meeting(submission))
     }
 
     private func finished(_ submission: MeetingAskSubmission, with result: Result<MeetingAskOutput, MeetingAnswerError>) {
         let outcome: MeetingAskOutcome
         switch result {
+        case .success(.library):
+            return
         case let .success(.answer(result)):
             let saved = MeetingSavedAnswer(submission, answer: result.answer, date: now())
             working = nil

@@ -1,9 +1,28 @@
 import Foundation
 import NaturalLanguage
 
+/// How many lines a text has, and how many of them hold a term. Rare terms
+/// weigh more.
+protocol MeetingTermCounts {
+    var lineCount: Int { get }
+    func count(of term: String) -> Int
+}
+
+extension MeetingTermCounts {
+    /// A term that no line holds weighs the most.
+    func weight(_ term: String) -> Double {
+        log(1 + Double(lineCount) / Double(max(1, count(of: term))))
+    }
+
+    /// A term in more than half of the lines tells one line from another too
+    /// little.
+    func isTelling(_ term: String) -> Bool {
+        Double(count(of: term)) <= max(1, Double(lineCount) / 2)
+    }
+}
+
 /// The terms of each line of a text, and how many lines hold each term.
-/// Rare terms weigh more.
-struct MeetingTerms: Sendable {
+struct MeetingTerms: MeetingTermCounts, Sendable {
     /// A match carries at least this share of the weight of the wanted
     /// terms.
     static let minimumShare = 0.25
@@ -24,19 +43,12 @@ struct MeetingTerms: Sendable {
         self.counts = counts
     }
 
+    var lineCount: Int {
+        lines.count
+    }
+
     func count(of term: String) -> Int {
         counts[term] ?? 0
-    }
-
-    /// A term that no line holds weighs the most.
-    func weight(_ term: String) -> Double {
-        log(1 + Double(lines.count) / Double(max(1, count(of: term))))
-    }
-
-    /// A term in more than half of the lines tells one line from another too
-    /// little.
-    func isTelling(_ term: String) -> Bool {
-        Double(count(of: term)) <= max(1, Double(lines.count) / 2)
     }
 
     /// The share of the weight of `wanted` that each matching line among

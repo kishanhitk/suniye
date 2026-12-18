@@ -133,6 +133,9 @@ struct MeetingPage: View {
                 guard !Task.isCancelled else { return }
                 segments = read
                 readTranscript = key
+                if let cite = meetings.takeReveal(for: id), let segment = cite.segment(in: read) {
+                    showLines([segment.id])
+                }
             }
             // An edit on the Transcript tab changes the segments at each
             // keystroke: the lines match again when the summary shows.
@@ -423,6 +426,11 @@ struct MeetingPage: View {
                 escapeCancels: !(question.hasPrefix("/") && askFocused),
                 askAgain: { request in ask(request, about: record) },
                 addedToNotes: { tab = .notes },
+                askAllMeetings: meetings.asks.canAskLibrary ? { question in
+                    if meetings.askLibrary(.question(question)) {
+                        meetings.openMeetingID = nil
+                    }
+                } : nil,
                 replaceSummary: canShortenSummary(record) ? replaceSummary : nil
             )
             MeetingAskComposer(
@@ -445,7 +453,7 @@ struct MeetingPage: View {
             )
         }
         .sheet(item: $recipeEditor) { start in
-            MeetingRecipeEditor(asks: meetings.asks, startsWithNewRecipe: start.withNewRecipe)
+            MeetingRecipeEditor(asks: meetings.asks, startsWithNewRecipe: start.withNewRecipe, newRecipeScope: .meeting)
         }
         .onChange(of: meetings.replacedSummaries[id] == nil) { _, gone in
             if gone {

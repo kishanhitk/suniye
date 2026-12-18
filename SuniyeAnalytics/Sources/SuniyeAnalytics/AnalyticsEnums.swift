@@ -360,6 +360,7 @@ public enum MeetingAskKind: String, Sendable, CaseIterable {
 /// The meetings that an Ask read.
 public enum MeetingAskScope: String, Sendable, CaseIterable {
     case meeting
+    case allMeetings = "all_meetings"
 }
 
 /// How an Ask ended.

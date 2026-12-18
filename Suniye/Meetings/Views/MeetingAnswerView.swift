@@ -26,6 +26,9 @@ struct MeetingAskPanel: View {
     let escapeCancels: Bool
     let askAgain: (MeetingAskRequest) -> Void
     let addedToNotes: () -> Void
+    /// "Ask All Meetings": the question goes to Ask your meetings. Nil while
+    /// no model can answer it.
+    let askAllMeetings: ((String) -> Void)?
     /// Nil while the summary cannot be edited.
     let replaceSummary: ((MeetingSummaryProposal) async -> Void)?
     @State private var adding = false
@@ -34,7 +37,7 @@ struct MeetingAskPanel: View {
 
     var body: some View {
         if let submission = asks.working, submission.meetingID == record.id {
-            card(title: submission.request.title) {
+            MeetingAskCard(title: submission.request.title) {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
@@ -49,7 +52,7 @@ struct MeetingAskPanel: View {
                 }
             }
         } else if showsModelPanel, availability == .needsDownload || availability == .unavailable {
-            needsModel
+            MeetingAskModelCard(availability: availability, appState: appState) { showsModelPanel = false }
         } else if let failure = asks.failures[record.id] {
             self.failure(failure.submission, failure.error)
         } else if let proposal = asks.proposals[record.id] {
@@ -57,7 +60,7 @@ struct MeetingAskPanel: View {
             case let .ready(proposal):
                 self.proposal(proposal)
             case let .changed(request):
-                card(title: request.title, close: { asks.closeProposal(record.id) }) {
+                MeetingAskCard(title: request.title, close: { asks.closeProposal(record.id) }) {
                     changed("The summary changed after this proposal.") { askAgain(request) }
                 }
             }
@@ -69,9 +72,12 @@ struct MeetingAskPanel: View {
     // MARK: - Answer
 
     private func answer(_ saved: MeetingSavedAnswer) -> some View {
-        card(title: saved.request.title, close: { asks.close(record.id) }) {
+        MeetingAskCard(title: saved.request.title, close: { asks.close(record.id) }) {
             if saved.answer.sentences.isEmpty {
                 Text(saved.request.isRecipe ? MeetingRecipePrompt.nothing : MeetingAnswerPrompt.notSaid)
+                if case let .question(question) = saved.request, let askAllMeetings {
+                    Button("Ask All Meetings") { askAllMeetings(question) }
+                }
             } else {
                 MeetingAnswerText(sentences: saved.answer.sentences, source: source) { cite in
                     guard let segment = cite.segment(in: segments) else { return }
@@ -139,7 +145,7 @@ struct MeetingAskPanel: View {
     /// and are the ones that it read.
     private func proposal(_ proposal: MeetingSummaryProposal) -> some View {
         let stale = notes.flatMap { notes in summary.map { proposal.isStale(summary: $0, notes: notes) } }
-        return card(title: proposal.submission.request.title, close: { asks.closeProposal(record.id) }) {
+        return MeetingAskCard(title: proposal.submission.request.title, close: { asks.closeProposal(record.id) }) {
             if stale == false {
                 proposalBody(proposal)
             }
@@ -172,60 +178,26 @@ struct MeetingAskPanel: View {
     // MARK: - Failure
 
     private func failure(_ submission: MeetingAskSubmission, _ error: MeetingAnswerError) -> some View {
-        let hosted = !submission.engine.isOnDevice
-        let actions = error.actions(hosted: hosted, canRunOnThisMac: asks.onThisMacEngine != nil)
-        return card(title: submission.request.title, close: { asks.closeFailure(record.id) }) {
-            Text(error.cause(hosted: hosted))
-            if !actions.isEmpty {
-                HStack(spacing: 10) {
-                    ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-                        if index == 0 {
-                            failureButton(action).buttonStyle(.borderedProminent)
-                        } else {
-                            failureButton(action)
-                        }
-                    }
-                }
-            }
+        MeetingAskCard(title: submission.request.title, close: { asks.closeFailure(record.id) }) {
+            MeetingAskFailureContent(
+                error: error,
+                hosted: !submission.engine.isOnDevice,
+                canRunOnThisMac: asks.onThisMacEngine != nil,
+                appState: appState,
+                tryAgain: { await asks.tryAgain(record.id) },
+                askOnThisMac: { asks.askOnThisMac(record.id) }
+            )
         }
     }
+}
 
-    private func failureButton(_ action: MeetingSummaryFailureAction) -> some View {
-        switch action {
-        case .tryAgain:
-            Button("Try Again") {
-                Task { await asks.tryAgain(record.id) }
-            }
-        case .meetingSettings:
-            Button("Meeting Settings…") { appState.openMainWindow(at: .row(.summaryModel)) }
-        case .onThisMac:
-            Button("Ask on this Mac") { asks.askOnThisMac(record.id) }
-        case .manageUsage:
-            Button("Manage Usage") { NSWorkspace.shared.open(ChatGPTPlanClient.usageURL) }
-        }
-    }
+/// The card of an Ask: its title, a close button, and its content.
+struct MeetingAskCard<Content: View>: View {
+    let title: String
+    var close: (() -> Void)?
+    @ViewBuilder let content: () -> Content
 
-    // MARK: - No model
-
-    @ViewBuilder
-    private var needsModel: some View {
-        if availability == .unavailable {
-            card(title: "Answers aren’t available on this Mac", close: { showsModelPanel = false }) {
-                Text("They need Apple Intelligence or the local model.")
-                    .foregroundStyle(MainWindowPalette.secondaryText)
-            }
-        } else {
-            card(title: "Answers need a model", close: { showsModelPanel = false }) {
-                Text("Download the local model to ask about your meetings.")
-                    .foregroundStyle(MainWindowPalette.secondaryText)
-                MeetingModelDownload(appState: appState)
-            }
-        }
-    }
-
-    // MARK: - Card
-
-    private func card<Content: View>(title: String, close: (() -> Void)? = nil, @ViewBuilder content: () -> Content) -> some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(title)
@@ -259,8 +231,71 @@ struct MeetingAskPanel: View {
     }
 }
 
+/// Why no model can answer: the local model's download, or none on this Mac.
+struct MeetingAskModelCard: View {
+    let availability: MeetingSummaryAvailability
+    let appState: AppState
+    let close: () -> Void
+
+    var body: some View {
+        if availability == .unavailable {
+            MeetingAskCard(title: "Answers aren’t available on this Mac", close: close) {
+                Text("They need Apple Intelligence or the local model.")
+                    .foregroundStyle(MainWindowPalette.secondaryText)
+            }
+        } else {
+            MeetingAskCard(title: "Answers need a model", close: close) {
+                Text("Download the local model to ask about your meetings.")
+                    .foregroundStyle(MainWindowPalette.secondaryText)
+                MeetingModelDownload(appState: appState)
+            }
+        }
+    }
+}
+
+/// The cause of a failed Ask and its buttons, the main one first.
+struct MeetingAskFailureContent: View {
+    let error: MeetingAnswerError
+    let hosted: Bool
+    let canRunOnThisMac: Bool
+    let appState: AppState
+    let tryAgain: () async -> Void
+    let askOnThisMac: () -> Void
+
+    var body: some View {
+        let actions = error.actions(hosted: hosted, canRunOnThisMac: canRunOnThisMac)
+        Text(error.cause(hosted: hosted))
+        if !actions.isEmpty {
+            HStack(spacing: 10) {
+                ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                    if index == 0 {
+                        button(action).buttonStyle(.borderedProminent)
+                    } else {
+                        button(action)
+                    }
+                }
+            }
+        }
+    }
+
+    private func button(_ action: MeetingSummaryFailureAction) -> some View {
+        switch action {
+        case .tryAgain:
+            Button("Try Again") {
+                Task { await tryAgain() }
+            }
+        case .meetingSettings:
+            Button("Meeting Settings…") { appState.openMainWindow(at: .row(.summaryModel)) }
+        case .onThisMac:
+            Button("Ask on this Mac", action: askOnThisMac)
+        case .manageUsage:
+            Button("Manage Usage") { NSWorkspace.shared.open(ChatGPTPlanClient.usageURL) }
+        }
+    }
+}
+
 /// "Copy", and "Copied" for a moment after a copy.
-private struct MeetingAnswerCopyButton: View {
+struct MeetingAnswerCopyButton: View {
     let text: String
     @State private var copied = false
 
@@ -287,6 +322,9 @@ private struct MeetingAnswerCopyButton: View {
 /// time's tooltip shows its line. A time whose line is gone is plain text.
 struct MeetingAnswerText: NSViewRepresentable {
     let sentences: [MeetingAnswer.Sentence]
+    /// The text of a cite: its time, or for Ask your meetings also its
+    /// meeting and day.
+    var label: (MeetingAnswer.Cite) -> String = { $0.time }
     /// The tooltip of a cited time; nil when its line is gone.
     let source: (MeetingAnswer.Cite) -> String?
     let open: (MeetingAnswer.Cite) -> Void
@@ -307,7 +345,7 @@ struct MeetingAnswerText: NSViewRepresentable {
     func updateNSView(_ textView: NSTextView, context: Context) {
         context.coordinator.open = open
         context.coordinator.cites = sentences.compactMap(\.cite)
-        let text = Self.text(sentences, source: source)
+        let text = Self.text(sentences, label: label, source: source)
         if textView.textStorage?.isEqual(to: text) != true {
             textView.textStorage?.setAttributedString(text)
         }
@@ -325,7 +363,7 @@ struct MeetingAnswerText: NSViewRepresentable {
         Coordinator(open: open)
     }
 
-    private static func text(_ sentences: [MeetingAnswer.Sentence], source: (MeetingAnswer.Cite) -> String?) -> NSAttributedString {
+    private static func text(_ sentences: [MeetingAnswer.Sentence], label: (MeetingAnswer.Cite) -> String, source: (MeetingAnswer.Cite) -> String?) -> NSAttributedString {
         let font = NSFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
         let text = NSMutableAttributedString()
@@ -347,7 +385,7 @@ struct MeetingAnswerText: NSViewRepresentable {
                 time[.link] = Coordinator.url(citeIndex)
                 time[.toolTip] = line
             }
-            text.append(NSAttributedString(string: "\u{2009}\(cite.time)\u{2009}", attributes: time))
+            text.append(NSAttributedString(string: "\u{2009}\(label(cite))\u{2009}", attributes: time))
             text.append(NSAttributedString(string: end, attributes: plain))
             citeIndex += 1
         }

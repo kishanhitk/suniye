@@ -112,11 +112,71 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
     }
 }
 
-/// What an Ask ends with: an answer, or for "Shorter summary" the new
-/// summary body.
+/// What an Ask ends with: an answer, for "Shorter summary" the new summary
+/// body, or the answer of Ask your meetings.
 enum MeetingAskOutput: Sendable {
     case answer(MeetingAnswerResult)
     case proposal(String)
+    case library(MeetingLibraryResult)
+}
+
+/// One Ask of Ask your meetings: the question or "All meetings" recipe, the
+/// finished meetings when the user asked, and the engine.
+struct MeetingLibrarySubmission: Identifiable, Sendable {
+    let id = UUID()
+    let request: MeetingAskRequest
+    let meetings: [MeetingLibraryMeeting]
+    let engine: MeetingSummaryEngine
+    let index: MeetingIndex
+    /// The last index write when the user asked: the Ask reads the index
+    /// after it.
+    let indexWrite: Int
+    let now: Date
+    let started = ContinuousClock.now
+}
+
+/// The Ask in the one Ask slot of `MeetingModelWork`.
+enum MeetingAskWork: Sendable {
+    case meeting(MeetingAskSubmission)
+    case library(MeetingLibrarySubmission)
+
+    var id: UUID {
+        switch self {
+        case let .meeting(submission): submission.id
+        case let .library(submission): submission.id
+        }
+    }
+
+    var engine: MeetingSummaryEngine {
+        switch self {
+        case let .meeting(submission): submission.engine
+        case let .library(submission): submission.engine
+        }
+    }
+}
+
+/// The answer of Ask your meetings, which the Meetings page shows until
+/// Close, a new Ask, a quit, or a change of a meeting that it read.
+struct MeetingLibraryAnswer {
+    enum Content {
+        /// No meeting has a final transcript: no model ran.
+        case noMeetings
+        /// Empty when the meetings do not say.
+        case answer(MeetingAnswer)
+    }
+
+    let request: MeetingAskRequest
+    let content: Content
+    let read: Set<UUID>
+    /// The lines that the model read, as "Speaker: text" by ID: the
+    /// tooltips of the cites.
+    var lines: [UUID: String] = [:]
+}
+
+/// A failed Ask of Ask your meetings.
+struct MeetingLibraryFailure {
+    let submission: MeetingLibrarySubmission
+    let error: MeetingAnswerError
 }
 
 /// A failed Ask, which Try Again and Ask on this Mac send again.
@@ -148,17 +208,17 @@ extension MeetingAnswer {
     /// The answer as text, each time before its sentence's end mark as
     /// "(00:30)".
     var plainText: String {
-        text { "(\($0))" }
+        text { "(\($0.time))" }
     }
 
-    /// The answer as text, each time before its sentence's end mark as
-    /// `time` writes it.
-    func text(time: (String) -> String) -> String {
+    /// The answer as text, each cite before its sentence's end mark as
+    /// `cite` writes it.
+    func text(cite write: (Cite) -> String) -> String {
         sentences.enumerated().map { index, sentence in
             let lead = sentence.lead(first: index == 0, bullet: "- ")
             guard let cite = sentence.cite else { return lead + sentence.text }
             let (words, end) = sentence.parts
-            return "\(lead)\(words) \(time(cite.time))\(end)"
+            return "\(lead)\(words) \(write(cite))\(end)"
         }
         .joined()
     }

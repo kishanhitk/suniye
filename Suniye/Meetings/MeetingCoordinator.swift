@@ -366,6 +366,13 @@ final class MeetingCoordinator {
     @ObservationIgnored var onNotice: ((MeetingNotice) -> Void)?
     @ObservationIgnored let modelWork: MeetingModelWork
     let asks: MeetingAsks
+    /// The lines of the finished meetings, for Ask your meetings.
+    @ObservationIgnored let index: MeetingIndex
+    /// The last index write, and its number. Each write waits for the one
+    /// before it and reads the record and the store when it starts, so the
+    /// index ends with the newest transcript of each meeting.
+    @ObservationIgnored private var indexWrites: Task<Void, Never>?
+    @ObservationIgnored private var indexWrite = 0
     /// The summary that "Replace Summary" replaced, for its Undo, until the
     /// meeting gets a new summary.
     private(set) var replacedSummaries: [UUID: MeetingSummaryReplacement] = [:]
@@ -455,6 +462,7 @@ final class MeetingCoordinator {
             makeModel: makeSummaryModel,
             analytics: analytics
         )
+        index = MeetingIndex(store: store)
         asks = MeetingAsks(
             modelWork: modelWork,
             store: store,
@@ -474,6 +482,7 @@ final class MeetingCoordinator {
         modelWork.onModelIdle = { [weak self] in self?.host?.meetingSummaryModelIsIdle() }
         modelWork.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
         asks.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
+        asks.libraryChoice = { [weak self] in self?.settings.summaryModel ?? .automatic }
         asks.onAskedAgain = { [weak self] in await self?.host?.meetingSummaryAskedAgain() }
         detector.onEvent = { [weak self] in self?.handle($0) }
         // The cached list text goes after each write, so no read that ran
@@ -498,6 +507,7 @@ final class MeetingCoordinator {
         _ = await store.recoverInterruptedMeetings()
         meetings = await store.loadAll()
         await asks.loadRecipes()
+        writeIndex { await $0.checkIndex() }
         audioOnMac = await store.meetingsWithAudio(meetings.map(\.id))
         for record in meetings where record.status == .summarizing {
             queueSummary(record.id)
@@ -512,6 +522,101 @@ final class MeetingCoordinator {
         }
         await deleteEmptyPlans()
         await deleteExpiredAudio()
+    }
+
+    // MARK: - Ask your meetings
+
+    /// The line that a meeting page shows once its transcript loads: a cite
+    /// of Ask your meetings that the user clicked.
+    private(set) var pendingReveal: MeetingAnswer.Cite?
+
+    /// The meetings that Ask your meetings reads.
+    var libraryMeetings: [MeetingRecord] {
+        meetings.filter { $0.status.hasFinalTranscript && $0.id != live?.id }
+    }
+
+    /// Asks across the meetings with a final transcript, after the index
+    /// writes that wait now. False when no model can answer.
+    func askLibrary(_ request: MeetingAskRequest) -> Bool {
+        asks.askLibrary(request, meetings: libraryMeetings, index: index, after: indexWrite)
+    }
+
+    /// Asks the failed question of Ask your meetings again, on the current
+    /// meetings.
+    func tryAgainLibrary() async {
+        guard let failure = asks.libraryFailure else { return }
+        await asks.onAskedAgain?()
+        guard asks.libraryFailure?.submission.id == failure.submission.id else { return }
+        _ = asks.askLibrary(failure.submission.request, meetings: libraryMeetings, index: index, after: indexWrite, on: failure.submission.engine)
+    }
+
+    func askLibraryOnThisMac() {
+        guard let failure = asks.libraryFailure, let engine = asks.onThisMacEngine else { return }
+        _ = asks.askLibrary(failure.submission.request, meetings: libraryMeetings, index: index, after: indexWrite, on: engine)
+    }
+
+    /// Opens the cited meeting at its line.
+    func openMeeting(at cite: MeetingAnswer.Cite) {
+        guard record(cite.meetingID)?.status.hasFinalTranscript == true else { return }
+        pendingReveal = cite
+        openMeetingID = cite.meetingID
+    }
+
+    /// The cite that the page of `id` shows, once.
+    func takeReveal(for id: UUID) -> MeetingAnswer.Cite? {
+        guard let cite = pendingReveal, cite.meetingID == id else { return nil }
+        pendingReveal = nil
+        return cite
+    }
+
+    /// At launch: the index gets the finished meetings that it lacks or
+    /// holds an older transcript of, and loses the others.
+    private func checkIndex() async {
+        for record in meetings where record.status.hasFinalTranscript {
+            await index.sync(record, segments: await store.segments(of: record.id))
+        }
+        await index.removeAll(except: Set(libraryMeetings.map(\.id)))
+    }
+
+    /// Puts the meeting's final transcript in the index, or takes the meeting
+    /// out when it has none, after the index writes before it.
+    private func indexTranscript(of id: UUID) {
+        writeIndex { await $0.writeIndexNow(of: id) }
+    }
+
+    private func writeIndex(_ write: @escaping (MeetingCoordinator) async -> Void) {
+        let previous = indexWrites
+        indexWrite += 1
+        let number = indexWrite
+        let index = index
+        indexWrites = Task { [weak self] in
+            await previous?.value
+            if let self {
+                await write(self)
+            }
+            await index.ended(number)
+        }
+    }
+
+    private func writeIndexNow(of id: UUID) async {
+        guard let record = record(id), record.status.hasFinalTranscript else {
+            await index.remove(id)
+            return
+        }
+        await index.sync(record, segments: await store.segments(of: id))
+    }
+
+    /// The meeting's transcript changed on disk, or the meeting went: Asks
+    /// that read the old text stop or go, and the index write that follows
+    /// is queued in the same turn, so no Ask asked after this reads the old
+    /// text. Call it right after the store write: the index write reads the
+    /// record when it runs.
+    private func transcriptChanged(_ id: UUID, segments: [MeetingSegment]?) {
+        if let segments {
+            asks.transcriptChanged(id, segments: segments)
+        }
+        asks.meetingChanged(id)
+        indexTranscript(of: id)
     }
 
     /// True once `start()` has loaded the meetings; false when that takes
@@ -1469,7 +1574,7 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting transcript edit not saved id=\(id.uuidString) error=\(error.localizedDescription)")
             return
         }
-        asks.transcriptChanged(id, segments: segments)
+        transcriptChanged(id, segments: segments)
         if record(id)?.transcriptEditedAt == nil {
             let now = environment.now()
             await update(id) { $0.transcriptEditedAt = now }
@@ -1689,6 +1794,7 @@ final class MeetingCoordinator {
         replacedSummaries[id] = nil
         try await store.delete(id)
         meetings.removeAll { $0.id == id }
+        transcriptChanged(id, segments: nil)
         audioOnMac.remove(id)
         closeCards { $0.isFewWords(about: id) }
         if openMeetingID == id {
@@ -1906,6 +2012,7 @@ final class MeetingCoordinator {
                 $0.status = enough ? .summarizing : .noSpeech
                 $0.transcriptFailure = nil
             }
+            indexTranscript(of: id)
             if enough {
                 queueSummary(id)
             }
@@ -1943,7 +2050,7 @@ final class MeetingCoordinator {
             let transcript = try await runPass(id, model: chosenModel, file: .draft)
             guard !transcript.isEmpty else { throw TranscribeAgainError.noLines }
             try await store.keepDraft(of: id)
-            asks.transcriptChanged(id, segments: transcript)
+            transcriptChanged(id, segments: transcript)
             await update(id) { $0.transcriptEditedAt = nil }
             dropListText(id)
             onNotice?(.transcribedAgain(id))
@@ -2183,6 +2290,9 @@ final class MeetingCoordinator {
     private func apply(_ record: MeetingRecord) {
         dropListText(record.id)
         if let index = meetings.firstIndex(where: { $0.id == record.id }) {
+            if meetings[index].speakerLabels != record.speakerLabels {
+                asks.meetingChanged(record.id)
+            }
             meetings[index] = record
         }
         if let live, live.id == record.id {

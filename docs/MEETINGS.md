@@ -11,7 +11,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
 - The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
-- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, and for each Ask the kind of model, the kind of request, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
+- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
 
 ## Tracks
 
@@ -343,13 +343,24 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - A recipe is a saved request with a name and instructions. The first 4 built-in recipes show as buttons above the empty field while no answer shows. Type "/" in the field for the list of One meeting recipes: ↑ and ↓ move, Return or Tab runs one, Esc closes the list.
 - Built-in recipes: **Follow-up email**, **List action items**, **What did they ask?**, **Decisions** and **Shorter summary**.
-- **New Recipe…** and **Edit Recipes…** at the end of the "/" list open **Recipes**. A recipe that you add has **Use in**: One meeting or All meetings. All meetings recipes do not show on a meeting page. You can rename and edit a built-in recipe; **Reset to Default** brings back its shipped text. Every recipe needs a name.
+- **New Recipe…** and **Edit Recipes…** at the end of the "/" list open **Recipes**. A recipe that you add has **Use in**: One meeting or All meetings. All meetings recipes show only in **Ask your meetings**. You can rename and edit a built-in recipe; **Reset to Default** brings back its shipped text. Every recipe needs a name.
 - A recipe's answer shows under its name, with times, as an Ask answer does. Its first and last line can be a greeting and a closing. When nothing in the meeting fits, the answer is "This meeting has nothing for this recipe."
 - A meeting too long for one request is read in parts. The model answers on each part; Suniye checks each part's answer against its lines, and the model joins the answers. The joined answer can cite only the lines that a part's answer cited.
 - **Shorter summary** shows when the meeting has a summary, and no summary or transcript is written. The model writes the summary again from the summary and your notes, and keeps each line of your notes word for word. The page shows the new text with **Replace Summary** and **Copy**.
 - **Replace Summary** puts the new text in place of the summary. Edit › Undo Replace Summary puts the old summary back while the page is open and the summary has no new edit.
 - When the summary or your notes change before **Replace Summary**, the page says "The summary changed after this proposal.", with **Ask Again**. A regenerate removes the new text.
 - `meeting-recipes.json` keeps the recipes that you added or changed.
+
+### Ask your meetings
+
+- The Meetings page has **Ask your meetings** at the bottom. ⌘J puts the cursor in it.
+- The answer uses the transcripts of the finished meetings, not their notes or summaries. Each sentence ends with its meeting, day and time, for example "Weekly product sync · Today · 00:47". Click it to open the meeting at that line. The answer stays on the Meetings page until the close button, a new Ask or a quit.
+- Suniye finds the lines on the Mac: the lines that share the words of the question, or the search words that the model writes for it, with the 2 lines before and the 3 lines after each one. The model reads only those lines, with the title and date of each meeting.
+- "today", "yesterday", "this week", "last week", "this month" and "last month" in a question put the lines of the meetings of that time first. They do not leave out other meetings.
+- **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
+- The "/" list on this page holds the recipes with **Use in: All meetings**. A recipe runs on the found lines, as a question does.
+- With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say."
+- The answer goes when a meeting that it read is deleted, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
 
 ## Edit
 
@@ -376,6 +387,9 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 | `notes.txt` | Your notes, as Markdown |
 | `summary.md` | The summary |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
+| `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
+
+`meetings-index.sqlite` in the same folder holds the transcript lines of the finished meetings, and their words, for **Ask your meetings**. Suniye checks it against the meetings at each launch.
 
 **Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.

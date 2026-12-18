@@ -145,7 +145,7 @@ actor MeetingRecipeWriter {
         check: ([Checked], String) -> Checked
     ) async throws -> Checked? {
         func request(_ group: ArraySlice<Checked>) -> MeetingSummaryRequest {
-            MeetingRecipePrompt.join(recipe, replies: group.map { $0.answer.text { "[\($0)]" } })
+            MeetingRecipePrompt.join(recipe, replies: group.map { $0.answer.text { "[\($0.time)]" } })
         }
         var answers = answers
         while answers.count > 1 {

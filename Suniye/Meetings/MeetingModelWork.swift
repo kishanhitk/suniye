@@ -23,14 +23,17 @@ final class MeetingModelWork {
     var onFinished: ((MeetingRecord) -> Void)?
     /// Gets the result of the scheduled Ask, once, unless the Ask was
     /// replaced or cancelled.
-    var onAskFinished: ((MeetingAskSubmission, Result<MeetingAskOutput, MeetingAnswerError>) -> Void)?
+    var onAskFinished: ((MeetingAskWork, Result<MeetingAskOutput, MeetingAnswerError>) -> Void)?
+    /// Gets the meetings whose lines an Ask of Ask your meetings will send
+    /// to the model; false stops it.
+    var onLibrarySelected: ((MeetingLibrarySubmission, Set<UUID>) -> Bool)?
     /// Runs when the on-device model has no more work, so that Magic Format
     /// can load its own prompt into the model's cache again.
     var onModelIdle: (() -> Void)?
     private var queue: [UUID] = []
     private var writers: [UUID: (engine: MeetingSummaryEngine, writer: MeetingSummaryWriter)] = [:]
     private var task: Task<Void, Never>?
-    private var ask: MeetingAskSubmission?
+    private var ask: MeetingAskWork?
     private var askTask: Task<Void, Never>?
     /// The engine of the Ask task, until the task exits.
     private var askEngine: MeetingSummaryEngine?
@@ -61,10 +64,10 @@ final class MeetingModelWork {
 
     /// Replaces the scheduled Ask. A summary on its engine stops and runs
     /// again after it.
-    func submit(_ submission: MeetingAskSubmission) {
-        ask = submission
+    func submit(_ work: MeetingAskWork) {
+        ask = work
         askTask?.cancel()
-        if running?.engine == submission.engine {
+        if running?.engine == work.engine {
             task?.cancel()
         }
         runNext()
@@ -148,7 +151,9 @@ final class MeetingModelWork {
         askTask = Task { [weak self] in
             let result: Result<MeetingAskOutput, MeetingAnswerError>?
             do {
-                result = .success(try await Self.run(ask, on: model))
+                result = .success(try await Self.run(ask, on: model) { submission, read in
+                    await self?.onLibrarySelected?(submission, read) ?? false
+                })
             } catch let error as MeetingAnswerError {
                 result = .failure(error)
             } catch {
@@ -158,7 +163,21 @@ final class MeetingModelWork {
         }
     }
 
-    private static func run(_ ask: MeetingAskSubmission, on model: MeetingSummaryModel) async throws -> MeetingAskOutput {
+    private static func run(
+        _ work: MeetingAskWork,
+        on model: MeetingSummaryModel,
+        selected: @escaping @Sendable (MeetingLibrarySubmission, Set<UUID>) async -> Bool
+    ) async throws -> MeetingAskOutput {
+        let ask: MeetingAskSubmission
+        switch work {
+        case let .meeting(submission):
+            ask = submission
+        case let .library(submission):
+            let writer = MeetingLibraryWriter(model: model, index: submission.index)
+            return .library(try await writer.answer(submission.request, meetings: submission.meetings, indexWrite: submission.indexWrite, now: submission.now) { read in
+                await selected(submission, read)
+            })
+        }
         switch ask.request {
         case let .question(question):
             return .answer(try await MeetingAnswerWriter(model: model).answer(question, from: ask.input))
@@ -175,7 +194,7 @@ final class MeetingModelWork {
     /// Publishes the result unless the Ask was replaced or its task was
     /// cancelled (`result` is nil after a cancel); a cancelled Ask that is
     /// still scheduled runs again.
-    private func finishAsk(_ submission: MeetingAskSubmission, with result: Result<MeetingAskOutput, MeetingAnswerError>?) {
+    private func finishAsk(_ submission: MeetingAskWork, with result: Result<MeetingAskOutput, MeetingAnswerError>?) {
         askTask = nil
         askEngine = nil
         if let result, !Task.isCancelled, ask?.id == submission.id {

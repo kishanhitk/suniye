@@ -20,7 +20,7 @@ enum MeetingLineSearch {
     /// The weight of each wanted term that `terms` holds and that tells one
     /// line from another: 1 for a term of the question, `searchWordWeight`
     /// for a term of the search words only.
-    static func wanted(question: Set<String>, searchWords: Set<String>, in terms: MeetingTerms) -> [String: Double] {
+    static func wanted(question: Set<String>, searchWords: Set<String>, in terms: some MeetingTermCounts) -> [String: Double] {
         var wanted: [String: Double] = [:]
         for term in searchWords {
             wanted[term] = searchWordWeight
@@ -52,25 +52,21 @@ enum MeetingLineSearch {
     }
 
     /// The windows, best first, whose new lines fit `room`; a window that
-    /// does not fit is skipped and a later, smaller one can still fit.
-    static func fit(_ windows: [Window], room: Int, cost: (Int) -> Int) -> [Window] {
-        var kept: [Window] = []
-        var lines = Set<Int>()
+    /// does not fit is skipped and a later, smaller one can still fit. When
+    /// none fits, the best one alone, for the exact count to try.
+    static func fit<Line: Hashable>(_ windows: [[Line]], room: Int, cost: (Line) -> Int) -> [[Line]] {
+        var kept: [[Line]] = []
+        var lines = Set<Line>()
         var used = 0
         for window in windows {
-            let added = window.lines.filter { !lines.contains($0) }
+            let added = window.filter { !lines.contains($0) }
             let size = added.reduce(0) { $0 + cost($1) }
             guard used + size <= room else { continue }
             kept.append(window)
             lines.formUnion(added)
             used += size
         }
-        return kept
-    }
-
-    /// The lines of `windows`, in time order.
-    static func lines(of windows: [Window]) -> [Int] {
-        windows.reduce(into: Set<Int>()) { $0.formUnion($1.lines) }.sorted()
+        return kept.isEmpty ? Array(windows.prefix(1)) : kept
     }
 
     private static func score(of wanted: [String: Double], held: Set<String>, in terms: MeetingTerms) -> Double {

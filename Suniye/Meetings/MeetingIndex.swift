@@ -1,0 +1,407 @@
+import Foundation
+import SQLite3
+
+/// One transcript line in the index of finished meetings.
+struct MeetingIndexLine: Hashable, Sendable {
+    let meetingID: UUID
+    /// The line's place in its meeting's transcript, from 0.
+    let position: Int
+    let segmentID: UUID
+    let track: MeetingTrack
+    let audioStart: Int
+    /// The time that the meeting page shows for the line.
+    let seconds: Int
+    let text: String
+
+    /// The final transcript of a meeting as the index holds it, with the
+    /// times that the meeting page shows. `segments`: as the store holds
+    /// them.
+    static func lines(of record: MeetingRecord, segments: [MeetingSegment]) -> [MeetingIndexLine] {
+        let timeline = MeetingTimeline(pauses: record.pauses)
+        return MeetingTranscript.final(segments, of: record).enumerated().map { position, segment in
+            MeetingIndexLine(
+                meetingID: record.id,
+                position: position,
+                segmentID: segment.id,
+                track: segment.track,
+                audioStart: segment.audioStart,
+                seconds: Int(timeline.wallSeconds(forSample: segment.audioStart).rounded(.down)),
+                text: segment.text
+            )
+        }
+    }
+}
+
+/// The transcript lines of the finished meetings, searchable by their terms
+/// (`MeetingTerms`), in `meetings-index.sqlite` in the store's folder. Ask
+/// your meetings reads it; the meetings themselves stay in their folders.
+actor MeetingIndex {
+    /// The lines that one search returns at most.
+    static let searchLimit = 200
+
+    private let fileURL: URL
+    private var database: OpaquePointer?
+    /// The number of the last write that ended, as the coordinator numbers
+    /// its writes; the launch check is write 1.
+    private var written = 0
+    private var waiters: [UUID: (write: Int, continuation: CheckedContinuation<Void, Never>)] = [:]
+    /// The meetings whose last write failed: the index can hold text that
+    /// their transcript no longer has, so no search returns their lines.
+    private var unusable: Set<UUID> = []
+
+    init(fileURL: URL) {
+        self.fileURL = fileURL
+    }
+
+    init(store: MeetingStore) {
+        self.init(fileURL: store.rootDirectory.appendingPathComponent("meetings-index.sqlite"))
+    }
+
+    deinit {
+        sqlite3_close(database)
+    }
+
+    /// The digest that the launch check compares: the lines' segment IDs,
+    /// tracks, times and texts, in order.
+    static func digest(_ lines: [MeetingIndexLine]) -> String {
+        MeetingTextDigest.text(lines.map { "\($0.segmentID)\t\($0.track.rawValue)\t\($0.audioStart)\t\($0.seconds)\t\($0.text)" }.joined(separator: "\n"))
+    }
+
+    // MARK: - Launch check
+
+    /// Removes every meeting that is not in `ids`, the finished meetings.
+    func removeAll(except ids: Set<UUID>) {
+        for id in indexedMeetings().subtracting(ids) {
+            remove(id)
+        }
+    }
+
+    /// Write `write` ended: the reads that wait for it go on.
+    func ended(_ write: Int) {
+        written = max(written, write)
+        for (id, waiter) in waiters where waiter.write <= written {
+            waiters[id] = nil
+            waiter.continuation.resume()
+        }
+    }
+
+    /// Returns once write `write` and the writes before it have ended, or at
+    /// once when the task is cancelled.
+    func wait(through write: Int) async {
+        guard written < write else { return }
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume()
+                } else {
+                    waiters[id] = (write, continuation)
+                }
+            }
+        } onCancel: {
+            Task { await self.stopWaiting(id) }
+        }
+    }
+
+    private func stopWaiting(_ id: UUID) {
+        waiters.removeValue(forKey: id)?.continuation.resume()
+    }
+
+    // MARK: - Writes
+
+    /// Puts the final transcript of a finished meeting in the index, unless
+    /// the index holds it already.
+    func sync(_ record: MeetingRecord, segments: [MeetingSegment]) {
+        let lines = MeetingIndexLine.lines(of: record, segments: segments)
+        guard unusable.contains(record.id) || digest(of: record.id) != Self.digest(lines) else { return }
+        replace(record.id, lines: lines)
+    }
+
+    /// Puts the meeting's lines in place of the ones that the index holds.
+    func replace(_ id: UUID, lines: [MeetingIndexLine]) {
+        guard let database = open() else {
+            unusable.insert(id)
+            return
+        }
+        let tagger = MeetingTerms.tagger()
+        do {
+            try execute("BEGIN IMMEDIATE")
+            try delete(id)
+            let insert = try prepare("INSERT INTO lines (meeting, position, segment, track, start, seconds, text, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            defer { sqlite3_finalize(insert) }
+            for line in lines {
+                sqlite3_reset(insert)
+                bind(insert, 1, id.uuidString)
+                sqlite3_bind_int64(insert, 2, Int64(line.position))
+                bind(insert, 3, line.segmentID.uuidString)
+                bind(insert, 4, line.track.rawValue)
+                sqlite3_bind_int64(insert, 5, Int64(line.audioStart))
+                sqlite3_bind_int64(insert, 6, Int64(line.seconds))
+                bind(insert, 7, line.text)
+                bind(insert, 8, MeetingTerms.terms(in: line.text, tagger: tagger).sorted().joined(separator: " "))
+                guard sqlite3_step(insert) == SQLITE_DONE else { throw IndexError(database) }
+            }
+            let meeting = try prepare("INSERT INTO meetings (id, digest) VALUES (?, ?)")
+            defer { sqlite3_finalize(meeting) }
+            bind(meeting, 1, id.uuidString)
+            bind(meeting, 2, Self.digest(lines))
+            guard sqlite3_step(meeting) == SQLITE_DONE else { throw IndexError(database) }
+            try execute("COMMIT")
+            unusable.remove(id)
+        } catch {
+            try? execute("ROLLBACK")
+            unusable.insert(id)
+            fail("replace", error)
+        }
+    }
+
+    func remove(_ id: UUID) {
+        guard open() != nil else {
+            unusable.insert(id)
+            return
+        }
+        do {
+            try execute("BEGIN IMMEDIATE")
+            try delete(id)
+            try execute("COMMIT")
+            unusable.remove(id)
+        } catch {
+            try? execute("ROLLBACK")
+            unusable.insert(id)
+            fail("remove", error)
+        }
+    }
+
+    // MARK: - Reads
+
+    /// The lines of some meetings that a search finds, with their scores,
+    /// and the counts of the terms over the same meetings.
+    struct Candidates: Sendable {
+        struct Found: Sendable {
+            let line: MeetingIndexLine
+            /// The weight of the wanted terms that the line holds.
+            let score: Double
+        }
+
+        /// The best lines for the terms of the question, then the best other
+        /// lines for the terms of the search words; at most `searchLimit`
+        /// from each.
+        let found: [Found]
+        let counts: Counts
+    }
+
+    /// The lines of `meetings` that hold a wanted term
+    /// (`MeetingLineSearch.wanted`), weighed by the rarity of the term over
+    /// the same meetings, so a meeting that the Ask does not read changes
+    /// nothing. Reads in one turn of the actor, so no write comes between the
+    /// reads.
+    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: Set<UUID>) -> Candidates {
+        let meetings = meetings.subtracting(unusable)
+        guard !meetings.isEmpty, open() != nil else { return Candidates(found: [], counts: Counts(lineCount: 0, terms: [:])) }
+        let list = meetings.map { "'\($0.uuidString)'" }.joined(separator: ",")
+        var terms: [String: Int] = [:]
+        for term in question.union(searchWords) {
+            terms[term] = count(
+                "SELECT count(*) FROM lines_fts f JOIN lines l ON l.id = f.rowid WHERE lines_fts MATCH ? AND l.meeting IN (\(list))",
+                text: Self.phrase(term)
+            )
+        }
+        let counts = Counts(lineCount: count("SELECT count(*) FROM lines WHERE meeting IN (\(list))", text: nil), terms: terms)
+        let weights = MeetingLineSearch.wanted(question: question, searchWords: searchWords, in: counts)
+            .reduce(into: [String: Double]()) { $0[$1.key] = $1.value * counts.weight($1.key) }
+        var found: [Candidates.Found] = []
+        var seen: Set<MeetingIndexLine> = []
+        for search in [question, searchWords.subtracting(question)] {
+            let searched = search.filter { weights[$0] != nil }
+            guard !searched.isEmpty else { continue }
+            let matches = rows(
+                """
+                SELECT l.meeting, l.position, l.segment, l.track, l.start, l.seconds, l.text, l.terms FROM lines_fts f
+                JOIN lines l ON l.id = f.rowid
+                WHERE lines_fts MATCH ? AND l.meeting IN (\(list))
+                """,
+                text: searched.sorted().map(Self.phrase).joined(separator: " OR ")
+            )
+            let best = matches
+                .map { row in (row: row, score: Self.score(row.terms, searched, weights)) }
+                .sorted { $0.score != $1.score ? $0.score > $1.score : ($0.row.line.meetingID.uuidString, $0.row.line.position) < ($1.row.line.meetingID.uuidString, $1.row.line.position) }
+                .prefix(Self.searchLimit)
+            for match in best where seen.insert(match.row.line).inserted {
+                found.append(Candidates.Found(line: match.row.line, score: Self.score(match.row.terms, weights.keys, weights)))
+            }
+        }
+        return Candidates(found: found, counts: counts)
+    }
+
+    private static func score(_ held: Set<String>, _ terms: some Sequence<String>, _ weights: [String: Double]) -> Double {
+        terms.reduce(0) { held.contains($1) ? $0 + (weights[$1] ?? 0) : $0 }
+    }
+
+    /// Each line with the `before` lines before it and the `after` lines
+    /// after it in its meeting, in order; read in one turn of the actor, so
+    /// no write comes between them.
+    func windows(around found: [MeetingIndexLine], before: Int, after: Int) -> [[MeetingIndexLine]] {
+        guard open() != nil else { return [] }
+        return found.map { line in
+            rows(
+                "SELECT meeting, position, segment, track, start, seconds, text, terms FROM lines WHERE meeting = ? AND position BETWEEN \(max(0, line.position - before)) AND \(line.position + after) ORDER BY position",
+                text: line.meetingID.uuidString
+            ).map(\.line)
+        }
+    }
+
+    /// The number of lines of some meetings, and of those lines that hold
+    /// each term.
+    struct Counts: MeetingTermCounts, Sendable {
+        let lineCount: Int
+        let terms: [String: Int]
+
+        func count(of term: String) -> Int {
+            terms[term] ?? 0
+        }
+    }
+
+    // MARK: - SQLite
+
+    /// The SQLite result code only: the message can quote a search, which
+    /// holds the words of a question.
+    private struct IndexError: Error, CustomStringConvertible {
+        let code: Int32
+
+        init(_ database: OpaquePointer?) {
+            code = database.map { sqlite3_extended_errcode($0) } ?? SQLITE_CANTOPEN
+        }
+
+        var description: String {
+            "sqlite=\(code)"
+        }
+    }
+
+    private static let schema = """
+    CREATE TABLE IF NOT EXISTS meetings (id TEXT PRIMARY KEY, digest TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS lines (
+        id INTEGER PRIMARY KEY, meeting TEXT NOT NULL, position INTEGER NOT NULL, segment TEXT NOT NULL,
+        track TEXT NOT NULL, start INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, terms TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS lines_meeting ON lines (meeting, position);
+    CREATE VIRTUAL TABLE IF NOT EXISTS lines_fts USING fts5(terms, content='lines', content_rowid='id', tokenize='unicode61 remove_diacritics 0');
+    CREATE TRIGGER IF NOT EXISTS lines_insert AFTER INSERT ON lines BEGIN
+        INSERT INTO lines_fts (rowid, terms) VALUES (new.id, new.terms);
+    END;
+    CREATE TRIGGER IF NOT EXISTS lines_delete AFTER DELETE ON lines BEGIN
+        INSERT INTO lines_fts (lines_fts, rowid, terms) VALUES ('delete', old.id, old.terms);
+    END;
+    """
+
+    /// The database, opened and given its tables on first use; nil when it
+    /// cannot open, and Ask your meetings then finds no line.
+    private func open() -> OpaquePointer? {
+        if let database {
+            return database
+        }
+        var opened: OpaquePointer?
+        guard sqlite3_open_v2(fileURL.path, &opened, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
+            fail("open", IndexError(opened))
+            sqlite3_close(opened)
+            return nil
+        }
+        database = opened
+        do {
+            try execute(Self.schema)
+        } catch {
+            fail("schema", error)
+            sqlite3_close(opened)
+            database = nil
+        }
+        return database
+    }
+
+    /// A term as an FTS5 string, which matches the term as it is.
+    private static func phrase(_ term: String) -> String {
+        "\"\(term.replacingOccurrences(of: "\"", with: "\"\""))\""
+    }
+
+    private func digest(of id: UUID) -> String? {
+        guard open() != nil, let statement = try? prepare("SELECT digest FROM meetings WHERE id = ?") else { return nil }
+        defer { sqlite3_finalize(statement) }
+        bind(statement, 1, id.uuidString)
+        return sqlite3_step(statement) == SQLITE_ROW ? column(statement, 0) : nil
+    }
+
+    private func indexedMeetings() -> Set<UUID> {
+        guard open() != nil, let statement = try? prepare("SELECT id FROM meetings") else { return [] }
+        defer { sqlite3_finalize(statement) }
+        var ids: Set<UUID> = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if let id = UUID(uuidString: column(statement, 0)) {
+                ids.insert(id)
+            }
+        }
+        return ids
+    }
+
+    private func delete(_ id: UUID) throws {
+        for sql in ["DELETE FROM lines WHERE meeting = ?", "DELETE FROM meetings WHERE id = ?"] {
+            let statement = try prepare(sql)
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, id.uuidString)
+            guard sqlite3_step(statement) == SQLITE_DONE else { throw IndexError(database) }
+        }
+    }
+
+    /// The rows of `sql`, which selects meeting, position, segment, track,
+    /// start, seconds, text and terms, in that order.
+    private func rows(_ sql: String, text: String) -> [(line: MeetingIndexLine, terms: Set<String>)] {
+        guard let statement = try? prepare(sql) else { return [] }
+        defer { sqlite3_finalize(statement) }
+        bind(statement, 1, text)
+        var rows: [(line: MeetingIndexLine, terms: Set<String>)] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let meeting = UUID(uuidString: column(statement, 0)),
+                  let segment = UUID(uuidString: column(statement, 2)),
+                  let track = MeetingTrack(rawValue: column(statement, 3)) else { continue }
+            let line = MeetingIndexLine(
+                meetingID: meeting,
+                position: Int(sqlite3_column_int64(statement, 1)),
+                segmentID: segment,
+                track: track,
+                audioStart: Int(sqlite3_column_int64(statement, 4)),
+                seconds: Int(sqlite3_column_int64(statement, 5)),
+                text: column(statement, 6)
+            )
+            rows.append((line, Set(column(statement, 7).split(separator: " ").map(String.init))))
+        }
+        return rows
+    }
+
+    private func count(_ sql: String, text: String?) -> Int {
+        guard let statement = try? prepare(sql) else { return 0 }
+        defer { sqlite3_finalize(statement) }
+        if let text {
+            bind(statement, 1, text)
+        }
+        return sqlite3_step(statement) == SQLITE_ROW ? Int(sqlite3_column_int64(statement, 0)) : 0
+    }
+
+    private func execute(_ sql: String) throws {
+        guard sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK else { throw IndexError(database) }
+    }
+
+    private func prepare(_ sql: String) throws -> OpaquePointer? {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else { throw IndexError(database) }
+        return statement
+    }
+
+    private func bind(_ statement: OpaquePointer?, _ index: Int32, _ text: String) {
+        sqlite3_bind_text(statement, index, text, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+    }
+
+    private func column(_ statement: OpaquePointer?, _ index: Int32) -> String {
+        sqlite3_column_text(statement, index).map { String(cString: $0) } ?? ""
+    }
+
+    private func fail(_ step: String, _ error: Error) {
+        AppLogger.shared.log(.error, "meeting index \(step) failed error=\(error)")
+    }
+}

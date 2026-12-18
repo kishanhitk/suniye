@@ -3,6 +3,7 @@ import SuniyeAnalytics
 
 /// One transcript line that an Ask reads.
 struct MeetingAskLine: Equatable, Sendable {
+    let meetingID: UUID
     let id: UUID
     let track: MeetingTrack
     let audioStart: Int
@@ -14,7 +15,12 @@ struct MeetingAskLine: Equatable, Sendable {
 
     /// "[04:05] Them: text", as the model reads the line.
     var prompt: String {
-        "[\(MeetingTranscript.clock(Double(seconds)))] " + (speaker.map { "\($0): " } ?? "") + text
+        "[\(MeetingTranscript.clock(Double(seconds)))] " + spoken
+    }
+
+    /// "Them: text".
+    var spoken: String {
+        (speaker.map { "\($0): " } ?? "") + text
     }
 }
 
@@ -46,6 +52,7 @@ extension MeetingAskInput {
         self.init(
             lines: segments.map { segment in
                 MeetingAskLine(
+                    meetingID: record.id,
                     id: segment.id,
                     track: segment.track,
                     audioStart: segment.audioStart,
@@ -102,6 +109,7 @@ enum MeetingAskRequest: Codable, Equatable, Sendable {
 
 struct MeetingAnswer: Codable, Equatable, Sendable {
     struct Cite: Codable, Equatable, Sendable {
+        let meetingID: UUID
         let line: UUID
         /// The line's time as the page showed it.
         let seconds: Int
@@ -112,6 +120,7 @@ struct MeetingAnswer: Codable, Equatable, Sendable {
         let textDigest: String
 
         init(_ line: MeetingAskLine) {
+            meetingID = line.meetingID
             self.line = line.id
             seconds = line.seconds
             track = line.track
@@ -203,7 +212,7 @@ actor MeetingAnswerWriter {
         let notes = MeetingTerms(lines: input.notes)
         let tagger = MeetingTerms.tagger()
         let questionTerms = MeetingTerms.terms(in: question, tagger: tagger)
-        let wordTerms = MeetingTerms.terms(in: try await searchWords(for: question).joined(separator: " "), tagger: tagger)
+        let wordTerms = MeetingTerms.terms(in: try await Self.searchWords(for: question, model: model).joined(separator: " "), tagger: tagger)
         let windows = MeetingLineSearch.windows(
             for: MeetingLineSearch.wanted(question: questionTerms, searchWords: wordTerms, in: transcript),
             in: transcript
@@ -236,7 +245,7 @@ actor MeetingAnswerWriter {
     /// The search words of the model. Without them, the question's own words
     /// search: a reply that the model did not finish or did not write does
     /// not stop the Ask.
-    private func searchWords(for question: String) async throws -> [String] {
+    static func searchWords(for question: String, model: MeetingSummaryModel) async throws -> [String] {
         let reply: String
         do {
             reply = try await model.reply(to: MeetingAnswerPrompt.searchWords(question))
@@ -257,12 +266,9 @@ actor MeetingAnswerWriter {
     private func select(_ windows: [MeetingLineSearch.Window], prompt: Prompt, room: Int, budget: Int) async throws -> Selection {
         let all = prompt.lines.joined(separator: "\n")
         let tokensPerCharacter = Double(try await model.tokens(in: all)) / Double(max(1, all.count))
-        var kept = MeetingLineSearch.fit(windows, room: room) { Int((Double(prompt.lines[$0].count + 1) * tokensPerCharacter).rounded(.up)) }
-        if kept.isEmpty, let best = windows.first {
-            kept = [best]
-        }
+        var kept = MeetingLineSearch.fit(windows.map { Array($0.lines) }, room: room) { Int((Double(prompt.lines[$0].count + 1) * tokensPerCharacter).rounded(.up)) }
         while !kept.isEmpty {
-            let lines = MeetingLineSearch.lines(of: kept)
+            let lines = Set(kept.joined()).sorted()
             let request = prompt.request(lines: lines)
             if try await model.tokens(in: prompt.transcript(lines)) <= Self.maximumTranscriptTokens,
                try await model.tokens(in: request.text) <= budget {
