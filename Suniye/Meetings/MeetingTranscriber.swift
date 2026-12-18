@@ -197,7 +197,7 @@ actor MeetingTranscriber {
         guard live == nil, liveConsumer == nil else { return }
         live = Live(onChange: onChange, callPlaysOnSpeakers: callPlaysOnSpeakers)
         for track in tracks {
-            segmenters[track] = MeetingSegmenter(track: track, checksEcho: checksEcho(callPlaysOnSpeakers: callPlaysOnSpeakers))
+            segmenters[track] = MeetingSegmenter(track: track)
         }
         liveConsumer = Task { [liveInput] in
             for await input in liveInput {
@@ -216,9 +216,6 @@ actor MeetingTranscriber {
     func callPlaysOnSpeakers() {
         guard live?.callPlaysOnSpeakers == false else { return }
         live?.callPlaysOnSpeakers = true
-        if checksEcho(callPlaysOnSpeakers: true) {
-            segmenters[.you]?.startEchoChecks()
-        }
         releaseLines()
     }
 
@@ -226,6 +223,12 @@ actor MeetingTranscriber {
     /// runs only when there is a call track.
     private func checksEcho(callPlaysOnSpeakers: Bool) -> Bool {
         callPlaysOnSpeakers && tracks.contains(.them)
+    }
+
+    private func minimumSamples(of track: MeetingTrack, callPlaysOnSpeakers: Bool) -> Int {
+        track == .you && checksEcho(callPlaysOnSpeakers: callPlaysOnSpeakers)
+            ? MeetingTranscript.echoCheckedChunkSamples
+            : MeetingSegmenter.minimumSamples
     }
 
     /// Ends the live phase at Stop: no chunk starts after it, the chunk in
@@ -273,7 +276,8 @@ actor MeetingTranscriber {
                 live?.cutsFirstBlock.insert(track)
             }
             let cutsBlock = live?.cutsFirstBlock.remove(track) != nil
-            if let chunks = segmenters[track]?.append(MeetingAudioFormat.stored(output.samples), at: output.position) {
+            let minimum = minimumSamples(of: track, callPlaysOnSpeakers: live?.callPlaysOnSpeakers == true)
+            if let chunks = segmenters[track]?.append(MeetingAudioFormat.stored(output.samples), at: output.position, minimum: minimum) {
                 pending += chunks
             }
             // The recorder pads a gap with silence in a block of its own;
@@ -362,6 +366,7 @@ actor MeetingTranscriber {
     func transcribe() async throws -> [MeetingSegment] {
         let stored = await store.segments(of: meetingID, in: file)
         let record = await store.record(meetingID)
+        let callPlayedOnSpeakers = record?.callPlayedOnSpeakers ?? false
         // The files hold no pause; a pause ends the chunk in progress there.
         let pauses = record?.pauses ?? []
         let timeline = MeetingTimeline(pauses: pauses)
@@ -373,11 +378,7 @@ actor MeetingTranscriber {
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             let from = stored.filter { $0.track == track }.map(\.audioEnd).max() ?? 0
             resumeAt[track] = from
-            segmenters[track] = MeetingSegmenter(
-                track: track,
-                startPosition: from,
-                checksEcho: checksEcho(callPlaysOnSpeakers: record?.callPlayedOnSpeakers ?? false)
-            )
+            segmenters[track] = MeetingSegmenter(track: track, startPosition: from)
             end = max(end, try MeetingAudioFileReader.sampleCount(at: url))
         }
         var position = min(resumeAt.values.min() ?? end, end)
@@ -389,7 +390,8 @@ actor MeetingTranscriber {
                 let lower = max(position, from)
                 guard lower < stepEnd else { continue }
                 let samples = try MeetingAudioFileReader.samples(at: store.audioURL(track, for: meetingID), range: lower ..< stepEnd)
-                if !samples.isEmpty, let chunks = segmenters[track]?.append(samples, at: lower) {
+                let minimum = minimumSamples(of: track, callPlaysOnSpeakers: callPlayedOnSpeakers)
+                if !samples.isEmpty, let chunks = segmenters[track]?.append(samples, at: lower, minimum: minimum) {
                     pending += chunks
                 }
             }

@@ -12,6 +12,10 @@ enum MeetingTranscript {
     static let echoWindowSamples = 3 * MeetingAudioFormat.sampleRate / 2
     /// The share of a segment's words that must be in the nearby call text.
     static let echoShare = 0.6
+    /// The minimum chunk length of the "You" track while the echo filter
+    /// runs: a short chunk keeps the user's own words apart from the echo of
+    /// the call, so the filter drops only the echo.
+    static let echoCheckedChunkSamples = 2 * MeetingAudioFormat.sampleRate
 
     static func ordered(_ segments: [MeetingSegment]) -> [MeetingSegment] {
         segments.sorted { ($0.audioStart, $0.track) < ($1.audioStart, $1.track) }
