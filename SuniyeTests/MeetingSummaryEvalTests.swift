@@ -57,7 +57,7 @@ final class MeetingSummaryEvalTests: XCTestCase {
             throw EvalError(description: "No meetings in \(directory)")
         }
 
-        let (model, stop) = try Self.model(named: modelName)
+        let (model, stop) = try MeetingEvalModel.named(modelName)
         // Starts the server and loads the model, so no summary time holds the load.
         _ = await model.tokenCount("Warm up.")
         var runs: [Run] = []
@@ -84,30 +84,6 @@ final class MeetingSummaryEvalTests: XCTestCase {
             return Run(meeting: meeting.name, model: modelName, seconds: (.now - started) / .seconds(1), parts: summary.parts, title: summary.title, summary: summary.body, error: nil)
         } catch {
             return Run(meeting: meeting.name, model: modelName, seconds: (.now - started) / .seconds(1), parts: nil, title: nil, summary: nil, error: String(describing: error))
-        }
-    }
-
-    /// The model, and what stops it after the run.
-    private static func model(named name: String) throws -> (MeetingSummaryModel, () async -> Void) {
-        switch name {
-        case "local":
-            guard let folder = environment["SUNIYE_SUMMARY_EVAL_LLM_DIR"], !folder.isEmpty else {
-                throw EvalError(description: "Set SUNIYE_SUMMARY_EVAL_LLM_DIR to the folder of the local model files")
-            }
-            let server = LlamaServer()
-            let manager = LocalLLMModelManager(rootDirectoryProvider: { URL(fileURLWithPath: folder, isDirectory: true) })
-            let client = LocalGemmaLlamaCppClient(locator: LocalGemmaRuntimeLocator(modelManager: manager), server: server)
-            guard client.availability == .available else {
-                throw EvalError(description: "The local model cannot run: \(client.availability)")
-            }
-            return (LocalGemmaMeetingSummaryModel(client: client), { await server.stop() })
-        case "apple":
-            guard #available(macOS 26.0, *) else {
-                throw EvalError(description: "Apple Intelligence needs macOS 26")
-            }
-            return (AppleMeetingSummaryModel(), {})
-        default:
-            throw EvalError(description: "SUNIYE_SUMMARY_EVAL_MODEL is local or apple, not \(name)")
         }
     }
 }

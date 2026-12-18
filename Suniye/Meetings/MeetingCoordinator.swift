@@ -364,7 +364,7 @@ final class MeetingCoordinator {
     @ObservationIgnored var onLiveChange: ((MeetingSession?) -> Void)?
     @ObservationIgnored var onCallCardChange: ((MeetingCallCard?) -> Void)?
     @ObservationIgnored var onNotice: ((MeetingNotice) -> Void)?
-    @ObservationIgnored let summaries: MeetingSummaries
+    @ObservationIgnored let modelWork: MeetingModelWork
     @ObservationIgnored let store: MeetingStore
     /// The text that the meeting page saves; a quit waits for it.
     @ObservationIgnored let textSaves = MeetingTextSaves()
@@ -443,21 +443,21 @@ final class MeetingCoordinator {
         playback = MeetingPlayback(store: store, makePlayer: environment.makePlayer)
         detector = MeetingCallDetector(reader: environment.makeMicrophoneUsers(), uptime: environment.uptime)
         agenda = MeetingAgenda(reader: environment.makeCalendar(), now: environment.now, settings: settings)
-        summaries = MeetingSummaries(
+        modelWork = MeetingModelWork(
             store: store,
             templates: templates,
             availability: summaryAvailability,
             makeModel: makeSummaryModel,
             analytics: analytics
         )
-        summaries.onFinished = { [weak self] record in
+        modelWork.onFinished = { [weak self] record in
             self?.apply(record)
             if record.status == .done {
                 self?.onNotice?(.summaryReady(record.id))
             }
         }
-        summaries.onModelIdle = { [weak self] in self?.host?.meetingSummaryModelIsIdle() }
-        summaries.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
+        modelWork.onModelIdle = { [weak self] in self?.host?.meetingSummaryModelIsIdle() }
+        modelWork.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
         detector.onEvent = { [weak self] in self?.handle($0) }
         // The cached list text goes after each write, so no read that ran
         // during it keeps the old notes. Notes make a meeting worth keeping,
@@ -482,7 +482,7 @@ final class MeetingCoordinator {
         meetings = await store.loadAll()
         audioOnMac = await store.meetingsWithAudio(meetings.map(\.id))
         for record in meetings where record.status == .summarizing {
-            summaries.enqueue(record.id)
+            modelWork.enqueue(record.id)
         }
         launched = true
         for id in Array(startWaiters.keys) {
@@ -604,7 +604,7 @@ final class MeetingCoordinator {
         change(&settings)
         settingsStore.save(settings)
         updateCallDetection()
-        summaries.availabilityChanged()
+        modelWork.availabilityChanged()
         agenda.settings = settings
         if settings.calendarConnected != before.calendarConnected || settings.hiddenCalendarIDs != before.hiddenCalendarIDs {
             Task { await agenda.refresh() }
@@ -619,7 +619,7 @@ final class MeetingCoordinator {
         if settings.summaryModel == .chatGPT {
             updateSettings { $0.summaryModel = .automatic }
         }
-        summaries.cancelRunning(engine: .chatgpt)
+        modelWork.cancelRunning(engine: .chatgpt)
     }
 
     /// The summary model for one meeting: the setting, or an on-device model
@@ -1550,14 +1550,14 @@ final class MeetingCoordinator {
             $0.summaryOnThisMac = enough && onThisMac
         }
         if enough {
-            summaries.enqueue(id)
+            modelWork.enqueue(id)
         }
     }
 
     func delete(_ id: UUID) async throws {
         guard live?.id != id, transcriptPasses[id] == nil else { return }
         playback.close(id)
-        summaries.remove(id)
+        modelWork.remove(id)
         try await store.delete(id)
         meetings.removeAll { $0.id == id }
         audioOnMac.remove(id)
@@ -1585,7 +1585,7 @@ final class MeetingCoordinator {
     func dictationChanged(active: Bool) {
         dictating = active
         dictationCaptures = active
-        summaries.hold(active)
+        modelWork.hold(active)
         detector.dictationChanged(active: active)
         if active {
             for transcriber in transcribers.values {
@@ -1778,7 +1778,7 @@ final class MeetingCoordinator {
                 $0.transcriptFailure = nil
             }
             if enough {
-                summaries.enqueue(id)
+                modelWork.enqueue(id)
             }
         } catch {
             AppLogger.shared.log(.error, "meeting transcript not finished id=\(id.uuidString) error=\(error.localizedDescription)")

@@ -347,7 +347,7 @@ final class AppState {
     private(set) var localGemmaInstallState: LocalLLMInstallState = .notInstalled {
         didSet {
             if oldValue != localGemmaInstallState {
-                meetings.summaries.availabilityChanged()
+                meetings.modelWork.availabilityChanged()
             }
         }
     }

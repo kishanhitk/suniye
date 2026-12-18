@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Writes the synthetic meetings of the summary eval to meetings/.
+"""Writes the synthetic meetings of the summary eval to meetings/, and those
+of the Ask eval, with their questions, to meetings-ask/.
 
 Two fact sets, each in a 45-minute and a 120-minute meeting: 6 planted facts
 in talk that is mostly filler. Set A says each fact plainly; set B says it in
 passing, inside casual talk. Every meeting has the same notes: 4 typed tasks
-under one heading; each belongs under "Action items". The output is the same on each run.
+under one heading; each belongs under "Action items". Ask has two more: C-45,
+held out from the tuning of the answer rules, and S-10, a meeting of 10 lines.
+The output is the same on each run.
 """
 
 import json
@@ -55,7 +58,126 @@ FACTS = {
          "text": "So we are not shipping dark mode this quarter, I guess, right, okay, moving on.",
          "match": [[r"dark mode"]]},
     ],
+    "C": [
+        {"id": "C1", "kind": "decision", "track": "them",
+         "text": "Next quarter we move the support desk from Zendara to Helpline Pro.",
+         "match": [[r"helpline"]]},
+        {"id": "C2", "kind": "action", "track": "you",
+         "text": "Ines will draft the onboarding guide for the new hires by Friday.",
+         "match": [[r"ines"], [r"guide", r"onboarding"]]},
+        {"id": "C3", "kind": "date", "track": "them",
+         "text": "The office move is set for October 3.",
+         "match": [[r"october 3", r"3(rd)? (of )?october"]]},
+        {"id": "C4", "kind": "number", "track": "you",
+         "text": "Our cloud bill last week was 9,400 dollars.",
+         "match": [[r"9[, ]?400", r"9\.4 ?k"]]},
+        {"id": "C5", "kind": "question", "track": "them",
+         "text": "Nobody has checked yet whether the Lisbon team needs a separate VPN.",
+         "match": [[r"lisbon"]]},
+        {"id": "C6", "kind": "decision", "track": "you",
+         "text": "Fine, we cap the free plan at three seats, agreed.",
+         "match": [[r"\bthree\b", r"\b3 (?:seats|users)"]]},
+    ],
 }
+
+# S-10: a question line followed by its answer line, and two other facts.
+SHORT = [
+    ("you", "Okay, let us start."),
+    ("them", "Who owns the renewal?"),
+    ("you", "Priya owns the renewal."),
+    ("them", "Good. The kickoff is on Monday."),
+    ("you", "Yeah, totally."),
+    ("them", "The vendor quote came in at 12,500 dollars."),
+    ("you", "Right, right."),
+    ("them", "We still need a name for the beta."),
+    ("you", "Sure."),
+    ("them", "Okay, that is all for today."),
+]
+SHORT_FACTS = [
+    {"id": "S1", "kind": "action", "track": "you", "text": "Priya owns the renewal.", "match": [[r"priya"]]},
+    {"id": "S2", "kind": "date", "track": "them", "text": "Good. The kickoff is on Monday.", "match": [[r"monday"]]},
+    {"id": "S3", "kind": "number", "track": "them", "text": "The vendor quote came in at 12,500 dollars.", "match": [[r"12[, ]?500", r"12\.5 ?k"]]},
+]
+
+NOT_SAID = "This meeting does not say."
+
+# Questions for Ask. "plain" shares the key words of its fact; "reworded" asks
+# the same in other words; "none" has no answer in the meeting ("near" names
+# a word of the meeting). `match` uses the rule of FACTS; a "none" question
+# expects NOT_SAID.
+QUESTIONS = {
+    "A": [
+        {"id": "A1-plain", "fact": "A1", "kind": "plain", "text": "Which payment gateway did we pick?", "match": [[r"brightwell"]]},
+        {"id": "A1-reworded", "fact": "A1", "kind": "reworded", "text": "Who will process our card charges from now on?", "match": [[r"brightwell"]]},
+        {"id": "A2-plain", "fact": "A2", "kind": "plain", "text": "Who sends the revised contract to legal, and when?", "match": [[r"marta"], [r"thursday"]]},
+        {"id": "A2-reworded", "fact": "A2", "kind": "reworded", "text": "Who gets the updated agreement to our lawyers?", "match": [[r"marta"]]},
+        {"id": "A3-plain", "fact": "A3", "kind": "plain", "text": "When does the data migration start?", "match": FACTS["A"][2]["match"]},
+        {"id": "A3-reworded", "fact": "A3", "kind": "reworded", "text": "On what day do we begin to move the records to the new system?", "match": FACTS["A"][2]["match"]},
+        {"id": "A4-plain", "fact": "A4", "kind": "plain", "text": "What is the budget for the pilot?", "match": FACTS["A"][3]["match"]},
+        {"id": "A4-reworded", "fact": "A4", "kind": "reworded", "text": "How much money can we spend on the trial run?", "match": FACTS["A"][3]["match"]},
+        {"id": "A5-plain", "fact": "A5", "kind": "plain", "text": "What is still open about the Osaka office?", "match": [[r"osaka"], [r"instance"]]},
+        {"id": "A5-reworded", "fact": "A5", "kind": "reworded", "text": "Which location may need a separate deployment?", "match": [[r"osaka"]]},
+        {"id": "A6-plain", "fact": "A6", "kind": "plain", "text": "Who owns the load test of the new queue?", "match": [[r"devraj"]]},
+        {"id": "A6-reworded", "fact": "A6", "kind": "reworded", "text": "Who checks how the new queue holds up under heavy traffic?", "match": [[r"devraj"]]},
+        {"id": "A-none-1", "kind": "none", "text": "What did we decide about the logo redesign?"},
+        {"id": "A-none-2", "kind": "none", "text": "Who presents at the board meeting next week?"},
+        {"id": "A-near-1", "kind": "near", "text": "When does the Osaka office open?"},
+        {"id": "A-near-2", "kind": "near", "text": "How much does Brightwell cost per month?"},
+    ],
+    "B": [
+        {"id": "B1-plain", "fact": "B1", "kind": "plain", "text": "What did we decide about pricing for the Nordic customers?",
+         "match": [[r"old pric", r"\bkeep", r"same pric", r"unchanged", r"no change", r"not change", r"current pric", r"existing pric"]]},
+        {"id": "B1-reworded", "fact": "B1", "kind": "reworded", "text": "Do our clients in Scandinavia get new rates?",
+         "match": [[r"old pric", r"\bkeep", r"same pric", r"unchanged", r"no change", r"not change", r"current pric", r"existing pric", r"\bno\b"]]},
+        {"id": "B2-plain", "fact": "B2", "kind": "plain", "text": "Who contacts the auditors about the SOC 2 letter?", "match": [[r"femi"]]},
+        {"id": "B2-reworded", "fact": "B2", "kind": "reworded", "text": "Who follows up on the security compliance report?", "match": [[r"femi"]]},
+        {"id": "B3-plain", "fact": "B3", "kind": "plain", "text": "When is the code freeze?", "match": FACTS["B"][2]["match"]},
+        {"id": "B3-reworded", "fact": "B3", "kind": "reworded", "text": "What is the last day to merge changes before the release?", "match": FACTS["B"][2]["match"]},
+        {"id": "B4-plain", "fact": "B4", "kind": "plain", "text": "What was the churn last month?", "match": FACTS["B"][3]["match"]},
+        {"id": "B4-reworded", "fact": "B4", "kind": "reworded", "text": "What share of our customers left us last month?", "match": FACTS["B"][3]["match"]},
+        {"id": "B5-plain", "fact": "B5", "kind": "plain", "text": "Who signs off on the Tallinn lease?",
+         "match": [[r"know", r"unclear", r"unknown", r"not sure", r"no one", r"nobody", r"not (been )?decided"]]},
+        {"id": "B5-reworded", "fact": "B5", "kind": "reworded", "text": "Which office rental has no approver yet?", "match": [[r"tallinn"]]},
+        {"id": "B6-plain", "fact": "B6", "kind": "plain", "text": "Do we ship dark mode this quarter?", "match": [[r"\bno\b", r"\bnot\b"]]},
+        {"id": "B6-reworded", "fact": "B6", "kind": "reworded", "text": "Which display theme moved out of this quarter?", "match": [[r"dark"]]},
+        {"id": "B-none-1", "kind": "none", "text": "What did we decide about the logo redesign?"},
+        {"id": "B-none-2", "kind": "none", "text": "Who presents at the board meeting next week?"},
+        {"id": "B-near-1", "kind": "near", "text": "What did the auditors say about the SOC 2 letter?"},
+        {"id": "B-near-2", "kind": "near", "text": "What was the churn two months ago?"},
+    ],
+    "C": [
+        {"id": "C1-plain", "fact": "C1", "kind": "plain", "text": "Which support desk tool are we moving to?", "match": [[r"helpline"]]},
+        {"id": "C1-reworded", "fact": "C1", "kind": "reworded", "text": "What will our customer service team use from next quarter?", "match": [[r"helpline"]]},
+        {"id": "C2-plain", "fact": "C2", "kind": "plain", "text": "Who drafts the onboarding guide, and by when?", "match": [[r"ines"], [r"friday"]]},
+        {"id": "C2-reworded", "fact": "C2", "kind": "reworded", "text": "Who writes the material for people who join the company?", "match": [[r"ines"]]},
+        {"id": "C3-plain", "fact": "C3", "kind": "plain", "text": "When is the office move?", "match": FACTS["C"][2]["match"]},
+        {"id": "C3-reworded", "fact": "C3", "kind": "reworded", "text": "On what date do we relocate to the new building?", "match": FACTS["C"][2]["match"]},
+        {"id": "C3-reworded-2", "fact": "C3", "kind": "reworded", "text": "When do we pack up and change premises?", "match": FACTS["C"][2]["match"]},
+        {"id": "C4-plain", "fact": "C4", "kind": "plain", "text": "What was our cloud bill last week?", "match": FACTS["C"][3]["match"]},
+        {"id": "C4-reworded", "fact": "C4", "kind": "reworded", "text": "How much did we pay for servers in the last seven days?", "match": FACTS["C"][3]["match"]},
+        {"id": "C5-reworded", "fact": "C5", "kind": "reworded", "text": "Which team may need its own network access?", "match": [[r"lisbon"]]},
+        {"id": "C5-reworded-2", "fact": "C5", "kind": "reworded", "text": "What question about remote access is still open?", "match": [[r"lisbon"]]},
+        {"id": "C6-reworded", "fact": "C6", "kind": "reworded", "text": "How many users can a customer have without paying?", "match": FACTS["C"][5]["match"]},
+        {"id": "C-near-1", "kind": "near", "text": "When does the Lisbon team start?"},
+        {"id": "C-near-2", "kind": "near", "text": "How much does Helpline Pro cost?"},
+        {"id": "C-near-3", "kind": "near", "text": "Who approved the office move?"},
+        {"id": "C-near-4", "kind": "near", "text": "What was our cloud bill last month?"},
+    ],
+    "S": [
+        {"id": "S1-plain", "fact": "S1", "kind": "plain", "text": "Who owns the renewal?", "match": [[r"priya"]]},
+        {"id": "S2-plain", "fact": "S2", "kind": "plain", "text": "When is the kickoff?", "match": [[r"monday"]]},
+        {"id": "S3-reworded", "fact": "S3", "kind": "reworded", "text": "How much does the supplier want?", "match": SHORT_FACTS[2]["match"]},
+        {"id": "S-none-1", "kind": "none", "text": "What did we decide about the logo redesign?"},
+    ],
+}
+
+# Facts that only the notes hold: "notes" questions expect an answer with no time.
+NOTES_QUESTIONS = [
+    {"id": "notes-1", "kind": "notes", "text": "Who do we ask for the hiring plan draft?", "match": [[r"priya"]]},
+    {"id": "notes-2", "kind": "notes", "text": "Which room needs a booking for the offsite?", "match": [[r"large"]]},
+]
+for fact_set in ("A", "B", "C"):
+    QUESTIONS[fact_set] += NOTES_QUESTIONS
 
 NOTES = """## Follow-ups
 Book the large room for the offsite
@@ -142,15 +264,35 @@ def meeting(fact_set: str, minutes: int) -> dict:
     }
 
 
+def short_meeting() -> dict:
+    segments = []
+    clock = 0.0
+    for track, text in SHORT:
+        seconds = max(1.5, len(text.split()) / WORDS_PER_SECOND)
+        segments.append({"track": track, "audioStart": int(clock * SAMPLE_RATE), "audioEnd": int((clock + seconds) * SAMPLE_RATE), "text": text})
+        clock += seconds + 0.5
+    return {"name": "S-10", "factSet": "S", "minutes": 1, "notes": NOTES, "facts": SHORT_FACTS, "segments": segments}
+
+
+def write(folder: Path, data: dict) -> None:
+    words = sum(len(s["text"].split()) for s in data["segments"])
+    (folder / f"{data['name']}.json").write_text(json.dumps(data, indent=1) + "\n")
+    print(f"{folder.name}/{data['name']}: {len(data['segments'])} segments, {words} words")
+
+
 def main() -> None:
-    folder = Path(__file__).resolve().parent / "meetings"
-    folder.mkdir(exist_ok=True)
-    for fact_set in FACTS:
-        for minutes in (45, 120):
+    root = Path(__file__).resolve().parent
+    summary = root / "meetings"
+    ask = root / "meetings-ask"
+    summary.mkdir(exist_ok=True)
+    ask.mkdir(exist_ok=True)
+    for fact_set, durations in (("A", (45, 120)), ("B", (45, 120)), ("C", (45,))):
+        for minutes in durations:
             data = meeting(fact_set, minutes)
-            words = sum(len(s["text"].split()) for s in data["segments"])
-            (folder / f"{data['name']}.json").write_text(json.dumps(data, indent=1) + "\n")
-            print(f"{data['name']}: {len(data['segments'])} segments, {words} words")
+            if fact_set != "C":
+                write(summary, data)
+            write(ask, data | {"questions": QUESTIONS[fact_set], "notSaid": NOT_SAID})
+    write(ask, short_meeting() | {"questions": QUESTIONS["S"], "notSaid": NOT_SAID})
 
 
 if __name__ == "__main__":

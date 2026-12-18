@@ -27,7 +27,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
             instructions: request.instructions,
             prompt: request.input,
             maxTokens: request.maxOutputTokens,
-            sampling: .greedyWithoutRepeats,
+            sampling: request.kind == .answer || request.kind == .searchWords ? .greedy : .greedyWithoutRepeats,
             startupTimeoutSeconds: LocalGemmaDefaults.startupTimeoutSeconds,
             idleTimeoutSeconds: LocalGemmaDefaults.idleTimeoutSeconds,
             timeoutSeconds: MagicFormatGenerationBudget.timeoutSeconds(
@@ -35,7 +35,8 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
                 inputCharacterCount: request.text.count
             )
         )
-        let text = LocalGemmaPostProcessor.sanitize(try result.untruncatedText)
+        // Search words that the output limit cut are still search words.
+        let text = LocalGemmaPostProcessor.sanitize(request.kind == .searchWords ? result.text : try result.untruncatedText)
         guard !text.isEmpty else {
             throw LLMPostProcessorError.emptyOutput
         }

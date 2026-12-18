@@ -1528,6 +1528,8 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             return "Title: Release plan\nThe team agreed to ship on Friday."
         case .summary, .join:
             return summaryAnswer
+        case .answer, .searchWords:
+            return ""
         }
     }
 }

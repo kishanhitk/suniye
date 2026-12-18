@@ -6,7 +6,7 @@ import SuniyeAnalytics
 /// goes on where it stopped once the dictation ends. A hosted summary uses
 /// nothing that a dictation needs, so it goes on.
 @MainActor
-final class MeetingSummaries {
+final class MeetingModelWork {
     private var running: (id: UUID, engine: MeetingSummaryEngine)?
 
     private let store: MeetingStore
