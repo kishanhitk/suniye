@@ -240,10 +240,9 @@ nonisolated struct CohereTermGraph: Sendable {
 /// or completes it can get the bonus. A forced match must complete as a whole
 /// term at a word end. When a match does not complete, the search goes back
 /// to the token that the match started or was forced with, and that token gets
-/// no bonus at that position again while the text before it stays the same,
-/// so that another term can start there. The search goes back for a match
-/// that the model chose itself only when another term would start at that
-/// position.
+/// no bonus at that position again, so that another term can start there. The
+/// search goes back for a match that the model chose itself only when another
+/// term would start at that position.
 nonisolated struct CohereBiasedGreedySearch {
     /// Only these most likely tokens of a step can get the bonus.
     static let candidateCount = 10
@@ -321,7 +320,6 @@ nonisolated struct CohereBiasedGreedySearch {
             tokens.removeSubrange(match.index...)
             step = match.step
             state = match.state
-            excluded = excluded.filter { $0.key <= match.index }
             excluded[match.index, default: []].insert(match.token)
             opened = match.openedBefore
             forced = match.forcedBefore
