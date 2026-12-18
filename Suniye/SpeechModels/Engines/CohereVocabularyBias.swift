@@ -37,11 +37,13 @@ nonisolated struct CohereTermGraph: Sendable {
     private struct Node: Sendable {
         var children: [Int64: Int] = [:]
         var fail = -1
-        var isTermEnd = false
         let depth: Int
         /// The conditions of the spellings through the node, one of which must
         /// hold where a match started; nil when a spelling as typed passes too.
         var requires: StartConditions?
+        var isTermEnd = false
+        /// As `requires`, for the spellings that end at the node.
+        var endRequires: StartConditions?
     }
 
     private var nodes = [Node(depth: 0)]
@@ -114,11 +116,7 @@ nonisolated struct CohereTermGraph: Sendable {
         var node = Self.rootNode
         for token in tokens {
             if let child = nodes[node].children[token] {
-                if let existing = nodes[child].requires, let requires {
-                    nodes[child].requires = existing.union(requires)
-                } else {
-                    nodes[child].requires = nil
-                }
+                nodes[child].requires = Self.either(nodes[child].requires, requires)
                 node = child
             } else {
                 nodes.append(Node(depth: nodes[node].depth + 1, requires: requires))
@@ -126,7 +124,21 @@ nonisolated struct CohereTermGraph: Sendable {
                 node = nodes.count - 1
             }
         }
+        nodes[node].endRequires = nodes[node].isTermEnd ? Self.either(nodes[node].endRequires, requires) : requires
         nodes[node].isTermEnd = true
+    }
+
+    /// The conditions of two spellings together: nil when either needs none.
+    private static func either(_ first: StartConditions?, _ second: StartConditions?) -> StartConditions? {
+        guard let first, let second else {
+            return nil
+        }
+        return first.union(second)
+    }
+
+    /// Whether a match that started under `start` meets `requires`.
+    private static func holds(_ requires: StartConditions?, at start: StartConditions) -> Bool {
+        requires.map { !$0.isDisjoint(with: start) } ?? true
     }
 
     /// Breadth first: a node's failure link is the longest proper suffix of its
@@ -157,9 +169,10 @@ nonisolated struct CohereTermGraph: Sendable {
         }
     }
 
-    /// Whether the match of `state` is a whole term.
+    /// Whether the match of `state` is a whole term, spelled in a way that its
+    /// start allows.
     func isTermEnd(_ state: State) -> Bool {
-        nodes[state.node].isTermEnd
+        nodes[state.node].isTermEnd && Self.holds(nodes[state.node].endRequires, at: state.start)
     }
 
     /// The tokens of the open match.
@@ -188,7 +201,7 @@ nonisolated struct CohereTermGraph: Sendable {
     /// After a completed match that `token` does not continue, a new match
     /// starts at `token`.
     func step(_ state: State, token: Int64, start: StartConditions) -> (state: State, completed: Bool) {
-        let completed = nodes[state.node].isTermEnd && endsWord[Int(token)]
+        let completed = isTermEnd(state) && endsWord[Int(token)]
         if state.node != Self.rootNode, let child = child(of: state.node, token: token, start: state.start) {
             return (State(node: child, start: state.start), completed)
         }
@@ -211,10 +224,7 @@ nonisolated struct CohereTermGraph: Sendable {
     }
 
     private func child(of node: Int, token: Int64, start: StartConditions) -> Int? {
-        guard let child = nodes[node].children[token] else {
-            return nil
-        }
-        if let requires = nodes[child].requires, requires.isDisjoint(with: start) {
+        guard let child = nodes[node].children[token], Self.holds(nodes[child].requires, at: start) else {
             return nil
         }
         return child
