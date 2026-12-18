@@ -14,7 +14,7 @@ struct MeetingAudioChunk: Equatable, Sendable {
 /// quietest window of its last `cutSearchSamples`, so a cut rarely splits a
 /// word. Chunks follow each other with no gap and no overlap.
 struct MeetingSegmenter {
-    static let minimumSamples = 2 * MeetingAudioFormat.sampleRate
+    static let minimumSamples = 6 * MeetingAudioFormat.sampleRate
     static let maximumSamples = 12 * MeetingAudioFormat.sampleRate
     /// 100 ms.
     static let windowSamples = MeetingAudioFormat.sampleRate / 10
@@ -80,7 +80,7 @@ struct MeetingSegmenter {
             let quiet = level < max(MeetingAudioFormat.silenceLevel, loudest * Self.quietRatio)
             quietRun = quiet ? quietRun + 1 : 0
             // Silence counts as one long pause, so a silent track still moves
-            // forward in 2 s steps.
+            // forward in 6 s steps.
             if quietRun >= Self.pauseWindows, window.upperBound >= Self.minimumSamples {
                 return cut(at: window.upperBound)
             }
