@@ -128,11 +128,14 @@ private final class EngineCaptureDriver: AudioCaptureDriver {
                 sampleRate: max(8_000, Int(tapFormat.sampleRate.rounded())),
                 channelCount: 1
             )
+            // A change that leaves the engine running needs nothing: a started
+            // engine posts one such change and keeps recording.
             configurationObserver = NotificationCenter.default.addObserver(
                 forName: .AVAudioEngineConfigurationChange,
                 object: engine,
                 queue: nil
-            ) { _ in
+            ) { [weak engine] _ in
+                guard let engine, !engine.isRunning else { return }
                 onConfigurationChange()
             }
         } catch {
