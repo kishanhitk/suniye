@@ -535,9 +535,26 @@ final class MeetingCoordinator {
         meetings.filter { $0.status.hasFinalTranscript && $0.id != live?.id }
     }
 
+    /// Asks about the meeting that records, from the lines that its live
+    /// transcript shows now and `notes`. The Ask reads up to the recorded
+    /// time now, and during the countdown after the call ended, only the
+    /// lines that end by the call's end: the stop cuts the rest. "What did
+    /// I miss?" reads the lines of its last minutes. False when no model can
+    /// answer.
+    func askLive(_ request: MeetingAskRequest, notes: String) -> Bool {
+        guard let session = live else { return false }
+        var cutoff = audioPosition(of: session)
+        if case let .callEnded(_, _, endedAt, stopsAt) = callCard, stopsAt != nil {
+            let wall = max(0, endedAt.timeIntervalSince(session.record.startedAt))
+            cutoff = min(cutoff, MeetingTimeline(pauses: session.record.pauses).audioPosition(forWallSeconds: wall))
+        }
+        let interval = request == .missed ? MeetingAskInterval.missed(before: cutoff) : .through(cutoff)
+        return asks.ask(request, about: session.record, segments: MeetingTranscript.ordered(session.transcript.lines), notes: notes, interval: interval)
+    }
+
     /// Asks across the meetings with a final transcript, after the index
     /// writes that wait now. False when no model can answer.
-    func askLibrary(_ request: MeetingAskRequest) -> Bool {
+    func askLibrary(_ request: MeetingLibraryRequest) -> Bool {
         asks.askLibrary(request, meetings: libraryMeetings, index: index, after: indexWrite)
     }
 
@@ -1169,6 +1186,11 @@ final class MeetingCoordinator {
                 $0.transcriptEnd = MeetingTimeline(pauses: $0.pauses).audioPosition(forWallSeconds: end)
             }
             $0.status = .finishing
+        }
+        // The call's end can be before lines that an Ask read: a silent call
+        // ends where its sound stopped.
+        if let cut = session.record.transcriptEnd {
+            asks.recordingCut(session.id, at: cut)
         }
         live = nil
         if reason.startsWaitingCalls, !startsAnother {

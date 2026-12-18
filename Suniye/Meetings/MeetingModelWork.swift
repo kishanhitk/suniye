@@ -181,6 +181,8 @@ final class MeetingModelWork {
         switch ask.request {
         case let .question(question):
             return .answer(try await MeetingAnswerWriter(model: model).answer(question, from: ask.input))
+        case .missed:
+            return .answer(try await MeetingAnswerWriter(model: model).missed(from: ask.input))
         case let .recipe(recipe):
             let writer = MeetingRecipeWriter(model: model)
             guard recipe.rewritesSummary else {

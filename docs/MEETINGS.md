@@ -286,6 +286,20 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - Hosted models are not measured: they need a user account.
 - An Ask on Apple Intelligence fails with "This meeting is too long to ask about." when the notes pass about 5,000 words. This is computed, not measured: the request may use 0.9 × (8,192 − 300) = 7,102 tokens; the rules and the question use about 250; English is about 1.3 tokens a word.
 
+18 Dec 2026, memory and time with a transcript, Asks and dictations at the same time, on an Apple M5 with 24 GB and macOS 27.2.1. Dictation model Parakeet TDT 0.6B v3; transcript model Cohere Transcribe 2 on the GPU; the local model on llama-server. A transcript pass over a 60-minute meeting stands in for the live transcript: it decodes the same pieces with the same engine, faster than real time. During the pass, 6 Asks on a 45-minute transcript ran, each with a 5.8 s dictation 2 s after it started. Samples every 250 ms; GB is 1024³ bytes.
+
+| Measure | Models loaded, no recording | During the transcript pass, with Asks and dictations |
+|---|---|---|
+| App footprint, peak | 1.99 GB | 2.03 GB |
+| llama-server footprint, peak | 0.61 GB | 0.69 GB |
+| llama-server resident (mapped weights), peak | 3.71 GB | 3.73 GB |
+| Mac used memory, peak (14.1 GB before) | 18.3 GB | 19.1 GB |
+| Swap | no increase | no increase |
+| Dictation of a 5.8 s clip | 0.49-0.84 s | 0.72-1.27 s |
+
+- The dictation goes first: an Ask on the Mac waits while you dictate, and Asks run one at a time.
+- The 60-minute pass took 245 s with the Asks and dictations running.
+
 ### Templates
 
 - Templates: General, 1:1, Stand-up, Interview, and your own (**Settings → Meetings → Summary templates**).
@@ -362,6 +376,20 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say."
 - The answer goes when a meeting that it read is deleted, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
 
+### While recording
+
+- While a meeting records, **Ask about this meeting so far** is under the notes and the live transcript. ⌘J puts the cursor in it.
+- An Ask reads the lines that the live transcript shows when you ask, and your notes. Its times are the times of the live transcript.
+- **What did I miss?** above the empty field reads the lines that start in the last 5 minutes of recorded time, and no notes. A pause does not count; the time of a dictation counts. The answer shows "Last 5 min" beside its title.
+  - With no line in those minutes, the answer is "No transcript lines in the last 5 minutes." and no model runs. A line can still be on its way.
+  - When nothing in them fits, the answer is "Nothing important was said."
+- Click a time to show its line on the Transcript tab. No audio plays while the meeting records. New lines do not scroll the tab until you scroll to its end.
+- During the countdown after a call ends, an Ask reads only the lines that end by the call's end.
+- A call that goes silent ends where its sound stopped. When the stop cuts the recording there, an Ask that read a later line stops, and its answer goes.
+- An Ask that runs at the stop goes on with the lines that it read. While the transcript finishes, the times are plain text and the field takes no question. When the final transcript fails, the Ask and its answer stay, with no field.
+- With the final transcript, a time opens its line there. A line that the final transcript does not have keeps its time as plain text. "The transcript changed after this answer." shows when the final lines of the minutes that the answer read differ from the lines that it read. More lines after them are no change.
+- **Ask Again** on a "What did I miss?" answer reads the same minutes again.
+
 ## Edit
 
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.
@@ -387,7 +415,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 | `notes.txt` | Your notes, as Markdown |
 | `summary.md` | The summary |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
-| `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript that it read |
+| `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
 
 `meetings-index.sqlite` in the same folder holds the transcript lines of the finished meetings, and their words, for **Ask your meetings**. Suniye checks it against the meetings at each launch.

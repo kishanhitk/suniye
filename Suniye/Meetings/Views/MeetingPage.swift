@@ -112,7 +112,7 @@ struct MeetingPage: View {
                 }
                 content(record)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if live == nil, record.status.hasFinalTranscript {
+                if showsComposer(record) || meetings.asks.hasAsk(for: id) {
                     ask(record)
                 }
             }
@@ -150,7 +150,9 @@ struct MeetingPage: View {
             .task(id: id) {
                 holdsNotes = true
                 notesUnreadable = await meetings.notesDrafts.open(id) == nil
-                await meetings.asks.load(id)
+                if let record = meetings.record(id) {
+                    await meetings.asks.load(record)
+                }
             }
             .onAppear {
                 meetings.pageOnScreen = id
@@ -330,7 +332,7 @@ struct MeetingPage: View {
     @ViewBuilder
     private func content(_ record: MeetingRecord) -> some View {
         if let live, tab == .transcript {
-            MeetingLiveTranscriptPane(session: live)
+            MeetingLiveTranscriptPane(session: live, reveal: reveal)
                 .onAppear { meetings.liveTranscriptShown() }
         } else {
             finishedContent(record)
@@ -409,22 +411,24 @@ struct MeetingPage: View {
             apple: appState.appleMagicFormatAvailability,
             localModel: appState.localGemmaMagicFormatAvailability
         )
+        let isFinal = hasFinalInput(record)
         return VStack(spacing: 10) {
             MeetingAskPanel(
                 asks: meetings.asks,
                 appState: appState,
                 record: record,
-                segments: segments,
+                segments: live?.transcript.lines ?? (isFinal ? segments : []),
                 notes: askNotes,
                 summary: summary,
                 availability: availability,
                 showsModelPanel: $showsModelPanel,
-                canPlay: hasAudio(record) && !meetings.playback.isBlocked,
+                showsChanges: isFinal,
+                canPlay: isFinal && hasAudio(record) && !meetings.playback.isBlocked,
                 play: playLine,
                 show: showLines,
                 cancelled: { askFocused = true },
                 escapeCancels: !(question.hasPrefix("/") && askFocused),
-                askAgain: { request in ask(request, about: record) },
+                askAgain: { request, interval in ask(request, about: record, interval: interval) },
                 addedToNotes: { tab = .notes },
                 askAllMeetings: meetings.asks.canAskLibrary ? { question in
                     if meetings.askLibrary(.question(question)) {
@@ -433,24 +437,26 @@ struct MeetingPage: View {
                 } : nil,
                 replaceSummary: canShortenSummary(record) ? replaceSummary : nil
             )
-            MeetingAskComposer(
-                placeholder: "Ask about this meeting",
-                text: $question,
-                focus: $askFocused,
-                hasModel: availability != .needsDownload && availability != .unavailable,
-                canAsk: canAsk,
-                recipes: meetings.asks.recipes.filter { $0.scope == .meeting && (!$0.rewritesSummary || canShortenSummary(record)) },
-                chips: showsChips ? MeetingRecipe.chipIDs.compactMap { id in meetings.asks.recipes.first { $0.id == id } } : [],
-                ask: { text in
-                    if ask(.question(text), about: record) {
-                        question = ""
-                    }
-                },
-                run: { recipe in ask(.recipe(recipe.request), about: record) },
-                newRecipe: { recipeEditor = RecipeEditorStart(withNewRecipe: true) },
-                editRecipes: { recipeEditor = RecipeEditorStart(withNewRecipe: false) },
-                showNeedsModel: { showsModelPanel = true }
-            )
+            if showsComposer(record) {
+                MeetingAskComposer(
+                    placeholder: live == nil ? "Ask about this meeting" : "Ask about this meeting so far",
+                    text: $question,
+                    focus: $askFocused,
+                    hasModel: availability != .needsDownload && availability != .unavailable,
+                    canAsk: canAsk,
+                    recipes: meetings.asks.recipes.filter { $0.scope == .meeting && (!$0.rewritesSummary || canShortenSummary(record)) },
+                    chips: showsChips && (live != nil || isFinal) ? chips(record) : [],
+                    ask: { text in
+                        if ask(.question(text), about: record) {
+                            question = ""
+                        }
+                    },
+                    run: { recipe in ask(.recipe(recipe.request), about: record) },
+                    newRecipe: { recipeEditor = RecipeEditorStart(withNewRecipe: true) },
+                    editRecipes: { recipeEditor = RecipeEditorStart(withNewRecipe: false) },
+                    showNeedsModel: { showsModelPanel = true }
+                )
+            }
         }
         .sheet(item: $recipeEditor) { start in
             MeetingRecipeEditor(asks: meetings.asks, startsWithNewRecipe: start.withNewRecipe, newRecipeScope: .meeting)
@@ -486,10 +492,31 @@ struct MeetingPage: View {
     }
 
     /// The chips show above an empty field when no Ask shows.
+    /// While the meeting records, and after its final transcript; while the
+    /// transcript finishes, a field that takes no question. With no final
+    /// transcript, only an Ask that the meeting already has shows.
+    private func showsComposer(_ record: MeetingRecord) -> Bool {
+        live != nil || record.status == .finishing || record.status.hasFinalTranscript
+    }
+
+    /// The page has read the final transcript: links, playback, the change
+    /// notice and a new Ask use it.
+    private func hasFinalInput(_ record: MeetingRecord) -> Bool {
+        live == nil && record.status.hasFinalTranscript && transcriptKey == readTranscript
+    }
+
+    private func chips(_ record: MeetingRecord) -> [MeetingAskChip] {
+        guard live == nil else {
+            return [MeetingAskChip(id: "missed", title: MeetingAskRequest.missedTitle) { ask(.missed, about: record) }]
+        }
+        let recipes = meetings.asks.recipes
+        return MeetingRecipe.chipIDs.compactMap { id in recipes.first { $0.id == id } }.map { (recipe: MeetingRecipe) in
+            MeetingAskChip(id: recipe.id, title: recipe.name) { ask(.recipe(recipe.request), about: record) }
+        }
+    }
+
     private var showsChips: Bool {
-        let asks = meetings.asks
-        return asks.working?.meetingID != id && asks.failures[id] == nil && asks.answers[id] == nil
-            && asks.proposals[id] == nil && !showsModelPanel
+        !meetings.asks.hasAsk(for: id) && !showsModelPanel
     }
 
     /// "Shorter summary" runs on a done summary with text that no regenerate
@@ -528,8 +555,11 @@ struct MeetingPage: View {
 
     /// The page asks once it has read the transcript of the meeting's
     /// current status and its notes, so the Ask reads what the page shows.
+    /// The page has read what an Ask reads: while the meeting records, the
+    /// notes; after it, also the final transcript.
     private var canAsk: Bool {
-        transcriptKey == readTranscript && askNotes != nil
+        guard askNotes != nil, let record = meetings.record(id) else { return false }
+        return live != nil || hasFinalInput(record)
     }
 
     /// The notes that an Ask reads: nil until read, "" when they cannot be
@@ -544,14 +574,25 @@ struct MeetingPage: View {
         meetings.record(id).map { TranscriptKey(status: $0.status, transcribingAgain: meetings.transcriptPasses[id]?.kind == .again) }
     }
 
+    /// `interval`: for Ask Again of "What did I miss?", the part of the
+    /// recording that the answer read.
     @discardableResult
-    private func ask(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
+    private func ask(_ request: MeetingAskRequest, about record: MeetingRecord, interval: MeetingAskInterval? = nil) -> Bool {
         guard canAsk else { return false }
         if request.rewritesSummary, !canShortenSummary(record) {
             return false
         }
-        showsModelPanel = !meetings.asks.ask(request, about: record, segments: segments, notes: askNotes ?? "", summary: summary)
-        return !showsModelPanel
+        let asked: Bool
+        if live != nil {
+            asked = meetings.askLive(request, notes: askNotes ?? "")
+        } else if request == .missed {
+            guard let interval else { return false }
+            asked = meetings.asks.ask(request, about: record, segments: segments, notes: "", interval: interval)
+        } else {
+            asked = meetings.asks.ask(request, about: record, segments: segments, notes: askNotes ?? "", summary: summary)
+        }
+        showsModelPanel = !asked
+        return asked
     }
 
     /// Nil notes are not read yet, and a summary that an older build wrote

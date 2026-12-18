@@ -112,32 +112,48 @@ final class MeetingAsks {
     }
 
     /// Reads the meeting's last answer for its page.
-    func load(_ id: UUID) async {
+    /// Reads the meeting's saved answer. An answer that read a line after
+    /// the recording's cut goes: the stop did not get to delete it.
+    func load(_ record: MeetingRecord) async {
+        let id = record.id
         guard !known.contains(id) else { return }
         let saved = await store.answer(of: id)
         guard !known.contains(id) else { return }
+        if let cut = record.transcriptEnd, saved?.readsPast(cut) == true {
+            write(nil, for: id)
+            return
+        }
         known.insert(id)
         answers[id] = saved
     }
 
-    /// Asks about a finished meeting, from the transcript lines and the notes
-    /// as its page shows them, and for "Shorter summary" its summary body.
-    /// The answer replaces the meeting's last answer. False when no model can
-    /// answer.
-    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, summary: String? = nil) -> Bool {
+    /// Asks about a meeting, from the transcript lines and the notes as its
+    /// page shows them, and for "Shorter summary" its summary body. With
+    /// `interval`, the Ask reads only its lines. The answer replaces the
+    /// meeting's last answer. "What did I miss?" with no line is answered at
+    /// once, with no model. False when no model can answer.
+    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, summary: String? = nil, interval: MeetingAskInterval? = nil) -> Bool {
         guard case let .ready(engine) = availability(choice(record.id)) else { return false }
         if request.rewritesSummary, summary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
             return false
         }
-        submit(MeetingAskSubmission(
+        let submission = MeetingAskSubmission(
             meetingID: record.id,
             request: request,
             segments: segments,
             record: record,
             notes: notes,
             summary: request.rewritesSummary ? summary : nil,
+            interval: interval,
             engine: engine
-        ))
+        )
+        if request == .missed, submission.input.lines.isEmpty {
+            modelWork.cancelAsk()
+            clearForAsk(record.id)
+            finished(submission, with: .success(.answer(MeetingAnswerResult(sentences: [], unreadableTimes: 0))))
+        } else {
+            submit(submission)
+        }
         return true
     }
 
@@ -178,7 +194,7 @@ final class MeetingAsks {
     /// setting. With no meeting, the page says so and no model runs; else
     /// false when no model can answer.
     func askLibrary(
-        _ request: MeetingAskRequest,
+        _ request: MeetingLibraryRequest,
         meetings: [MeetingRecord],
         index: MeetingIndex,
         after indexWrite: Int,
@@ -281,7 +297,7 @@ final class MeetingAsks {
         }
         analytics.track(.meetingAsked(
             provider: submission.engine,
-            kind: MeetingAskKind(submission.request),
+            kind: MeetingAskKind(submission.request.ask),
             scope: .allMeetings,
             outcome: outcome,
             reason: result.failure,
@@ -331,8 +347,28 @@ final class MeetingAsks {
     /// other text stops. A save of an edit that the Ask already read changes
     /// nothing.
     func transcriptChanged(_ id: UUID, segments: [MeetingSegment]) {
-        guard let working, working.meetingID == id, working.transcriptDigest != MeetingTextDigest.transcript(segments) else { return }
+        guard let working, working.meetingID == id, working.transcriptDigest != MeetingTextDigest.transcript(MeetingAskInterval.lines(of: segments, in: working.interval)) else { return }
         cancel()
+    }
+
+    /// The stop cut the recording at sample `cut`: the Ask that read a line
+    /// after it stops, and its answer or failure goes.
+    func recordingCut(_ id: UUID, at cut: Int) {
+        if let working, working.meetingID == id, working.readsPast(cut) {
+            cancel()
+        }
+        if failures[id]?.submission.readsPast(cut) == true {
+            failures[id] = nil
+        }
+        if answers[id]?.readsPast(cut) == true {
+            close(id)
+        }
+    }
+
+    /// The meeting has an Ask to show: one that works, its answer, its
+    /// failure or its proposal.
+    func hasAsk(for id: UUID) -> Bool {
+        working?.meetingID == id || failures[id] != nil || answers[id] != nil || proposals[id] != nil
     }
 
     /// Appends the question and the answer to the notes. The answer stays
@@ -360,13 +396,20 @@ final class MeetingAsks {
     }
 
     private func submit(_ submission: MeetingAskSubmission) {
-        failures[submission.meetingID] = nil
-        proposals[submission.meetingID] = nil
-        answers[submission.meetingID] = nil
-        write(nil, for: submission.meetingID)
+        clearForAsk(submission.meetingID)
         working = submission
-        libraryWorking = nil
         modelWork.submit(.meeting(submission))
+    }
+
+    /// A new Ask of the meeting replaces its answer, failure and proposal,
+    /// and the Ask that works.
+    private func clearForAsk(_ id: UUID) {
+        failures[id] = nil
+        proposals[id] = nil
+        answers[id] = nil
+        write(nil, for: id)
+        working = nil
+        libraryWorking = nil
     }
 
     private func finished(_ submission: MeetingAskSubmission, with result: Result<MeetingAskOutput, MeetingAnswerError>) {

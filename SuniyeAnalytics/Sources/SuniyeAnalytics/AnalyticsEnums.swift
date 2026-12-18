@@ -355,6 +355,8 @@ public enum MeetingAskKind: String, Sendable, CaseIterable {
     case question
     case recipe
     case shorterSummary = "shorter_summary"
+    /// "What did I miss?" while a meeting records.
+    case missed
 }
 
 /// The meetings that an Ask read.

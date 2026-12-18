@@ -394,3 +394,42 @@ python3 evals/meeting-summary/score_ask.py --answers /tmp/ask-eval/out
 - A notes question is right when a sentence from the notes holds the first group of its `match`.
 - The sentences table counts what the reply check did with each sentence: cited by its time (`cited`), by a near line (`moved`), by its words (`by_words`), from the notes, or dropped (`refusal`, `irrelevant`, `no_line`).
 - Count wrong claims with a time by hand, from `--answers`.
+
+### Recipes
+
+The summary meetings, with the app's `MeetingRecipeWriter`: **List action items**, **Decisions** and **Follow-up email**. `SUNIYE_RECIPE_EVAL_RECIPES` can name the recipes, for example `action-items,decisions`.
+
+```bash
+evals/meeting-summary/run.sh . local /tmp/recipe-eval/out recipe
+evals/meeting-summary/run.sh . apple /tmp/recipe-eval/out recipe
+python3 evals/meeting-summary/score_recipe.py --answers /tmp/recipe-eval/out
+```
+
+- **List action items** expects the action facts of the meeting; **Decisions** its decision facts. A fact is found when a kept item matches all of its `match`; its time is right when the item cites the fact's line.
+- Items that match no fact, and the follow-up emails, are printed for a reading by hand.
+
+### Ask your meetings
+
+A-45 and B-45 (`SUNIYE_ASK_EVAL_MEETINGS`), indexed with the two meetings of `meetings-library/dates.json` in the app's `MeetingIndex`, and every question of them asked across all of them with the app's `MeetingLibraryWriter`. "Today" is noon on the 15th of this month: A-45 and D-last are last month, B-45 and D-this today.
+
+```bash
+evals/meeting-summary/run.sh . local /tmp/library-eval/out library
+evals/meeting-summary/run.sh . apple /tmp/library-eval/out library
+python3 evals/meeting-summary/score_library.py --answers /tmp/library-eval/out
+```
+
+- Right meeting and time: a right answer whose sentences that cite the fact's line in the fact's meeting hold the whole `match`.
+- Dates: the date questions whose answer cites the line of the meeting in the named month, and holds its `match` without its `mustNot` words.
+- Sentences that cite another meeting are listed for a reading by hand.
+
+### What did I miss?
+
+The Ask meetings, with `MeetingAnswerWriter.missed` on the lines of the 5 minutes before 2 minutes after the meeting's last fact.
+
+```bash
+SUNIYE_ASK_EVAL_MEETINGS=A-45,B-45,A-120,B-120 evals/meeting-summary/run.sh . local /tmp/missed-eval/out missed
+SUNIYE_ASK_EVAL_MEETINGS=A-45,B-45,A-120,B-120 evals/meeting-summary/run.sh . apple /tmp/missed-eval/out missed
+python3 evals/meeting-summary/score_missed.py --answers /tmp/missed-eval/out
+```
+
+- A run passes when a kept item holds the last fact's `match` and cites its line, and no kept item cites a small-talk line (every line that is no planted fact).
