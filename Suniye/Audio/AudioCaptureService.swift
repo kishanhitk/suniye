@@ -59,6 +59,8 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
         var samples: [Float] = []
         var interruption: AudioCaptureInterruption?
         var restartCount = 0
+        /// Off while `startCapture` runs: its result carries the route.
+        var reportsRouteChanges = false
         var lastLoudnessEmissionTime: CFTimeInterval = 0
         var loudnessSum: Double = 0
         var loudnessSquares: Double = 0
@@ -139,6 +141,7 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
                     let active = ActiveCapture(id: sessionID, stream: stream)
                     self.activeCapture = active
                     try stream.start()
+                    active.reportsRouteChanges = true
 
                     self.deviceMonitor.watch(
                         deviceID: self.hardwareCatalog.deviceID(forUID: active.route.effectiveInputDeviceID)
@@ -525,15 +528,10 @@ extension AudioCaptureService: MicrophoneStreamDelegate {
         guard let active = activeCapture(for: stream) else { return }
         active.route = plan.snapshot(format: format)
         guard let cause else { return }
-        let reason: Error
-        switch cause {
-        case let .startFailed(error):
-            reason = error
-        case .noFirstFrame:
-            reason = AudioCaptureServiceError.operationFailed("No first audio buffer", kAudio_ParamError)
+        if active.reportsRouteChanges {
+            onEvent?(.routeChanged(sessionID: active.id, route: active.route))
         }
-        onEvent?(.routeChanged(sessionID: active.id, route: active.route))
-        AppLogger.shared.log(.warning, "audio backend fallback session=\(active.id.uuidString) reason=\(reason.localizedDescription) \(active.route.privacySafeLogValue)")
+        AppLogger.shared.log(.warning, "audio backend fallback session=\(active.id.uuidString) reason=\(cause.error.localizedDescription) \(active.route.privacySafeLogValue)")
     }
 
     /// The engine stopped itself on a configuration change.

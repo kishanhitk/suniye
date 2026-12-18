@@ -1,3 +1,4 @@
+import SuniyeAnalytics
 import XCTest
 @testable import Suniye
 
@@ -18,6 +19,42 @@ final class MicrophoneFlowTests: XCTestCase {
 
         XCTAssertEqual(app.focusedApp.text, "Book the room for Friday.")
         XCTAssertEqual(hardware.startedBackends, [.voiceProcessingEngine])
+    }
+
+    func testEchoCancellationThatCannotStartRecordsWithoutIt() async throws {
+        let hardware = FakeMicrophoneHardware()
+        hardware.failingBackends = [.voiceProcessingEngine: -10875]
+        let app = try await launch(echoCancellation: true, on: hardware)
+        app.stubEngine.transcribeResult = .success("Send the slides tonight.")
+
+        await app.pressShortcut()
+        await waitUntil { hardware.watchedDeviceID != nil }
+        hardware.notify(.selectedDeviceFormat)
+        await waitUntil { hardware.deliveredBlockCount >= 10 }
+        await app.releaseShortcut()
+
+        XCTAssertEqual(app.focusedApp.text, "Send the slides tonight.")
+        XCTAssertEqual(hardware.startedBackends, [.voiceProcessingEngine, .inputOnlyHAL])
+        XCTAssertEqual(backendReports(app), ["\(SafeLabel(AudioCaptureBackend.inputOnlyHAL.rawValue)) fallback=true rung=1"])
+    }
+
+    func testSilentEchoCancellationAndAFailingInputOnlyUnitFallToTheStandardEngine() async throws {
+        let hardware = FakeMicrophoneHardware()
+        hardware.silentBackends = [.voiceProcessingEngine]
+        hardware.failingBackends = [.inputOnlyHAL: -10875]
+        let app = try await launch(echoCancellation: true, on: hardware)
+        app.stubEngine.transcribeResult = .success("Move the review to Monday.")
+
+        await app.pressShortcut()
+        await waitUntil(timeout: 5) { hardware.deliveredBlockCount >= 10 }
+        await app.releaseShortcut()
+
+        XCTAssertEqual(app.focusedApp.text, "Move the review to Monday.")
+        XCTAssertEqual(hardware.startedBackends, [.voiceProcessingEngine, .inputOnlyHAL, .standardEngine])
+        XCTAssertEqual(backendReports(app), [
+            "\(SafeLabel(AudioCaptureBackend.voiceProcessingEngine.rawValue)) fallback=false rung=0",
+            "\(SafeLabel(AudioCaptureBackend.standardEngine.rawValue)) fallback=true rung=2",
+        ])
     }
 
     func testEchoCancellationWithAMicrophoneThatIsNotTheDefaultRecordsWithoutIt() async throws {
@@ -93,6 +130,14 @@ final class MicrophoneFlowTests: XCTestCase {
         }
         XCTAssertEqual(hardware.startedBackends, [.inputOnlyHAL, .inputOnlyHAL, .inputOnlyHAL])
         XCTAssertEqual(app.focusedApp.text, "")
+    }
+
+    /// Each `audio_backend_used` event, as "backend fallback=… rung=…".
+    private func backendReports(_ app: FlowApp) -> [String] {
+        app.analytics.trackedEvents.compactMap { event in
+            guard case let .audioBackendUsed(backend, fallbackOccurred, rung, _) = event else { return nil }
+            return "\(backend) fallback=\(fallbackOccurred) rung=\(rung)"
+        }
     }
 
     private func launch(echoCancellation: Bool, on hardware: FakeMicrophoneHardware) async throws -> FlowApp {

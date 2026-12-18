@@ -140,6 +140,7 @@ final class StubAudioCaptureService: AudioCaptureServiceProtocol {
         effectiveEchoCancellation: false,
         backend: .inputOnlyHAL,
         fallbackReason: nil,
+        rung: 0,
         standIn: nil
     )
 
