@@ -37,6 +37,11 @@ final class FlowApp {
     var frontmostBundleID: String?
     var accessibilityTrusted = true
     private(set) var accessibilityPromptCount = 0
+    /// What the fake `tccutil reset` returns. A test never runs the real one: the
+    /// test host has the app's real bundle ID.
+    var accessibilityResetResult = AccessibilityEntryResetResult(status: 0, output: "Successfully reset Accessibility")
+    private(set) var accessibilityResetBundleIDs: [String] = []
+    private(set) var openedURLs: [URL] = []
     var micStatus: AVAuthorizationStatus = .authorized
     var micRequest: () async -> Bool = { true }
 
@@ -106,7 +111,10 @@ final class FlowApp {
             learningToastPresenter: HiddenWindows(),
             nowProvider: { [unowned self] in now },
             frontmostAppBundleIDProvider: { [unowned self] in frontmostBundleID },
-            fileOpener: { _ in true },
+            fileOpener: { [unowned self] url in
+                openedURLs.append(url)
+                return true
+            },
             accessibilityOnboarding: HiddenWindows(),
             micAuthorizationStatusProvider: { [unowned self] in micStatus },
             micAccessRequester: { [unowned self] in await micRequest() },
@@ -114,6 +122,10 @@ final class FlowApp {
             accessibilityTrustPrompter: { [unowned self] in
                 accessibilityPromptCount += 1
                 return accessibilityTrusted
+            },
+            accessibilityEntryResetter: { @MainActor [unowned self] bundleID in
+                accessibilityResetBundleIDs.append(bundleID)
+                return accessibilityResetResult
             },
             systemGlobeKeyActionProvider: { .doNothing },
             availableDiskCapacityProvider: { 100_000_000_000 },

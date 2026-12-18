@@ -7,12 +7,24 @@ enum AttentionSeverity: String {
 
 enum AttentionItemFixAction: Equatable {
     case requestMicrophonePermission
-    case requestAccessibilityPermission
+    /// Carries the action the tile shows, so a press runs what the user saw.
+    case requestAccessibilityPermission(AccessibilityAction)
 
     var title: String {
         switch self {
-        case .requestMicrophonePermission, .requestAccessibilityPermission:
+        case .requestMicrophonePermission:
             return "Grant Access"
+        case .requestAccessibilityPermission(let action):
+            return action.dashboardTitle
+        }
+    }
+
+    var isEnabled: Bool {
+        switch self {
+        case .requestMicrophonePermission:
+            return true
+        case .requestAccessibilityPermission(let action):
+            return action.isEnabled
         }
     }
 }

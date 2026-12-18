@@ -65,7 +65,7 @@ extension SettingsRowID {
         case .inputDevice:
             return appState.microphone.inputDeviceInfoText
         case .accessibilityPermission:
-            return appState.accessibilityGrantLikelyStale ? appState.staleAccessibilityGrantInstruction : info
+            return appState.accessibilityRecoveryHint ?? info
         case .updateChannel:
             return appState.updateChannel.detail
         case .version:

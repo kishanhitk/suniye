@@ -270,12 +270,8 @@ struct OnboardingView: View {
 
     @ViewBuilder
     private var accessibilityNote: some View {
-        if appState.accessibilityGrantLikelyStale {
-            Text(appState.staleAccessibilityGrantInstruction)
-                .font(.system(size: 12))
-                .foregroundStyle(.orange)
-        } else if appState.accessibilityAssistTimedOut {
-            Text("Still waiting for the grant. Open System Settings if the helper got lost.")
+        if let hint = appState.accessibilityRecoveryHint {
+            Text(hint)
                 .font(.system(size: 12))
                 .foregroundStyle(.orange)
         } else {
@@ -365,13 +361,24 @@ struct OnboardingView: View {
                 .transition(.opacity.combined(with: .offset(y: 6)))
             }
         case .typeAnywhere:
-            if appState.hasAccessibilityPermission {
+            let action = appState.accessibilityAction
+            switch action {
+            case .none:
                 capsule("Continue") {
                     appState.advanceOnboardingFromTypeAnywhere()
                 }
-            } else {
+            case .allow:
                 capsule("Allow Access") {
-                    appState.beginAccessibilityOnboarding(askSurface: .onboarding)
+                    appState.requestAccessibilityAccess(action, askSurface: .onboarding)
+                }
+            case .reset, .resetRunning:
+                capsule("Reset access") {
+                    appState.requestAccessibilityAccess(action, askSurface: .onboarding)
+                }
+                .disabled(!action.isEnabled)
+            case .manual:
+                capsule("Open System Settings") {
+                    appState.requestAccessibilityAccess(action, askSurface: .onboarding)
                 }
             }
         case .more:
@@ -414,10 +421,9 @@ struct OnboardingView: View {
                 .disabled(isDictationInFlight)
             }
         case .typeAnywhere:
-            if !appState.hasAccessibilityPermission,
-               appState.accessibilityGrantLikelyStale || appState.accessibilityAssistTimedOut {
+            if appState.accessibilityAction == .reset {
                 OnboardingLink("Open System Settings") {
-                    appState.openAccessibilityPrivacySettings()
+                    appState.openAccessibilitySettingsForGrant()
                 }
             }
         case .more:
@@ -441,7 +447,7 @@ struct OnboardingView: View {
             "\(step)",
             "\(appState.onboardingRun.practiceSucceeded)",
             "\(appState.hasMicPermissionBeenDenied)",
-            "\(appState.hasAccessibilityPermission)",
+            "\(appState.accessibilityAction)",
             "\(appState.phase)",
         ].joined(separator: "|")
     }

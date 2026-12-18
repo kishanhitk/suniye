@@ -65,7 +65,7 @@ Grant and re-check:
 - Microphone access
 - Accessibility permissions
 
-If this happened right after the update to the first Developer ID release, grant the permissions once more. macOS ties the grants to the app's signing identity, and that identity changed once. If Accessibility shows Suniye as already on, select Suniye in the Accessibility list, remove it with the minus button, and add it again.
+If this happened right after the update to the first Developer ID release, grant the permissions once more. macOS ties the grants to the app's signing identity, and that identity changed once. If Accessibility shows Suniye as already on, use `Reset access` in the setup screen or in Settings > Permissions. If the reset does not work, select Suniye in the Accessibility list, remove it with the minus button, add it again with the plus button, and turn it on.
 
 ## Bluetooth audio drops to call quality while dictating
 - Bluetooth headphones switch to their call-quality profile whenever their microphone is used. This is a Bluetooth limitation, not an audio-quality setting Suniye can override.
