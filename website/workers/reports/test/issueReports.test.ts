@@ -3,6 +3,7 @@ import {
   handleIssueReportRequest,
   issueReportConfigFromEnv,
   makeLinearIssueDescription,
+  type InstallMetadata,
   type IssueReportEndpointConfig,
   type IssueReportPayload,
 } from "../src/issueReports";
@@ -44,6 +45,16 @@ const validPayload: IssueReportPayload = {
     llmEnabled: false,
     llmHasAPIKey: false,
   },
+};
+
+const translocatedInstall: InstallMetadata = {
+  bundlePath: "/private/var/folders/xy/T/AppTranslocation/1234/d/Suniye.app",
+  translocated: true,
+  quarantined: true,
+  readOnlyVolume: true,
+  signingTeam: "BMJ54V7D6L",
+  signatureValid: true,
+  otherCopies: ["~/Downloads/Suniye.app", "/Applications/Suniye.app"],
 };
 
 describe("issue report endpoint", () => {
@@ -285,6 +296,57 @@ describe("issue report endpoint", () => {
     });
   });
 
+  test("shows install metadata in the issue when the app sends it", async () => {
+    const descriptions: string[] = [];
+    const response = await handleIssueReportRequest(
+      makeMultipartRequest({ ...validPayload, install: translocatedInstall }, makeZipFile()),
+      linearConfig(),
+      linearIssueFetcher(descriptions)
+    );
+
+    expect(response.status).toBe(200);
+    expect(descriptions).toHaveLength(1);
+    const description = descriptions[0];
+    expect(description).toContain("## Install");
+    expect(description).toContain("- Bundle path: `/private/var/folders/xy/T/AppTranslocation/1234/d/Suniye.app`");
+    expect(description).toContain("- Translocated: yes");
+    expect(description).toContain("- Quarantined: yes");
+    expect(description).toContain("- Read-only volume: yes");
+    expect(description).toContain("- Signing team: BMJ54V7D6L");
+    expect(description).toContain("- Signature valid: yes");
+    expect(description).toContain("- Other copies with the same bundle ID: 2\n  - `~/Downloads/Suniye.app`\n  - `/Applications/Suniye.app`");
+  });
+
+  test("accepts a report without install metadata from an older app", async () => {
+    const descriptions: string[] = [];
+    const response = await handleIssueReportRequest(
+      makeMultipartRequest(validPayload, makeZipFile()),
+      linearConfig(),
+      linearIssueFetcher(descriptions)
+    );
+
+    expect(response.status).toBe(200);
+    expect(descriptions).toHaveLength(1);
+    expect(descriptions[0]).not.toContain("## Install");
+  });
+
+  test("rejects malformed install metadata as invalid payload", async () => {
+    const response = await handleIssueReportRequest(
+      makeMultipartRequest({
+        ...validPayload,
+        install: { ...translocatedInstall, otherCopies: "/Applications/Suniye.app" },
+      }, makeZipFile()),
+      linearConfig(),
+      failingFetch
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      success: false,
+      error: { code: "invalid_payload" },
+    });
+  });
+
   test("creates Linear upload, issue, and attachment", async () => {
     const calls: Array<{ url: string; authorization?: string | null; body?: string; method?: string }> = [];
     const fetcher = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -454,7 +516,53 @@ describe("Linear issue description", () => {
     expect(description).toContain("- Accessibility permission: missing");
     expect(description).toContain("[Download diagnostics.zip]");
   });
+
+  test("lists the first 20 other copies and counts the rest", () => {
+    const otherCopies = Array.from({ length: 25 }, (_, index) => `~/build-${index}/Suniye.app`);
+    const description = makeLinearIssueDescription({
+      ...validPayload,
+      install: { ...translocatedInstall, signingTeam: undefined, otherCopies },
+    });
+
+    expect(description).toContain("- Signing team: None");
+    expect(description).toContain("- Other copies with the same bundle ID: 25");
+    expect(description).toContain("  - `~/build-19/Suniye.app`");
+    expect(description).not.toContain("~/build-20/Suniye.app");
+    expect(description).toContain("  - and 5 more");
+  });
 });
+
+/** Answers the Linear calls of a report and keeps each issue description it receives. */
+function linearIssueFetcher(descriptions: string[]): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = String(input);
+    if (url !== "https://api.linear.app/graphql") {
+      return new Response(null, { status: 200 });
+    }
+    const body = JSON.parse(String(init?.body));
+    if (body.query.includes("FileUpload")) {
+      return Response.json({
+        data: {
+          fileUpload: {
+            success: true,
+            uploadFile: {
+              uploadUrl: "https://upload.linear.test/diagnostics",
+              assetUrl: "https://uploads.linear.app/private/diagnostics.zip",
+              headers: [],
+            },
+          },
+        },
+      });
+    }
+    if (body.query.includes("IssueCreate")) {
+      descriptions.push(body.variables.input.description);
+      return Response.json({
+        data: { issueCreate: { success: true, issue: { id: "issue-id", identifier: "KIS-1", url: "https://linear.app/x" } } },
+      });
+    }
+    return Response.json({ data: { attachmentCreate: { success: true } } });
+  }) as typeof fetch;
+}
 
 function makeMultipartRequest(payload: unknown, diagnostics?: File): Request {
   const form = new FormData();
