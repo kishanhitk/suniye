@@ -66,7 +66,18 @@ nonisolated enum CohereLoopRule {
     /// the greedy text fails, and each half of the chunk, cut at `quietMiddle`,
     /// when the beam text fails too. `search` runs one search of the given width.
     static func decode(_ samples: [Float], language: String, search: ([Float], Int) throws -> Pass) throws -> Decoded {
-        let greedy = try search(samples, 1)
+        try decode(samples, language: language, greedy: { try search($0, 1) }, search: search)
+    }
+
+    /// As `decode(_:language:search:)`, with `greedy` as the first search of
+    /// the chunk. The halves get `search` with width 1.
+    static func decode(
+        _ samples: [Float],
+        language: String,
+        greedy firstSearch: ([Float]) throws -> Pass,
+        search: ([Float], Int) throws -> Pass
+    ) throws -> Decoded {
+        let greedy = try firstSearch(samples)
         if passes(greedy, sampleCount: samples.count) {
             return Decoded(text: greedy.text, tokens: greedy.tokens, search: .greedy)
         }
@@ -155,7 +166,7 @@ nonisolated struct CohereVocabulary {
     private let ids: [String: Int64]
 
     private static let endOfText = "<|endoftext|>"
-    private static let wordBoundary: Character = "\u{2581}"
+    static let wordBoundary: Character = "\u{2581}"
 
     init(contentsOf path: String) throws {
         try self.init(text: String(contentsOfFile: path, encoding: .utf8))
@@ -176,9 +187,16 @@ nonisolated struct CohereVocabulary {
         }
 
         var pieces = [String](repeating: "", count: maxID + 1)
-        var ids: [String: Int64] = [:]
         for (piece, id) in entries {
             pieces[id] = piece
+        }
+        try self.init(pieces: pieces)
+    }
+
+    /// `pieces[id]` is the piece of token `id`.
+    init(pieces: [String]) throws {
+        var ids: [String: Int64] = [:]
+        for (id, piece) in pieces.enumerated() where !piece.isEmpty && ids[piece] == nil {
             ids[piece] = Int64(id)
         }
         guard let endOfTextID = ids[Self.endOfText] else {
@@ -206,6 +224,32 @@ nonisolated struct CohereVocabulary {
                 throw ParseError(reason: "missing prompt token \(token)")
             }
             return id
+        }
+    }
+
+    /// The token IDs that the model's tokenizer gives `text`: compatibility
+    /// normalization, the word-start mark before the text and in place of each
+    /// space, then byte-pair merges, the pair that makes the piece with the
+    /// lowest ID first. A piece that is not in the vocabulary becomes its UTF-8
+    /// bytes as byte-fallback tokens.
+    func tokenIDs(for text: String) -> [Int64] {
+        let boundary = String(Self.wordBoundary)
+        let marked = boundary + text.precomposedStringWithCompatibilityMapping.replacingOccurrences(of: " ", with: boundary)
+        var parts = marked.unicodeScalars.map { String($0) }
+        while parts.count > 1 {
+            var best: (id: Int64, index: Int)?
+            for index in 0 ..< parts.count - 1 {
+                if let id = ids[parts[index] + parts[index + 1]], id < best?.id ?? .max {
+                    best = (id, index)
+                }
+            }
+            guard let best else {
+                break
+            }
+            parts[best.index] += parts.remove(at: best.index + 1)
+        }
+        return parts.flatMap { part in
+            ids[part].map { [$0] } ?? part.utf8.compactMap { ids[String(format: "<0x%02X>", $0)] }
         }
     }
 

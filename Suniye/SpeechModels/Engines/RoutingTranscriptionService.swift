@@ -25,7 +25,7 @@ actor RoutingTranscriptionService: TranscriptionServiceProtocol {
         }
     }
 
-    private enum Engine: Equatable {
+    private enum Engine: CaseIterable {
         case sherpa
         case apple
         case cohere
@@ -108,6 +108,12 @@ actor RoutingTranscriptionService: TranscriptionServiceProtocol {
     func warmUp() async {
         if let engine = active?.engine, let service = service(for: engine) {
             await service.warmUp()
+        }
+    }
+
+    func setVocabulary(_ terms: [String]) async {
+        for engine in Engine.allCases {
+            await service(for: engine)?.setVocabulary(terms)
         }
     }
 

@@ -1,16 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Magic Format: the engine, the instructions and the vocabulary, each a card.
+/// Magic Format: the engine and the instructions, each a card.
 /// A row that opens a sheet ends in a chevron; the sheet holds the details
 /// that only matter while editing, such as the file name and download size.
 struct StylePage: View {
     @Bindable var appState: AppState
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var vocabularyDraft = ""
-    @State private var isAddingWord = false
-    @FocusState private var isWordFieldFocused: Bool
     @State private var sheet: MagicFormatSheetRoute?
 
     private var providerPresenter: MagicFormatProviderPresenter {
@@ -124,8 +121,6 @@ struct StylePage: View {
                 sheet = .perApp
             }
         }
-
-        vocabularySection
     }
 
     /// A menu, not a sheet: picking a duration is one decision with four answers.
@@ -145,87 +140,6 @@ struct StylePage: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .fixedSize()
-        }
-    }
-
-    // MARK: - Vocabulary
-
-    /// The switch first, then the words, so the footer that explains the
-    /// words sits under them.
-    private var vocabularySection: some View {
-        SettingsSection(SettingsRowID.vocabulary.title) {
-            ToggleSettingRow(.keepLearning, in: appState, isOn: $appState.learnFromEditsEnabled)
-
-            SettingsCustomRow(anchor: .vocabulary) {
-                VStack(alignment: .leading, spacing: 12) {
-                    // Inline, not a sheet: adding five words should be five
-                    // keystrokes and no dismissals, so the field stays open and
-                    // focused after Add. It sits above the words, so a long
-                    // list never pushes it out of view.
-                    if isAddingWord {
-                        HStack(spacing: 8) {
-                            TextField("Word or phrase", text: $vocabularyDraft)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(maxWidth: 260)
-                                .focused($isWordFieldFocused)
-                                .onSubmit(addTerm)
-                                .onExitCommand(perform: stopAddingWords)
-                                .onAppear { isWordFieldFocused = true }
-
-                            Button("Add", action: addTerm)
-                                .disabled(vocabularyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                            Button("Done", action: stopAddingWords)
-                                .buttonStyle(.borderless)
-                        }
-                        .transition(.opacity)
-                    } else {
-                        Button("Add a Word") {
-                            withAnimation(SettingsMotion.curve(reduceMotion: reduceMotion)) {
-                                isAddingWord = true
-                            }
-                        }
-                        .transition(.opacity)
-                    }
-
-                    if !appState.vocabularyTerms.isEmpty {
-                        // A word that is added or removed scales in or out where
-                        // it sits, and the words after it move to their places.
-                        FlowLayout(spacing: 6) {
-                            ForEach(appState.vocabularyTerms, id: \.self) { term in
-                                StylePageVocabularyTag(
-                                    term: term,
-                                    isAutoLearned: appState.isAutoLearnedVocabularyTerm(term)
-                                ) {
-                                    withAnimation(SettingsMotion.curve(reduceMotion: reduceMotion)) {
-                                        appState.removeVocabularyTerm(term)
-                                    }
-                                }
-                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                            }
-                        }
-                    }
-                }
-            }
-        } footer: {
-            if let note = SettingsRowID.vocabulary.info {
-                Text(note)
-            }
-        }
-    }
-
-    private func addTerm() {
-        withAnimation(SettingsMotion.curve(reduceMotion: reduceMotion)) {
-            appState.addVocabularyTerm(vocabularyDraft)
-        }
-        vocabularyDraft = ""
-        isWordFieldFocused = true
-    }
-
-    private func stopAddingWords() {
-        vocabularyDraft = ""
-        withAnimation(SettingsMotion.curve(reduceMotion: reduceMotion)) {
-            isAddingWord = false
         }
     }
 

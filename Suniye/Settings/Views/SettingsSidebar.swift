@@ -168,7 +168,7 @@ struct SettingsSidebar: View {
         }
         selectedRow = row
         AccessibilityNotification.Announcement("\(row.title), \(row.place.title)").post()
-        if row.place != .magicFormat {
+        if case .pane = row.place {
             open(row)
         }
     }
