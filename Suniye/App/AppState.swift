@@ -252,7 +252,7 @@ final class AppState {
 
     @ObservationIgnored private(set) lazy var issueReport = IssueReportForm(
         uploadService: issueReportUploadService,
-        context: { [unowned self] in issueReportContext() },
+        context: { [unowned self] in await issueReportContext() },
         nowProvider: nowProvider,
         fileOpener: fileOpener
     )
@@ -1296,6 +1296,9 @@ final class AppState {
         }
 
         if startServices {
+            Task {
+                AppLogger.shared.log(.info, "install: \(await AppInstallInfo.read().logDescription)")
+            }
             analytics.start()
             stopMeetingAtSleep()
             emitAppLaunchEvent()
@@ -4273,7 +4276,8 @@ final class AppState {
         localLLMModelManager.catalog.first { $0.id == modelID } ?? LocalLLMModelCatalog.entry(for: modelID)
     }
 
-    private func issueReportContext() -> IssueReportContext {
+    private func issueReportContext() async -> IssueReportContext {
+        let install = await AppInstallInfo.read()
         let version = AppVersion.fromBundle()
         return IssueReportContext(
             app: .init(
@@ -4304,7 +4308,8 @@ final class AppState {
                 hideFloatingIndicatorWhenIdle: hideFloatingIndicatorWhenIdle,
                 llmEnabled: llmEnabled,
                 llmHasAPIKey: hasLLMAPIKey
-            )
+            ),
+            install: install
         )
     }
 

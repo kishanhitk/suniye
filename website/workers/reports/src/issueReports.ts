@@ -49,6 +49,18 @@ export interface IssueReportPayload {
     llmEnabled: boolean;
     llmHasAPIKey: boolean;
   };
+  /** Sent by app versions that report where the app runs from and how it is signed. */
+  install?: InstallMetadata;
+}
+
+export interface InstallMetadata {
+  bundlePath: string;
+  translocated: boolean;
+  quarantined: boolean;
+  readOnlyVolume: boolean;
+  signingTeam?: string;
+  signatureValid: boolean;
+  otherCopies: string[];
 }
 
 export interface IssueReportEndpointConfig {
@@ -148,6 +160,8 @@ const maxRequestBytes = maxDiagnosticsBytes + 128 * 1024;
 const linearRequestTimeoutMs = 30_000;
 const defaultRateLimitMaxRequests = 6;
 const defaultRateLimitWindowSeconds = 10 * 60;
+const maxPathLength = 1024;
+const maxListedOtherCopies = 20;
 
 export function jsonResponse(payload: IssueReportResponse, status = payload.success ? 200 : 400): Response {
   return new Response(JSON.stringify(payload), {
@@ -290,6 +304,7 @@ export function validatePayload(payload: unknown): string[] {
   validatePermissionMetadata(payload.permissions, errors);
   validateModelMetadata(payload.model, errors);
   validateSettingsMetadata(payload.settings, errors);
+  validateInstallMetadata(payload.install, errors);
 
   return errors;
 }
@@ -346,9 +361,29 @@ export function makeLinearIssueDescription(payload: IssueReportPayload, diagnost
     `- Magic Format enabled: ${payload.settings.llmEnabled ? "yes" : "no"}`,
     `- Magic Format API key present: ${payload.settings.llmHasAPIKey ? "yes" : "no"}`,
     ``,
+    ...(payload.install ? installSection(payload.install) : []),
     `## Diagnostics`,
     diagnosticsAssetUrl ? `[Download diagnostics.zip](${diagnosticsAssetUrl})` : "Not included.",
   ].join("\n");
+}
+
+function installSection(install: InstallMetadata): string[] {
+  const yesNo = (value: boolean) => (value ? "yes" : "no");
+  const listed = install.otherCopies.slice(0, maxListedOtherCopies).map((path) => `  - \`${path}\``);
+  const unlisted = install.otherCopies.length - listed.length;
+  return [
+    `## Install`,
+    `- Bundle path: \`${install.bundlePath}\``,
+    `- Translocated: ${yesNo(install.translocated)}`,
+    `- Quarantined: ${yesNo(install.quarantined)}`,
+    `- Read-only volume: ${yesNo(install.readOnlyVolume)}`,
+    `- Signing team: ${install.signingTeam || "None"}`,
+    `- Signature valid: ${yesNo(install.signatureValid)}`,
+    `- Other copies with the same bundle ID: ${install.otherCopies.length === 0 ? "None" : install.otherCopies.length}`,
+    ...listed,
+    ...(unlisted > 0 ? [`  - and ${unlisted} more`] : []),
+    ``,
+  ];
 }
 
 async function uploadFileToLinear(
@@ -799,6 +834,31 @@ function validateSettingsMetadata(value: unknown, errors: string[]): void {
     if (typeof value[key] !== "boolean") {
       errors.push(`${key} setting is invalid.`);
     }
+  }
+}
+
+function validateInstallMetadata(value: unknown, errors: string[]): void {
+  if (value === undefined) {
+    return;
+  }
+  if (!isObject(value)) {
+    errors.push("Install metadata is invalid.");
+    return;
+  }
+  if (!isReasonableText(value.bundlePath, 1, maxPathLength)) {
+    errors.push("Bundle path is invalid.");
+  }
+  for (const key of ["translocated", "quarantined", "readOnlyVolume", "signatureValid"]) {
+    if (typeof value[key] !== "boolean") {
+      errors.push(`${key} is invalid.`);
+    }
+  }
+  if (value.signingTeam !== undefined && !isReasonableText(value.signingTeam, 1, 100)) {
+    errors.push("Signing team is invalid.");
+  }
+  if (!Array.isArray(value.otherCopies)
+    || !value.otherCopies.every((path) => isReasonableText(path, 1, maxPathLength))) {
+    errors.push("Other copies are invalid.");
   }
 }
 
