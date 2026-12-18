@@ -5,7 +5,7 @@ import XCTest
 /// Dictation through the real capture service, on a fake built-in microphone.
 @MainActor
 final class MicrophoneFlowTests: XCTestCase {
-    func testMicrophoneLayoutNoticesWhileEchoCancellationRunsKeepTheDictation() async throws {
+    func testMicrophoneNoticesWhileEchoCancellationRunsKeepTheDictation() async throws {
         let hardware = FakeMicrophoneHardware()
         let app = try await launch(echoCancellation: true, on: hardware)
         app.stubEngine.transcribeResult = .success("Book the room for Friday.")
@@ -13,6 +13,7 @@ final class MicrophoneFlowTests: XCTestCase {
         await app.pressShortcut()
         await waitUntil { hardware.watchedDeviceID != nil }
         hardware.notify(.selectedDeviceFormat)
+        hardware.notify(.defaultInput)
         await waitUntil { hardware.deliveredBlockCount >= 10 }
         hardware.notify(.selectedDeviceFormat)
         await app.releaseShortcut()
@@ -90,6 +91,23 @@ final class MicrophoneFlowTests: XCTestCase {
         XCTAssertEqual(app.focusedApp.text, "Call me after lunch.")
         XCTAssertEqual(hardware.startedBackends, [.inputOnlyHAL, .inputOnlyHAL])
         XCTAssertEqual(app.stubEngine.decodedSampleRates.last, 44_100)
+    }
+
+    func testANewDefaultInputWhileEchoCancellationRunsStopsTheDictation() async throws {
+        let hardware = FakeMicrophoneHardware()
+        let app = try await launch(echoCancellation: true, on: hardware)
+        app.stubEngine.transcribeResult = .success("Never typed.")
+
+        await app.pressShortcut()
+        await waitUntil { hardware.deliveredBlockCount >= 10 }
+        hardware.microphoneIsDefault = false
+        hardware.notify(.defaultInput)
+
+        await waitUntil {
+            app.appState.floatingIndicatorState == .error(message: "Microphone changed. Try again.")
+        }
+        XCTAssertEqual(hardware.startedBackends, [.voiceProcessingEngine])
+        XCTAssertEqual(app.focusedApp.text, "")
     }
 
     func testAMicrophoneRateChangeAfterTheAudioStartedStopsTheDictation() async throws {

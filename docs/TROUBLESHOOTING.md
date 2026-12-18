@@ -85,5 +85,5 @@ If this happened right after the update to the first Developer ID release, grant
 
 ## Dictation stops after an audio-device change
 - A dictation keeps its microphone when the default input changes or another microphone connects. The next dictation picks again.
-- Suniye stops the current dictation if its microphone disconnects, changes its sample rate after the audio started, is muted, or Core Audio restarts. While Voice Processing runs, a change of the default output also stops it.
+- Suniye stops the current dictation if its microphone disconnects, changes its sample rate after the audio started, is muted, or Core Audio restarts. While Voice Processing runs, a change of the default input or output also stops it.
 - Check the current route in **Settings > Microphone**, then start the dictation again.

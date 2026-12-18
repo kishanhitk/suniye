@@ -384,7 +384,9 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
         let interruption: AudioCaptureInterruption?
         switch reason {
         case .defaultInput:
-            interruption = nil
+            let defaultInputID = devices.first(where: \.isDefault)?.id
+            interruption = active.route.backend == .voiceProcessingEngine
+                && defaultInputID != active.route.effectiveInputDeviceID ? .deviceChanged : nil
         case .defaultOutput:
             interruption = active.route.backend == .voiceProcessingEngine ? .deviceChanged : nil
         case .devices, .selectedDeviceAlive:
@@ -415,7 +417,9 @@ final class AudioCaptureService: AudioCaptureServiceProtocol, @unchecked Sendabl
 
     /// A dictation keeps the microphone it started with, even when the default
     /// input changes or a better one connects; the next dictation picks again.
-    /// It stops only when its own microphone can no longer record.
+    /// It stops only when its own microphone can no longer record. Voice
+    /// processing records from the default input, so it stops on that change
+    /// instead.
     private func lostInputInterruption(
         for active: ActiveCapture,
         devices: [AudioInputDevice]
