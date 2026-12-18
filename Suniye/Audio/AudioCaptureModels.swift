@@ -8,6 +8,8 @@ enum AudioCaptureBackend: String, Codable, Equatable, Sendable {
 
 enum AudioCaptureFallbackReason: String, Codable, Equatable, Sendable {
     case bluetoothRoute = "bluetooth_route"
+    /// Voice processing records from the system default input only.
+    case notDefaultInput = "not_default_input"
     case backendStartFailed = "backend_start_failed"
 }
 
@@ -102,6 +104,7 @@ struct AudioDeviceRoute: Equatable, Sendable {
     let nominalInputSampleRate: Int
     let inputChannelCount: Int
     let standIn: AudioInputStandIn?
+    let inputIsSystemDefault: Bool
 }
 
 struct AudioCapturePlan: Equatable, Sendable {
@@ -110,6 +113,8 @@ struct AudioCapturePlan: Equatable, Sendable {
     let effectiveEchoCancellation: Bool
     let backend: AudioCaptureBackend
     let fallbackReason: AudioCaptureFallbackReason?
+    /// The backend's position on the capture's ladder: 0 for the first one tried.
+    let rung: Int
 
     func snapshot(format: AudioCaptureFormat? = nil) -> AudioRouteSnapshot {
         AudioRouteSnapshot(
@@ -124,6 +129,7 @@ struct AudioCapturePlan: Equatable, Sendable {
             effectiveEchoCancellation: effectiveEchoCancellation,
             backend: backend,
             fallbackReason: fallbackReason,
+            rung: rung,
             standIn: deviceRoute.standIn
         )
     }
@@ -134,29 +140,51 @@ enum AudioCapturePolicy {
         for route: AudioDeviceRoute,
         echoCancellationEnabled: Bool
     ) -> AudioCapturePlan {
-        let supportsEchoCancellation = !route.inputTransport.isBluetooth && !route.outputTransport.isBluetooth
-        let effectiveEchoCancellation = echoCancellationEnabled && supportsEchoCancellation
+        let backend = ladder(for: route, echoCancellationEnabled: echoCancellationEnabled)[0]
         return AudioCapturePlan(
             deviceRoute: route,
             requestedEchoCancellation: echoCancellationEnabled,
-            effectiveEchoCancellation: effectiveEchoCancellation,
-            backend: effectiveEchoCancellation ? .voiceProcessingEngine : .inputOnlyHAL,
-            fallbackReason: echoCancellationEnabled && !supportsEchoCancellation ? .bluetoothRoute : nil
+            effectiveEchoCancellation: backend == .voiceProcessingEngine,
+            backend: backend,
+            fallbackReason: echoCancellationEnabled ? echoCancellationBypass(for: route) : nil,
+            rung: 0
         )
     }
 
+    /// The plan after `failed` on the ladder, or nil when `failed` is the last.
     static func fallbackPlan(
+        after failed: AudioCaptureBackend,
         for route: AudioDeviceRoute,
-        echoCancellationEnabled: Bool,
-        reason: AudioCaptureFallbackReason
-    ) -> AudioCapturePlan {
-        AudioCapturePlan(
+        echoCancellationEnabled: Bool
+    ) -> AudioCapturePlan? {
+        let backends = ladder(for: route, echoCancellationEnabled: echoCancellationEnabled)
+        guard let index = backends.firstIndex(of: failed), index + 1 < backends.count else { return nil }
+        return AudioCapturePlan(
             deviceRoute: route,
             requestedEchoCancellation: echoCancellationEnabled,
             effectiveEchoCancellation: false,
-            backend: .standardEngine,
-            fallbackReason: reason
+            backend: backends[index + 1],
+            fallbackReason: .backendStartFailed,
+            rung: index + 1
         )
+    }
+
+    /// The backends a capture tries, in order. The next one starts when the one
+    /// before cannot start or gives no first frame. Input-only capture comes
+    /// right after voice processing: it is the path a dictation takes with echo
+    /// cancellation off.
+    private static func ladder(for route: AudioDeviceRoute, echoCancellationEnabled: Bool) -> [AudioCaptureBackend] {
+        echoCancellationEnabled && echoCancellationBypass(for: route) == nil
+            ? [.voiceProcessingEngine, .inputOnlyHAL, .standardEngine]
+            : [.inputOnlyHAL, .standardEngine]
+    }
+
+    /// Why voice processing cannot run on this route, or nil when it can.
+    private static func echoCancellationBypass(for route: AudioDeviceRoute) -> AudioCaptureFallbackReason? {
+        if route.inputTransport.isBluetooth || route.outputTransport.isBluetooth {
+            return .bluetoothRoute
+        }
+        return route.inputIsSystemDefault ? nil : .notDefaultInput
     }
 }
 
@@ -208,10 +236,11 @@ struct AudioRouteSnapshot: Equatable, Sendable {
     let effectiveEchoCancellation: Bool
     let backend: AudioCaptureBackend
     let fallbackReason: AudioCaptureFallbackReason?
+    let rung: Int
     let standIn: AudioInputStandIn?
 
     var privacySafeLogValue: String {
-        "input=\(inputTransport.rawValue) output=\(outputTransport.rawValue) sr=\(inputSampleRate) channels=\(inputChannelCount) backend=\(backend.rawValue) aec_requested=\(requestedEchoCancellation) aec_effective=\(effectiveEchoCancellation) fallback=\(fallbackReason?.rawValue ?? "none") standin=\(standIn?.logValue ?? "none")"
+        "input=\(inputTransport.rawValue) output=\(outputTransport.rawValue) sr=\(inputSampleRate) channels=\(inputChannelCount) backend=\(backend.rawValue) rung=\(rung) aec_requested=\(requestedEchoCancellation) aec_effective=\(effectiveEchoCancellation) fallback=\(fallbackReason?.rawValue ?? "none") standin=\(standIn?.logValue ?? "none")"
     }
 }
 

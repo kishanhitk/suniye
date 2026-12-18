@@ -3937,11 +3937,11 @@ final class AppState {
     private static func audioBackendUsedEvent(for route: AudioRouteSnapshot) -> AnalyticsEvent {
         .audioBackendUsed(
             backend: SafeLabel(route.backend.rawValue),
-            // Only `.backendStartFailed` (→ standardEngine) is a real ladder
-            // descent; `.bluetoothRoute` is an echo-cancellation degrade that
-            // stays on the primary rung, so it must NOT count as a fallback.
+            // Only `.backendStartFailed` is a real ladder descent;
+            // `.bluetoothRoute` is an echo-cancellation degrade that stays on
+            // the primary rung, so it must NOT count as a fallback.
             fallbackOccurred: route.fallbackReason == .backendStartFailed,
-            rung: route.backend == .standardEngine ? 1 : 0,
+            rung: route.rung,
             inputStandIn: route.standIn.map(AnalyticsMapping.inputStandIn)
         )
     }

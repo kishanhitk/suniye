@@ -22,14 +22,23 @@ protocol MicrophoneStreamDelegate: AnyObject {
     func microphoneStream(_ stream: MicrophoneStream, deliveredNoAudio standardEngineError: Error?)
 }
 
-/// One open of one microphone on the owner's serial queue. The backend ladder:
-/// the primary backend, then the standard engine when the primary cannot start
-/// or delivers no first frame before the deadline. The stream does not reopen
-/// on device changes; that policy belongs to the owner.
+/// One open of one microphone on the owner's serial queue. It walks the
+/// backend ladder of `AudioCapturePolicy`: the next backend starts when one
+/// cannot start or delivers no first frame before the deadline. The stream
+/// does not reopen on device changes; that policy belongs to the owner.
 final class MicrophoneStream {
     enum FallbackCause {
         case startFailed(Error)
         case noFirstFrame
+
+        var error: Error {
+            switch self {
+            case let .startFailed(error):
+                return error
+            case .noFirstFrame:
+                return AudioCaptureServiceError.operationFailed("No first audio buffer", kAudio_ParamError)
+            }
+        }
     }
 
     weak var delegate: MicrophoneStreamDelegate?
@@ -78,8 +87,8 @@ final class MicrophoneStream {
         ringDrain.droppedSampleCount
     }
 
-    /// Starts the primary backend, or the standard engine when the primary
-    /// cannot start. The owner calls `watchForFirstFrame()` when its own start
+    /// Starts the primary backend, or the next one down the ladder that can
+    /// start. The owner calls `watchForFirstFrame()` when its own start
     /// work is done.
     func start() throws {
         ringDrain.startTimer { [weak self] in self?.drain() }
@@ -88,7 +97,7 @@ final class MicrophoneStream {
         do {
             started = try startDriver(primary)
         } catch {
-            try fallBackToStandardEngine(because: .startFailed(error))
+            try fallBack(because: .startFailed(error))
             return
         }
         try adopt(started, plan: primary, fallback: nil)
@@ -132,7 +141,7 @@ final class MicrophoneStream {
         delegate?.microphoneStreamDidDrain(self)
     }
 
-    private func fallBackToStandardEngine(because cause: FallbackCause) throws {
+    private func fallBack(because cause: FallbackCause) throws {
         delegate?.microphoneStream(self, willFallBack: cause)
         stopDriver()
         ringDrain.reset()
@@ -141,12 +150,27 @@ final class MicrophoneStream {
             inputDeviceID = resolution.inputDeviceID
             deviceRoute = resolution.route
         }
-        let fallback = AudioCapturePolicy.fallbackPlan(
+        try startBackend(after: plan.backend, because: cause)
+    }
+
+    /// Starts the backend after `failed` on the ladder, or the one after that
+    /// when it cannot start. Throws when no backend is left.
+    private func startBackend(after failed: AudioCaptureBackend, because cause: FallbackCause) throws {
+        guard let next = AudioCapturePolicy.fallbackPlan(
+            after: failed,
             for: deviceRoute,
-            echoCancellationEnabled: echoCancellationEnabled,
-            reason: .backendStartFailed
-        )
-        try adopt(try startDriver(fallback), plan: fallback, fallback: cause)
+            echoCancellationEnabled: echoCancellationEnabled
+        ) else {
+            throw cause.error
+        }
+        let started: AudioCaptureDriverStart
+        do {
+            started = try startDriver(next)
+        } catch {
+            try startBackend(after: next.backend, because: .startFailed(error))
+            return
+        }
+        try adopt(started, plan: next, fallback: cause)
     }
 
     private func startDriver(_ plan: AudioCapturePlan) throws -> AudioCaptureDriverStart {
@@ -198,7 +222,7 @@ final class MicrophoneStream {
             return
         }
         do {
-            try fallBackToStandardEngine(because: .noFirstFrame)
+            try fallBack(because: .noFirstFrame)
             armFirstFrameDeadline()
         } catch {
             delegate?.microphoneStream(self, deliveredNoAudio: error)
