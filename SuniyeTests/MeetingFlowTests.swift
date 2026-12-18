@@ -539,11 +539,11 @@ final class MeetingFlowTests: XCTestCase {
         await startAutomatically(coordinator)
         let id = try XCTUnwrap(coordinator.live?.id)
 
-        // Words from 0 to 2.8 s; Zoom releases the microphone at 4.5 s; more
-        // words from 4.8 s.
-        you.push(tone(2.5, level: 0.3) + silence(2))
-        clock += 4.5
-        hold([], after: 4.5)
+        // Words from 0 to 2.5 s; Zoom releases the microphone at 6.5 s; more
+        // words from 6.8 s.
+        you.push(tone(2.5, level: 0.3) + silence(4))
+        clock += 6.5
+        hold([], after: 6.5)
         let card = coordinator.callCard
         you.push(silence(0.3) + tone(2.5, level: 0.5) + silence(0.5))
         clock += 5
@@ -552,12 +552,12 @@ final class MeetingFlowTests: XCTestCase {
         let decoded = await engine.calls
         let keptSamples = try MeetingAudioFileReader.sampleCount(at: store.audioURL(.you, for: id))
 
-        XCTAssertEqual(card, .callEnded(zoom, silent: false, endedAt: start + 4.5, stopsAt: start + 4.5 + 30))
+        XCTAssertEqual(card, .callEnded(zoom, silent: false, endedAt: start + 6.5, stopsAt: start + 6.5 + 30))
         XCTAssertEqual(decoded, 1, "the words after the call ended leave the audio, so they are never decoded")
-        XCTAssertEqual(keptSamples, Int(4.5 * Double(rate)), "the kept audio ends where the call ended")
+        XCTAssertEqual(keptSamples, Int(6.5 * Double(rate)), "the kept audio ends where the call ended")
         XCTAssertEqual(cardAnswers, ["call_ended stop_now"])
         XCTAssertEqual(event("meeting_ended")?["reason"], .label("call_ended"))
-        XCTAssertEqual(try XCTUnwrap(coordinator.record(id)?.endedAt).timeIntervalSince(start), 4.5, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(coordinator.record(id)?.endedAt).timeIntervalSince(start), 6.5, accuracy: 0.001)
         XCTAssertEqual(segments.map(\.text), [longSentence], "the words after the call ended go")
     }
 
