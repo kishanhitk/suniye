@@ -257,14 +257,34 @@ nonisolated struct CohereBiasedGreedySearch {
     }
 
     /// A token of an open match, and the search as it was before that token.
-    private struct MatchToken<Cache> {
+    /// A class: it holds the matches that were open before it.
+    private final class MatchToken<Cache> {
         let index: Int
         let token: Int64
         /// The tokens of the match up to and with `token`.
         let depth: Int
         let step: (logits: [Float], cache: Cache)
         let state: CohereTermGraph.State
-        let start: CohereTermGraph.StartConditions
+        let openedBefore: MatchToken?
+        let forcedBefore: MatchToken?
+
+        init(
+            index: Int,
+            token: Int64,
+            depth: Int,
+            step: (logits: [Float], cache: Cache),
+            state: CohereTermGraph.State,
+            openedBefore: MatchToken?,
+            forcedBefore: MatchToken?
+        ) {
+            self.index = index
+            self.token = token
+            self.depth = depth
+            self.step = step
+            self.state = state
+            self.openedBefore = openedBefore
+            self.forcedBefore = forcedBefore
+        }
     }
 
     let graph: CohereTermGraph
@@ -288,7 +308,8 @@ nonisolated struct CohereBiasedGreedySearch {
         var tokens: [Int64] = []
         var step = prompt
         var state = graph.root
-        /// The first token of the open match.
+        /// The first token of the open match, when the model chose it and
+        /// another term would start there.
         var opened: MatchToken<Cache>?
         /// The first token of the open match that the bonus chose.
         var forced: MatchToken<Cache>?
@@ -300,31 +321,27 @@ nonisolated struct CohereBiasedGreedySearch {
             step = match.step
             state = match.state
             excluded[match.index, default: []].insert(match.token)
-            forced = nil
-            if let open = opened, open.index >= match.index {
-                opened = nil
-            }
+            opened = match.openedBefore
+            forced = match.forcedBefore
         }
 
-        /// The open match that the model chose and that `following` does not
-        /// continue, when another term would start at its first token.
+        /// The open match that the model chose, when `following` does not
+        /// continue it.
         func failedChoice(_ following: CohereTermGraph.State) -> MatchToken<Cache>? {
-            guard forced == nil, let open = opened, graph.depth(of: following) != open.depth + tokens.count - open.index,
-                  excluded[open.index]?.contains(open.token) != true else {
+            guard forced == nil, let open = opened, graph.depth(of: following) != open.depth + tokens.count - open.index else {
                 return nil
             }
-            let others = (excluded[open.index] ?? []).union([open.token])
-            let other = choice(logits: open.step.logits, modelToken: open.token, state: open.state, start: open.start, forcedDepth: nil, excluded: others)
-            return other == open.token ? nil : open
+            return open
         }
 
         while true {
             let index = tokens.count
             let modelToken = Int64(vDSP.indexOfMaximum(step.logits).0)
             let start = graph.startConditions(after: tokens.last)
+            let forcedDepth = forced.map { $0.depth + index - $0.index }
             let token = modelToken == endOfTextID
                 ? modelToken
-                : choice(logits: step.logits, modelToken: modelToken, state: state, start: start, forcedDepth: forced.map { $0.depth + index - $0.index }, excluded: excluded[index] ?? [])
+                : choice(logits: step.logits, modelToken: modelToken, state: state, start: start, forcedDepth: forcedDepth, excluded: excluded[index] ?? [])
 
             if token == endOfTextID {
                 if !graph.isTermEnd(state), let match = forced ?? failedChoice(graph.root) {
@@ -337,6 +354,7 @@ nonisolated struct CohereBiasedGreedySearch {
                 return Result(tokens: tokens, reachedEnd: false)
             }
             let (following, completed) = graph.step(state, token: token, start: start)
+            let (openedBefore, forcedBefore) = (opened, forced)
             if completed {
                 forced = nil
                 opened = nil
@@ -350,12 +368,17 @@ nonisolated struct CohereBiasedGreedySearch {
                 continue
             }
             let depth = graph.depth(of: following)
-            let here = MatchToken(index: index, token: token, depth: depth, step: step, state: state, start: start)
+            func here() -> MatchToken<Cache> {
+                MatchToken(index: index, token: token, depth: depth, step: step, state: state, openedBefore: openedBefore, forcedBefore: forcedBefore)
+            }
             if opened.map({ depth != $0.depth + index - $0.index }) ?? true {
-                opened = depth == 1 ? here : nil
+                let retryable = depth == 1 && token == modelToken && forced == nil
+                    && choice(logits: step.logits, modelToken: token, state: state, start: start, forcedDepth: forcedDepth,
+                              excluded: (excluded[index] ?? []).union([token])) != token
+                opened = retryable ? here() : nil
             }
             if forced == nil, token != modelToken {
-                forced = here
+                forced = here()
             }
             tokens.append(token)
             step = try decode(token, step.cache)
