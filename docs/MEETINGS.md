@@ -328,6 +328,29 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - While the meeting audio is on the Mac, **Play** and a line's time play the audio from that line on the Transcript tab. Without the audio, **Play** does not show, and a line's time shows that line in the transcript.
 - **Show in Transcript** opens the Transcript tab, marks the matching lines and scrolls to the first one. The mark stays until the audio plays or moves.
 
+## Ask
+
+- A finished meeting's page has **Ask about this meeting** under its tabs. ⌘J puts the cursor in it. Return asks.
+- The answer uses the transcript and your notes. It runs on the model of **Summary model**.
+- Each sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
+- Suniye checks each sentence on the Mac. A sentence that no transcript line or note line supports does not show. When no sentence is left, the answer is "This meeting does not say."
+- One Ask runs at a time. **Cancel** or Esc stops it. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
+- **Copy** copies the answer with its times. **Add to Notes** adds it, under its question, at the end of your notes.
+- The page keeps the last answer of each meeting in `answer.json` until the close button or a new Ask. When your notes or the transcript change after it, the page says "Your notes changed after this answer.", "The transcript changed after this answer." or "Your notes and the transcript changed after this answer.", with **Ask Again**.
+- A failure shows its cause and its buttons, as a summary failure does: **Try Again**, and **Ask on this Mac** when a hosted model failed and a model on the Mac is ready.
+
+### Recipes
+
+- A recipe is a saved request with a name and instructions. The first 4 built-in recipes show as buttons above the empty field while no answer shows. Type "/" in the field for the list of One meeting recipes: ↑ and ↓ move, Return or Tab runs one, Esc closes the list.
+- Built-in recipes: **Follow-up email**, **List action items**, **What did they ask?**, **Decisions** and **Shorter summary**.
+- **New Recipe…** and **Edit Recipes…** at the end of the "/" list open **Recipes**. A recipe that you add has **Use in**: One meeting or All meetings. All meetings recipes do not show on a meeting page. You can rename and edit a built-in recipe; **Reset to Default** brings back its shipped text. Every recipe needs a name.
+- A recipe's answer shows under its name, with times, as an Ask answer does. Its first and last line can be a greeting and a closing. When nothing in the meeting fits, the answer is "This meeting has nothing for this recipe."
+- A meeting too long for one request is read in parts. The model answers on each part; Suniye checks each part's answer against its lines, and the model joins the answers. The joined answer can cite only the lines that a part's answer cited.
+- **Shorter summary** shows when the meeting has a summary, and no summary or transcript is written. The model writes the summary again from the summary and your notes, and keeps each line of your notes word for word. The page shows the new text with **Replace Summary** and **Copy**.
+- **Replace Summary** puts the new text in place of the summary. Edit › Undo Replace Summary puts the old summary back while the page is open and the summary has no new edit.
+- When the summary or your notes change before **Replace Summary**, the page says "The summary changed after this proposal.", with **Ask Again**. A regenerate removes the new text.
+- `meeting-recipes.json` keeps the recipes that you added or changed.
+
 ## Edit
 
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.

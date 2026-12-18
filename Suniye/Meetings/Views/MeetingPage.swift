@@ -47,6 +47,11 @@ struct MeetingPage: View {
     @State private var question = ""
     @FocusState private var askFocused: Bool
     @State private var showsModelPanel = false
+    /// The recipe editor is open; true: with a new recipe.
+    @State private var recipeEditor: RecipeEditorStart?
+    @Environment(\.undoManager) private var undoManager
+    /// The target of this page's "Undo Replace Summary".
+    @State private var undoTarget = UndoTarget()
     /// The transcript that `segments` holds.
     @State private var readTranscript: TranscriptKey?
 
@@ -408,14 +413,17 @@ struct MeetingPage: View {
                 record: record,
                 segments: segments,
                 notes: askNotes,
+                summary: summary,
                 availability: availability,
                 showsModelPanel: $showsModelPanel,
                 canPlay: hasAudio(record) && !meetings.playback.isBlocked,
                 play: playLine,
                 show: showLines,
                 cancelled: { askFocused = true },
+                escapeCancels: !(question.hasPrefix("/") && askFocused),
                 askAgain: { request in ask(request, about: record) },
-                addedToNotes: { tab = .notes }
+                addedToNotes: { tab = .notes },
+                replaceSummary: canShortenSummary(record) ? replaceSummary : nil
             )
             MeetingAskComposer(
                 placeholder: "Ask about this meeting",
@@ -423,13 +431,29 @@ struct MeetingPage: View {
                 focus: $askFocused,
                 hasModel: availability != .needsDownload && availability != .unavailable,
                 canAsk: canAsk,
+                recipes: meetings.asks.recipes.filter { $0.scope == .meeting && (!$0.rewritesSummary || canShortenSummary(record)) },
+                chips: showsChips ? MeetingRecipe.chipIDs.compactMap { id in meetings.asks.recipes.first { $0.id == id } } : [],
                 ask: { text in
                     if ask(.question(text), about: record) {
                         question = ""
                     }
                 },
+                run: { recipe in ask(.recipe(recipe.request), about: record) },
+                newRecipe: { recipeEditor = RecipeEditorStart(withNewRecipe: true) },
+                editRecipes: { recipeEditor = RecipeEditorStart(withNewRecipe: false) },
                 showNeedsModel: { showsModelPanel = true }
             )
+        }
+        .sheet(item: $recipeEditor) { start in
+            MeetingRecipeEditor(asks: meetings.asks, startsWithNewRecipe: start.withNewRecipe)
+        }
+        .onChange(of: meetings.replacedSummaries[id] == nil) { _, gone in
+            if gone {
+                undoManager?.removeAllActions(withTarget: undoTarget)
+            }
+        }
+        .onDisappear {
+            undoManager?.removeAllActions(withTarget: undoTarget)
         }
         .onChange(of: availability) { _, availability in
             if case .ready = availability {
@@ -440,14 +464,58 @@ struct MeetingPage: View {
         // change of the transcript) gives its question back, unless the user
         // types the next one.
         .onChange(of: workingQuestion) { asked, working in
-            guard let asked, working == nil, meetings.asks.answers[id] == nil, meetings.asks.failures[id] == nil, question.isEmpty else { return }
+            guard let asked, working == nil, meetings.asks.working?.meetingID != id, meetings.asks.answers[id] == nil,
+                  meetings.asks.failures[id] == nil, question.isEmpty else { return }
             question = asked
         }
     }
 
+    private final class UndoTarget {}
+
+    private struct RecipeEditorStart: Identifiable {
+        let id = UUID()
+        let withNewRecipe: Bool
+    }
+
+    /// The chips show above an empty field when no Ask shows.
+    private var showsChips: Bool {
+        let asks = meetings.asks
+        return asks.working?.meetingID != id && asks.failures[id] == nil && asks.answers[id] == nil
+            && asks.proposals[id] == nil && !showsModelPanel
+    }
+
+    /// "Shorter summary" runs on a done summary with text that no regenerate
+    /// or Transcribe Again changes now.
+    private func canShortenSummary(_ record: MeetingRecord) -> Bool {
+        record.status == .done && meetings.transcriptPasses[id] == nil
+            && summary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
+    /// Replaces the summary with the proposal, with an Undo in the Edit menu
+    /// while the page is open.
+    private func replaceSummary(_ proposal: MeetingSummaryProposal) async {
+        guard await meetings.replaceSummary(with: proposal), let replacement = meetings.replacedSummaries[id] else { return }
+        await reloadSummary()
+        undoManager?.removeAllActions(withTarget: undoTarget)
+        undoManager?.registerUndo(withTarget: undoTarget) { [meetings] _ in
+            Task { @MainActor in
+                await meetings.undoReplaceSummary(replacement)
+                await reloadSummary()
+            }
+        }
+        undoManager?.setActionName("Replace Summary")
+    }
+
+    private func reloadSummary() async {
+        summary = await meetings.summary(of: id)
+        summarySource = await meetings.summarySource(of: id)
+    }
+
+    /// The question of the meeting's working Ask; nil for a recipe, which
+    /// does not go back into the field.
     private var workingQuestion: String? {
-        guard let working = meetings.asks.working, working.meetingID == id else { return nil }
-        return working.request.title
+        guard let working = meetings.asks.working, working.meetingID == id, case let .question(question) = working.request else { return nil }
+        return question
     }
 
     /// The page asks once it has read the transcript of the meeting's
@@ -471,7 +539,10 @@ struct MeetingPage: View {
     @discardableResult
     private func ask(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
         guard canAsk else { return false }
-        showsModelPanel = !meetings.asks.ask(request, about: record, segments: segments, notes: askNotes ?? "")
+        if request.rewritesSummary, !canShortenSummary(record) {
+            return false
+        }
+        showsModelPanel = !meetings.asks.ask(request, about: record, segments: segments, notes: askNotes ?? "", summary: summary)
         return !showsModelPanel
     }
 

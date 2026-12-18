@@ -204,6 +204,23 @@ actor MeetingStore {
         try text.write(to: summaryURL(id), atomically: true, encoding: .utf8)
     }
 
+    /// Writes `body`, and `source` when it is not nil, in place of the
+    /// summary when the summary is still `expected`; false when it changed.
+    /// A failed source write puts the old body back, so the body and its
+    /// source never part.
+    func replaceSummary(of id: UUID, expecting expected: String, with body: String, source: MeetingSummarySource?) throws -> Bool {
+        guard summary(of: id) == expected else { return false }
+        try saveSummary(body, for: id)
+        guard let source else { return true }
+        do {
+            try saveSummarySource(source, for: id)
+        } catch {
+            try saveSummary(expected, for: id)
+            throw error
+        }
+        return true
+    }
+
     /// Nil for a summary that an older build wrote, or that no model wrote.
     func summarySource(of id: UUID) -> MeetingSummarySource? {
         guard let data = try? Data(contentsOf: summarySourceURL(id)) else { return nil }

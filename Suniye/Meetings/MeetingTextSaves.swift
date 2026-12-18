@@ -85,6 +85,27 @@ final class MeetingTextSaves {
         }
     }
 
+    /// Runs `operation` in the order of the saves of this part: after the
+    /// save that waits, which starts now, and the one that runs. Unlike a
+    /// save, it never replaces the save that waits.
+    func run<T: Sendable>(_ part: MeetingTextPart, of meetingID: UUID, _ operation: @escaping @MainActor () async -> T) async -> T {
+        let key = Key(meetingID: meetingID, part: part)
+        start(key)
+        let previous = running[key]?.task
+        let work = Task { () -> T in
+            await previous?.value
+            return await operation()
+        }
+        let token = UUID()
+        running[key] = Running(token: token, task: Task { [weak self] in
+            _ = await work.value
+            if self?.running[key]?.token == token {
+                self?.running[key] = nil
+            }
+        })
+        return await work.value
+    }
+
     /// Returns when no save of one meeting waits or runs, also one that the
     /// user typed while a save ran: Regenerate and Transcribe Again read what
     /// the user typed.

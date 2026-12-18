@@ -33,3 +33,36 @@ enum MeetingEvalModel {
         }
     }
 }
+
+/// The model of the app, and each request and reply.
+actor MeetingEvalRecordingModel: MeetingSummaryModel {
+    let model: MeetingSummaryModel
+    private(set) var calls: [(request: MeetingSummaryRequest, reply: String?)] = []
+
+    init(model: MeetingSummaryModel) {
+        self.model = model
+    }
+
+    func contextTokens() async -> Int {
+        await model.contextTokens()
+    }
+
+    func tokenCount(_ text: String) async -> Int? {
+        await model.tokenCount(text)
+    }
+
+    func generate(_ request: MeetingSummaryRequest) async throws -> String {
+        do {
+            let reply = try await model.generate(request)
+            calls.append((request, reply))
+            return reply
+        } catch {
+            calls.append((request, nil))
+            throw error
+        }
+    }
+
+    func clear() {
+        calls = []
+    }
+}

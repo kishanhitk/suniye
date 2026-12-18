@@ -12,6 +12,8 @@ struct MeetingAskPanel: View {
     let segments: [MeetingSegment]
     /// Nil until the notes are read; "" when they cannot be read.
     let notes: String?
+    /// The summary as the page shows it.
+    let summary: String?
     let availability: MeetingSummaryAvailability
     /// The page shows why no model can answer.
     @Binding var showsModelPanel: Bool
@@ -20,9 +22,14 @@ struct MeetingAskPanel: View {
     let play: (UUID) -> Void
     let show: ([UUID]) -> Void
     let cancelled: () -> Void
+    /// Escape cancels the working Ask; false while the recipes menu is open.
+    let escapeCancels: Bool
     let askAgain: (MeetingAskRequest) -> Void
     let addedToNotes: () -> Void
+    /// Nil while the summary cannot be edited.
+    let replaceSummary: ((MeetingSummaryProposal) async -> Void)?
     @State private var adding = false
+    @State private var replacing = false
     @State private var addFailed = false
 
     var body: some View {
@@ -38,13 +45,22 @@ struct MeetingAskPanel: View {
                         asks.cancel()
                         cancelled()
                     }
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(escapeCancels ? .cancelAction : nil)
                 }
             }
         } else if showsModelPanel, availability == .needsDownload || availability == .unavailable {
             needsModel
         } else if let failure = asks.failures[record.id] {
             self.failure(failure.submission, failure.error)
+        } else if let proposal = asks.proposals[record.id] {
+            switch proposal {
+            case let .ready(proposal):
+                self.proposal(proposal)
+            case let .changed(request):
+                card(title: request.title, close: { asks.closeProposal(record.id) }) {
+                    changed("The summary changed after this proposal.") { askAgain(request) }
+                }
+            }
         } else if let saved = asks.answers[record.id] {
             answer(saved)
         }
@@ -55,7 +71,7 @@ struct MeetingAskPanel: View {
     private func answer(_ saved: MeetingSavedAnswer) -> some View {
         card(title: saved.request.title, close: { asks.close(record.id) }) {
             if saved.answer.sentences.isEmpty {
-                Text(MeetingAnswerPrompt.notSaid)
+                Text(saved.request.isRecipe ? MeetingRecipePrompt.nothing : MeetingAnswerPrompt.notSaid)
             } else {
                 MeetingAnswerText(sentences: saved.answer.sentences, source: source) { cite in
                     guard let segment = cite.segment(in: segments) else { return }
@@ -115,6 +131,42 @@ struct MeetingAskPanel: View {
             RoundedRectangle(cornerRadius: AppMetrics.cardCornerRadius, style: .continuous)
                 .fill(Color.primary.opacity(0.05))
         )
+    }
+
+    // MARK: - Shorter summary
+
+    /// The proposal shows only after the summary and the notes have loaded
+    /// and are the ones that it read.
+    private func proposal(_ proposal: MeetingSummaryProposal) -> some View {
+        let stale = notes.flatMap { notes in summary.map { proposal.isStale(summary: $0, notes: notes) } }
+        return card(title: proposal.submission.request.title, close: { asks.closeProposal(record.id) }) {
+            if stale == false {
+                proposalBody(proposal)
+            }
+        }
+        .onChange(of: stale, initial: true) { _, stale in
+            if stale == true {
+                asks.proposalChanged(record.id)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func proposalBody(_ proposal: MeetingSummaryProposal) -> some View {
+            MarkdownTextEditor(markdown: proposal.body, documentID: "proposal-\(proposal.submission.id.uuidString)")
+                .frame(minHeight: 120, maxHeight: 320)
+            HStack(spacing: 10) {
+                Button("Replace Summary") {
+                    replacing = true
+                    Task {
+                        await replaceSummary?(proposal)
+                        replacing = false
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(replacing || replaceSummary == nil)
+                MeetingAnswerCopyButton(text: proposal.body)
+            }
     }
 
     // MARK: - Failure
@@ -279,9 +331,7 @@ struct MeetingAnswerText: NSViewRepresentable {
         let text = NSMutableAttributedString()
         var citeIndex = 0
         for (index, sentence) in sentences.enumerated() {
-            if index > 0 {
-                text.append(NSAttributedString(string: " ", attributes: plain))
-            }
+            text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: "•\u{2002}"), attributes: plain))
             guard let cite = sentence.cite else {
                 text.append(NSAttributedString(string: sentence.text, attributes: plain))
                 continue

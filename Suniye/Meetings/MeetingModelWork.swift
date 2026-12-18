@@ -23,7 +23,7 @@ final class MeetingModelWork {
     var onFinished: ((MeetingRecord) -> Void)?
     /// Gets the result of the scheduled Ask, once, unless the Ask was
     /// replaced or cancelled.
-    var onAskFinished: ((MeetingAskSubmission, Result<MeetingAnswerResult, MeetingAnswerError>) -> Void)?
+    var onAskFinished: ((MeetingAskSubmission, Result<MeetingAskOutput, MeetingAnswerError>) -> Void)?
     /// Runs when the on-device model has no more work, so that Magic Format
     /// can load its own prompt into the model's cache again.
     var onModelIdle: (() -> Void)?
@@ -145,14 +145,10 @@ final class MeetingModelWork {
             return
         }
         ranOnDevice = ranOnDevice || ask.engine.isOnDevice
-        let writer = MeetingAnswerWriter(model: model)
         askTask = Task { [weak self] in
-            let result: Result<MeetingAnswerResult, MeetingAnswerError>?
+            let result: Result<MeetingAskOutput, MeetingAnswerError>?
             do {
-                switch ask.request {
-                case let .question(question):
-                    result = .success(try await writer.answer(question, from: ask.input))
-                }
+                result = .success(try await Self.run(ask, on: model))
             } catch let error as MeetingAnswerError {
                 result = .failure(error)
             } catch {
@@ -162,10 +158,24 @@ final class MeetingModelWork {
         }
     }
 
+    private static func run(_ ask: MeetingAskSubmission, on model: MeetingSummaryModel) async throws -> MeetingAskOutput {
+        switch ask.request {
+        case let .question(question):
+            return .answer(try await MeetingAnswerWriter(model: model).answer(question, from: ask.input))
+        case let .recipe(recipe):
+            let writer = MeetingRecipeWriter(model: model)
+            guard recipe.rewritesSummary else {
+                return .answer(try await writer.run(recipe, on: ask.input))
+            }
+            guard let summary = ask.input.summary else { throw MeetingAnswerError.failed(.empty) }
+            return .proposal(try await writer.shorterSummary(recipe, of: summary, notes: ask.input.notes))
+        }
+    }
+
     /// Publishes the result unless the Ask was replaced or its task was
     /// cancelled (`result` is nil after a cancel); a cancelled Ask that is
     /// still scheduled runs again.
-    private func finishAsk(_ submission: MeetingAskSubmission, with result: Result<MeetingAnswerResult, MeetingAnswerError>?) {
+    private func finishAsk(_ submission: MeetingAskSubmission, with result: Result<MeetingAskOutput, MeetingAnswerError>?) {
         askTask = nil
         askEngine = nil
         if let result, !Task.isCancelled, ask?.id == submission.id {

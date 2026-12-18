@@ -353,6 +353,8 @@ public enum ChatGPTSignInOutcome: String, Sendable, CaseIterable {
 /// What an Ask asked for.
 public enum MeetingAskKind: String, Sendable, CaseIterable {
     case question
+    case recipe
+    case shorterSummary = "shorter_summary"
 }
 
 /// The meetings that an Ask read.

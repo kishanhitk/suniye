@@ -68,39 +68,6 @@ final class MeetingAskEvalTests: XCTestCase {
         let description: String
     }
 
-    /// The model of the app, and each request and reply.
-    private actor RecordingModel: MeetingSummaryModel {
-        let model: MeetingSummaryModel
-        private(set) var calls: [(request: MeetingSummaryRequest, reply: String?)] = []
-
-        init(model: MeetingSummaryModel) {
-            self.model = model
-        }
-
-        func contextTokens() async -> Int {
-            await model.contextTokens()
-        }
-
-        func tokenCount(_ text: String) async -> Int? {
-            await model.tokenCount(text)
-        }
-
-        func generate(_ request: MeetingSummaryRequest) async throws -> String {
-            do {
-                let reply = try await model.generate(request)
-                calls.append((request, reply))
-                return reply
-            } catch {
-                calls.append((request, nil))
-                throw error
-            }
-        }
-
-        func clear() {
-            calls = []
-        }
-    }
-
     private static let environment = ProcessInfo.processInfo.environment
 
     func testAskQuestions() async throws {
@@ -125,7 +92,7 @@ final class MeetingAskEvalTests: XCTestCase {
         let (appModel, stop) = try MeetingEvalModel.named(modelName)
         // Starts the server and loads the model, so no answer time holds the load.
         _ = await appModel.tokenCount("Warm up.")
-        let model = RecordingModel(model: appModel)
+        let model = MeetingEvalRecordingModel(model: appModel)
         let writer = MeetingAnswerWriter(model: model)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

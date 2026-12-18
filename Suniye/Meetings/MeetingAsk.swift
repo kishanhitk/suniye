@@ -12,26 +12,31 @@ struct MeetingAskSubmission: Identifiable, Sendable {
     /// What the answer read, so that its page can tell when the text changes.
     let notesDigest: String
     let transcriptDigest: String
+    /// For "Shorter summary": the summary that it read.
+    let summaryDigest: String?
     let started = ContinuousClock.now
 
-    init(meetingID: UUID, request: MeetingAskRequest, segments: [MeetingSegment], record: MeetingRecord, notes: String, engine: MeetingSummaryEngine) {
+    /// `summary` is the summary's body, for "Shorter summary" only.
+    init(meetingID: UUID, request: MeetingAskRequest, segments: [MeetingSegment], record: MeetingRecord, notes: String, summary: String?, engine: MeetingSummaryEngine) {
         self.init(
             meetingID: meetingID,
             request: request,
-            input: MeetingAskInput(segments: segments, record: record, notes: notes),
+            input: MeetingAskInput(segments: segments, record: record, notes: notes, summary: summary),
             engine: engine,
             notesDigest: MeetingTextDigest.notes(notes),
-            transcriptDigest: MeetingTextDigest.transcript(segments)
+            transcriptDigest: MeetingTextDigest.transcript(segments),
+            summaryDigest: summary.map(MeetingTextDigest.text)
         )
     }
 
-    private init(meetingID: UUID, request: MeetingAskRequest, input: MeetingAskInput, engine: MeetingSummaryEngine, notesDigest: String, transcriptDigest: String) {
+    private init(meetingID: UUID, request: MeetingAskRequest, input: MeetingAskInput, engine: MeetingSummaryEngine, notesDigest: String, transcriptDigest: String, summaryDigest: String?) {
         self.meetingID = meetingID
         self.request = request
         self.input = input
         self.engine = engine
         self.notesDigest = notesDigest
         self.transcriptDigest = transcriptDigest
+        self.summaryDigest = summaryDigest
     }
 
     /// The same request and input, asked again, on `engine`.
@@ -42,8 +47,22 @@ struct MeetingAskSubmission: Identifiable, Sendable {
             input: input,
             engine: engine ?? self.engine,
             notesDigest: notesDigest,
-            transcriptDigest: transcriptDigest
+            transcriptDigest: transcriptDigest,
+            summaryDigest: summaryDigest
         )
+    }
+}
+
+/// The new summary of "Shorter summary", which the page shows until the
+/// user replaces the summary with it or closes it. It is never saved.
+struct MeetingSummaryProposal {
+    let submission: MeetingAskSubmission
+    /// The new summary body, with the notes lines word for word.
+    let body: String
+
+    /// The summary or the notes changed after the proposal read them.
+    func isStale(summary: String?, notes: String) -> Bool {
+        summary.map(MeetingTextDigest.text) != submission.summaryDigest || MeetingTextDigest.notes(notes) != submission.notesDigest
     }
 }
 
@@ -93,6 +112,13 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
     }
 }
 
+/// What an Ask ends with: an answer, or for "Shorter summary" the new
+/// summary body.
+enum MeetingAskOutput: Sendable {
+    case answer(MeetingAnswerResult)
+    case proposal(String)
+}
+
 /// A failed Ask, which Try Again and Ask on this Mac send again.
 struct MeetingAskFailure {
     let submission: MeetingAskSubmission
@@ -122,16 +148,33 @@ extension MeetingAnswer {
     /// The answer as text, each time before its sentence's end mark as
     /// "(00:30)".
     var plainText: String {
-        sentences.map { sentence in
-            guard let cite = sentence.cite else { return sentence.text }
+        text { "(\($0))" }
+    }
+
+    /// The answer as text, each time before its sentence's end mark as
+    /// `time` writes it.
+    func text(time: (String) -> String) -> String {
+        sentences.enumerated().map { index, sentence in
+            let lead = sentence.lead(first: index == 0, bullet: "- ")
+            guard let cite = sentence.cite else { return lead + sentence.text }
             let (words, end) = sentence.parts
-            return "\(words) (\(cite.time))\(end)"
+            return "\(lead)\(words) \(time(cite.time))\(end)"
         }
-        .joined(separator: " ")
+        .joined()
     }
 }
 
 extension MeetingAnswer.Sentence {
+    /// What goes before the sentence: a space, a line break, or a line break
+    /// and `bullet` for a list item.
+    func lead(first: Bool, bullet: String) -> String {
+        switch start {
+        case .sameLine: first ? "" : " "
+        case .line: first ? "" : "\n"
+        case .item: (first ? "" : "\n") + bullet
+        }
+    }
+
     /// The words, and the end mark that the time goes before; "" when the
     /// sentence has none.
     var parts: (words: String, end: String) {
@@ -145,4 +188,23 @@ extension MeetingAnswer.Cite {
     var time: String {
         MeetingTranscript.clock(Double(seconds))
     }
+}
+
+/// What the page shows of a "Shorter summary".
+enum MeetingProposalState {
+    case ready(MeetingSummaryProposal)
+    /// The summary or the notes changed after it: Ask Again sends the
+    /// request again.
+    case changed(MeetingAskRequest)
+}
+
+/// The summary that "Replace Summary" replaced.
+struct MeetingSummaryReplacement: Equatable {
+    let id = UUID()
+    let meetingID: UUID
+    let body: String
+    let source: MeetingSummarySource?
+    let editedAt: Date?
+    /// The body that replaced it.
+    let replacement: String
 }

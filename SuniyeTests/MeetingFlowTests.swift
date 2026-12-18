@@ -103,6 +103,7 @@ final class MeetingFlowTests: XCTestCase {
         let coordinator = MeetingCoordinator(
             store: store,
             templates: MeetingTemplateStore(fileURL: root.appendingPathComponent("templates.json")),
+            recipes: MeetingRecipeStore(fileURL: root.appendingPathComponent("recipes.json")),
             settingsStore: MeetingSettingsStore(userDefaults: defaults),
             engine: engine,
             makeTranscriptEngine: { [unowned self] _ in
@@ -742,6 +743,161 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(afterOtherEdit, "an edit that the Ask did not read stops it")
         XCTAssertNil(coordinator.asks.answers[meeting.id])
         XCTAssertNil(coordinator.asks.failures[meeting.id])
+    }
+
+    func testARecipeAnswersUnderItsNameFromItsInstructions() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["Hi all,\n- We ship the Android release on Thursday [00:45].\nBest regards"])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let record = try XCTUnwrap(coordinator.record(meeting.id))
+
+        coordinator.asks.ask(.recipe(MeetingRecipe.followUpEmail.request), about: record, segments: await coordinator.transcript(of: meeting.id), notes: "")
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let saved = try XCTUnwrap(coordinator.asks.answers[meeting.id])
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.recipe], "a recipe needs no search words")
+        XCTAssertTrue(inputs.last?.contains(MeetingRecipe.followUpEmail.instructions) == true)
+        XCTAssertEqual(saved.request.title, "Follow-up email")
+        XCTAssertEqual(saved.answer.plainText, "Hi all,\n- We ship the Android release on Thursday (00:45).\nBest regards", "the greeting and the closing stay, the fact has its time")
+        XCTAssertEqual(event("meeting_asked")?["request"], .label("recipe"))
+    }
+
+    func testARecipeOnALongMeetingRunsOnPartsAndJoinsThem() async throws {
+        var lines = (0 ..< 400).map { index in (MeetingTrack.them, "Filler line \(index) talks about the weather and the lunch menu.") }
+        lines[2] = (.you, "We ship the Android release on Thursday.")
+        lines[100] = (.them, "We move the Berlin offsite to May.")
+        lines[399] = (.them, "We keep the old pricing copy.")
+        let meeting = try await transcribedMeeting(lines)
+        await summaryModel.answerQuestions(with: [
+            "- We ship the Android release on Thursday [00:45].",
+            "- We keep the old pricing copy [1:40:00].",
+            "- We ship the Android release on Thursday [00:45].\n- We keep the old pricing copy [1:40:00].\n- We move the Berlin offsite to May [25:15].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let record = try XCTUnwrap(coordinator.record(meeting.id))
+
+        coordinator.asks.ask(.recipe(MeetingRecipe.decisions.request), about: record, segments: await coordinator.transcript(of: meeting.id), notes: "")
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.recipePart, .recipePart, .recipeJoin])
+        XCTAssertTrue(inputs.last?.contains("We keep the old pricing copy [1:40:00]") == true, "the join reads the reply of each part")
+        XCTAssertEqual(
+            coordinator.asks.answers[meeting.id]?.answer.plainText,
+            "- We ship the Android release on Thursday (00:45).\n- We keep the old pricing copy (1:40:00).",
+            "the join cites only lines that a part cited"
+        )
+    }
+
+    func testALongMeetingWithOnePartForARecipeKeepsItsGreeting() async throws {
+        var lines = (0 ..< 400).map { index in (MeetingTrack.them, "Filler line \(index) talks about the weather and the lunch menu.") }
+        lines[2] = (.you, "We ship the Android release on Thursday.")
+        let meeting = try await transcribedMeeting(lines)
+        await summaryModel.answerQuestions(with: [
+            "Hi all,\n- We ship the Android release on Thursday [00:45].\nBest regards",
+            "Nothing for this part.",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let record = try XCTUnwrap(coordinator.record(meeting.id))
+
+        coordinator.asks.ask(.recipe(MeetingRecipe.followUpEmail.request), about: record, segments: await coordinator.transcript(of: meeting.id), notes: "")
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.recipePart, .recipePart], "one part with a fact needs no join")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.plainText, "Hi all,\n- We ship the Android release on Thursday (00:45).\nBest regards")
+    }
+
+    func testShorterSummaryReplacesTheSummaryAndUndoPutsItBack() async throws {
+        let meeting = try await summarizedMeeting()
+        await summaryModel.answerQuestions(with: ["## Overview\nShip Thursday.\n\n## Decisions\n- Ship Thursday"])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let old = await coordinator.summary(of: meeting.id)
+        let oldSource = await coordinator.summarySource(of: meeting.id)
+
+        let proposal = try await shorterSummary(of: meeting.id, in: coordinator)
+        let replaced = await coordinator.replaceSummary(with: proposal)
+        let shown = await coordinator.summary(of: meeting.id)
+        let editedAt = coordinator.record(meeting.id)?.summaryEditedAt
+        await coordinator.undoReplaceSummary(try XCTUnwrap(coordinator.replacedSummaries[meeting.id]))
+
+        XCTAssertTrue(replaced)
+        XCTAssertEqual(shown, proposal.body)
+        XCTAssertEqual(proposal.body, "## Overview\nShip Thursday.\n\n## Decisions\n- Ship Thursday")
+        XCTAssertNotNil(editedAt, "a replace is an edit")
+        XCTAssertNil(coordinator.asks.proposals[meeting.id])
+        let restored = await coordinator.summary(of: meeting.id)
+        let restoredSource = await coordinator.summarySource(of: meeting.id)
+        XCTAssertEqual(restored, old)
+        XCTAssertEqual(restoredSource, oldSource)
+        XCTAssertNil(coordinator.record(meeting.id)?.summaryEditedAt)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.rewrite])
+        XCTAssertTrue(inputs.last?.contains("- Keep the old pricing copy") == true, "the rewrite reads the summary")
+        await coordinator.textSaves.finish(meeting.id)
+        let stored = await store.answer(of: meeting.id)
+        XCTAssertNil(stored, "a proposal is never saved")
+    }
+
+    func testASummaryEditThatWaitsToSaveStopsAReplace() async throws {
+        let meeting = try await summarizedMeeting()
+        await summaryModel.answerQuestions(with: ["## Overview\nShip Thursday."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let proposal = try await shorterSummary(of: meeting.id, in: coordinator)
+        coordinator.textSaves.edited(.summary, of: meeting.id, ended: false) {
+            await coordinator.editSummary(meeting.id, markdown: "## Overview\nShip on Friday instead.")
+        }
+        let replaced = await coordinator.replaceSummary(with: proposal)
+
+        XCTAssertFalse(replaced)
+        let summary = await coordinator.summary(of: meeting.id)
+        XCTAssertEqual(summary, "## Overview\nShip on Friday instead.")
+        guard case .changed = coordinator.asks.proposals[meeting.id] else {
+            return XCTFail("the page offers Ask Again in place of the old proposal")
+        }
+    }
+
+    func testAnUndoAfterASummaryEditThatWaitsKeepsTheEdit() async throws {
+        let meeting = try await summarizedMeeting()
+        await summaryModel.answerQuestions(with: ["## Overview\nShip Thursday."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let proposal = try await shorterSummary(of: meeting.id, in: coordinator)
+        _ = await coordinator.replaceSummary(with: proposal)
+        let replacement = try XCTUnwrap(coordinator.replacedSummaries[meeting.id])
+
+        coordinator.textSaves.edited(.summary, of: meeting.id, ended: false) {
+            await coordinator.editSummary(meeting.id, markdown: "## Overview\nShip Thursday, after QA.")
+        }
+        await coordinator.undoReplaceSummary(replacement)
+
+        let summary = await coordinator.summary(of: meeting.id)
+        XCTAssertEqual(summary, "## Overview\nShip Thursday, after QA.")
+    }
+
+    func testARegenerateDropsAShorterSummary() async throws {
+        let meeting = try await summarizedMeeting()
+        await summaryModel.answerQuestions(with: ["## Overview\nShip Thursday."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        _ = try await shorterSummary(of: meeting.id, in: coordinator)
+        await coordinator.regenerate(meeting.id)
+
+        XCTAssertNil(coordinator.asks.proposals[meeting.id])
     }
 
     func testAModelThatDoesNotStartShowsItsFailureAndTryAgainAsksAgain() async throws {
@@ -1624,6 +1780,31 @@ final class MeetingFlowTests: XCTestCase {
         return meeting
     }
 
+    /// A finished meeting with a summary that a model wrote.
+    private func summarizedMeeting() async throws -> MeetingRecord {
+        let meeting = try await transcribedMeeting()
+        let body = "## Overview\nShip the Android release on Thursday.\n\n## Decisions\n- Ship the Android release on Thursday\n- Keep the old pricing copy"
+        let segments = await store.segments(of: meeting.id)
+        let input = MeetingSummaryInput(segments: segments, notes: "", template: .general, speakerLabels: meeting.speakerLabels)
+        try await store.saveSummary(body, for: meeting.id)
+        try await store.saveSummarySource(MeetingSummarySource(body: body, input: input, transcript: segments), for: meeting.id)
+        return meeting
+    }
+
+    /// Runs "Shorter summary" as the page runs it, and returns its proposal.
+    private func shorterSummary(of id: UUID, in coordinator: MeetingCoordinator) async throws -> MeetingSummaryProposal {
+        let record = try XCTUnwrap(coordinator.record(id))
+        let summary = await coordinator.summary(of: id)
+        coordinator.asks.ask(.recipe(MeetingRecipe.shorterSummary.request), about: record, segments: await coordinator.transcript(of: id), notes: "", summary: summary)
+        _ = await waitUntil { coordinator.asks.proposals[id] != nil }
+        let state = try XCTUnwrap(coordinator.asks.proposals[id])
+        guard case let .ready(proposal) = state else {
+            XCTFail("the proposal changed before the test read it")
+            throw CancellationError()
+        }
+        return proposal
+    }
+
     /// Asks as the meeting page asks: from its transcript and its notes.
     @discardableResult
     private func ask(_ question: String, about id: UUID, in coordinator: MeetingCoordinator) async throws -> Bool {
@@ -1905,7 +2086,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             return summaryAnswer
         case .searchWords:
             return searchWords
-        case .answer:
+        case .answer, .recipe, .recipePart, .recipeJoin, .rewrite:
             return answers.isEmpty ? "" : answers.removeFirst()
         }
     }

@@ -15,9 +15,14 @@ final class MeetingAsks {
     private(set) var failures: [UUID: MeetingAskFailure] = [:]
     /// The last answer of each meeting whose page read it.
     private(set) var answers: [UUID: MeetingSavedAnswer] = [:]
+    /// The "Shorter summary" of each meeting, until Close, a replace, a
+    /// regenerate or a quit.
+    private(set) var proposals: [UUID: MeetingProposalState] = [:]
+    private(set) var recipes = MeetingRecipe.builtIn
 
     @ObservationIgnored private let modelWork: MeetingModelWork
     @ObservationIgnored private let store: MeetingStore
+    @ObservationIgnored private let recipeStore: MeetingRecipeStore
     @ObservationIgnored private let notesDrafts: MeetingNotesDrafts
     @ObservationIgnored private let textSaves: MeetingTextSaves
     @ObservationIgnored private let analytics: Analytics
@@ -37,6 +42,7 @@ final class MeetingAsks {
     init(
         modelWork: MeetingModelWork,
         store: MeetingStore,
+        recipeStore: MeetingRecipeStore,
         notesDrafts: MeetingNotesDrafts,
         textSaves: MeetingTextSaves,
         analytics: Analytics,
@@ -45,12 +51,32 @@ final class MeetingAsks {
     ) {
         self.modelWork = modelWork
         self.store = store
+        self.recipeStore = recipeStore
         self.notesDrafts = notesDrafts
         self.textSaves = textSaves
         self.analytics = analytics
         self.now = now
         self.availability = availability
         modelWork.onAskFinished = { [weak self] submission, result in self?.finished(submission, with: result) }
+    }
+
+    func loadRecipes() async {
+        recipes = await recipeStore.recipes()
+    }
+
+    /// Saves the list of the recipe editor. Names are trimmed; an empty one
+    /// stops the save.
+    func saveRecipes(_ drafts: [MeetingRecipe]) async throws {
+        let drafts = drafts.map { recipe in
+            var recipe = recipe
+            recipe.name = recipe.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return recipe
+        }
+        if let unnamed = drafts.first(where: { $0.name.isEmpty }) {
+            throw MeetingRecipeError.emptyName(recipeID: unnamed.id)
+        }
+        try await recipeStore.save(drafts)
+        recipes = drafts
     }
 
     /// The on-device model that "Ask on this Mac" uses; nil when none is
@@ -70,11 +96,23 @@ final class MeetingAsks {
     }
 
     /// Asks about a finished meeting, from the transcript lines and the notes
-    /// as its page shows them. The answer replaces the meeting's last answer.
-    /// False when no model can answer.
-    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String) -> Bool {
+    /// as its page shows them, and for "Shorter summary" its summary body.
+    /// The answer replaces the meeting's last answer. False when no model can
+    /// answer.
+    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, summary: String? = nil) -> Bool {
         guard case let .ready(engine) = availability(choice(record.id)) else { return false }
-        submit(MeetingAskSubmission(meetingID: record.id, request: request, segments: segments, record: record, notes: notes, engine: engine))
+        if request.rewritesSummary, summary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+            return false
+        }
+        submit(MeetingAskSubmission(
+            meetingID: record.id,
+            request: request,
+            segments: segments,
+            record: record,
+            notes: notes,
+            summary: request.rewritesSummary ? summary : nil,
+            engine: engine
+        ))
         return true
     }
 
@@ -101,6 +139,35 @@ final class MeetingAsks {
 
     func closeFailure(_ id: UUID) {
         failures[id] = nil
+    }
+
+    func closeProposal(_ id: UUID) {
+        proposals[id] = nil
+    }
+
+    /// The submission of the meeting's proposal that shows its text.
+    func readyProposal(_ id: UUID) -> UUID? {
+        guard case let .ready(proposal) = proposals[id] else { return nil }
+        return proposal.submission.id
+    }
+
+    /// The summary or the notes changed after the proposal: its text goes,
+    /// and the page offers Ask Again.
+    func proposalChanged(_ id: UUID) {
+        guard case let .ready(proposal) = proposals[id] else { return }
+        proposals[id] = .changed(proposal.submission.request)
+    }
+
+    /// Before a regenerate or another new summary of the meeting: its
+    /// proposal goes, and a "Shorter summary" that runs or failed stops.
+    func summaryWillChange(_ id: UUID) {
+        proposals[id] = nil
+        if failures[id]?.submission.request.rewritesSummary == true {
+            failures[id] = nil
+        }
+        if let working, working.meetingID == id, working.request.rewritesSummary {
+            cancel()
+        }
     }
 
     func close(_ id: UUID) {
@@ -135,26 +202,32 @@ final class MeetingAsks {
         }
         failures[id] = nil
         answers[id] = nil
+        proposals[id] = nil
         known.insert(id)
     }
 
     private func submit(_ submission: MeetingAskSubmission) {
         failures[submission.meetingID] = nil
+        proposals[submission.meetingID] = nil
         answers[submission.meetingID] = nil
         write(nil, for: submission.meetingID)
         working = submission
         modelWork.submit(submission)
     }
 
-    private func finished(_ submission: MeetingAskSubmission, with result: Result<MeetingAnswerResult, MeetingAnswerError>) {
+    private func finished(_ submission: MeetingAskSubmission, with result: Result<MeetingAskOutput, MeetingAnswerError>) {
         let outcome: MeetingAskOutcome
         switch result {
-        case let .success(result):
+        case let .success(.answer(result)):
             let saved = MeetingSavedAnswer(submission, answer: result.answer, date: now())
             working = nil
             answers[submission.meetingID] = saved
             write(saved, for: submission.meetingID)
             outcome = saved.answer.sentences.isEmpty ? .notSaid : .answered
+        case let .success(.proposal(body)):
+            working = nil
+            proposals[submission.meetingID] = .ready(MeetingSummaryProposal(submission: submission, body: body))
+            outcome = .answered
         case let .failure(error):
             working = nil
             failures[submission.meetingID] = MeetingAskFailure(submission: submission, error: error)
@@ -191,7 +264,7 @@ final class MeetingAsks {
     }
 }
 
-private extension Result<MeetingAnswerResult, MeetingAnswerError> {
+private extension Result<MeetingAskOutput, MeetingAnswerError> {
     var failure: MeetingSummaryFailure? {
         guard case let .failure(.failed(failure)) = self else { return nil }
         return failure
