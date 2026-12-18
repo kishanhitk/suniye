@@ -195,12 +195,6 @@ nonisolated struct CohereTermGraph: Sendable {
         return (fallBack(from: completed ? Self.rootNode : state.node, token: token, start: start), completed)
     }
 
-    /// Whether `token` leaves a match open after `state`: the tokens that earn
-    /// the bonus.
-    func extends(_ state: State, token: Int64, start: StartConditions) -> Bool {
-        step(state, token: token, start: start).state != root
-    }
-
     /// The state when the match at `node` cannot take `token`: the longest
     /// suffix of the match that a term starts with, followed by `token`, or a
     /// new match from the root. Only a new match has the conditions of `start`.
@@ -232,9 +226,13 @@ nonisolated struct CohereTermGraph: Sendable {
 /// At each step, a token of the model's top `candidateCount` that continues or
 /// starts a term match gets `bonus` added to its logit, and the best score
 /// wins. When the model's own token is end of text, no token gets the bonus.
-/// A match that the bonus forced must complete as a whole term at a word end;
-/// when it does not, the search goes back to the first forced token, takes the
-/// model's own token there, and gives no bonus at that position again.
+/// While a match that the bonus forced is open, only a token that continues
+/// it can get the bonus. A forced match must complete as a whole term at a
+/// word end. When a match does not complete, the search goes back to the
+/// token that the match started or was forced with, and that token gets no
+/// bonus at that position again, so that another term can start there. The
+/// search goes back for a match that the model chose itself only when
+/// another term would start at that position.
 nonisolated struct CohereBiasedGreedySearch {
     /// Only these most likely tokens of a step can get the bonus.
     static let candidateCount = 10
@@ -248,14 +246,15 @@ nonisolated struct CohereBiasedGreedySearch {
         let reachedEnd: Bool
     }
 
-    /// The first token that the bonus chose in the open match, and the search
-    /// as it was before that token.
-    private struct ForcedMatch<Cache> {
+    /// A token of an open match, and the search as it was before that token.
+    private struct MatchToken<Cache> {
         let index: Int
-        /// The tokens of the match up to and with that token.
+        let token: Int64
+        /// The tokens of the match up to and with `token`.
         let depth: Int
         let step: (logits: [Float], cache: Cache)
         let state: CohereTermGraph.State
+        let start: CohereTermGraph.StartConditions
     }
 
     let graph: CohereTermGraph
@@ -279,28 +278,47 @@ nonisolated struct CohereBiasedGreedySearch {
         var tokens: [Int64] = []
         var step = prompt
         var state = graph.root
-        var forced: ForcedMatch<Cache>?
-        var unbiased = Set<Int>()
+        /// The first token of the open match.
+        var opened: MatchToken<Cache>?
+        /// The first token of the open match that the bonus chose.
+        var forced: MatchToken<Cache>?
+        /// The tokens that get no bonus at a position.
+        var excluded: [Int: Set<Int64>] = [:]
 
-        func rollBack(_ match: ForcedMatch<Cache>) {
+        func goBack(to match: MatchToken<Cache>) {
             tokens.removeSubrange(match.index...)
             step = match.step
             state = match.state
-            unbiased.insert(match.index)
+            excluded[match.index, default: []].insert(match.token)
             forced = nil
+            if let open = opened, open.index >= match.index {
+                opened = nil
+            }
+        }
+
+        /// The open match that the model chose and that `following` does not
+        /// continue, when another term would start at its first token.
+        func failedChoice(_ following: CohereTermGraph.State) -> MatchToken<Cache>? {
+            guard forced == nil, let open = opened, graph.depth(of: following) != open.depth + tokens.count - open.index,
+                  excluded[open.index]?.contains(open.token) != true else {
+                return nil
+            }
+            let others = (excluded[open.index] ?? []).union([open.token])
+            let other = choice(logits: open.step.logits, modelToken: open.token, state: open.state, start: open.start, forcedDepth: nil, excluded: others)
+            return other == open.token ? nil : open
         }
 
         while true {
             let index = tokens.count
             let modelToken = Int64(vDSP.indexOfMaximum(step.logits).0)
             let start = graph.startConditions(after: tokens.last)
-            let token = modelToken == endOfTextID || unbiased.contains(index)
+            let token = modelToken == endOfTextID
                 ? modelToken
-                : choice(logits: step.logits, modelToken: modelToken, state: state, start: start)
+                : choice(logits: step.logits, modelToken: modelToken, state: state, start: start, forcedDepth: forced.map { $0.depth + index - $0.index }, excluded: excluded[index] ?? [])
 
             if token == endOfTextID {
-                if !graph.isTermEnd(state), let forced {
-                    rollBack(forced)
+                if !graph.isTermEnd(state), let match = forced ?? failedChoice(graph.root) {
+                    goBack(to: match)
                     continue
                 }
                 return Result(tokens: tokens, reachedEnd: true)
@@ -311,13 +329,23 @@ nonisolated struct CohereBiasedGreedySearch {
             let (following, completed) = graph.step(state, token: token, start: start)
             if completed {
                 forced = nil
+                opened = nil
             }
             if let match = forced, graph.depth(of: following) != match.depth + index - match.index {
-                rollBack(match)
+                goBack(to: match)
                 continue
             }
+            if let match = failedChoice(following) {
+                goBack(to: match)
+                continue
+            }
+            let depth = graph.depth(of: following)
+            let here = MatchToken(index: index, token: token, depth: depth, step: step, state: state, start: start)
+            if opened.map({ depth != $0.depth + index - $0.index }) ?? true {
+                opened = depth == 1 ? here : nil
+            }
             if forced == nil, token != modelToken {
-                forced = ForcedMatch(index: index, depth: graph.depth(of: following), step: step, state: state)
+                forced = here
             }
             tokens.append(token)
             step = try decode(token, step.cache)
@@ -326,9 +354,23 @@ nonisolated struct CohereBiasedGreedySearch {
     }
 
     /// The model's token, or the most likely of its top `candidateCount` that
-    /// earns the bonus when the bonus lifts it above the model's token.
-    private func choice(logits: [Float], modelToken: Int64, state: CohereTermGraph.State, start: CohereTermGraph.StartConditions) -> Int64 {
-        for candidate in Self.topTokens(of: logits) where graph.extends(state, token: candidate, start: start) {
+    /// earns the bonus when the bonus lifts it above the model's token. While
+    /// a forced match is open, only a token that continues it to
+    /// `forcedDepth` earns the bonus.
+    private func choice(
+        logits: [Float],
+        modelToken: Int64,
+        state: CohereTermGraph.State,
+        start: CohereTermGraph.StartConditions,
+        forcedDepth: Int?,
+        excluded: Set<Int64>
+    ) -> Int64 {
+        for candidate in Self.topTokens(of: logits) where !excluded.contains(candidate) {
+            let following = graph.step(state, token: candidate, start: start).state
+            guard following != graph.root else { continue }
+            if let forcedDepth, graph.depth(of: following) != forcedDepth {
+                continue
+            }
             return candidate == modelToken || logits[Int(candidate)] + Self.bonus > logits[Int(modelToken)] ? candidate : modelToken
         }
         return modelToken
