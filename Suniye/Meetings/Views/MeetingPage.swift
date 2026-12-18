@@ -44,6 +44,11 @@ struct MeetingPage: View {
     @State private var editedParts: Set<MeetingEditedText> = []
     /// The audio played in this visit of the page.
     @State private var played = false
+    @State private var question = ""
+    @FocusState private var askFocused: Bool
+    @State private var showsModelPanel = false
+    /// The transcript that `segments` holds.
+    @State private var readTranscript: TranscriptKey?
 
     init(meetings: MeetingCoordinator, appState: AppState, id: UUID) {
         self.meetings = meetings
@@ -102,6 +107,9 @@ struct MeetingPage: View {
                 }
                 content(record)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                if live == nil, record.status.hasFinalTranscript {
+                    ask(record)
+                }
             }
             .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
             .padding(.top, AppMetrics.detailPaddingTop)
@@ -111,12 +119,15 @@ struct MeetingPage: View {
             // The user's own edits change the record too, and must not read
             // back older text over what they type.
             .task(id: record.status) {
-                segments = await meetings.transcript(of: id)
                 summary = await meetings.summary(of: id)
                 summarySource = await meetings.summarySource(of: id)
             }
-            .task(id: meetings.transcriptPasses[id]?.kind == .again) {
-                segments = await meetings.transcript(of: id)
+            .task(id: transcriptKey) {
+                let key = transcriptKey
+                let read = await meetings.transcript(of: id)
+                guard !Task.isCancelled else { return }
+                segments = read
+                readTranscript = key
             }
             // An edit on the Transcript tab changes the segments at each
             // keystroke: the lines match again when the summary shows.
@@ -131,6 +142,7 @@ struct MeetingPage: View {
             .task(id: id) {
                 holdsNotes = true
                 notesUnreadable = await meetings.notesDrafts.open(id) == nil
+                await meetings.asks.load(id)
             }
             .onAppear {
                 meetings.pageOnScreen = id
@@ -371,6 +383,96 @@ struct MeetingPage: View {
                 }
             }
         }
+    }
+
+    // MARK: - Ask
+
+    private struct TranscriptKey: Equatable {
+        let status: MeetingStatus
+        let transcribingAgain: Bool
+    }
+
+    /// The model of the meeting's summary, which answers its questions, as
+    /// the Summary tab reads it, so the page updates when a model becomes
+    /// ready.
+    private func ask(_ record: MeetingRecord) -> some View {
+        let availability = MeetingSummaryAvailability(
+            choice: meetings.summaryChoice(for: id),
+            apple: appState.appleMagicFormatAvailability,
+            localModel: appState.localGemmaMagicFormatAvailability
+        )
+        return VStack(spacing: 10) {
+            MeetingAskPanel(
+                asks: meetings.asks,
+                appState: appState,
+                record: record,
+                segments: segments,
+                notes: askNotes,
+                availability: availability,
+                showsModelPanel: $showsModelPanel,
+                canPlay: hasAudio(record) && !meetings.playback.isBlocked,
+                play: playLine,
+                show: showLines,
+                cancelled: { askFocused = true },
+                askAgain: { request in ask(request, about: record) },
+                addedToNotes: { tab = .notes }
+            )
+            MeetingAskComposer(
+                placeholder: "Ask about this meeting",
+                text: $question,
+                focus: $askFocused,
+                hasModel: availability != .needsDownload && availability != .unavailable,
+                canAsk: canAsk,
+                ask: { text in
+                    if ask(.question(text), about: record) {
+                        question = ""
+                    }
+                },
+                showNeedsModel: { showsModelPanel = true }
+            )
+        }
+        .onChange(of: availability) { _, availability in
+            if case .ready = availability {
+                showsModelPanel = false
+            }
+        }
+        // An Ask that stops with no answer and no failure (Cancel, or a
+        // change of the transcript) gives its question back, unless the user
+        // types the next one.
+        .onChange(of: workingQuestion) { asked, working in
+            guard let asked, working == nil, meetings.asks.answers[id] == nil, meetings.asks.failures[id] == nil, question.isEmpty else { return }
+            question = asked
+        }
+    }
+
+    private var workingQuestion: String? {
+        guard let working = meetings.asks.working, working.meetingID == id else { return nil }
+        return working.request.title
+    }
+
+    /// The page asks once it has read the transcript of the meeting's
+    /// current status and its notes, so the Ask reads what the page shows.
+    private var canAsk: Bool {
+        transcriptKey == readTranscript && askNotes != nil
+    }
+
+    /// The notes that an Ask reads: nil until read, "" when they cannot be
+    /// read.
+    private var askNotes: String? {
+        notes ?? (notesUnreadable ? "" : nil)
+    }
+
+    /// What the page's transcript depends on: the status brings the final
+    /// transcript, and the end of Transcribe Again a new one.
+    private var transcriptKey: TranscriptKey? {
+        meetings.record(id).map { TranscriptKey(status: $0.status, transcribingAgain: meetings.transcriptPasses[id]?.kind == .again) }
+    }
+
+    @discardableResult
+    private func ask(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
+        guard canAsk else { return false }
+        showsModelPanel = !meetings.asks.ask(request, about: record, segments: segments, notes: askNotes ?? "")
+        return !showsModelPanel
     }
 
     /// Nil notes are not read yet, and a summary that an older build wrote

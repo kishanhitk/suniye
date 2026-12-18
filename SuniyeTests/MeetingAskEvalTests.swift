@@ -132,9 +132,8 @@ final class MeetingAskEvalTests: XCTestCase {
         for meeting in meetings {
             let segments = meeting.segments.sorted { $0.audioStart < $1.audioStart }
             let lines = segments.map {
-                MeetingAskLine(id: UUID(), seconds: $0.audioStart / MeetingAudioFormat.sampleRate, speaker: $0.track.speakerLabel, text: $0.text)
+                MeetingAskLine(id: UUID(), track: $0.track, audioStart: $0.audioStart, seconds: $0.audioStart / MeetingAudioFormat.sampleRate, speaker: $0.track.speakerLabel, text: $0.text)
             }
-            let starts = Dictionary(uniqueKeysWithValues: zip(lines.map(\.id), segments.map(\.audioStart)))
             let input = MeetingAskInput(
                 lines: lines,
                 notes: MarkdownPlainText.lines(of: meeting.notes, headings: true),
@@ -171,10 +170,10 @@ final class MeetingAskEvalTests: XCTestCase {
                         promptTokens: promptTokens,
                         keptStarts: keptStarts,
                         totalLines: lines.count,
-                        cites: result.answer.sentences.compactMap { $0.cite.map(Self.clock) },
+                        cites: result.answer.sentences.compactMap { $0.cite?.time },
                         sentences: result.sentences.map { sentence in
                             let cite = sentence.kept?.cite
-                            return Sentence(text: sentence.text, outcome: sentence.outcome.logName, cite: cite.map(Self.clock), citeStart: cite.flatMap { starts[$0.line] })
+                            return Sentence(text: sentence.text, outcome: sentence.outcome.logName, cite: cite?.time, citeStart: cite?.audioStart)
                         },
                         unreadableTimes: result.unreadableTimes
                     ))
@@ -201,15 +200,10 @@ final class MeetingAskEvalTests: XCTestCase {
         await stop()
     }
 
-    private static func clock(_ cite: MeetingAnswer.Cite) -> String {
-        MeetingTranscript.clock(Double(cite.seconds))
-    }
-
     /// The sentence with its time before its end mark, as the page shows it.
     private static func shown(_ sentence: MeetingAnswer.Sentence) -> String {
         guard let cite = sentence.cite else { return sentence.text }
-        let time = " [\(clock(cite))]"
-        guard let last = sentence.text.last, ".!?".contains(last) else { return sentence.text + time }
-        return String(sentence.text.dropLast()) + time + String(last)
+        let (words, end) = sentence.parts
+        return "\(words) [\(cite.time)]\(end)"
     }
 }

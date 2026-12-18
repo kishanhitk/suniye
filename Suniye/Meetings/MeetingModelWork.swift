@@ -1,10 +1,12 @@
 import Foundation
 import SuniyeAnalytics
 
-/// Writes the summaries of finished meetings, one at a time. An on-device
-/// summary runs only while no dictation runs: a dictation stops it, and it
-/// goes on where it stopped once the dictation ends. A hosted summary uses
-/// nothing that a dictation needs, so it goes on.
+/// Runs every meeting request: the summaries of finished meetings, one at a
+/// time, and at most one Ask. The summary and the Ask never use one engine at
+/// the same time; an Ask goes first. On-device work runs only while no
+/// dictation runs: a dictation stops it, and it starts again once the
+/// dictation ends (a summary where it stopped, an Ask from its start). Hosted
+/// work uses nothing that a dictation needs, so it goes on.
 @MainActor
 final class MeetingModelWork {
     private var running: (id: UUID, engine: MeetingSummaryEngine)?
@@ -19,13 +21,22 @@ final class MeetingModelWork {
     var choice: (UUID) -> MeetingSummaryModelChoice = { _ in .automatic }
     /// Gets the record once its summary state is final.
     var onFinished: ((MeetingRecord) -> Void)?
-    /// Runs after each summary, so that Magic Format can load its own prompt
-    /// into the model's cache again.
+    /// Gets the result of the scheduled Ask, once, unless the Ask was
+    /// replaced or cancelled.
+    var onAskFinished: ((MeetingAskSubmission, Result<MeetingAnswerResult, MeetingAnswerError>) -> Void)?
+    /// Runs when the on-device model has no more work, so that Magic Format
+    /// can load its own prompt into the model's cache again.
     var onModelIdle: (() -> Void)?
     private var queue: [UUID] = []
     private var writers: [UUID: (engine: MeetingSummaryEngine, writer: MeetingSummaryWriter)] = [:]
     private var task: Task<Void, Never>?
+    private var ask: MeetingAskSubmission?
+    private var askTask: Task<Void, Never>?
+    /// The engine of the Ask task, until the task exits.
+    private var askEngine: MeetingSummaryEngine?
     private var held = false
+    /// On-device work ran since the last idle callback.
+    private var ranOnDevice = false
 
     init(
         store: MeetingStore,
@@ -48,6 +59,24 @@ final class MeetingModelWork {
         runNext()
     }
 
+    /// Replaces the scheduled Ask. A summary on its engine stops and runs
+    /// again after it.
+    func submit(_ submission: MeetingAskSubmission) {
+        ask = submission
+        askTask?.cancel()
+        if running?.engine == submission.engine {
+            task?.cancel()
+        }
+        runNext()
+    }
+
+    /// Ends the scheduled Ask; no result of it shows.
+    func cancelAsk() {
+        ask = nil
+        askTask?.cancel()
+        runNext()
+    }
+
     /// For a deleted meeting.
     func remove(_ id: UUID) {
         queue.removeAll { $0 == id }
@@ -63,16 +92,26 @@ final class MeetingModelWork {
             if running?.engine.isOnDevice == true {
                 task?.cancel()
             }
+            if askEngine?.isOnDevice == true {
+                askTask?.cancel()
+            }
         } else {
             runNext()
         }
     }
 
     /// Stops the summary in progress when `engine` writes it. The meeting
-    /// stays in the queue and runs again with the model of its choice.
-    func cancelRunning(engine: MeetingSummaryEngine) {
+    /// stays in the queue and runs again with the model of its choice. An
+    /// Ask on `engine` fails with `failure`.
+    func stopUsing(_ engine: MeetingSummaryEngine, failure: MeetingSummaryFailure) {
         if running?.engine == engine {
             task?.cancel()
+        }
+        if let ask, ask.engine == engine {
+            self.ask = nil
+            askTask?.cancel()
+            onAskFinished?(ask, .failure(.failed(failure)))
+            runNext()
         }
     }
 
@@ -82,16 +121,69 @@ final class MeetingModelWork {
         runNext()
     }
 
-    /// Starts the first meeting whose model can run now. A meeting that
-    /// waits for the local model or for the end of a dictation does not
-    /// block a hosted one behind it.
+    /// Starts the scheduled Ask once the summary on its engine has stopped,
+    /// then the first meeting whose model can run now and is not the Ask's.
+    /// A meeting that waits for the local model or for the end of a
+    /// dictation does not block a hosted one behind it. With nothing left
+    /// to run on the Mac, the idle callback runs once.
     private func runNext() {
+        startAsk()
+        startSummary()
+        if ranOnDevice, !held, task == nil, askTask == nil {
+            ranOnDevice = false
+            onModelIdle?()
+        }
+    }
+
+    private func startAsk() {
+        guard let ask, askTask == nil, !(held && ask.engine.isOnDevice), running?.engine != ask.engine else { return }
+        askEngine = ask.engine
+        guard let model = makeModel(ask.engine) else {
+            askTask = Task { [weak self] in
+                self?.finishAsk(ask, with: .failure(.failed(.notReady)))
+            }
+            return
+        }
+        ranOnDevice = ranOnDevice || ask.engine.isOnDevice
+        let writer = MeetingAnswerWriter(model: model)
+        askTask = Task { [weak self] in
+            let result: Result<MeetingAnswerResult, MeetingAnswerError>?
+            do {
+                switch ask.request {
+                case let .question(question):
+                    result = .success(try await writer.answer(question, from: ask.input))
+                }
+            } catch let error as MeetingAnswerError {
+                result = .failure(error)
+            } catch {
+                result = Task.isCancelled ? nil : .failure(.failed(.modelError))
+            }
+            self?.finishAsk(ask, with: result)
+        }
+    }
+
+    /// Publishes the result unless the Ask was replaced or its task was
+    /// cancelled (`result` is nil after a cancel); a cancelled Ask that is
+    /// still scheduled runs again.
+    private func finishAsk(_ submission: MeetingAskSubmission, with result: Result<MeetingAnswerResult, MeetingAnswerError>?) {
+        askTask = nil
+        askEngine = nil
+        if let result, !Task.isCancelled, ask?.id == submission.id {
+            ask = nil
+            onAskFinished?(submission, result)
+        }
+        runNext()
+    }
+
+    private func startSummary() {
         guard task == nil else { return }
         for id in queue {
             guard case let .ready(engine) = availability(choice(id)),
                   !(held && engine.isOnDevice),
+                  engine != ask?.engine, engine != askEngine,
                   let writer = writer(for: id, engine: engine) else { continue }
             running = (id, engine)
+            ranOnDevice = ranOnDevice || engine.isOnDevice
             task = Task { [weak self] in
                 await self?.summarize(id, with: writer, engine: engine)
             }
@@ -103,7 +195,6 @@ final class MeetingModelWork {
         defer {
             running = nil
             task = nil
-            onModelIdle?()
             runNext()
         }
         guard let record = await store.record(id) else {

@@ -226,6 +226,6 @@ struct MeetingAnswerCheck {
     }
 
     private func cite(_ index: Int) -> MeetingAnswer.Cite {
-        MeetingAnswer.Cite(line: lines[index].id, seconds: lines[index].seconds)
+        MeetingAnswer.Cite(lines[index])
     }
 }

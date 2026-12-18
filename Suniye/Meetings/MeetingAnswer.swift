@@ -4,6 +4,8 @@ import SuniyeAnalytics
 /// One transcript line that an Ask reads.
 struct MeetingAskLine: Equatable, Sendable {
     let id: UUID
+    let track: MeetingTrack
+    let audioStart: Int
     /// The time that the page shows for the line.
     let seconds: Int
     /// Nil when the meeting had no call track.
@@ -24,13 +26,68 @@ struct MeetingAskInput: Sendable {
     let speakerLabels: MeetingSpeakerLabels?
 }
 
-struct MeetingAnswer: Equatable, Sendable {
-    struct Cite: Equatable, Sendable {
+extension MeetingAskInput {
+    /// The meeting as its page shows it: `segments` with the page's times and
+    /// speakers, and `notes` as Markdown.
+    init(segments: [MeetingSegment], record: MeetingRecord, notes: String) {
+        let timeline = MeetingTimeline(pauses: record.pauses)
+        let labels = record.speakerLabels
+        self.init(
+            lines: segments.map { segment in
+                MeetingAskLine(
+                    id: segment.id,
+                    track: segment.track,
+                    audioStart: segment.audioStart,
+                    seconds: Int(timeline.wallSeconds(forSample: segment.audioStart).rounded(.down)),
+                    speaker: labels?.label(segment.track),
+                    text: segment.text
+                )
+            },
+            notes: MarkdownPlainText.lines(of: notes, headings: true),
+            speakerLabels: labels
+        )
+    }
+}
+
+enum MeetingAskRequest: Codable, Equatable, Sendable {
+    case question(String)
+
+    /// The text that the answer shows above itself.
+    var title: String {
+        switch self {
+        case let .question(question): question
+        }
+    }
+}
+
+struct MeetingAnswer: Codable, Equatable, Sendable {
+    struct Cite: Codable, Equatable, Sendable {
         let line: UUID
+        /// The line's time as the page showed it.
         let seconds: Int
+        /// A line that "Transcribe Again" gave a new ID is the line with the
+        /// same track, start and text.
+        let track: MeetingTrack
+        let audioStart: Int
+        let textDigest: String
+
+        init(_ line: MeetingAskLine) {
+            self.line = line.id
+            seconds = line.seconds
+            track = line.track
+            audioStart = line.audioStart
+            textDigest = MeetingTextDigest.text(line.text)
+        }
+
+        /// The line in `segments`, also after a new transcript; nil when the
+        /// line is not there any more.
+        func segment(in segments: [MeetingSegment]) -> MeetingSegment? {
+            segments.first { $0.id == line }
+                ?? segments.first { $0.track == track && $0.audioStart == audioStart && MeetingTextDigest.text($0.text) == textDigest }
+        }
     }
 
-    struct Sentence: Equatable, Sendable {
+    struct Sentence: Codable, Equatable, Sendable {
         /// The model's words, without its time.
         let text: String
         /// Nil for a fact from the notes.

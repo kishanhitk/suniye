@@ -6,6 +6,8 @@ enum MeetingTextPart: Hashable, CaseIterable {
     case notes
     case summary
     case transcript
+    /// The last answer of an Ask, which the app writes, not the user.
+    case answer
 }
 
 /// The saves of the text that the user edits on a meeting page. A burst of

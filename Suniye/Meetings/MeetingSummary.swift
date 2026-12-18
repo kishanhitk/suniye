@@ -223,13 +223,33 @@ extension MeetingSummaryFailure {
     }
 }
 
-/// A button under a failed summary.
+/// A button under a failed summary or Ask.
 enum MeetingSummaryFailureAction: Equatable {
     case tryAgain
     case meetingSettings
-    case summarizeOnThisMac
+    /// Runs the same work on an on-device model.
+    case onThisMac
     /// Opens the usage page of ChatGPT settings.
     case manageUsage
+
+    /// The main one first. A failure that only a change in Settings can end
+    /// gets no Try Again. After a hosted run, an on-device model can do the
+    /// work once.
+    static func actions(for failure: MeetingSummaryFailure?, hosted: Bool, canRunOnThisMac: Bool) -> [MeetingSummaryFailureAction] {
+        var actions: [MeetingSummaryFailureAction]
+        switch failure {
+        case .keyRejected, .notSetUp, .signInEnded, .planNotAllowed:
+            actions = [.meetingSettings]
+        case .planLimit:
+            actions = [.manageUsage, .tryAgain]
+        case .timeout, .truncated, .empty, .notReady, .modelError, .network, .serviceError, nil:
+            actions = [.tryAgain]
+        }
+        if hosted, canRunOnThisMac {
+            actions.append(.onThisMac)
+        }
+        return actions
+    }
 }
 
 extension MeetingRecord {
@@ -238,23 +258,9 @@ extension MeetingRecord {
         summaryEngine?.isOnDevice == false
     }
 
-    /// The buttons under a failed summary, the main one first. A failure
-    /// that only a change in Settings can end gets no Try Again. After a
-    /// hosted run, an on-device model can write this one summary.
+    /// The buttons under a failed summary, the main one first.
     func summaryFailureActions(canSummarizeOnThisMac: Bool) -> [MeetingSummaryFailureAction] {
-        var actions: [MeetingSummaryFailureAction]
-        switch summaryFailure {
-        case .keyRejected, .notSetUp, .signInEnded, .planNotAllowed:
-            actions = [.meetingSettings]
-        case .planLimit:
-            actions = [.manageUsage, .tryAgain]
-        case .timeout, .truncated, .empty, .notReady, .modelError, .network, .serviceError, nil:
-            actions = [.tryAgain]
-        }
-        if summaryRanOnService, canSummarizeOnThisMac {
-            actions.append(.summarizeOnThisMac)
-        }
-        return actions
+        MeetingSummaryFailureAction.actions(for: summaryFailure, hosted: summaryRanOnService, canRunOnThisMac: canSummarizeOnThisMac)
     }
 }
 

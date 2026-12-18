@@ -477,7 +477,7 @@ final class AppState {
         guard localLLMModelManager.isHardwareSupported else {
             return .unsupportedHardware
         }
-        guard localLLMModelManager.isInstalled(localLLMModelManager.preferredModelID) else {
+        guard localGemmaInstallState.isInstalled else {
             return .modelNotInstalled
         }
         return localGemmaMagicFormatPostProcessor.availability
@@ -1988,6 +1988,7 @@ final class AppState {
             llmKeyStateVersion += 1
             applyLLMKey(nil)
             clearMagicFormatSetupTestResult()
+            meetings.stopUsingAPIEndpoint()
             AppLogger.shared.log(.info, "llm api key cleared")
         } catch {
             llmKeyOperationError = "Couldn't clear the API key."
@@ -4327,6 +4328,10 @@ final class AppState {
     private func llmSettingsDidChange(from old: LLMSettings) {
         let new = llmSettings
         clearMagicFormatSetupTestResult()
+        if new.endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !old.endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            meetings.stopUsingAPIEndpoint()
+        }
         if new.isEnabled != old.isEnabled {
             analytics.track(.featureToggled(feature: .magicFormat, enabled: new.isEnabled))
         }

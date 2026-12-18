@@ -22,6 +22,15 @@ private func holding(_ apps: MeetingCallApp...) -> [MicrophoneUser] {
 
 /// One sentence of 30 words: enough speech for a summary.
 private let longSentence = (1 ... 30).map { "word\($0)" }.joined(separator: " ") + "."
+/// The release line is at 0:45.
+private let releaseLines: [(MeetingTrack, String)] = [
+    (.you, "Morning everyone, thanks for joining the call today."),
+    (.them, "The design review moved to Monday afternoon this week."),
+    (.you, "We ship the Android release on Thursday."),
+    (.them, "Priya owns the pricing page copy for the launch."),
+    (.you, "Legal still has to approve the pricing copy first."),
+    (.them, "Let us meet again next week at the same time."),
+]
 
 @MainActor
 final class MeetingFlowTests: XCTestCase {
@@ -513,6 +522,325 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [.part(number: 1, count: 1), .part(number: 1, count: 1), .overview], "the stopped request runs again")
+    }
+
+    // MARK: - Ask
+
+    func testAnAskShowsACitedAnswerThatLeadsToItsLine() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let saved = try XCTUnwrap(coordinator.asks.answers[meeting.id])
+        let segments = await coordinator.transcript(of: meeting.id)
+        let sentence = try XCTUnwrap(saved.answer.sentences.first)
+        XCTAssertEqual(saved.answer.sentences.count, 1)
+        XCTAssertEqual(sentence.text, "We ship the Android release on Thursday.")
+        XCTAssertEqual(sentence.cite?.seconds, 45)
+        XCTAssertEqual(sentence.cite?.segment(in: segments)?.text, "We ship the Android release on Thursday.", "the time leads to its line")
+        XCTAssertEqual(saved.answer.plainText, "We ship the Android release on Thursday (00:45).")
+        XCTAssertNil(coordinator.asks.working)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.searchWords, .answer])
+        XCTAssertTrue(inputs.last?.contains("Question: When do we ship the Android release?") == true)
+        XCTAssertTrue(inputs.last?.contains("[00:45] You: We ship the Android release on Thursday.") == true)
+        await coordinator.textSaves.finish(meeting.id)
+        let stored = await store.answer(of: meeting.id)
+        XCTAssertEqual(stored, saved, "the page shows the answer again when it opens")
+        XCTAssertEqual(event("meeting_asked")?["outcome"], .label("answered"))
+        XCTAssertEqual(event("meeting_asked")?["provider"], .label("local_model"))
+    }
+
+    func testAnAskThatTheModelRefusesSaysTheMeetingDoesNotSay() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["The transcript does not say who owns the Android release."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("Who owns the Android release?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [], "the page shows \"This meeting does not say.\"")
+        XCTAssertEqual(event("meeting_asked")?["outcome"], .label("not_said"))
+    }
+
+    func testAnAskGoesBeforeTheSummaryOnItsModelAndADictationHoldsBoth() async throws {
+        let summarizing = try await transcribedMeeting(status: .summarizing)
+        let asked = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        _ = await waitUntil { await self.summaryModel.waiting }
+
+        try await ask("When do we ship the Android release?", about: asked.id, in: coordinator)
+        _ = await waitUntil { await self.summaryModel.kinds.count == 2 }
+        coordinator.dictationChanged(active: true)
+        let held = await waitUntil { await !self.summaryModel.waiting }
+        await summaryModel.open()
+        try await Task.sleep(for: .milliseconds(50))
+        let kindsWhileHeld = await summaryModel.kinds
+        coordinator.dictationChanged(active: false)
+        let answered = await waitUntil { coordinator.asks.answers[asked.id] != nil }
+        let summarized = await waitUntil { coordinator.record(summarizing.id)?.status == .done }
+
+        XCTAssertTrue(held)
+        XCTAssertTrue(answered)
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(kindsWhileHeld, [.part(number: 1, count: 1), .searchWords], "nothing runs on the Mac during the dictation")
+        let kinds = await summaryModel.kinds
+        let mostAtOnce = await summaryModel.mostAtOnce
+        XCTAssertEqual(
+            kinds,
+            [.part(number: 1, count: 1), .searchWords, .searchWords, .answer, .part(number: 1, count: 1), .overview],
+            "the Ask starts again from its first request, then the summary goes on"
+        )
+        XCTAssertEqual(mostAtOnce, 1, "the Ask and the summary never use the model at one time")
+        XCTAssertEqual(host.idleCount, 1, "Magic Format warms its prompt once, at the end")
+    }
+
+    func testACancelledAskDuringADictationNeverShows() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        _ = await waitUntil { await self.summaryModel.waiting }
+        coordinator.dictationChanged(active: true)
+        _ = await waitUntil { await !self.summaryModel.waiting }
+        coordinator.asks.cancel()
+        await summaryModel.open()
+        coordinator.dictationChanged(active: false)
+        try await Task.sleep(for: .milliseconds(100))
+
+        let kinds = await summaryModel.kinds
+        let stored = await store.answer(of: meeting.id)
+        XCTAssertEqual(kinds, [.searchWords], "the question never runs again")
+        XCTAssertNil(coordinator.asks.working)
+        XCTAssertNil(coordinator.asks.answers[meeting.id])
+        XCTAssertNil(stored)
+        XCTAssertEqual(host.idleCount, 1, "the Ask used the model, so Magic Format warms its prompt once")
+    }
+
+    func testASecondQuestionReplacesTheFirst() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["Priya owns the pricing page copy [01:00]."])
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        _ = await waitUntil { await self.summaryModel.waiting }
+        try await ask("Who owns the pricing page copy?", about: meeting.id, in: coordinator)
+        await summaryModel.open()
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.request, .question("Who owns the pricing page copy?"))
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.searchWords, .searchWords, .answer], "the first question never gets its answer")
+        XCTAssertTrue(inputs.last?.contains("Question: Who owns the pricing page copy?") == true)
+        await coordinator.textSaves.finish(meeting.id)
+        let stored = await store.answer(of: meeting.id)
+        XCTAssertEqual(stored?.request, .question("Who owns the pricing page copy?"))
+    }
+
+    func testDeletingAMeetingDuringItsAskSavesNoAnswerAndTheSummaryRunsNext() async throws {
+        let asked = try await transcribedMeeting()
+        let summarizing = try await transcribedMeeting()
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("When do we ship the Android release?", about: asked.id, in: coordinator)
+        _ = await waitUntil { await self.summaryModel.waiting }
+        await coordinator.regenerate(summarizing.id)
+        try await coordinator.delete(asked.id)
+        await summaryModel.open()
+        let summarized = await waitUntil { coordinator.record(summarizing.id)?.status == .done }
+
+        XCTAssertTrue(summarized)
+        XCTAssertNil(coordinator.asks.working)
+        XCTAssertNil(coordinator.asks.answers[asked.id])
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.searchWords, .part(number: 1, count: 1), .overview])
+    }
+
+    func testAHostedAskRunsDuringADictation() async throws {
+        let meeting = try await transcribedMeeting()
+        await hostedSummaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+
+        coordinator.dictationChanged(active: true)
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered, "a hosted model uses nothing that the dictation needs")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.engine, .apiEndpoint)
+        let onDevice = await summaryModel.kinds
+        XCTAssertEqual(onDevice, [])
+        XCTAssertEqual(host.idleCount, 0, "no on-device work ran")
+        coordinator.dictationChanged(active: false)
+    }
+
+    func testATranscriptEditAfterAnAnswerShowsTheNoticeAndAskAgainClearsIt() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: [
+            "We ship the Android release on Thursday [00:45].",
+            "We ship the Android release on Friday [00:45].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        _ = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        let segments = await coordinator.transcript(of: meeting.id)
+        let line = try XCTUnwrap(segments.first { $0.text.contains("Android") })
+
+        await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        let edited = await coordinator.transcript(of: meeting.id)
+        let changes = try XCTUnwrap(coordinator.asks.answers[meeting.id]).changes(notes: "", segments: edited, speakerLabels: meeting.speakerLabels)
+        coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: edited, notes: "")
+        let again = await waitUntil { coordinator.asks.answers[meeting.id]?.answer.sentences.first?.text.contains("Friday") == true }
+
+        XCTAssertEqual(changes.answerMessage, "The transcript changed after this answer.")
+        XCTAssertTrue(again)
+        let after = try XCTUnwrap(coordinator.asks.answers[meeting.id]).changes(notes: "", segments: edited, speakerLabels: meeting.speakerLabels)
+        XCTAssertNil(after.answerMessage)
+    }
+
+    func testATranscriptChangeDuringAnAskStopsIt() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let segments = await coordinator.transcript(of: meeting.id)
+        let android = try XCTUnwrap(segments.first { $0.text.contains("Android") })
+        let other = try XCTUnwrap(segments.first { $0.id != android.id })
+        let typed = segments.map { $0.id == android.id ? $0.withText("We ship the Android release on Friday.") : $0 }
+
+        coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: typed, notes: "")
+        await coordinator.editTranscript(meeting.id, texts: [android.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        let afterOwnEdit = coordinator.asks.working?.meetingID
+        await coordinator.editTranscript(meeting.id, texts: [other.id: "Let us start."], deleteEmpty: true)
+        let afterOtherEdit = coordinator.asks.working
+        await summaryModel.open()
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(afterOwnEdit, meeting.id, "the save of an edit that the Ask read changes nothing")
+        XCTAssertNil(afterOtherEdit, "an edit that the Ask did not read stops it")
+        XCTAssertNil(coordinator.asks.answers[meeting.id])
+        XCTAssertNil(coordinator.asks.failures[meeting.id])
+    }
+
+    func testAModelThatDoesNotStartShowsItsFailureAndTryAgainAsksAgain() async throws {
+        let meeting = try await transcribedMeeting()
+        let other = try await transcribedMeeting()
+        await summaryModel.fail(with: .notReady)
+        await summaryModel.answerQuestions(with: [
+            "We ship the Android release on Thursday [00:45].",
+            "We ship the Android release on Thursday [00:45].",
+        ])
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        let working = coordinator.asks.working?.meetingID == meeting.id
+        await summaryModel.open()
+        let failed = await waitUntil { coordinator.asks.failures[meeting.id] != nil }
+        let error = try XCTUnwrap(coordinator.asks.failures[meeting.id]?.error)
+        await summaryModel.succeed()
+        try await ask("When do we ship the Android release?", about: other.id, in: coordinator)
+        _ = await waitUntil { coordinator.asks.answers[other.id] != nil }
+        let keptFailure = coordinator.asks.failures[meeting.id] != nil
+        await coordinator.asks.tryAgain(meeting.id)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(working, "the page shows \"Reading the transcript…\" while the model starts")
+        XCTAssertTrue(failed)
+        XCTAssertTrue(keptFailure, "an Ask about another meeting leaves the failure and its Try Again")
+        XCTAssertEqual(error.cause(hosted: false), "The model is not ready.")
+        XCTAssertEqual(error.actions(hosted: false, canRunOnThisMac: true), [.tryAgain])
+        XCTAssertTrue(answered)
+        XCTAssertEqual(event("meeting_asked")?["outcome"], .label("answered"))
+        XCTAssertTrue(analytics.trackedEvents.contains { $0.name == "meeting_asked" && $0.props["reason"] == .label("not_ready") })
+    }
+
+    func testFailedSearchWordsStillFindTheLineByTheQuestionsWords() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.failSearchWords(with: .timeout)
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.first?.cite?.seconds, 45)
+    }
+
+    func testAddToNotesAppendsTheAnswerAndItStaysUpToDate() async throws {
+        let meeting = try await transcribedMeeting()
+        try await store.saveNotes("Agenda", for: meeting.id)
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        _ = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        try await coordinator.asks.addToNotes(meeting.id)
+        let notes = await coordinator.notes(of: meeting.id)
+        let segments = await coordinator.transcript(of: meeting.id)
+        let added = try XCTUnwrap(coordinator.asks.answers[meeting.id])
+        let typed = added.changes(notes: (notes ?? "") + "\n\nCall Priya.", segments: segments, speakerLabels: meeting.speakerLabels)
+
+        XCTAssertEqual(notes, "Agenda\n\nWhen do we ship the Android release?\n\nWe ship the Android release on Thursday (00:45).")
+        XCTAssertNil(added.changes(notes: notes ?? "", segments: segments, speakerLabels: meeting.speakerLabels).answerMessage, "the answer's own text is no change")
+        XCTAssertEqual(typed.answerMessage, "Your notes changed after this answer.")
+    }
+
+    func testAClosedAnswerDoesNotComeBackWhenThePageOpensAgain() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        _ = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        coordinator.asks.close(meeting.id)
+        await coordinator.asks.load(meeting.id)
+        await coordinator.textSaves.finish(meeting.id)
+
+        XCTAssertNil(coordinator.asks.answers[meeting.id])
+        let stored = await store.answer(of: meeting.id)
+        XCTAssertNil(stored)
+    }
+
+    func testAnAskOnAMacThatCannotRunAModelSaysSo() async throws {
+        let meeting = try await transcribedMeeting()
+        summaryAvailability = .unavailable
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let asked = try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+
+        XCTAssertFalse(asked, "the page says why no model answers")
+        XCTAssertNil(coordinator.asks.working)
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [])
     }
 
     func testAskOffersACallAndRecordStartsAMeetingForIt() async throws {
@@ -1283,6 +1611,26 @@ final class MeetingFlowTests: XCTestCase {
         return meeting
     }
 
+    /// A meeting with a final transcript: these lines, one every 15 s from
+    /// 0:15, and no audio.
+    private func transcribedMeeting(status: MeetingStatus = .done, _ lines: [(MeetingTrack, String)] = releaseLines) async throws -> MeetingRecord {
+        var meeting = MeetingRecord(title: "Release sync", startedAt: clock.addingTimeInterval(-3_600), tracks: [.you, .them], status: status, templateID: "general")
+        meeting.endedAt = clock.addingTimeInterval(-1_800)
+        try await store.create(meeting)
+        for (index, line) in lines.enumerated() {
+            let start = (index + 1) * 15 * MeetingAudioFormat.sampleRate
+            try await store.appendSegment(MeetingSegment(id: UUID(), track: line.0, audioStart: start, audioEnd: start + 5 * MeetingAudioFormat.sampleRate, text: line.1), to: meeting.id)
+        }
+        return meeting
+    }
+
+    /// Asks as the meeting page asks: from its transcript and its notes.
+    @discardableResult
+    private func ask(_ question: String, about id: UUID, in coordinator: MeetingCoordinator) async throws -> Bool {
+        let record = try XCTUnwrap(coordinator.record(id))
+        return coordinator.asks.ask(.question(question), about: record, segments: await coordinator.transcript(of: id), notes: await coordinator.notes(of: id) ?? "")
+    }
+
     /// An event of the Work calendar that starts `seconds` from now, with the
     /// user and `people` invited.
     private func calendarEvent(
@@ -1475,9 +1823,16 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private(set) var kinds: [MeetingSummaryRequest.Kind] = []
     private(set) var inputs: [String] = []
     private(set) var waiting = false
+    /// The most requests that ran at one time.
+    private(set) var mostAtOnce = 0
+    private var atOnce = 0
     private var isOpen = true
     private var failure: MeetingSummaryFailure?
+    private var searchWordsFailure: MeetingSummaryFailure?
     private var summaryAnswer = "Release plan\n## Overview\nShip on Friday."
+    private var searchWords = "ship, Android, release, Thursday"
+    /// One for each answer request, in order.
+    private var answers: [String] = []
 
     init(writesWholeSummary: Bool = false) {
         self.writesWholeSummary = writesWholeSummary
@@ -1489,6 +1844,18 @@ private actor GatedSummaryModel: MeetingSummaryModel {
 
     func answerSummary(with answer: String) {
         summaryAnswer = answer
+    }
+
+    func answerQuestions(with answers: [String]) {
+        self.answers = answers
+    }
+
+    func failSearchWords(with failure: MeetingSummaryFailure) {
+        searchWordsFailure = failure
+    }
+
+    func succeed() {
+        failure = nil
     }
 
     func close() {
@@ -1511,12 +1878,20 @@ private actor GatedSummaryModel: MeetingSummaryModel {
         kinds.append(request.kind)
         inputs.append(request.input)
         waiting = true
-        defer { waiting = false }
+        atOnce += 1
+        mostAtOnce = max(mostAtOnce, atOnce)
+        defer {
+            waiting = false
+            atOnce -= 1
+        }
         while !isOpen {
             try await Task.sleep(for: .milliseconds(5))
         }
         if let failure {
             throw MeetingSummaryError.failed(failure)
+        }
+        if request.kind == .searchWords, let searchWordsFailure {
+            throw MeetingSummaryError.failed(searchWordsFailure)
         }
         switch request.kind {
         case .userNotes:
@@ -1528,8 +1903,10 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             return "Title: Release plan\nThe team agreed to ship on Friday."
         case .summary, .join:
             return summaryAnswer
-        case .answer, .searchWords:
-            return ""
+        case .searchWords:
+            return searchWords
+        case .answer:
+            return answers.isEmpty ? "" : answers.removeFirst()
         }
     }
 }

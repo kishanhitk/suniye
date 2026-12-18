@@ -365,6 +365,7 @@ final class MeetingCoordinator {
     @ObservationIgnored var onCallCardChange: ((MeetingCallCard?) -> Void)?
     @ObservationIgnored var onNotice: ((MeetingNotice) -> Void)?
     @ObservationIgnored let modelWork: MeetingModelWork
+    let asks: MeetingAsks
     @ObservationIgnored let store: MeetingStore
     /// The text that the meeting page saves; a quit waits for it.
     @ObservationIgnored let textSaves = MeetingTextSaves()
@@ -450,6 +451,15 @@ final class MeetingCoordinator {
             makeModel: makeSummaryModel,
             analytics: analytics
         )
+        asks = MeetingAsks(
+            modelWork: modelWork,
+            store: store,
+            notesDrafts: notesDrafts,
+            textSaves: textSaves,
+            analytics: analytics,
+            now: environment.now,
+            availability: summaryAvailability
+        )
         modelWork.onFinished = { [weak self] record in
             self?.apply(record)
             if record.status == .done {
@@ -458,6 +468,8 @@ final class MeetingCoordinator {
         }
         modelWork.onModelIdle = { [weak self] in self?.host?.meetingSummaryModelIsIdle() }
         modelWork.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
+        asks.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
+        asks.onAskedAgain = { [weak self] in await self?.host?.meetingSummaryAskedAgain() }
         detector.onEvent = { [weak self] in self?.handle($0) }
         // The cached list text goes after each write, so no read that ran
         // during it keeps the old notes. Notes make a meeting worth keeping,
@@ -613,13 +625,20 @@ final class MeetingCoordinator {
         }
     }
 
-    /// Before a ChatGPT disconnect: the setting goes back to Automatic, and
-    /// a summary that ChatGPT writes now stops and runs again on the Mac.
+    /// Before a ChatGPT disconnect: the setting goes back to Automatic, a
+    /// summary that ChatGPT writes now stops and runs again on the Mac, and
+    /// an Ask on ChatGPT fails.
     func stopUsingChatGPT() {
         if settings.summaryModel == .chatGPT {
             updateSettings { $0.summaryModel = .automatic }
         }
-        modelWork.cancelRunning(engine: .chatgpt)
+        modelWork.stopUsing(.chatgpt, failure: .signInEnded)
+    }
+
+    /// After the API key or the URL of the endpoint is cleared: work on the
+    /// endpoint stops, and an Ask on it fails.
+    func stopUsingAPIEndpoint() {
+        modelWork.stopUsing(.apiEndpoint, failure: .notSetUp)
     }
 
     /// The summary model for one meeting: the setting, or an on-device model
@@ -1168,6 +1187,7 @@ final class MeetingCoordinator {
         session.finish(.abandon)
         meetings.removeAll { $0.id == session.id }
         audioOnMac.remove(session.id)
+        asks.forget(session.id)
         do {
             try await store.delete(session.id)
         } catch {
@@ -1443,6 +1463,7 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting transcript edit not saved id=\(id.uuidString) error=\(error.localizedDescription)")
             return
         }
+        asks.transcriptChanged(id, segments: segments)
         if record(id)?.transcriptEditedAt == nil {
             let now = environment.now()
             await update(id) { $0.transcriptEditedAt = now }
@@ -1558,6 +1579,7 @@ final class MeetingCoordinator {
         guard live?.id != id, transcriptPasses[id] == nil else { return }
         playback.close(id)
         modelWork.remove(id)
+        asks.forget(id)
         try await store.delete(id)
         meetings.removeAll { $0.id == id }
         audioOnMac.remove(id)
@@ -1814,6 +1836,7 @@ final class MeetingCoordinator {
             let transcript = try await runPass(id, model: chosenModel, file: .draft)
             guard !transcript.isEmpty else { throw TranscribeAgainError.noLines }
             try await store.keepDraft(of: id)
+            asks.transcriptChanged(id, segments: transcript)
             await update(id) { $0.transcriptEditedAt = nil }
             dropListText(id)
             onNotice?(.transcribedAgain(id))

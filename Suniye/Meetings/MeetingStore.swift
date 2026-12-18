@@ -217,6 +217,25 @@ actor MeetingStore {
         try encoder.encode(source).write(to: summarySourceURL(id), options: .atomic)
     }
 
+    /// The last answer of the meeting; nil when it has none.
+    func answer(of id: UUID) -> MeetingSavedAnswer? {
+        guard let data = try? Data(contentsOf: answerURL(id)) else { return nil }
+        return try? decoder.decode(MeetingSavedAnswer.self, from: data)
+    }
+
+    func saveAnswer(_ answer: MeetingSavedAnswer, for id: UUID) throws {
+        guard fileManager.fileExists(atPath: folder(for: id).path) else {
+            throw StoreError.unknownMeeting(id)
+        }
+        try encoder.encode(answer).write(to: answerURL(id), options: .atomic)
+    }
+
+    func deleteAnswer(of id: UUID) throws {
+        let url = answerURL(id)
+        guard fileManager.fileExists(atPath: url.path) else { return }
+        try fileManager.removeItem(at: url)
+    }
+
     func diskUsage() -> Int64 {
         guard let files = fileManager.enumerator(at: rootDirectory, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
         var total: Int64 = 0
@@ -347,5 +366,9 @@ actor MeetingStore {
 
     private func summarySourceURL(_ id: UUID) -> URL {
         folder(for: id).appendingPathComponent("summary-source.json")
+    }
+
+    private func answerURL(_ id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("answer.json")
     }
 }

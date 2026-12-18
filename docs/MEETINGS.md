@@ -6,11 +6,12 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 
 - No audio leaves the Mac.
 - No transcript, notes or summary leaves the Mac while **Summary model** is Automatic and **Command line access** is off, the defaults.
+- A hosted summary model (ChatGPT or an API endpoint) gets your meeting transcripts, notes, summaries, titles and dates, your questions and your recipes, to write summaries and to answer your questions, also during a recording. Its sheet says this before you agree. Users who agreed to the earlier text are not asked again.
 - With **Command line access** on, a coding agent or a script that runs the `suniye` command can read meeting text, and an agent sends what it reads to its own service. See [CLI.md](CLI.md).
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
-- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link).
+- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
-- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), and the first play of its audio in a visit. The [privacy page](https://suniye.app/privacy) lists them.
+- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, and for each Ask the kind of model, the kind of request, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
 
 ## Tracks
 
@@ -230,7 +231,7 @@ While the audio is on the Mac, **Transcribe Again…** in the meeting's ··· m
 | ChatGPT | Your ChatGPT plan, default GPT-6.1 Sol | OpenAI |
 | API endpoint | The Magic Format endpoint and key, with a model ID for summaries | That service |
 
-- A hosted model (ChatGPT, API endpoint) gets the transcript text and your notes. It never gets audio.
+- A hosted model (ChatGPT, API endpoint) gets the transcript text and your notes, and your questions about the meeting. It never gets audio.
 - Suniye uses a hosted model only after you choose it and agree in its sheet. Automatic never uses one.
 - A hosted model writes the summary from the whole transcript in one request, for a meeting up to about 4 hours of talk. A longer one goes to notes on parts first.
 - A dictation does not stop a hosted summary.
@@ -283,6 +284,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The heading of the notes is a summary line in no run.
 - Seconds are the range over 2 or 3 runs on a loaded Mac; the ranges of the two versions overlap.
 - Hosted models are not measured: they need a user account.
+- An Ask on Apple Intelligence fails with "This meeting is too long to ask about." when the notes pass about 5,000 words. This is computed, not measured: the request may use 0.9 × (8,192 − 300) = 7,102 tokens; the rules and the question use about 250; English is about 1.3 tokens a word.
 
 ### Templates
 
