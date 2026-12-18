@@ -1367,6 +1367,8 @@ final class AppState {
         await meetings.start()
         await refreshPermissions()
         sendVocabularyToSpeechEngine()
+        // The engine builds its term graph when the model load ends.
+        await vocabularyUpdate?.value
 
         var bootstrapCandidates = orderedInstalledASRModelIDs()
         // A chosen system-managed model (Apple Speech) has no files, so the
