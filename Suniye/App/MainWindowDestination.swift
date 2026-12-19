@@ -19,7 +19,10 @@ enum MainWindowDestination: Equatable {
         case .settings, .settingsSearch:
             return .settings
         case let .row(row):
-            return row.place == .magicFormat ? .style : .settings
+            if case let .section(section) = row.place {
+                return section
+            }
+            return .settings
         }
     }
 
@@ -61,7 +64,7 @@ enum MainWindowDestination: Equatable {
             return .section(.dashboard)
         }
 
-        if arguments.contains("--open-vocabulary") || arguments.contains("--open-llm") {
+        if arguments.contains("--open-llm") {
             return .section(.style)
         }
 

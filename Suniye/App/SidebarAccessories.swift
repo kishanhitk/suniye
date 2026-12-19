@@ -18,7 +18,7 @@ extension MainWindowSection {
         case .settings:
             let panes = SettingsPane.listed(permissionsMissing: !appState.hasMicPermission || !appState.hasAccessibilityPermission)
             return panes.contains { $0.sidebarAccessory(appState) == .attention } ? .attention : nil
-        case .dashboard:
+        case .dashboard, .vocabulary:
             return nil
         }
     }

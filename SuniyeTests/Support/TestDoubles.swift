@@ -82,7 +82,11 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
     private(set) var decodes: [TranscriptionPurpose] = []
     /// The seconds of audio of each decode, oldest first.
     private(set) var decodedSeconds: [Double] = []
+    /// The sample rate of each decode, oldest first.
+    private(set) var decodedSampleRates: [Int] = []
     private(set) var keepWarmCount = 0
+    /// The last term list that the app sent.
+    private(set) var vocabulary: [String] = []
     /// When set, each `.final` decode waits until the gate opens.
     var finalDecodeGate: AsyncGate?
 
@@ -100,6 +104,7 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
     ) async throws -> String {
         decodes.append(purpose)
         decodedSeconds.append(Double(samples.count) / Double(sampleRate))
+        decodedSampleRates.append(sampleRate)
         if purpose == .final, let finalDecodeGate {
             await finalDecodeGate.wait()
         }
@@ -113,6 +118,10 @@ final class StubTranscriptionService: TranscriptionServiceProtocol {
 
     func keepWarm() async {
         keepWarmCount += 1
+    }
+
+    func setVocabulary(_ terms: [String]) async {
+        vocabulary = terms
     }
 }
 
@@ -137,6 +146,7 @@ final class StubAudioCaptureService: AudioCaptureServiceProtocol {
         effectiveEchoCancellation: false,
         backend: .inputOnlyHAL,
         fallbackReason: nil,
+        rung: 0,
         standIn: nil
     )
 

@@ -6,6 +6,7 @@ enum MainWindowSection: String, CaseIterable, Hashable, Codable {
     /// working.
     case dashboard
     case meetings
+    case vocabulary
     case style
     /// Opens the Settings panes in place of the section list.
     case settings
@@ -16,6 +17,8 @@ enum MainWindowSection: String, CaseIterable, Hashable, Codable {
             return "Transcripts"
         case .meetings:
             return "Meetings"
+        case .vocabulary:
+            return "Vocabulary"
         case .style:
             return "Magic Format"
         case .settings:
@@ -29,6 +32,8 @@ enum MainWindowSection: String, CaseIterable, Hashable, Codable {
             return "text.alignleft"
         case .meetings:
             return "person.2"
+        case .vocabulary:
+            return "character.book.closed"
         case .style:
             return "sparkles"
         case .settings:

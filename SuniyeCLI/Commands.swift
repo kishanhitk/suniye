@@ -89,7 +89,7 @@ struct Version: ParsableCommand {
 struct Open: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Open a page of Suniye.",
-        discussion: "Pages: dashboard, meetings, style, settings, and settings/<pane> such as settings/general."
+        discussion: "Pages: dashboard, meetings, vocabulary, style, settings, and settings/<pane> such as settings/general."
     )
 
     @OptionGroup var options: GlobalOptions

@@ -1047,6 +1047,7 @@ final class AppState {
     private var activeRecordingSource: RecordingSource? { activeDictationSession?.source }
     private var overlayErrorResetTask: Task<Void, Never>?
     @ObservationIgnored private var keepWarmTask: Task<Void, Never>?
+    @ObservationIgnored private var vocabularyUpdate: Task<Void, Never>?
     /// How often the speech engine gets a `keepWarm` call while a dictation records.
     private static let keepWarmInterval: Duration = .milliseconds(200)
     private var isShowingInsertionRecoveryWarning = false
@@ -1365,6 +1366,9 @@ final class AppState {
         }
         await meetings.start()
         await refreshPermissions()
+        sendVocabularyToSpeechEngine()
+        // The engine builds its term graph when the model load ends.
+        await vocabularyUpdate?.value
 
         var bootstrapCandidates = orderedInstalledASRModelIDs()
         // A chosen system-managed model (Apple Speech) has no files, so the
@@ -3934,11 +3938,11 @@ final class AppState {
     private static func audioBackendUsedEvent(for route: AudioRouteSnapshot) -> AnalyticsEvent {
         .audioBackendUsed(
             backend: SafeLabel(route.backend.rawValue),
-            // Only `.backendStartFailed` (→ standardEngine) is a real ladder
-            // descent; `.bluetoothRoute` is an echo-cancellation degrade that
-            // stays on the primary rung, so it must NOT count as a fallback.
+            // Only `.backendStartFailed` is a real ladder descent;
+            // `.bluetoothRoute` is an echo-cancellation degrade that stays on
+            // the primary rung, so it must NOT count as a fallback.
             fallbackOccurred: route.fallbackReason == .backendStartFailed,
-            rung: route.backend == .standardEngine ? 1 : 0,
+            rung: route.rung,
             inputStandIn: route.standIn.map(AnalyticsMapping.inputStandIn)
         )
     }
@@ -4337,6 +4341,20 @@ final class AppState {
         }
         for engine in MagicFormatEngine.allCases where new[keyPath: engine.promptKeyPath] != old[keyPath: engine.promptKeyPath] {
             magicFormatPromptFileStore.saveProviderPrompt(engine, content: new[keyPath: engine.promptKeyPath])
+        }
+        if new.transcriptionTerms != old.transcriptionTerms {
+            sendVocabularyToSpeechEngine()
+        }
+    }
+
+    /// Sends the current terms to the speech engine after the lists sent before.
+    private func sendVocabularyToSpeechEngine() {
+        let previous = vocabularyUpdate
+        let terms = llmSettings.transcriptionTerms
+        let transcriptionService = transcriptionService
+        vocabularyUpdate = Task {
+            await previous?.value
+            await transcriptionService.setVocabulary(terms)
         }
     }
 
@@ -5039,6 +5057,7 @@ extension AppState: MeetingHost {
                     throw MeetingTranscriptModelError.notDownloaded(ASRModelCatalog.entry(for: model).displayName)
                 }
                 let engine = RoutingTranscriptionService()
+                await engine.setVocabulary(llmSettingsStore.load().transcriptionTerms)
                 try await engine.loadModel(config: modelManager.makeRecognizerConfig(for: model))
                 return engine
             },

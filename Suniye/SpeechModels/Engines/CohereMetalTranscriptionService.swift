@@ -28,6 +28,9 @@ actor CohereMetalTranscriptionService: TranscriptionServiceProtocol {
     }
 
     private var model: LoadedModel?
+    private var terms: [String] = []
+    /// The graph of `terms` for the loaded model; nil when either is missing.
+    private var termGraph: CohereTermGraph?
     /// GPU jobs queued or running: decodes and keep-warm passes.
     private var gpuJobs = 0
     /// When the last GPU job ended.
@@ -58,6 +61,7 @@ actor CohereMetalTranscriptionService: TranscriptionServiceProtocol {
         try await runOnGPU { _ in try gpu.warmUp() }
 
         model = LoadedModel(gpu: gpu, speechDetector: speechDetector)
+        termGraph = CohereTranscribe.termGraph(terms, vocabulary: gpu.vocabulary)
         AppLogger.shared.log(
             .info,
             String(
@@ -80,6 +84,7 @@ actor CohereMetalTranscriptionService: TranscriptionServiceProtocol {
             throw CohereTranscribe.ServiceError.notLoaded
         }
         let gpu = model.gpu
+        let termGraph = termGraph
         return try await CohereTranscribe.transcribe(
             samples,
             sampleRate: sampleRate,
@@ -88,7 +93,7 @@ actor CohereMetalTranscriptionService: TranscriptionServiceProtocol {
             speechDetector: model.speechDetector,
             onProgress: onProgress
         ) { chunk in
-            let decoded = try await runOnGPU { isCancelled in try gpu.decode(chunk, isCancelled: isCancelled) }
+            let decoded = try await runOnGPU { isCancelled in try gpu.decode(chunk, termGraph: termGraph, isCancelled: isCancelled) }
             Self.logFailedSearches(decoded, sampleCount: chunk.count)
             return (decoded.text, decoded.tokens)
         }
@@ -96,7 +101,13 @@ actor CohereMetalTranscriptionService: TranscriptionServiceProtocol {
 
     func unloadModel() async {
         model = nil
+        termGraph = nil
         lastGPUJobEnd = nil
+    }
+
+    func setVocabulary(_ terms: [String]) async {
+        self.terms = terms
+        termGraph = model.flatMap { CohereTranscribe.termGraph(terms, vocabulary: $0.gpu.vocabulary) }
     }
 
     /// The GPU lowers its clocks within about 2 s of idle, and a decode after
@@ -181,11 +192,19 @@ actor CohereMetalTranscriptionService: TranscriptionServiceProtocol {
 /// `CohereMetalTranscriptionService.gpuQueue` calls into this class.
 private final class GPUModel: @unchecked Sendable {
     let language: String
+    let vocabulary: CohereVocabulary
     private let engine: CohereMetal.Engine
+
+    /// `vocab.json` of the export: `pieces[id]` is the piece of token `id`.
+    private struct VocabularyFile: Decodable {
+        let pieces: [String]
+    }
 
     init(folder: URL, language: String) throws {
         // `int4: []`: the export stores 8-bit weights, and no tensor is cut to 4 bits.
         engine = try CohereMetal.Engine(folder: folder, int4: [])
+        let file = try JSONDecoder().decode(VocabularyFile.self, from: Data(contentsOf: folder.appendingPathComponent("vocab.json")))
+        vocabulary = try CohereVocabulary(pieces: file.pieces)
         self.language = language
     }
 
@@ -198,10 +217,31 @@ private final class GPUModel: @unchecked Sendable {
         try engine.keepWarm()
     }
 
-    func decode(_ samples: [Float], isCancelled: () -> Bool) throws -> CohereLoopRule.Decoded {
-        try CohereLoopRule.decode(samples, language: language) { samples, width in
-            try search(samples, width: width, isCancelled: isCancelled)
+    /// With a term graph, the first greedy search has the vocabulary bias, and
+    /// the searches after a failed one run without it.
+    func decode(_ samples: [Float], termGraph: CohereTermGraph?, isCancelled: @escaping () -> Bool) throws -> CohereLoopRule.Decoded {
+        let search = { (samples: [Float], width: Int) in
+            try self.search(samples, width: width, isCancelled: isCancelled)
         }
+        let greedy = termGraph.map { graph in
+            { (samples: [Float]) in try self.biasedGreedySearch(samples, graph: graph, isCancelled: isCancelled) }
+        } ?? { try search($0, 1) }
+        return try CohereLoopRule.decode(samples, language: language, greedy: greedy, search: search)
+    }
+
+    /// Greedy decoding with `CohereBiasedGreedySearch`: the search chooses
+    /// each token on the CPU, and the GPU runs one decoder step for it.
+    private func biasedGreedySearch(_ samples: [Float], graph: CohereTermGraph, isCancelled: @escaping () -> Bool) throws -> CohereLoopRule.Pass {
+        let endOfTextID = vocabulary.endOfTextID
+        let result = try engine.transcribeStepped(samples, mode: .clean, language: language, isCancelled: isCancelled) { stepper in
+            let tokenLimit = min(stepper.tokenLimit, CohereLoopRule.tokenLimit(sampleCount: stepper.sampleCount))
+            let found = try CohereBiasedGreedySearch(graph: graph, endOfTextID: endOfTextID, tokenLimit: tokenLimit)
+                .run(prompt: (logits: stepper.promptLogits, cache: 0)) { token, position in
+                    (logits: try stepper.logits(after: Int(token), at: position), cache: position + 1)
+                }
+            return (tokens: found.tokens.map(Int.init), reachedEnd: found.reachedEnd)
+        }
+        return CohereLoopRule.Pass(text: result.text, tokens: result.tokens, reachedEnd: result.reachedEnd)
     }
 
     /// Width 1 is greedy decoding. Wider searches always run their beams, score

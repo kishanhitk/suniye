@@ -124,6 +124,8 @@ struct MainWindowView: View {
                 TranscriptsPage(appState: appState) { open($0) }
             case .meetings:
                 MeetingsSection(meetings: appState.meetings, appState: appState)
+            case .vocabulary:
+                VocabularyPage(appState: appState)
             case .style:
                 StylePage(appState: appState)
             case .settings:

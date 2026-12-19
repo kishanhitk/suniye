@@ -25,6 +25,9 @@ final class FlowApp {
     let root: URL
     let defaults: UserDefaults
     let microphone = StubAudioCaptureService()
+    /// When set, the app records through the real capture service on this
+    /// hardware, and `microphone` is not used.
+    let microphoneHardware: FakeMicrophoneHardware?
     let hotkeys = StubHotkeyService()
     let focusedApp = FocusedApp()
     let apiKeyItem = MemorySecretItem()
@@ -56,7 +59,8 @@ final class FlowApp {
         general: GeneralSettings = GeneralSettings(onboardingProgress: .finished),
         chosenModelInstalled: Bool = true,
         llm: LLMSettings = LLMSettings(),
-        modelCatalog: [ASRModelCatalogEntry] = ASRModelCatalog.entries
+        modelCatalog: [ASRModelCatalogEntry] = ASRModelCatalog.entries,
+        microphoneHardware: FakeMicrophoneHardware? = nil
     ) throws {
         let suiteName = "suniye-flow-\(UUID().uuidString)"
         root = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName, isDirectory: true)
@@ -64,6 +68,7 @@ final class FlowApp {
         appSupport = root.appendingPathComponent("Application Support", isDirectory: true)
         self.speech = speech
         self.modelCatalog = modelCatalog
+        self.microphoneHardware = microphoneHardware
         testCase.addTeardownBlock { [root] in
             UserDefaults().removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: root)
@@ -89,7 +94,9 @@ final class FlowApp {
                 entries: modelCatalog
             ),
             transcriptionService: engine,
-            audioCaptureService: microphone,
+            audioCaptureService: microphoneHardware.map {
+                AudioCaptureService(deviceMonitor: $0, hardwareCatalog: $0, driverFactory: $0)
+            } ?? microphone,
             textInsertionService: focusedApp.insertionService,
             editModeSelectionProvider: focusedApp.selectionService,
             hotkeyService: hotkeys,
