@@ -85,7 +85,6 @@ final class MeetingAsks {
         return engine
     }
 
-    /// Reads the meeting's last answer for its page.
     /// Reads the meeting's saved answer. An answer that read a line after
     /// the recording's cut goes: the stop did not get to delete it.
     func load(_ record: MeetingRecord) async {

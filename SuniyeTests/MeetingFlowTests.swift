@@ -926,7 +926,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
         let edited = await coordinator.transcript(of: meeting.id)
         let changes = try XCTUnwrap(coordinator.asks.answers[meeting.id]).changes(notes: "", segments: edited, speakerLabels: meeting.speakerLabels)
-        coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: edited, notes: "")
+        _ = coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: edited, notes: "")
         let again = await waitUntil { coordinator.asks.answers[meeting.id]?.answer.sentences.first?.text.contains("Friday") == true }
 
         XCTAssertEqual(changes.answerMessage, "The transcript changed after this answer.")
@@ -946,7 +946,7 @@ final class MeetingFlowTests: XCTestCase {
         let other = try XCTUnwrap(segments.first { $0.id != android.id })
         let typed = segments.map { $0.id == android.id ? $0.withText("We ship the Android release on Friday.") : $0 }
 
-        coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: typed, notes: "")
+        _ = coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: typed, notes: "")
         await coordinator.editTranscript(meeting.id, texts: [android.id: "We ship the Android release on Friday."], deleteEmpty: true)
         let afterOwnEdit = coordinator.asks.working?.meetingID
         await coordinator.editTranscript(meeting.id, texts: [other.id: "Let us start."], deleteEmpty: true)

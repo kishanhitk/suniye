@@ -479,8 +479,6 @@ struct MeetingPage: View {
         return question
     }
 
-    /// The page asks once it has read the transcript of the meeting's
-    /// current status and its notes, so the Ask reads what the page shows.
     /// The page has read what an Ask reads: while the meeting records, the
     /// notes; after it, also the final transcript.
     private var canAsk: Bool {
