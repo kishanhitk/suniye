@@ -91,6 +91,7 @@ final class DictationController {
     private nonisolated static let log = Logger(category: "dictation")
 
     private let target: ProxyTarget
+    private let live: LiveText
     private unowned let host: UIView
     private lazy var microphone = makeMicrophone()
     private let tap: UIImpactFeedbackGenerator
@@ -118,6 +119,7 @@ final class DictationController {
 
     init(target: ProxyTarget, view: UIView, nano: NanoEngine?, analytics: SpoolingAnalytics?) {
         self.target = target
+        live = LiveText(target: target)
         self.nano = nano
         self.analytics = analytics
         host = view
@@ -205,7 +207,7 @@ final class DictationController {
             }
         case .waiting(let waiting):
             RemoteDictation.clearWaiting(waiting.id)
-            insert(waiting.text)
+            insertRemote(waiting.text)
         case .ready, .listening, .transcribing, .formatting, .inserted, .message, .remote:
             break
         }
@@ -231,7 +233,7 @@ final class DictationController {
             remoteInsertion = nil
             if insertsHere {
                 RemoteDictation.clearWaiting(waiting.id)
-                insert(waiting.text)
+                insertRemote(waiting.text)
             } else if state != .waiting(waiting) {
                 state = .waiting(waiting)
                 VoiceOver.announce(String(localized: "Text ready to insert"))
@@ -273,8 +275,13 @@ final class DictationController {
     }
 
     /// The user or the host app changed the text or the selection. Undo stays only while it can
-    /// still work.
+    /// still work. When the live words became plain text, the dictation stops, and its text goes
+    /// only to Transcripts.
     func textDidChange() {
+        if isBusy, !live.isIntact {
+            live.detach()
+            if state == .listening { stop() }
+        }
         if case .inserted(let text) = state, !canUndo(text) {
             state = .ready
         }
@@ -313,6 +320,7 @@ final class DictationController {
         }
         record = DictationRecord(source: .keyboard, destination: .systemInsertion, insertion: .textDocumentProxy)
         wasInterrupted = false
+        live.begin()
         voice.loudness = AudioLevelMeter.silentLoudness
         onPreview?(DictationPreview())
         state = .listening
@@ -390,6 +398,7 @@ final class DictationController {
             save(transcript)
             return
         }
+        live.show(text)
         state = .formatting
         record?.startFormatting()
         VoiceOver.announce(String(localized: "Formatting"))
@@ -414,9 +423,25 @@ final class DictationController {
         formatting = (text, task)
     }
 
+    /// The dictation's text goes in over its live words. After the host app made the live words
+    /// plain text, nothing more goes in: the text is in Transcripts.
     private func insert(_ transcript: String) {
+        guard let text = live.commit(transcript) else {
+            state = .ready
+            VoiceOver.announce(String(localized: "Saved to Transcripts."))
+            return
+        }
+        inserted(text, transcript: transcript)
+    }
+
+    /// The app's text goes in at the cursor.
+    private func insertRemote(_ transcript: String) {
         let text = DictationText.insertion(transcript, after: target.textBeforeCursor)
         target.insert(text)
+        inserted(text, transcript: transcript)
+    }
+
+    private func inserted(_ text: String, transcript: String) {
         onEdit?()
         state = .inserted(text)
         VoiceOver.announce(transcript)
@@ -480,6 +505,9 @@ final class DictationController {
     private func publish(_ preview: DictationPreview, of current: Int) {
         guard current == dictation, isBusy else { return }
         onPreview?(preview)
+        if state != .formatting {
+            live.show(preview)
+        }
     }
 
     private var textAround: TextAround {
@@ -584,6 +612,7 @@ final class DictationController {
         record = nil
         pressedAt = nil
         microphone.stop()
+        live.clear()
         voice.loudness = AudioLevelMeter.silentLoudness
         dropSpeech()
         // Magic Format runs on, so that Transcripts gets its text.
@@ -592,7 +621,7 @@ final class DictationController {
 
     /// The text of the dictation went in.
     private func trackCompleted(_ text: String) {
-        if let record {
+        if let record, !live.isDetached {
             analytics?.track(record.completed(text))
         }
         record = nil
@@ -616,6 +645,7 @@ final class DictationController {
     }
 
     private func fail(_ message: DictationMessage) {
+        live.clear()
         alert.notificationOccurred(.warning)
         show(message)
     }

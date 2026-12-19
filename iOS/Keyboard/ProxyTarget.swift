@@ -25,6 +25,15 @@ final class ProxyTarget: TextTarget {
     func moveCursor(by characters: Int) {
         proxy.adjustTextPosition(byCharacterOffset: characters)
     }
+
+    /// Shows `text` as marked text with the cursor after it, in place of the marked text before.
+    func setMarkedText(_ text: String) {
+        proxy.setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
+    }
+
+    func unmarkText() {
+        proxy.unmarkText()
+    }
 }
 
 extension FieldTraits {
