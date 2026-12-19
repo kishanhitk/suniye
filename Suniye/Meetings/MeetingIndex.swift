@@ -47,7 +47,7 @@ actor MeetingIndex {
     private var waiters: [UUID: (write: Int, continuation: CheckedContinuation<Void, Never>)] = [:]
     /// The meetings whose last write failed: the index can hold text that
     /// their transcript no longer has, so no search returns their lines.
-    private var unusable: Set<UUID> = []
+    private(set) var unusable: Set<UUID> = []
 
     init(fileURL: URL) {
         self.fileURL = fileURL
@@ -159,10 +159,6 @@ actor MeetingIndex {
     /// until a sync puts them in again.
     func hide(_ id: UUID) {
         unusable.insert(id)
-    }
-
-    func unusableMeetings() -> Set<UUID> {
-        unusable
     }
 
     func remove(_ id: UUID) {

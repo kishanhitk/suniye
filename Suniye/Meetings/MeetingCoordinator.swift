@@ -568,7 +568,7 @@ final class MeetingCoordinator {
         guard asks.libraryFailure?.submission.id == failure.submission.id else { return }
         if failure.error == .searchFailed {
             writeIndex { coordinator in
-                for id in await coordinator.index.unusableMeetings() {
+                for id in await coordinator.index.unusable {
                     await coordinator.writeIndexNow(of: id)
                 }
             }
