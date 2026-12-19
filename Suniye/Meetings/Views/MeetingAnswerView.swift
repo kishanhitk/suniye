@@ -32,6 +32,18 @@ struct MeetingAskPanel: View {
     @State private var addFailed = false
 
     var body: some View {
+        Group {
+            content
+            if asks.unsaved.contains(record.id) {
+                notice(asks.answers[record.id] == nil ? "Couldn’t remove the last answer." : "Couldn’t save this answer.", action: "Try Again") {
+                    asks.saveAgain(record.id)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let submission = asks.working, submission.meetingID == record.id {
             MeetingAskCard(title: submission.request.title) {
                 HStack(spacing: 8) {
@@ -53,8 +65,6 @@ struct MeetingAskPanel: View {
             self.failure(failure.submission, failure.error)
         } else if let saved = asks.answers[record.id] {
             answer(saved)
-        } else if asks.unsaved.contains(record.id) {
-            notice("Couldn’t remove the last answer.", action: "Try Again") { asks.saveAgain(record.id) }
         }
     }
 
@@ -79,9 +89,6 @@ struct MeetingAskPanel: View {
             }
             if showsChanges, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
                 notice(message, action: "Ask Again") { askAgain(saved.request) }
-            }
-            if asks.unsaved.contains(record.id) {
-                notice("Couldn’t save this answer.", action: "Try Again") { asks.saveAgain(record.id) }
             }
             if !saved.answer.sentences.isEmpty {
                 HStack(spacing: 10) {

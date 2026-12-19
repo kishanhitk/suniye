@@ -311,10 +311,10 @@ final class MeetingAsks {
         }
     }
 
-    /// The meeting has an Ask to show: one that works, its answer or its
-    /// failure.
+    /// The meeting has an Ask to show: one that works, its answer, its
+    /// failure, or a failed save of its answer.
     func hasAsk(for id: UUID) -> Bool {
-        working?.meetingID == id || failures[id] != nil || answers[id] != nil
+        working?.meetingID == id || failures[id] != nil || answers[id] != nil || unsaved.contains(id)
     }
 
     /// Appends the question and the answer to the notes. The answer stays
