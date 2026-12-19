@@ -53,6 +53,8 @@ struct MeetingAskPanel: View {
             self.failure(failure.submission, failure.error)
         } else if let saved = asks.answers[record.id] {
             answer(saved)
+        } else if asks.unsaved.contains(record.id) {
+            notice("Couldn’t remove the last answer.", action: "Try Again") { asks.saveAgain(record.id) }
         }
     }
 
@@ -76,7 +78,10 @@ struct MeetingAskPanel: View {
                 }
             }
             if showsChanges, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
-                changed(message) { askAgain(saved.request) }
+                notice(message, action: "Ask Again") { askAgain(saved.request) }
+            }
+            if asks.unsaved.contains(record.id) {
+                notice("Couldn’t save this answer.", action: "Try Again") { asks.saveAgain(record.id) }
             }
             if !saved.answer.sentences.isEmpty {
                 HStack(spacing: 10) {
@@ -109,14 +114,14 @@ struct MeetingAskPanel: View {
         return (record.speakerLabels.map { "\($0.label(segment.track)): " } ?? "") + segment.text
     }
 
-    private func changed(_ message: String, askAgain: @escaping () -> Void) -> some View {
+    private func notice(_ message: String, action: String, perform: @escaping () -> Void) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.circle")
                 .foregroundStyle(MainWindowPalette.secondaryText)
                 .accessibilityHidden(true)
             Text(message)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Ask Again", action: askAgain)
+            Button(action, action: perform)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

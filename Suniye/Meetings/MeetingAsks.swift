@@ -16,6 +16,9 @@ final class MeetingAsks {
     private(set) var failures: [UUID: MeetingAskFailure] = [:]
     /// The last answer of each meeting whose page read it.
     private(set) var answers: [UUID: MeetingSavedAnswer] = [:]
+    /// The meetings whose `answer.json` does not match `answers`: the last
+    /// save or removal failed.
+    private(set) var unsaved: Set<UUID> = []
     /// The scheduled Ask of Ask your meetings, until its answer or failure
     /// shows. It and `working` are never both set: the app runs one Ask.
     private(set) var libraryWorking: MeetingLibrarySubmission?
@@ -276,6 +279,12 @@ final class MeetingAsks {
         write(nil, for: id)
     }
 
+    /// Saves the answer again, or removes `answer.json` again, after a
+    /// failure.
+    func saveAgain(_ id: UUID) {
+        write(answers[id], for: id)
+    }
+
     /// After the meeting's transcript changed on disk: an Ask that read
     /// other text stops. A save of an edit that the Ask already read changes
     /// nothing.
@@ -375,16 +384,18 @@ final class MeetingAsks {
     /// them.
     private func write(_ answer: MeetingSavedAnswer?, for id: UUID) {
         known.insert(id)
-        textSaves.save(.answer, of: id) { [store] in
+        textSaves.save(.answer, of: id) { [weak self, store] in
             do {
                 if let answer {
                     try await store.saveAnswer(answer, for: id)
                 } else {
                     try await store.deleteAnswer(of: id)
                 }
+                self?.unsaved.remove(id)
             } catch {
                 let error = error as NSError
                 AppLogger.shared.log(.error, "meeting answer not saved id=\(id.uuidString) domain=\(error.domain) code=\(error.code)")
+                self?.unsaved.insert(id)
             }
         }
     }

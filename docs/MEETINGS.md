@@ -351,6 +351,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - One Ask runs at a time. **Cancel** or Esc stops it. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
 - **Copy** copies the answer with its times. **Add to Notes** adds it, under its question, at the end of your notes.
 - The page keeps the last answer of each meeting in `answer.json` until the close button or a new Ask. When your notes or the transcript change after it, the page says "Your notes changed after this answer.", "The transcript changed after this answer." or "Your notes and the transcript changed after this answer.", with **Ask Again**.
+- When Suniye cannot write or remove `answer.json`, the page says "Couldn’t save this answer." or "Couldn’t remove the last answer.", with **Try Again**.
 - A failure shows its cause and its buttons, as a summary failure does: **Try Again**, and **Ask on this Mac** when a hosted model failed and a model on the Mac is ready.
 
 ### Ask your meetings
