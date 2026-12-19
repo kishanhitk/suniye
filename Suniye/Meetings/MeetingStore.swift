@@ -161,9 +161,17 @@ actor MeetingStore {
         try? fileManager.removeItem(at: segmentsURL(id, .draft))
     }
 
-    /// In time order. A line cut by a crash is skipped.
+    /// In time order; [] also when the file cannot be read.
     func segments(of id: UUID, in file: SegmentFile = .transcript) -> [MeetingSegment] {
-        guard let data = try? Data(contentsOf: segmentsURL(id, file)) else { return [] }
+        readSegments(of: id, in: file) ?? []
+    }
+
+    /// In time order; [] when the file does not exist, nil when it cannot be
+    /// read. A line cut by a crash is skipped.
+    func readSegments(of id: UUID, in file: SegmentFile = .transcript) -> [MeetingSegment]? {
+        let url = segmentsURL(id, file)
+        guard fileManager.fileExists(atPath: url.path) else { return [] }
+        guard let data = try? Data(contentsOf: url) else { return nil }
         var segments: [MeetingSegment] = []
         var skipped = 0
         for line in data.split(separator: 0x0A) where !line.isEmpty {

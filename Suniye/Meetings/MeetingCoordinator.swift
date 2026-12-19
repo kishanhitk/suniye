@@ -582,9 +582,18 @@ final class MeetingCoordinator {
     /// holds an older transcript of, and loses the others.
     private func checkIndex() async {
         for record in meetings where record.status.hasFinalTranscript {
-            await index.sync(record, segments: await store.segments(of: record.id))
+            await syncIndex(record)
         }
         await index.removeAll(except: Set(libraryMeetings.map(\.id)))
+    }
+
+    private func syncIndex(_ record: MeetingRecord) async {
+        guard let segments = await store.readSegments(of: record.id) else {
+            AppLogger.shared.log(.error, "meeting index skipped an unreadable transcript id=\(record.id.uuidString)")
+            await index.hide(record.id)
+            return
+        }
+        await index.sync(record, segments: segments)
     }
 
     /// Puts the meeting's final transcript in the index, or takes the meeting
@@ -612,7 +621,7 @@ final class MeetingCoordinator {
             await index.remove(id)
             return
         }
-        await index.sync(record, segments: await store.segments(of: id))
+        await syncIndex(record)
     }
 
     /// The meeting's transcript changed on disk, or the meeting went: Asks

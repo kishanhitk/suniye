@@ -155,6 +155,12 @@ actor MeetingIndex {
         }
     }
 
+    /// The meeting's transcript cannot be read: no search returns its lines
+    /// until a sync puts them in again.
+    func hide(_ id: UUID) {
+        unusable.insert(id)
+    }
+
     func remove(_ id: UUID) {
         guard open() != nil else {
             unusable.insert(id)
