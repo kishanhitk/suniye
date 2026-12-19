@@ -1245,6 +1245,75 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(notes, "- Release date")
     }
 
+    func testCancelOnAnAutomaticRecordingOfAPlannedEventKeepsTheEventAndItsNotes() async throws {
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+
+        await startAutomatically(coordinator)
+        let live = coordinator.live?.id
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        let recorded = await waitUntil { !self.store.audioTracks(of: planned).isEmpty }
+        guard case .startedAutomatically(zoom, _) = coordinator.callCard else {
+            return XCTFail("the recording shows its Cancel card, not \(String(describing: coordinator.callCard))")
+        }
+        await coordinator.cancelAutomaticRecording()
+
+        XCTAssertEqual(live, planned, "the recording takes the record of the notes")
+        XCTAssertTrue(recorded, "the recording wrote audio before Cancel")
+        XCTAssertNil(coordinator.live)
+        XCTAssertEqual(coordinator.record(planned)?.status, .planned, "Cancel removes only the recording")
+        XCTAssertEqual(coordinator.record(planned)?.title, "Weekly product sync")
+        let saved = await store.loadAll().first { $0.id == planned }
+        XCTAssertEqual(saved?.status, .planned)
+        XCTAssertEqual(saved?.tracks, [])
+        let notes = await store.notes(of: planned)
+        XCTAssertEqual(notes, "- Release date")
+        XCTAssertEqual(store.audioTracks(of: planned), [])
+        let segments = await store.readSegments(of: planned)
+        XCTAssertEqual(segments, [])
+        try await coordinator.openEvent(sync)
+        XCTAssertEqual(coordinator.openMeetingID, planned, "the event page opens the same notes")
+    }
+
+    func testARecordingAfterACancelOfTheSameEventKeepsItsTranscriptPassUntilItsTranscriptIsWritten() async throws {
+        let earlier = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 0)
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+        await engine.close()
+        coordinator.finishTranscript(earlier.id)
+
+        await startAutomatically(coordinator)
+        await coordinator.cancelAutomaticRecording()
+        await coordinator.startRecording(for: sync, joins: false)
+        let again = coordinator.live?.id
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        let stopping = Task { await coordinator.stop() }
+        let waits = await waitUntil { coordinator.transcriptPasses[planned]?.waiting == true }
+        await engine.open()
+        let passEnded = await waitUntil { coordinator.transcriptPasses[planned] == nil }
+        let segmentsAtPassEnd = await store.segments(of: planned)
+        await stopping.value
+        let finished = await waitUntil { coordinator.record(planned)?.status == .done }
+
+        XCTAssertEqual(again, planned, "the new recording takes the planned record again")
+        XCTAssertTrue(waits, "the new recording waits for the earlier transcript")
+        XCTAssertTrue(passEnded)
+        XCTAssertEqual(segmentsAtPassEnd.map(\.text), ["Them speaks here."], "the pass of the new recording ends after its transcript, not with the pass of the canceled one")
+        XCTAssertTrue(finished)
+    }
+
     func testAOneOnOneCallNamesTheOtherPersonAndAutomaticPicksTheOneOnOneTemplate() async throws {
         calendar.access = .granted
         calendar.events = [calendarEvent("Catch-up", in: 2 * 60, link: "https://meet.google.com/abc-defg-hij", people: ["Priya Shah"])]
@@ -1979,6 +2048,18 @@ final class MeetingFlowTests: XCTestCase {
             location: nil,
             callLink: link.flatMap { MeetingCallLink.find(in: [$0]) }
         )
+    }
+
+    /// Notes typed on the page of `event`, which then closes. Returns the
+    /// planned record that keeps them.
+    private func typeNotes(_ notes: String, before event: MeetingEvent, in coordinator: MeetingCoordinator) async throws -> UUID {
+        try await coordinator.openEvent(event)
+        let planned = try XCTUnwrap(coordinator.openMeetingID)
+        _ = await coordinator.notesDrafts.open(planned)
+        coordinator.notesDrafts.edit(planned, markdown: notes, base: "", ended: true)
+        coordinator.notesDrafts.close(planned)
+        await coordinator.unplan(planned)
+        return planned
     }
 
     /// Record Automatically, then a Zoom call that holds the microphone for 2 s.
