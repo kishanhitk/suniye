@@ -77,13 +77,18 @@ actor MeetingLibraryWriter {
         guard required <= budget else { throw MeetingAnswerError.questionTooLong }
 
         let tagger = MeetingTerms.tagger()
-        let questionTerms = MeetingTerms.terms(in: prompt.searchText, tagger: tagger)
-        let searchWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
-        let wordTerms = MeetingTerms.terms(in: searchWords, tagger: tagger)
+        let dates = MeetingDateWords(in: prompt.searchText, now: now, calendar: calendar)
+        let question = dates?.removed(from: prompt.searchText) ?? prompt.searchText
+        let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
+        let searchWords = dates?.removed(from: modelWords) ?? modelWords
         let byID = Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0) })
-        let candidates = await index.candidates(question: questionTerms, searchWords: wordTerms, in: Set(byID.keys))
+        let candidates = await index.candidates(
+            question: MeetingTerms.terms(in: question, tagger: tagger),
+            searchWords: MeetingTerms.terms(in: searchWords, tagger: tagger),
+            in: Set(byID.keys)
+        )
         let counts = candidates.counts
-        let ranked = rank(candidates.found, meetings: byID, in: MeetingDateWords.interval(in: prompt.searchText, now: now, calendar: calendar))
+        let ranked = rank(candidates.found, meetings: byID, in: dates?.interval)
         guard !ranked.isEmpty else {
             guard await selected([]) else { throw CancellationError() }
             AppLogger.shared.log(.info, "meeting library ask found no lines meetings=\(meetings.count)")
@@ -104,7 +109,7 @@ actor MeetingLibraryWriter {
             kept: all,
             candidates: request.isRecipe
                 ? all
-                : MeetingAnswerRelevance(question: prompt.searchText, searchWords: searchWords, tagger: tagger)
+                : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
                     .lines(all, of: transcript.lines, counts: counts),
             notes: MeetingTerms(lines: []),
             noteCandidates: [],
@@ -119,16 +124,24 @@ actor MeetingLibraryWriter {
         )
     }
 
-    /// The found lines, best first: the lines of meetings in the time that
-    /// the question names first, then by score.
+    /// The found lines that score at least `MeetingLineSearch.cutoff` of the
+    /// best one, as the windows of a meeting Ask, best first: by score, then
+    /// the lines of meetings in the time that the question names, then in
+    /// the index's order.
     private func rank(_ found: [MeetingIndex.Candidates.Found], meetings: [UUID: MeetingLibraryMeeting], in interval: DateInterval?) -> [MeetingIndexLine] {
         func named(_ line: MeetingIndexLine) -> Bool {
             guard let interval, let startedAt = meetings[line.meetingID]?.startedAt else { return false }
             return interval.start <= startedAt && startedAt < interval.end
         }
-        return found
-            .map { (found: $0, named: named($0.line)) }
-            .sorted { $0.named != $1.named ? $0.named : $0.found.score > $1.found.score }
+        let best = found.map(\.score).max() ?? 0
+        return found.enumerated()
+            .filter { $0.element.score >= MeetingLineSearch.cutoff * best }
+            .map { (found: $0.element, named: named($0.element.line), order: $0.offset) }
+            .sorted {
+                if $0.found.score != $1.found.score { return $0.found.score > $1.found.score }
+                if $0.named != $1.named { return $0.named }
+                return $0.order < $1.order
+            }
             .map(\.found.line)
     }
 
@@ -279,22 +292,34 @@ struct MeetingLibraryPrompt {
 
 /// The time that the date words of a question name: "today", "yesterday",
 /// "this week", "last week", "this month", "last month". English only.
-enum MeetingDateWords {
-    static func interval(in question: String, now: Date, calendar: Calendar) -> DateInterval? {
-        let text = question.lowercased()
-        func has(_ words: String) -> Bool {
-            text.range(of: "\\b\(words)\\b", options: .regularExpression) != nil
-        }
-        func period(_ component: Calendar.Component, back: Int) -> DateInterval? {
-            guard let date = calendar.date(byAdding: component, value: -back, to: now) else { return nil }
-            return calendar.dateInterval(of: component, for: date)
-        }
-        if has("today") { return period(.day, back: 0) }
-        if has("yesterday") { return period(.day, back: 1) }
-        if has("this week") { return period(.weekOfYear, back: 0) }
-        if has("last week") { return period(.weekOfYear, back: 1) }
-        if has("this month") { return period(.month, back: 0) }
-        if has("last month") { return period(.month, back: 1) }
-        return nil
+struct MeetingDateWords {
+    let interval: DateInterval
+
+    /// The time of the first date words of the list that the question holds.
+    init?(in question: String, now: Date, calendar: Calendar) {
+        guard let (_, component, back) = Self.phrases.first(where: { question.range(of: Self.pattern($0.words), options: [.regularExpression, .caseInsensitive]) != nil }),
+              let date = calendar.date(byAdding: component, value: -back, to: now),
+              let interval = calendar.dateInterval(of: component, for: date)
+        else { return nil }
+        self.interval = interval
     }
+
+    /// `text` without any date words: they set the time, and a line that
+    /// only shares them is no match.
+    func removed(from text: String) -> String {
+        Self.phrases.reduce(text) { $0.replacingOccurrences(of: Self.pattern($1.words), with: " ", options: [.regularExpression, .caseInsensitive]) }
+    }
+
+    private static func pattern(_ words: String) -> String {
+        "\\b\(words)\\b"
+    }
+
+    private static let phrases: [(words: String, component: Calendar.Component, back: Int)] = [
+        ("today", .day, 0),
+        ("yesterday", .day, 1),
+        ("this week", .weekOfYear, 0),
+        ("last week", .weekOfYear, 1),
+        ("this month", .month, 0),
+        ("last month", .month, 1),
+    ]
 }

@@ -369,8 +369,8 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - The Meetings page has **Ask your meetings** at the bottom. ⌘J puts the cursor in it.
 - The answer uses the transcripts of the finished meetings, not their notes or summaries. Each sentence ends with its meeting, day and time, for example "Weekly product sync · Today · 00:47". Click it to open the meeting at that line. The answer stays on the Meetings page until the close button, a new Ask or a quit.
-- Suniye finds the lines on the Mac: the lines that share the words of the question, or the search words that the model writes for it, with the 2 lines before and the 3 lines after each one. The model reads only those lines, with the title and date of each meeting.
-- "today", "yesterday", "this week", "last week", "this month" and "last month" in a question put the lines of the meetings of that time first. They do not leave out other meetings.
+- Suniye finds the lines on the Mac: the lines that share the words of the question, or the search words that the model writes for it, with the 2 lines before and the 3 lines after each one. A found line that scores less than half of the best one is left out, as in a meeting Ask; it can still be one of the lines around a kept line. The model reads only those lines, with the title and date of each meeting.
+- "today", "yesterday", "this week", "last week", "this month" and "last month" in a question set a time. The search leaves those words out. Between two lines with the same score, the line of a meeting in that time comes first. Other meetings are not left out.
 - **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
 - The "/" list on this page holds the recipes with **Use in: All meetings**. A recipe runs on the found lines, as a question does.
 - With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say."
