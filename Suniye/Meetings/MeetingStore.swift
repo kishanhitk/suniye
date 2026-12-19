@@ -244,9 +244,9 @@ actor MeetingStore {
     }
 
     func deleteAnswer(of id: UUID) throws {
-        let url = answerURL(id)
-        guard fileManager.fileExists(atPath: url.path) else { return }
-        try fileManager.removeItem(at: url)
+        do {
+            try fileManager.removeItem(at: answerURL(id))
+        } catch CocoaError.fileNoSuchFile {}
     }
 
     func diskUsage() -> Int64 {
