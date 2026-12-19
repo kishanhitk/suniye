@@ -2352,7 +2352,8 @@ final class AppState {
             clearMagicFormatSetupTestResult()
             AppLogger.shared.log(.info, "local gemma model deleted")
         } catch {
-            localGemmaInstallState = .failed(error.localizedDescription)
+            let onDisk = localLLMModelManager.installState(for: modelID)
+            localGemmaInstallState = onDisk.isInstalled ? onDisk : .failed(error.localizedDescription)
             AppLogger.shared.log(.error, "local gemma model delete failed error=\(error.localizedDescription)")
         }
     }
