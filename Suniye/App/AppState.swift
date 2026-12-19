@@ -347,7 +347,7 @@ final class AppState {
     private(set) var localGemmaInstallState: LocalLLMInstallState = .notInstalled {
         didSet {
             if oldValue != localGemmaInstallState {
-                meetings.summaries.availabilityChanged()
+                meetings.modelWork.availabilityChanged()
             }
         }
     }
@@ -477,7 +477,7 @@ final class AppState {
         guard localLLMModelManager.isHardwareSupported else {
             return .unsupportedHardware
         }
-        guard localLLMModelManager.isInstalled(localLLMModelManager.preferredModelID) else {
+        guard localGemmaInstallState.isInstalled else {
             return .modelNotInstalled
         }
         return localGemmaMagicFormatPostProcessor.availability
@@ -1992,6 +1992,7 @@ final class AppState {
             llmKeyStateVersion += 1
             applyLLMKey(nil)
             clearMagicFormatSetupTestResult()
+            meetings.stopUsingAPIEndpoint()
             AppLogger.shared.log(.info, "llm api key cleared")
         } catch {
             llmKeyOperationError = "Couldn't clear the API key."
@@ -2351,7 +2352,8 @@ final class AppState {
             clearMagicFormatSetupTestResult()
             AppLogger.shared.log(.info, "local gemma model deleted")
         } catch {
-            localGemmaInstallState = .failed(error.localizedDescription)
+            let onDisk = localLLMModelManager.installState(for: modelID)
+            localGemmaInstallState = onDisk.isInstalled ? onDisk : .failed(error.localizedDescription)
             AppLogger.shared.log(.error, "local gemma model delete failed error=\(error.localizedDescription)")
         }
     }
@@ -4331,6 +4333,10 @@ final class AppState {
     private func llmSettingsDidChange(from old: LLMSettings) {
         let new = llmSettings
         clearMagicFormatSetupTestResult()
+        if new.endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !old.endpointURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            meetings.stopUsingAPIEndpoint()
+        }
         if new.isEnabled != old.isEnabled {
             analytics.track(.featureToggled(feature: .magicFormat, enabled: new.isEnabled))
         }

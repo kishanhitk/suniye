@@ -34,3 +34,21 @@ extension MeetingCallCard {
         }
     }
 }
+
+extension MeetingAskOutcome {
+    init(_ error: MeetingAnswerError) {
+        switch error {
+        case .questionTooLong: self = .questionTooLong
+        case .meetingTooLong: self = .meetingTooLong
+        case .searchFailed, .failed: self = .failed
+        }
+    }
+}
+
+extension MeetingAskKind {
+    init(_ request: MeetingAskRequest) {
+        switch request {
+        case .question: self = .question
+        }
+    }
+}

@@ -37,6 +37,15 @@ struct MeetingsPage: View {
     @State private var actions = MeetingActions()
 
     var body: some View {
+        VStack(spacing: 0) {
+            page
+            MeetingLibraryAsk(meetings: meetings, appState: appState)
+                .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
+                .padding(.bottom, AppMetrics.detailPaddingBottom)
+        }
+    }
+
+    private var page: some View {
         DetailScrollContainer {
             HStack(alignment: .firstTextBaseline) {
                 DetailPageTitle(title: "Meetings")

@@ -110,6 +110,9 @@ public enum AnalyticsEvent: Sendable {
     case meetingEdited(part: MeetingEditedText)
     /// The first start of a meeting's audio in one visit of its page.
     case meetingPlayed
+    /// One Ask that ended with an answer or a failure. No question or
+    /// answer text. `reason` is set for a failed Ask.
+    case meetingAsked(provider: MeetingSummaryEngine, kind: MeetingAskKind, scope: MeetingAskScope, outcome: MeetingAskOutcome, reason: MeetingSummaryFailure?, durationMs: Int)
     /// One request from the suniye command line tool: the method name and
     /// the result, both from fixed lists. No text of the request or answer.
     case commandLineRequest(method: SafeLabel, result: SafeLabel)
@@ -156,6 +159,7 @@ public enum AnalyticsEvent: Sendable {
         case .meetingCallCard: return "meeting_call_card"
         case .meetingEdited: return "meeting_edited"
         case .meetingPlayed: return "meeting_played"
+        case .meetingAsked: return "meeting_asked"
         case .commandLineRequest: return "cli_request"
         case .analyticsHealth: return "analytics_health"
         }
@@ -279,6 +283,16 @@ public enum AnalyticsEvent: Sendable {
             return ["kind": .label(part)]
         case .meetingPlayed:
             return [:]
+        case let .meetingAsked(provider, kind, scope, outcome, reason, durationMs):
+            var out: [String: AnalyticsValue] = [
+                "provider": .label(provider),
+                "request": .label(kind),
+                "scope": .label(scope),
+                "outcome": .label(outcome),
+                "duration_ms": .int(durationMs),
+            ]
+            if let reason { out["reason"] = .label(reason) }
+            return out
         case let .commandLineRequest(method, result):
             return ["kind": .label(method), "outcome": .label(result)]
         case let .analyticsHealth(queueDepth, uploadFailures, evictedByTTL, evictedBySize):

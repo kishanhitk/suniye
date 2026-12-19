@@ -91,7 +91,7 @@ extension ControlRouter {
             throw ControlError(.invalidValue, "Give the text to add.")
         }
         do {
-            let notes = try await meetings.notesDrafts.append(params.text, to: record.id)
+            let notes = try await meetings.notesDrafts.append(params.text, to: record.id).after
             return NotesAppendResult(id: Self.idText(record.id), notesCharacters: notes.count)
         } catch MeetingNotesError.unreadable {
             throw ControlError(.unreadable, "The notes of this meeting cannot be read, so Suniye did not write over them.")

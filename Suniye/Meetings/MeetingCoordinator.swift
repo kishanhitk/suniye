@@ -246,6 +246,8 @@ final class MeetingSession {
     @ObservationIgnored fileprivate var ownEngine: TranscriptionServiceProtocol?
     /// Set by the first stop, so that a second one does nothing.
     @ObservationIgnored fileprivate var isStopping = false
+    /// The time where the stop ends the meeting, when it ends before now.
+    @ObservationIgnored fileprivate var stopCut: Date?
     /// Recorded time of the last Keep Recording on the no-speech card: the
     /// time with no speech counts from there.
     @ObservationIgnored fileprivate var speechCountsFrom: TimeInterval?
@@ -364,7 +366,15 @@ final class MeetingCoordinator {
     @ObservationIgnored var onLiveChange: ((MeetingSession?) -> Void)?
     @ObservationIgnored var onCallCardChange: ((MeetingCallCard?) -> Void)?
     @ObservationIgnored var onNotice: ((MeetingNotice) -> Void)?
-    @ObservationIgnored let summaries: MeetingSummaries
+    @ObservationIgnored let modelWork: MeetingModelWork
+    let asks: MeetingAsks
+    /// The lines of the finished meetings, for Ask your meetings.
+    @ObservationIgnored let index: MeetingIndex
+    /// The last index write, and its number. Each write waits for the one
+    /// before it and reads the record and the store when it starts, so the
+    /// index ends with the newest transcript of each meeting.
+    @ObservationIgnored private var indexWrites: Task<Void, Never>?
+    @ObservationIgnored private var indexWrite = 0
     @ObservationIgnored let store: MeetingStore
     /// The text that the meeting page saves; a quit waits for it.
     @ObservationIgnored let textSaves = MeetingTextSaves()
@@ -443,21 +453,34 @@ final class MeetingCoordinator {
         playback = MeetingPlayback(store: store, makePlayer: environment.makePlayer)
         detector = MeetingCallDetector(reader: environment.makeMicrophoneUsers(), uptime: environment.uptime)
         agenda = MeetingAgenda(reader: environment.makeCalendar(), now: environment.now, settings: settings)
-        summaries = MeetingSummaries(
+        modelWork = MeetingModelWork(
             store: store,
             templates: templates,
             availability: summaryAvailability,
             makeModel: makeSummaryModel,
             analytics: analytics
         )
-        summaries.onFinished = { [weak self] record in
+        index = MeetingIndex(store: store)
+        asks = MeetingAsks(
+            modelWork: modelWork,
+            store: store,
+            notesDrafts: notesDrafts,
+            textSaves: textSaves,
+            analytics: analytics,
+            now: environment.now,
+            availability: summaryAvailability
+        )
+        modelWork.onFinished = { [weak self] record in
             self?.apply(record)
             if record.status == .done {
                 self?.onNotice?(.summaryReady(record.id))
             }
         }
-        summaries.onModelIdle = { [weak self] in self?.host?.meetingSummaryModelIsIdle() }
-        summaries.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
+        modelWork.onModelIdle = { [weak self] in self?.host?.meetingSummaryModelIsIdle() }
+        modelWork.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
+        asks.choice = { [weak self] id in self?.summaryChoice(for: id) ?? .automatic }
+        asks.libraryChoice = { [weak self] in self?.settings.summaryModel ?? .automatic }
+        asks.onAskedAgain = { [weak self] in await self?.host?.meetingSummaryAskedAgain() }
         detector.onEvent = { [weak self] in self?.handle($0) }
         // The cached list text goes after each write, so no read that ran
         // during it keeps the old notes. Notes make a meeting worth keeping,
@@ -480,9 +503,10 @@ final class MeetingCoordinator {
     func start() async {
         _ = await store.recoverInterruptedMeetings()
         meetings = await store.loadAll()
+        writeIndex { await $0.checkIndex() }
         audioOnMac = await store.meetingsWithAudio(meetings.map(\.id))
         for record in meetings where record.status == .summarizing {
-            summaries.enqueue(record.id)
+            modelWork.enqueue(record.id)
         }
         launched = true
         for id in Array(startWaiters.keys) {
@@ -494,6 +518,138 @@ final class MeetingCoordinator {
         }
         await deleteEmptyPlans()
         await deleteExpiredAudio()
+    }
+
+    // MARK: - Ask your meetings
+
+    /// The line that a meeting page shows once its transcript loads: a cite
+    /// of Ask your meetings that the user clicked.
+    private(set) var pendingReveal: MeetingAnswer.Cite?
+
+    /// The meetings that Ask your meetings reads.
+    var libraryMeetings: [MeetingRecord] {
+        meetings.filter { $0.status.hasFinalTranscript && $0.id != live?.id }
+    }
+
+    /// Asks about the meeting that records, from the lines that its live
+    /// transcript shows now and `notes`. The Ask reads up to the recorded
+    /// time now; during the countdown after the call ended, and during a
+    /// stop that ends the meeting before now, only the lines that end by
+    /// that end: the stop cuts the rest. False when no model can answer.
+    func askLive(_ request: MeetingAskRequest, notes: String) -> Bool {
+        guard let session = live else { return false }
+        var cutoff = audioPosition(of: session)
+        if let end = session.isStopping ? session.stopCut : countdownEnd {
+            let wall = max(0, end.timeIntervalSince(session.record.startedAt))
+            cutoff = min(cutoff, MeetingTimeline(pauses: session.record.pauses).audioPosition(forWallSeconds: wall))
+        }
+        return asks.ask(request, about: session.record, segments: MeetingTranscript.ordered(session.transcript.lines), notes: notes, cutoff: cutoff)
+    }
+
+    /// The end of the call while the call-ended card counts down to the
+    /// stop, which ends the meeting there.
+    private var countdownEnd: Date? {
+        guard case let .callEnded(_, _, endedAt, stopsAt) = callCard, stopsAt != nil else { return nil }
+        return endedAt
+    }
+
+    /// Asks across the meetings with a final transcript, after the index
+    /// writes that wait now. False when no model can answer.
+    func askLibrary(_ request: MeetingAskRequest) -> Bool {
+        asks.askLibrary(request, meetings: libraryMeetings, index: index, after: indexWrite)
+    }
+
+    /// Asks the failed question of Ask your meetings again, on the current
+    /// meetings. After a failed search, the index first writes again the
+    /// meetings whose last write or read failed.
+    func tryAgainLibrary() async {
+        guard let failure = asks.libraryFailure else { return }
+        await asks.onAskedAgain?()
+        guard asks.libraryFailure?.submission.id == failure.submission.id else { return }
+        if failure.error == .searchFailed {
+            writeIndex { coordinator in
+                for id in await coordinator.index.unusable {
+                    await coordinator.writeIndexNow(of: id)
+                }
+            }
+        }
+        _ = asks.askLibrary(failure.submission.request, meetings: libraryMeetings, index: index, after: indexWrite, on: failure.submission.engine)
+    }
+
+    func askLibraryOnThisMac() {
+        guard let failure = asks.libraryFailure, let engine = asks.onThisMacEngine else { return }
+        _ = asks.askLibrary(failure.submission.request, meetings: libraryMeetings, index: index, after: indexWrite, on: engine)
+    }
+
+    /// Opens the cited meeting at its line.
+    func openMeeting(at cite: MeetingAnswer.Cite) {
+        guard record(cite.meetingID)?.status.hasFinalTranscript == true else { return }
+        pendingReveal = cite
+        openMeetingID = cite.meetingID
+    }
+
+    /// The cite that the page of `id` shows, once.
+    func takeReveal(for id: UUID) -> MeetingAnswer.Cite? {
+        guard let cite = pendingReveal, cite.meetingID == id else { return nil }
+        pendingReveal = nil
+        return cite
+    }
+
+    /// At launch: the index gets the finished meetings that it lacks or
+    /// holds an older transcript of, and loses the others.
+    private func checkIndex() async {
+        for record in meetings where record.status.hasFinalTranscript {
+            await syncIndex(record)
+        }
+        await index.removeAll(except: Set(libraryMeetings.map(\.id)))
+    }
+
+    private func syncIndex(_ record: MeetingRecord) async {
+        guard let segments = await store.readSegments(of: record.id) else {
+            AppLogger.shared.log(.error, "meeting index skipped an unreadable transcript id=\(record.id.uuidString)")
+            await index.hide(record.id)
+            return
+        }
+        await index.sync(record, segments: segments)
+    }
+
+    /// Puts the meeting's final transcript in the index, or takes the meeting
+    /// out when it has none, after the index writes before it.
+    private func indexTranscript(of id: UUID) {
+        writeIndex { await $0.writeIndexNow(of: id) }
+    }
+
+    private func writeIndex(_ write: @escaping (MeetingCoordinator) async -> Void) {
+        let previous = indexWrites
+        indexWrite += 1
+        let number = indexWrite
+        let index = index
+        indexWrites = Task { [weak self] in
+            await previous?.value
+            if let self {
+                await write(self)
+            }
+            await index.ended(number)
+        }
+    }
+
+    private func writeIndexNow(of id: UUID) async {
+        guard let record = record(id), record.status.hasFinalTranscript else {
+            await index.remove(id)
+            return
+        }
+        await syncIndex(record)
+    }
+
+    /// The meeting's transcript changed on disk: Asks that read the old
+    /// text stop or go, and the index write that follows is queued in the
+    /// same turn, so no Ask asked after this reads the old text. Call it
+    /// right after the store write: the index write reads the record when it
+    /// runs.
+    private func transcriptChanged(_ id: UUID, segments: [MeetingSegment]) {
+        asks.transcriptChanged(id, segments: segments)
+        asks.meetingChanged(id)
+        indexTranscript(of: id)
     }
 
     /// True once `start()` has loaded the meetings; false when that takes
@@ -604,7 +760,7 @@ final class MeetingCoordinator {
         change(&settings)
         settingsStore.save(settings)
         updateCallDetection()
-        summaries.availabilityChanged()
+        modelWork.availabilityChanged()
         agenda.settings = settings
         if settings.calendarConnected != before.calendarConnected || settings.hiddenCalendarIDs != before.hiddenCalendarIDs {
             Task { await agenda.refresh() }
@@ -613,13 +769,20 @@ final class MeetingCoordinator {
         }
     }
 
-    /// Before a ChatGPT disconnect: the setting goes back to Automatic, and
-    /// a summary that ChatGPT writes now stops and runs again on the Mac.
+    /// Before a ChatGPT disconnect: the setting goes back to Automatic, a
+    /// summary that ChatGPT writes now stops and runs again on the Mac, and
+    /// an Ask on ChatGPT fails.
     func stopUsingChatGPT() {
         if settings.summaryModel == .chatGPT {
             updateSettings { $0.summaryModel = .automatic }
         }
-        summaries.cancelRunning(engine: .chatgpt)
+        modelWork.stopUsing(.chatgpt, failure: .signInEnded)
+    }
+
+    /// After the API key or the URL of the endpoint is cleared: work on the
+    /// endpoint stops, and an Ask on it fails.
+    func stopUsingAPIEndpoint() {
+        modelWork.stopUsing(.apiEndpoint, failure: .notSetUp)
     }
 
     /// The summary model for one meeting: the setting, or an on-device model
@@ -1029,7 +1192,7 @@ final class MeetingCoordinator {
     /// or a stop already runs. `startsAnother` is true when a new recording
     /// starts at once.
     private func endRecording(_ reason: MeetingStopReason, endingAt cut: Date?, startsAnother: Bool = false) async -> MeetingSession? {
-        guard let session = beginStop() else { return nil }
+        guard let session = beginStop(endingAt: cut) else { return nil }
         let now = wallSeconds(of: session)
         let end = cut.map { min(now, max(0, $0.timeIntervalSince(session.record.startedAt))) } ?? now
         await session.silenceWrite?.value
@@ -1039,6 +1202,11 @@ final class MeetingCoordinator {
                 $0.transcriptEnd = MeetingTimeline(pauses: $0.pauses).audioPosition(forWallSeconds: end)
             }
             $0.status = .finishing
+        }
+        // The call's end can be before lines that an Ask read: a silent call
+        // ends where its sound stopped.
+        if let cut = session.record.transcriptEnd {
+            asks.recordingCut(session.id, at: cut)
         }
         live = nil
         if reason.startsWaitingCalls, !startsAnother {
@@ -1168,6 +1336,7 @@ final class MeetingCoordinator {
         session.finish(.abandon)
         meetings.removeAll { $0.id == session.id }
         audioOnMac.remove(session.id)
+        asks.forget(session.id)
         do {
             try await store.delete(session.id)
         } catch {
@@ -1443,6 +1612,7 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting transcript edit not saved id=\(id.uuidString) error=\(error.localizedDescription)")
             return
         }
+        transcriptChanged(id, segments: segments)
         if record(id)?.transcriptEditedAt == nil {
             let now = environment.now()
             await update(id) { $0.transcriptEditedAt = now }
@@ -1550,16 +1720,20 @@ final class MeetingCoordinator {
             $0.summaryOnThisMac = enough && onThisMac
         }
         if enough {
-            summaries.enqueue(id)
+            modelWork.enqueue(id)
         }
     }
 
     func delete(_ id: UUID) async throws {
         guard live?.id != id, transcriptPasses[id] == nil else { return }
         playback.close(id)
-        summaries.remove(id)
+        modelWork.remove(id)
+        asks.stop(id)
+        await textSaves.finish(id)
         try await store.delete(id)
+        asks.forget(id)
         meetings.removeAll { $0.id == id }
+        indexTranscript(of: id)
         audioOnMac.remove(id)
         closeCards { $0.isFewWords(about: id) }
         if openMeetingID == id {
@@ -1585,7 +1759,7 @@ final class MeetingCoordinator {
     func dictationChanged(active: Bool) {
         dictating = active
         dictationCaptures = active
-        summaries.hold(active)
+        modelWork.hold(active)
         detector.dictationChanged(active: active)
         if active {
             for transcriber in transcribers.values {
@@ -1625,9 +1799,10 @@ final class MeetingCoordinator {
 
     /// The live meeting with its capture stopped, marked so that a second
     /// stop does nothing; nil when nothing records or a stop already runs.
-    private func beginStop() -> MeetingSession? {
+    private func beginStop(endingAt cut: Date? = nil) -> MeetingSession? {
         guard let session = live, !session.isStopping else { return nil }
         session.isStopping = true
+        session.stopCut = cut
         session.recorder.stop()
         session.speech.stop()
         liveCheck?.cancel()
@@ -1777,8 +1952,9 @@ final class MeetingCoordinator {
                 $0.status = enough ? .summarizing : .noSpeech
                 $0.transcriptFailure = nil
             }
+            indexTranscript(of: id)
             if enough {
-                summaries.enqueue(id)
+                modelWork.enqueue(id)
             }
         } catch {
             AppLogger.shared.log(.error, "meeting transcript not finished id=\(id.uuidString) error=\(error.localizedDescription)")
@@ -1814,6 +1990,7 @@ final class MeetingCoordinator {
             let transcript = try await runPass(id, model: chosenModel, file: .draft)
             guard !transcript.isEmpty else { throw TranscribeAgainError.noLines }
             try await store.keepDraft(of: id)
+            transcriptChanged(id, segments: transcript)
             await update(id) { $0.transcriptEditedAt = nil }
             dropListText(id)
             onNotice?(.transcribedAgain(id))
@@ -2053,6 +2230,9 @@ final class MeetingCoordinator {
     private func apply(_ record: MeetingRecord) {
         dropListText(record.id)
         if let index = meetings.firstIndex(where: { $0.id == record.id }) {
+            if meetings[index].speakerLabels != record.speakerLabels {
+                asks.meetingChanged(record.id)
+            }
             meetings[index] = record
         }
         if let live, live.id == record.id {

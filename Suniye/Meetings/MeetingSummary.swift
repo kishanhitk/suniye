@@ -52,6 +52,10 @@ struct MeetingSummaryRequest: Hashable, Sendable {
         case userNotes
         /// The title and the paragraph, from the joined items.
         case overview
+        /// The answer to a question about a meeting.
+        case answer
+        /// Words that the transcript may use for the words of a question.
+        case searchWords
     }
 
     let kind: Kind
@@ -66,6 +70,10 @@ struct MeetingSummaryRequest: Hashable, Sendable {
             return MeetingSummaryWriter.overviewOutputTokens
         case .part, .join, .userNotes:
             return MeetingSummaryWriter.partOutputTokens
+        case .answer:
+            return MeetingAnswerWriter.answerOutputTokens
+        case .searchWords:
+            return MeetingAnswerWriter.searchWordsOutputTokens
         }
     }
 
@@ -106,6 +114,40 @@ protocol MeetingSummaryModel {
 
 extension MeetingSummaryModel {
     var writesWholeSummary: Bool { false }
+
+    /// The model's reply, or `MeetingSummaryError.failed` with the kind of
+    /// the failure. A reply that comes after a cancel is dropped.
+    func reply(to request: MeetingSummaryRequest) async throws -> String {
+        try Task.checkCancellation()
+        let reply: String
+        do {
+            reply = try await generate(request)
+        } catch {
+            // A cancel surfaces as different errors (a stopped server start,
+            // an Apple model error); the task's state tells it from a failure.
+            if Task.isCancelled {
+                throw CancellationError()
+            }
+            if let failure = error as? MeetingSummaryError {
+                throw failure
+            }
+            // Only the domain and the code: app.log goes into diagnostic
+            // reports, and an error description can hold meeting text.
+            let underlying = error as NSError
+            AppLogger.shared.log(.error, "meeting summary request failed kind=\(request.kind) domain=\(underlying.domain) code=\(underlying.code)")
+            throw MeetingSummaryError.failed(MeetingSummaryWriter.failure(of: error))
+        }
+        try Task.checkCancellation()
+        return reply
+    }
+
+    /// The model's own count, else an estimate. A count that a cancel
+    /// stopped is not an estimate.
+    func tokens(in text: String) async throws -> Int {
+        let counted = await tokenCount(text)
+        try Task.checkCancellation()
+        return counted ?? (text.count + MeetingSummaryWriter.charactersPerToken - 1) / MeetingSummaryWriter.charactersPerToken
+    }
 }
 
 struct MeetingSummaryInput: Sendable {
@@ -181,13 +223,33 @@ extension MeetingSummaryFailure {
     }
 }
 
-/// A button under a failed summary.
+/// A button under a failed summary or Ask.
 enum MeetingSummaryFailureAction: Equatable {
     case tryAgain
     case meetingSettings
-    case summarizeOnThisMac
+    /// Runs the same work on an on-device model.
+    case onThisMac
     /// Opens the usage page of ChatGPT settings.
     case manageUsage
+
+    /// The main one first. A failure that only a change in Settings can end
+    /// gets no Try Again. After a hosted run, an on-device model can do the
+    /// work once.
+    static func actions(for failure: MeetingSummaryFailure?, hosted: Bool, canRunOnThisMac: Bool) -> [MeetingSummaryFailureAction] {
+        var actions: [MeetingSummaryFailureAction]
+        switch failure {
+        case .keyRejected, .notSetUp, .signInEnded, .planNotAllowed:
+            actions = [.meetingSettings]
+        case .planLimit:
+            actions = [.manageUsage, .tryAgain]
+        case .timeout, .truncated, .empty, .notReady, .modelError, .network, .serviceError, nil:
+            actions = [.tryAgain]
+        }
+        if hosted, canRunOnThisMac {
+            actions.append(.onThisMac)
+        }
+        return actions
+    }
 }
 
 extension MeetingRecord {
@@ -196,23 +258,9 @@ extension MeetingRecord {
         summaryEngine?.isOnDevice == false
     }
 
-    /// The buttons under a failed summary, the main one first. A failure
-    /// that only a change in Settings can end gets no Try Again. After a
-    /// hosted run, an on-device model can write this one summary.
+    /// The buttons under a failed summary, the main one first.
     func summaryFailureActions(canSummarizeOnThisMac: Bool) -> [MeetingSummaryFailureAction] {
-        var actions: [MeetingSummaryFailureAction]
-        switch summaryFailure {
-        case .keyRejected, .notSetUp, .signInEnded, .planNotAllowed:
-            actions = [.meetingSettings]
-        case .planLimit:
-            actions = [.manageUsage, .tryAgain]
-        case .timeout, .truncated, .empty, .notReady, .modelError, .network, .serviceError, nil:
-            actions = [.tryAgain]
-        }
-        if summaryRanOnService, canSummarizeOnThisMac {
-            actions.append(.summarizeOnThisMac)
-        }
-        return actions
+        MeetingSummaryFailureAction.actions(for: summaryFailure, hosted: summaryRanOnService, canRunOnThisMac: canSummarizeOnThisMac)
     }
 }
 
@@ -285,9 +333,9 @@ actor MeetingSummaryWriter {
     private func writeBySection(_ input: MeetingSummaryInput, layout: MeetingSummaryLayout) async throws -> MeetingSummary? {
         let context = await model.contextTokens()
         let empty = MeetingSummaryPrompt.items(transcript: "", number: 1, of: 1, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
-        let room = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (await tokens(in: empty.text))
+        let room = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (try await tokens(in: empty.text))
         guard room >= Self.minimumPartTokens else { return nil }
-        let parts = await split(input, room: room)
+        let parts = try await split(input, room: room)
 
         // The user's lines come first in each section, so a repeat of one of
         // them from the transcript goes. A line that fits no section goes
@@ -335,11 +383,11 @@ actor MeetingSummaryWriter {
     private func sort(_ lines: [String], template: MeetingTemplate, sections: [String], unplaced: String, context: Int) async throws -> [String: [String]] {
         guard !lines.isEmpty else { return [:] }
         let empty = MeetingSummaryPrompt.items(notes: "", template: template, sections: sections)
-        let room = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (await tokens(in: empty.text))
+        let room = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (try await tokens(in: empty.text))
         let words = lines.map(MeetingTranscript.words(in:))
         let longest = words.map(\.count).max() ?? 0
         var placed: [Int: String] = [:]
-        for piece in await split(notes: lines, room: room) {
+        for piece in try await split(notes: lines, room: room) {
             let request = MeetingSummaryPrompt.items(notes: piece.joined(separator: "\n"), template: template, sections: sections)
             let answer = MeetingSummaryItems.parse(try await run(request), sections: sections)
             for section in sections {
@@ -382,11 +430,11 @@ actor MeetingSummaryWriter {
         let room = budget(context: context, output: Self.overviewOutputTokens)
         var shown = items
         var request = MeetingSummaryPrompt.overview(items: shown, sections: sections, template: input.template, paragraph: paragraph)
-        while await tokens(in: request.text) > room, let longest = shown.values.map(\.count).max(), longest > 1 {
+        while try await tokens(in: request.text) > room, let longest = shown.values.map(\.count).max(), longest > 1 {
             shown = shown.mapValues { Array($0.prefix(max(1, $0.count / 2))) }
             request = MeetingSummaryPrompt.overview(items: shown, sections: sections, template: input.template, paragraph: paragraph)
         }
-        guard await tokens(in: request.text) <= room else { return (nil, "") }
+        guard try await tokens(in: request.text) <= room else { return (nil, "") }
         return MeetingSummaryText.overview(try await run(request))
     }
 
@@ -405,7 +453,7 @@ actor MeetingSummaryWriter {
         )
         let answer: String
         var parts = 1
-        if await tokens(in: whole.text) <= summaryBudget {
+        if try await tokens(in: whole.text) <= summaryBudget {
             answer = try await run(whole)
         } else {
             var partNotes = try await notesOnParts(input, context: context)
@@ -419,7 +467,7 @@ actor MeetingSummaryWriter {
                 )
                 var fits = partNotes.count == 1
                 if !fits {
-                    fits = await tokens(in: combine.text) <= summaryBudget
+                    fits = try await tokens(in: combine.text) <= summaryBudget
                 }
                 if fits {
                     answer = try await run(combine)
@@ -437,8 +485,8 @@ actor MeetingSummaryWriter {
 
     private func notesOnParts(_ input: MeetingSummaryInput, context: Int) async throws -> [String] {
         let empty = MeetingSummaryPrompt.part(transcript: "", number: 1, of: 1, speakerLabels: input.speakerLabels)
-        let room = budget(context: context, output: Self.partOutputTokens) - (await tokens(in: empty.text))
-        let parts = await split(input, room: room)
+        let room = budget(context: context, output: Self.partOutputTokens) - (try await tokens(in: empty.text))
+        let parts = try await split(input, room: room)
         var notes: [String] = []
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
@@ -454,7 +502,7 @@ actor MeetingSummaryWriter {
         var groups: [[String]] = []
         var current: [String] = []
         for note in notes {
-            if current.count >= 2, await tokens(in: MeetingSummaryPrompt.join(current + [note]).text) > room {
+            if current.count >= 2, try await tokens(in: MeetingSummaryPrompt.join(current + [note]).text) > room {
                 groups.append(current)
                 current = []
             }
@@ -472,10 +520,10 @@ actor MeetingSummaryWriter {
 
     /// Cuts the transcript at segment edges into parts of at most `room`
     /// tokens.
-    private func split(_ input: MeetingSummaryInput, room: Int) async -> [[MeetingSegment]] {
+    private func split(_ input: MeetingSummaryInput, room: Int) async throws -> [[MeetingSegment]] {
         let segments = MeetingTranscript.ordered(input.segments)
         let fullText = MeetingTranscript.turns(segments, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
-        let tokensPerCharacter = Double(await tokens(in: fullText)) / Double(max(1, fullText.count))
+        let tokensPerCharacter = Double(try await tokens(in: fullText)) / Double(max(1, fullText.count))
         // A segment costs its text, a speaker label with ": ", and a line break.
         let labelCost = max(MeetingTrack.allCases.map(\.speakerLabel.count).max() ?? 0, input.speakerLabels?.them.count ?? 0) + 3
         return Self.pack(segments, room: room) { Double($0.text.count + labelCost) * tokensPerCharacter }
@@ -483,9 +531,9 @@ actor MeetingSummaryWriter {
 
     /// Cuts the lines of the user's notes into pieces of at most `room`
     /// tokens.
-    private func split(notes lines: [String], room: Int) async -> [[String]] {
+    private func split(notes lines: [String], room: Int) async throws -> [[String]] {
         let text = lines.joined(separator: "\n")
-        let tokensPerCharacter = Double(await tokens(in: text)) / Double(max(1, text.count))
+        let tokensPerCharacter = Double(try await tokens(in: text)) / Double(max(1, text.count))
         return Self.pack(lines, room: room) { Double($0.count + 1) * tokensPerCharacter }
     }
 
@@ -514,39 +562,25 @@ actor MeetingSummaryWriter {
     // MARK: - Requests
 
     private func run(_ request: MeetingSummaryRequest) async throws -> String {
+        try Task.checkCancellation()
         if let answer = answers[request] {
             return answer
         }
-        do {
-            let answer = try await model.generate(request)
-            answers[request] = answer
-            return answer
-        } catch {
-            // A cancel surfaces as different errors (a stopped server start,
-            // an Apple model error); the task's state tells it from a failure.
-            if Task.isCancelled {
-                throw CancellationError()
-            }
-            if let failure = error as? MeetingSummaryError {
-                throw failure
-            }
-            // Only the domain and the code: app.log goes into diagnostic
-            // reports, and an error description can hold meeting text.
-            let underlying = error as NSError
-            AppLogger.shared.log(.error, "meeting summary request failed kind=\(request.kind) domain=\(underlying.domain) code=\(underlying.code)")
-            throw MeetingSummaryError.failed(Self.failure(of: error))
-        }
+        let answer = try await model.reply(to: request)
+        answers[request] = answer
+        return answer
     }
 
-    private func tokens(in text: String) async -> Int {
-        if let counted = await model.tokenCount(text) {
-            return counted
-        }
-        return (text.count + Self.charactersPerToken - 1) / Self.charactersPerToken
+    private func tokens(in text: String) async throws -> Int {
+        try await model.tokens(in: text)
     }
 
     private func budget(context: Int, output: Int) -> Int {
-        Int(Double(context - output) * Self.fillFactor)
+        Self.budget(context: context, output: output)
+    }
+
+    static func budget(context: Int, output: Int) -> Int {
+        Int(Double(context - output) * fillFactor)
     }
 
     static func failure(of error: Error) -> MeetingSummaryFailure {
@@ -766,7 +800,7 @@ enum MeetingSummaryPrompt {
     private static let onlyLinesRule = "- Write only these lines: no other section, no heading and no text before or after them."
     private static let itemLimitRule = "- Write at most 3 items after each label: the ones that matter most."
 
-    private static func speakerRule(_ speakerLabels: MeetingSpeakerLabels?) -> String {
+    static func speakerRule(_ speakerLabels: MeetingSpeakerLabels?) -> String {
         guard let speakerLabels else {
             return "- The transcript does not say who speaks."
         }

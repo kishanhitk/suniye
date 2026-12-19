@@ -98,6 +98,8 @@ extension MeetingMicrophoneSilence.Cause {
 /// The Transcript tab while the meeting records.
 struct MeetingLiveTranscriptPane: View {
     let session: MeetingSession
+    /// The lines of a cited time: the view scrolls to them.
+    var reveal: MeetingTranscriptReveal?
 
     var body: some View {
         if let failure = session.transcriptFailure {
@@ -112,7 +114,12 @@ struct MeetingLiveTranscriptPane: View {
                 .font(AppTypography.body)
                 .foregroundStyle(MainWindowPalette.secondaryText)
         } else {
-            MeetingTranscriptView(lines: lines, followsEnd: true)
+            MeetingTranscriptView(
+                lines: lines,
+                marked: reveal?.lines ?? [],
+                follow: MeetingTranscriptFollow(reveals: reveal?.count ?? 0),
+                followsEnd: true
+            )
                 .padding(.horizontal, -MeetingTranscriptView.markOverhang)
         }
     }
@@ -225,6 +232,9 @@ struct MeetingTranscriptView: NSViewRepresentable {
         private var follow = MeetingTranscriptFollow()
         /// False after the user scrolls, until the playback starts or moves.
         private var following = true
+        /// After a Show in Transcript, new lines at the end do not scroll the
+        /// view until the user scrolls to the end.
+        private var endHeld = false
         private weak var textView: MeetingTranscriptTextView?
 
         /// Sets up the text view and follows its edits, also those that an
@@ -236,6 +246,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
             NotificationCenter.default.addObserver(self, selector: #selector(undoManagerChanged(_:)), name: .NSUndoManagerDidUndoChange, object: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(undoManagerChanged(_:)), name: .NSUndoManagerDidRedoChange, object: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(scrolledByUser), name: NSScrollView.willStartLiveScrollNotification, object: textView.enclosingScrollView)
+            NotificationCenter.default.addObserver(self, selector: #selector(userScrollEnded), name: NSScrollView.didEndLiveScrollNotification, object: textView.enclosingScrollView)
         }
 
         @objc private func undoManagerChanged(_ notification: Notification) {
@@ -246,6 +257,12 @@ struct MeetingTranscriptView: NSViewRepresentable {
         @objc private func scrolledByUser() {
             following = false
             textView?.cancelPendingScroll()
+        }
+
+        @objc private func userScrollEnded() {
+            if textView?.isScrolledToEnd == true {
+                endHeld = false
+            }
         }
 
         private static func configure(_ textView: NSTextView) {
@@ -271,7 +288,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
         /// appended, so a selection stays.
         func render(_ lines: [MeetingTranscriptLine], canSeek: Bool, followsEnd: Bool, into textView: MeetingTranscriptTextView) {
             guard let storage = textView.textStorage else { return }
-            let follows = followsEnd && textView.isScrolledToEnd
+            let follows = followsEnd && !endHeld && textView.isScrolledToEnd
             if lines.count > rendered.count, touched.isEmpty, lines.starts(with: rendered) {
                 storage.append(Self.text(for: Array(lines.dropFirst(rendered.count))))
                 Self.setLinks(canSeek, in: storage)
@@ -298,6 +315,9 @@ struct MeetingTranscriptView: NSViewRepresentable {
         /// playback last started or moved.
         func mark(_ lines: Set<UUID>, follow: MeetingTranscriptFollow, in textView: MeetingTranscriptTextView) {
             let moved = follow != self.follow
+            if follow.reveals != self.follow.reveals {
+                endHeld = true
+            }
             if moved {
                 self.follow = follow
                 following = true

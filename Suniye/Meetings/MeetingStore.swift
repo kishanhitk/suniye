@@ -161,9 +161,22 @@ actor MeetingStore {
         try? fileManager.removeItem(at: segmentsURL(id, .draft))
     }
 
-    /// In time order. A line cut by a crash is skipped.
+    /// In time order; [] also when the file cannot be read.
     func segments(of id: UUID, in file: SegmentFile = .transcript) -> [MeetingSegment] {
-        guard let data = try? Data(contentsOf: segmentsURL(id, file)) else { return [] }
+        readSegments(of: id, in: file) ?? []
+    }
+
+    /// In time order; [] when the file does not exist, nil when it cannot be
+    /// read. A line cut by a crash is skipped.
+    func readSegments(of id: UUID, in file: SegmentFile = .transcript) -> [MeetingSegment]? {
+        let data: Data
+        do {
+            data = try Data(contentsOf: segmentsURL(id, file))
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch {
+            return nil
+        }
         var segments: [MeetingSegment] = []
         var skipped = 0
         for line in data.split(separator: 0x0A) where !line.isEmpty {
@@ -215,6 +228,25 @@ actor MeetingStore {
             throw StoreError.unknownMeeting(id)
         }
         try encoder.encode(source).write(to: summarySourceURL(id), options: .atomic)
+    }
+
+    /// The last answer of the meeting; nil when it has none.
+    func answer(of id: UUID) -> MeetingSavedAnswer? {
+        guard let data = try? Data(contentsOf: answerURL(id)) else { return nil }
+        return try? decoder.decode(MeetingSavedAnswer.self, from: data)
+    }
+
+    func saveAnswer(_ answer: MeetingSavedAnswer, for id: UUID) throws {
+        guard fileManager.fileExists(atPath: folder(for: id).path) else {
+            throw StoreError.unknownMeeting(id)
+        }
+        try encoder.encode(answer).write(to: answerURL(id), options: .atomic)
+    }
+
+    func deleteAnswer(of id: UUID) throws {
+        do {
+            try fileManager.removeItem(at: answerURL(id))
+        } catch CocoaError.fileNoSuchFile {}
     }
 
     func diskUsage() -> Int64 {
@@ -347,5 +379,9 @@ actor MeetingStore {
 
     private func summarySourceURL(_ id: UUID) -> URL {
         folder(for: id).appendingPathComponent("summary-source.json")
+    }
+
+    private func answerURL(_ id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("answer.json")
     }
 }

@@ -6,11 +6,12 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 
 - No audio leaves the Mac.
 - No transcript, notes or summary leaves the Mac while **Summary model** is Automatic and **Command line access** is off, the defaults.
+- A hosted summary model (ChatGPT or an API endpoint) gets your meeting transcripts, notes, titles and dates, and your questions, to write summaries and to answer your questions, also during a recording. Its sheet says this before you agree. Users who agreed to the earlier text are not asked again.
 - With **Command line access** on, a coding agent or a script that runs the `suniye` command can read meeting text, and an agent sends what it reads to its own service. See [CLI.md](CLI.md).
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
-- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link).
+- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
-- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), and the first play of its audio in a visit. The [privacy page](https://suniye.app/privacy) lists them.
+- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
 
 ## Tracks
 
@@ -230,7 +231,7 @@ While the audio is on the Mac, **Transcribe Again…** in the meeting's ··· m
 | ChatGPT | Your ChatGPT plan, default GPT-6.1 Sol | OpenAI |
 | API endpoint | The Magic Format endpoint and key, with a model ID for summaries | That service |
 
-- A hosted model (ChatGPT, API endpoint) gets the transcript text and your notes. It never gets audio.
+- A hosted model (ChatGPT, API endpoint) gets the transcript text and your notes, and your questions about the meeting. It never gets audio.
 - Suniye uses a hosted model only after you choose it and agree in its sheet. Automatic never uses one.
 - A hosted model writes the summary from the whole transcript in one request, for a meeting up to about 4 hours of talk. A longer one goes to notes on parts first.
 - A dictation does not stop a hosted summary.
@@ -283,6 +284,21 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The heading of the notes is a summary line in no run.
 - Seconds are the range over 2 or 3 runs on a loaded Mac; the ranges of the two versions overlap.
 - Hosted models are not measured: they need a user account.
+- An Ask on Apple Intelligence fails with "This meeting is too long to ask about." when the notes pass about 5,000 words. This is computed, not measured: the request may use 0.9 × (8,192 − 300) = 7,102 tokens; the rules and the question use about 250; English is about 1.3 tokens a word.
+
+18 Dec 2026, memory and time with a transcript, Asks and dictations at the same time, on an Apple M5 with 24 GB and macOS 27.2.1. Dictation model Parakeet TDT 0.6B v3; transcript model Cohere Transcribe 2 on the GPU; the local model on llama-server. A transcript pass over a 60-minute meeting stands in for the live transcript: it decodes the same pieces with the same engine, faster than real time. During the pass, 6 Asks on a 45-minute transcript ran, each with a 5.8 s dictation 2 s after it started. Samples every 250 ms; GB is 1024³ bytes.
+
+| Measure | Models loaded, no recording | During the transcript pass, with Asks and dictations |
+|---|---|---|
+| App footprint, peak | 1.99 GB | 2.03 GB |
+| llama-server footprint, peak | 0.61 GB | 0.69 GB |
+| llama-server resident (mapped weights), peak | 3.71 GB | 3.73 GB |
+| Mac used memory, peak (14.1 GB before) | 18.3 GB | 19.1 GB |
+| Swap | no increase | no increase |
+| Dictation of a 5.8 s clip | 0.49-0.84 s | 0.72-1.27 s |
+
+- The dictation goes first: an Ask on the Mac waits while you dictate, and Asks run one at a time.
+- The 60-minute pass took 245 s with the Asks and dictations running.
 
 ### Templates
 
@@ -320,11 +336,75 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
 - Suniye finds the lines on the Mac with a text match. The model does not choose the lines.
   - Apple's language tagger gives the base form of each word, and drops words such as "the", "we" and "to".
-  - A transcript line must share 2 words with the summary line, or 1 when the summary line has only 1 word. A word in more than half of the transcript lines does not count.
+  - A transcript line must share 2 words with the summary line, or 1 when the summary line has only 1 word. A word in more than 2 transcript lines, and in more than half of them, does not count.
   - A rare word weighs more than a common word. The shared words must hold at least a quarter of the summary line's weight. The 3 lines with the most weight show.
 - A line with no matching transcript lines has no button.
 - While the meeting audio is on the Mac, **Play** and a line's time play the audio from that line on the Transcript tab. Without the audio, **Play** does not show, and a line's time shows that line in the transcript.
 - **Show in Transcript** opens the Transcript tab, marks the matching lines and scrolls to the first one. The mark stays until the audio plays or moves.
+
+## Ask
+
+- A finished meeting's page has **Ask about this meeting** under its tabs. ⌘J puts the cursor in it. Return asks.
+- The answer uses the transcript and your notes. It runs on the model of **Summary model**.
+- Each sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
+- Suniye checks each sentence on the Mac. A sentence that no transcript line or note line supports does not show. When no sentence is left, the answer is "This meeting does not say."
+- One Ask runs at a time. **Cancel** or Esc stops it. A new Ask of another meeting or of **Ask your meetings** also stops it. A stopped Ask gives its question back to its field, also when you open its page later. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
+- **Copy** copies the answer with its times. **Add to Notes** adds it, under its question, at the end of your notes.
+- The page keeps the last answer of each meeting in `answer.json` until the close button or a new Ask. When your notes or the transcript change after it, the page says "Your notes changed after this answer.", "The transcript changed after this answer." or "Your notes and the transcript changed after this answer.", with **Ask Again**.
+- When Suniye cannot write or remove `answer.json`, the page says "Couldn’t save this answer." or "Couldn’t remove the last answer.", with **Try Again**.
+- A failure shows its cause and its buttons, as a summary failure does: **Try Again**, and **Ask on this Mac** when a hosted model failed and a model on the Mac is ready.
+
+### Ask your meetings
+
+- The Meetings page has **Ask your meetings** at the bottom. ⌘J puts the cursor in it.
+- The answer uses the transcripts of the finished meetings, not their notes or summaries. Each sentence ends with its meeting, day and time, for example "Weekly product sync · Today · 00:47". Click it to open the meeting at that line. The answer stays on the Meetings page until the close button, a new Ask or a quit.
+- Suniye finds the lines on the Mac: the lines that share the words of the question, or the search words that the model writes for it, with the 2 lines before and the 3 lines after each one. A found line that scores less than half of the best one is left out, as in a meeting Ask; it can still be one of the lines around a kept line. The model reads only those lines, with the title and date of each meeting.
+- "today", "yesterday", "this week", "last week", "this month" and "last month" in a question set a time. The search leaves those words out. Between two lines with the same score, the line of a meeting in that time comes first. Other meetings are not left out.
+- **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
+- With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say." When Suniye cannot read its search index, the Ask fails with "Couldn’t search your meetings." and **Try Again**.
+- The answer goes when a meeting that it read is deleted, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
+
+### While recording
+
+- While a meeting records, **Ask about this meeting so far** is under the notes and the live transcript. ⌘J puts the cursor in it.
+- An Ask reads the lines that the live transcript shows when you ask, and your notes. Its times are the times of the live transcript.
+- Click a time to show its line on the Transcript tab. No audio plays while the meeting records. New lines do not scroll the tab until you scroll to its end.
+- During the countdown after a call ends, an Ask reads only the lines that end by the call's end.
+- A call that goes silent ends where its sound stopped. When the stop cuts the recording there, an Ask that read a later line stops, and its answer goes.
+- An Ask that runs at the stop goes on with the lines that it read. While the transcript finishes, the times are plain text and the field takes no question. When the final transcript fails, the Ask and its answer stay, with no field.
+- With the final transcript, a time opens its line there. A line that the final transcript does not have keeps its time as plain text. "The transcript changed after this answer." shows when the final lines up to the time of the Ask differ from the lines that it read. More lines after them are no change.
+
+### Measured answers
+
+19 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)), on the models of [Measured limits](#measured-limits).
+
+- Meetings: A and B of [Measured limits](#measured-limits), and C-45, a third fact set that the tuning of the answer rules did not use.
+- Questions: A and B have 6 plain and 6 reworded questions for each meeting. C-45 has 4 plain and 8 reworded questions. "None" and "near" questions have no answer in the meeting.
+- A matched answer holds the expected words of the fact and cites the fact's line. The scorer does not read the meaning: the Osaka and dark mode claims below are matched answers.
+
+| Model | Matched answers: A and B | Matched answers: C-45 | "Does not say" when the meeting does not say | Median seconds |
+|---|---|---|---|---|
+| The local model | 42 of 48 | 10 of 12 | 13 of 20 | 1.1-2.1 |
+| Apple Intelligence | 40 of 48 | 9 of 12 | 13 of 20 | 1.5-2.7 |
+
+Ask your meetings, on A-45 and B-45 with two short meetings, one this month and one last month:
+
+| Model | Matched answers, in the fact's meeting | Date questions | "Your meetings do not say" when they do not | Median seconds |
+|---|---|---|---|---|
+| The local model | 20 of 24 | 2 of 2 | 7 of 8 | 0.9 |
+| Apple Intelligence | 19 of 24 | 2 of 2 | 7 of 8 | 1.2 |
+
+- Answers with a time that say the opposite of their line, read by hand: Apple 3 of 59 in a meeting Ask and 1 of 23 in Ask your meetings. The local model: 0 of 63 and 0 of 23.
+  - The line "we still do not know if the Osaka office needs its own instance" became "still does not need its own instance".
+  - The line "we are not shipping dark mode this quarter" became "did not move out this quarter", in both kinds of Ask.
+  - The line "nobody has checked yet whether the Lisbon team needs a separate VPN" became "needs a separate VPN".
+- The check on the Mac keeps such a sentence, because it shares the words of its line.
+- Hosted models are not measured.
+
+### Not in this version
+
+- "What did I miss?" while recording (KIS-412). In the evaluation, Apple added small talk as open questions in each run. The local model did not find the planted fact in any run.
+- Recipes and "Shorter summary" (KIS-413). With the transcript read in parts, three recipes (action items, decisions, their questions) found 11 of 16 planted facts on Apple and 7 of 16 on the local model. They also gave 86 (Apple) and 55 (local) items that are not planted facts. Apple put 28 typed note tasks in the wrong recipe.
 
 ## Edit
 
@@ -351,6 +431,9 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 | `notes.txt` | Your notes, as Markdown |
 | `summary.md` | The summary |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
+| `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
+
+`meetings-index.sqlite` in `~/Library/Application Support/Suniye/meetings/` (`meetings-preview` for Suniye Preview), next to the meeting folders, holds the transcript lines of the finished meetings, and their words, for **Ask your meetings**. Suniye checks it against the meetings at each launch.
 
 **Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.

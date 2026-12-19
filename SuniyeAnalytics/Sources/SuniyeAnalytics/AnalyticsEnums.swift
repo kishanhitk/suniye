@@ -350,6 +350,27 @@ public enum ChatGPTSignInOutcome: String, Sendable, CaseIterable {
     case failed
 }
 
+/// What an Ask asked for.
+public enum MeetingAskKind: String, Sendable, CaseIterable {
+    case question
+}
+
+/// The meetings that an Ask read.
+public enum MeetingAskScope: String, Sendable, CaseIterable {
+    case meeting
+    case allMeetings = "all_meetings"
+}
+
+/// How an Ask ended.
+public enum MeetingAskOutcome: String, Sendable, CaseIterable {
+    case answered
+    /// The meeting does not say.
+    case notSaid = "not_said"
+    case failed
+    case questionTooLong = "question_too_long"
+    case meetingTooLong = "meeting_too_long"
+}
+
 /// The text of a meeting that the user can change on its page.
 public enum MeetingEditedText: String, Sendable, CaseIterable {
     case title, transcript, summary

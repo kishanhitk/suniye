@@ -385,7 +385,7 @@ python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 ```
 
 - `run.sh` writes the meetings with `make_meetings.py`, then runs `SuniyeTests/MeetingSummaryEvalTests` in the test host of the checkout. The output has one JSON file for each meeting and model.
-- To measure another commit, make a worktree, copy `SuniyeTests/MeetingSummaryEvalTests.swift` into it, run `xcodegen generate --spec project.yml` there, and give the worktree as the first argument.
+- To measure another commit, make a worktree, copy `SuniyeTests/MeetingSummaryEvalTests.swift` and `SuniyeTests/Support/MeetingEvalModel.swift` into it, run `xcodegen generate --spec project.yml` there, and give the worktree as the first argument.
 - Run one model at a time: the summary time is one of the results.
 - Hosted models are not in the eval: they need a user account.
 - `score.py --other` also prints each other item.
@@ -397,3 +397,38 @@ python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 - Typed lines: typed lines that are a summary line word for word, of 4.
 - In their section: typed lines under **Action items**, where each of the 4 tasks belongs.
 - Heading as a line: the notes heading is a summary line.
+
+### Ask
+
+The same meetings, plus 2 for Ask only, answered by the app's `MeetingAnswerWriter`. `make_meetings.py` writes them to `meetings-ask/` with their questions.
+
+- Each fact has a "plain" question with the fact's words, and a "reworded" question in other words.
+- "none" and "near" questions have no answer in the meeting; a "near" question names a word of the meeting.
+- "notes" questions: 2 facts that only the notes hold.
+- C-45: a third fact set, held out from the tuning of the answer rules, with 4 plain, 8 reworded and 4 near questions.
+- S-10: a meeting of 10 lines, with a question line followed by its answer line.
+
+```bash
+evals/meeting-summary/run.sh . local /tmp/ask-eval/out ask
+evals/meeting-summary/run.sh . apple /tmp/ask-eval/out ask
+python3 evals/meeting-summary/score_ask.py --answers /tmp/ask-eval/out
+```
+
+- A right answer has kept sentences, and they hold the question's `match` without their times. With its time: the sentences that cite the fact's own line hold the whole `match`.
+- A notes question is right when a sentence from the notes holds the first group of its `match`.
+- The sentences table counts what the reply check did with each sentence: cited by its time (`cited`), by a near line (`moved`), by its words (`by_words`), from the notes, or dropped (`refusal`, `irrelevant`, `no_line`).
+- Count wrong claims with a time by hand, from `--answers`.
+
+### Ask your meetings
+
+A-45 and B-45 (`SUNIYE_ASK_EVAL_MEETINGS`), indexed with the two meetings of `meetings-library/dates.json` in the app's `MeetingIndex`, and every question of them asked across all of them with the app's `MeetingLibraryWriter`. "Today" is noon on the 15th of this month: A-45 and D-last are last month, B-45 and D-this today.
+
+```bash
+evals/meeting-summary/run.sh . local /tmp/library-eval/out library
+evals/meeting-summary/run.sh . apple /tmp/library-eval/out library
+python3 evals/meeting-summary/score_library.py --answers /tmp/library-eval/out
+```
+
+- Right meeting and time: a right answer whose sentences that cite the fact's line in the fact's meeting hold the whole `match`.
+- Dates: the date questions whose answer cites the line of the meeting in the named month and holds its `match`, with no kept sentence that matches a `mustNot` pattern. The pattern of "dates-this-month" matches a sentence that names Pinewood and does not say that it was dropped.
+- Sentences that cite another meeting are listed for a reading by hand.

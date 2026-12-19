@@ -18,17 +18,17 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
     init(body: String, input: MeetingSummaryInput, transcript: [MeetingSegment]) {
         let noteLines = Set(input.noteLines)
         written = Set(body.components(separatedBy: .newlines).compactMap { Self.line($0) }.filter { !noteLines.contains($0) })
-        notesDigest = Self.digest(input.notes)
-        transcriptDigest = Self.digest(transcript)
+        notesDigest = MeetingTextDigest.text(input.notes)
+        transcriptDigest = MeetingTextDigest.transcript(transcript)
     }
 
     /// What changed after the summary: `notes` is the Markdown of the notes.
     func changes(notes: String, transcript: [MeetingSegment]) -> MeetingSummaryChanges {
         var changes: MeetingSummaryChanges = []
-        if Self.digest(MeetingSummaryInput.plainNotes(notes)) != notesDigest {
+        if MeetingTextDigest.notes(notes) != notesDigest {
             changes.insert(.notes)
         }
-        if Self.digest(transcript) != transcriptDigest {
+        if MeetingTextDigest.transcript(transcript) != transcriptDigest {
             changes.insert(.transcript)
         }
         return changes
@@ -37,17 +37,9 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
     /// The same lines, up to date with these notes and this transcript.
     func acknowledging(notes: String, transcript: [MeetingSegment]) -> MeetingSummarySource {
         var source = self
-        source.notesDigest = Self.digest(MeetingSummaryInput.plainNotes(notes))
-        source.transcriptDigest = Self.digest(transcript)
+        source.notesDigest = MeetingTextDigest.notes(notes)
+        source.transcriptDigest = MeetingTextDigest.transcript(transcript)
         return source
-    }
-
-    private static func digest(_ text: String) -> String {
-        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
-    }
-
-    private static func digest(_ transcript: [MeetingSegment]) -> String {
-        digest(transcript.map { "\($0.track.rawValue)\t\($0.text)" }.joined(separator: "\n"))
     }
 
     /// The model wrote this line, and the user did not change it.
@@ -72,6 +64,24 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
     }
 }
 
+/// SHA-256 digests that tell whether a text changed after a model read it.
+/// A transcript is its tracks and texts only, so a new transcript with new
+/// segment IDs and the same lines has the same digest.
+enum MeetingTextDigest {
+    static func text(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// `markdown`: the notes as the editor holds them.
+    static func notes(_ markdown: String) -> String {
+        text(MeetingSummaryInput.plainNotes(markdown))
+    }
+
+    static func transcript(_ segments: [MeetingSegment]) -> String {
+        text(segments.map { "\($0.track.rawValue)\t\($0.text)" }.joined(separator: "\n"))
+    }
+}
+
 /// The texts that changed after a summary was written.
 struct MeetingSummaryChanges: OptionSet, Sendable {
     let rawValue: Int
@@ -84,6 +94,15 @@ struct MeetingSummaryChanges: OptionSet, Sendable {
         case [.notes, .transcript]: "Your notes and the transcript changed after this summary."
         case .notes: "Your notes changed after this summary."
         case .transcript: "The transcript changed after this summary."
+        default: nil
+        }
+    }
+
+    var answerMessage: String? {
+        switch self {
+        case [.notes, .transcript]: "Your notes and the transcript changed after this answer."
+        case .notes: "Your notes changed after this answer."
+        case .transcript: "The transcript changed after this answer."
         default: nil
         }
     }

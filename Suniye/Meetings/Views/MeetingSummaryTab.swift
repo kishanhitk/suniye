@@ -138,7 +138,7 @@ struct MeetingSummaryTab: View {
             }
         case .meetingSettings:
             return Button("Meeting Settings…") { appState.openMainWindow(at: .row(.summaryModel)) }
-        case .summarizeOnThisMac:
+        case .onThisMac:
             return Button("Summarize on this Mac") {
                 Task { await meetings.regenerate(record.id, onThisMac: true) }
             }
@@ -162,28 +162,7 @@ struct MeetingSummaryTab: View {
                 title: "Summaries need a model",
                 detail: "Download the summary model. Your transcript is saved."
             ) {
-                switch appState.localGemmaInstallState {
-                case .downloading, .verifying:
-                    VStack(spacing: 8) {
-                        if let progress = appState.localGemmaInstallProgress {
-                            ProgressView(value: progress)
-                                .progressViewStyle(.linear)
-                                .frame(width: 260)
-                        }
-                        Text(numbers: appState.localGemmaInstallStatusText)
-                            .font(AppTypography.caption)
-                            .foregroundStyle(MainWindowPalette.secondaryText)
-                        Button("Cancel") { appState.cancelLocalGemmaDownload() }
-                    }
-                case .notInstalled, .failed, .installed, .unavailable:
-                    Button {
-                        appState.startLocalGemmaDownload()
-                    } label: {
-                        Text(numbers: "Download · \(LocalGemmaDefaults.expectedSizeText)")
-                    }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!appState.canStartLocalGemmaDownload)
-                }
+                MeetingModelDownload(appState: appState)
             }
         case .unavailable:
             EmptyStateCard(

@@ -78,8 +78,9 @@ final class MeetingNotesDrafts {
     }
 
     /// Adds `text` as a new paragraph at the end of the notes, after the
-    /// text the user typed on the page, and returns when it is on disk.
-    func append(_ text: String, to id: UUID) async throws -> String {
+    /// text the user typed on the page, and returns the notes before and
+    /// after it when they are on disk.
+    func append(_ text: String, to id: UUID) async throws -> (before: String, after: String) {
         hold(id)
         defer { release(id) }
         guard let loaded = await draft(id) else {
@@ -102,7 +103,7 @@ final class MeetingNotesDrafts {
             }
             throw MeetingNotesError.saveFailed
         }
-        return notes
+        return (before, notes)
     }
 
     /// The draft, or the notes from disk, which become the draft while a
