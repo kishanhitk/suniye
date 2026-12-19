@@ -52,6 +52,9 @@ final class MeetingAsks {
     /// Runs before Try Again: a hosted model that stopped its requests after
     /// a plan limit can send one again.
     @ObservationIgnored var onAskedAgain: (() async -> Void)?
+    /// The number of the last answer write of each meeting: an older write
+    /// that ends after it does not change `unsaved`.
+    @ObservationIgnored private var answerWrites: [UUID: Int] = [:]
     /// The meetings whose answer this app run knows: read, or changed. A
     /// read of `answer.json` that ends after a change, or after a write that
     /// failed, does not show the older answer.
@@ -408,6 +411,9 @@ final class MeetingAsks {
     /// them.
     private func write(_ answer: MeetingSavedAnswer?, for id: UUID) {
         known.insert(id)
+        unsaved.remove(id)
+        let number = (answerWrites[id] ?? 0) + 1
+        answerWrites[id] = number
         textSaves.save(.answer, of: id) { [weak self, store] in
             do {
                 if let answer {
@@ -415,11 +421,12 @@ final class MeetingAsks {
                 } else {
                     try await store.deleteAnswer(of: id)
                 }
-                self?.unsaved.remove(id)
             } catch {
                 let error = error as NSError
                 AppLogger.shared.log(.error, "meeting answer not saved id=\(id.uuidString) domain=\(error.domain) code=\(error.code)")
-                self?.unsaved.insert(id)
+                if let self, self.answerWrites[id] == number {
+                    self.unsaved.insert(id)
+                }
             }
         }
     }
