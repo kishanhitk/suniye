@@ -111,16 +111,18 @@ enum MeetingReply {
 /// or its search words that few lines hold and that does not only frame the
 /// question.
 struct MeetingAnswerRelevance {
-    /// Words that frame a question, such as "What did we decide about X?",
-    /// and tell nothing about what it asks. English only.
-    static let frameWords: Set<String> = ["decide", "decision", "agree", "say", "discuss", "talk", "plan", "next", "step", "think", "want"]
+    /// Words that frame or negate a question, such as "What did we decide
+    /// about X?", and tell nothing about what it asks. English only.
+    static let frameWords: Set<String> = ["decide", "decision", "agree", "say", "discuss", "talk", "plan", "next", "step", "think", "want", "not"]
     /// A term in more than this share of the lines is too common to show
     /// that a line is about the question.
     static let share = 0.05
 
     private let wanted: Set<String>
 
-    init(wanted: Set<String>, question: String) {
+    init(question: String, searchWords: String, tagger: NLTagger) {
+        let wanted = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false)
+            .union(MeetingTerms.terms(in: searchWords, tagger: tagger, keepsAuxiliaries: false))
         self.wanted = NLLanguageRecognizer.dominantLanguage(for: question) == .english ? wanted.subtracting(Self.frameWords) : wanted
     }
 

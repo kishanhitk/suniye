@@ -78,7 +78,8 @@ actor MeetingLibraryWriter {
 
         let tagger = MeetingTerms.tagger()
         let questionTerms = MeetingTerms.terms(in: prompt.searchText, tagger: tagger)
-        let wordTerms = MeetingTerms.terms(in: try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " "), tagger: tagger)
+        let searchWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
+        let wordTerms = MeetingTerms.terms(in: searchWords, tagger: tagger)
         let byID = Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0) })
         let candidates = await index.candidates(question: questionTerms, searchWords: wordTerms, in: Set(byID.keys))
         let counts = candidates.counts
@@ -103,7 +104,7 @@ actor MeetingLibraryWriter {
             kept: all,
             candidates: request.isRecipe
                 ? all
-                : MeetingAnswerRelevance(wanted: questionTerms.union(wordTerms), question: prompt.searchText)
+                : MeetingAnswerRelevance(question: prompt.searchText, searchWords: searchWords, tagger: tagger)
                     .lines(all, of: transcript.lines, counts: counts),
             notes: MeetingTerms(lines: []),
             noteCandidates: [],

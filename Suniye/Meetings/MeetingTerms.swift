@@ -82,8 +82,10 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
 
     /// The lowercased base forms of the words, without pronouns, articles,
     /// prepositions and other function words; a language that the tagger
-    /// does not know keeps its words as they are.
-    static func terms(in text: String, tagger: NLTagger) -> Set<String> {
+    /// does not know keeps its words as they are. `keepsAuxiliaries` false
+    /// is for the terms of a question: in a claim an auxiliary verb carries
+    /// meaning ("can" against "cannot").
+    static func terms(in text: String, tagger: NLTagger, keepsAuxiliaries: Bool = true) -> Set<String> {
         tagger.string = text
         var terms = Set<String>()
         let range = text.startIndex ..< text.endIndex
@@ -93,6 +95,9 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
             }
             let lemma = tagger.tag(at: wordRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue
             let term = (lemma ?? String(text[wordRange])).lowercased()
+            if !keepsAuxiliaries, tag == .verb, auxiliaryVerbs.contains(term) {
+                return true
+            }
             if term.count >= 2 || term.allSatisfy(\.isNumber) {
                 terms.insert(term)
             }
@@ -102,4 +107,10 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
     }
 
     private static let functionWords: Set<NLTag> = [.pronoun, .determiner, .preposition, .conjunction, .particle, .interjection, .classifier]
+    /// The tagger has no word class for them: "will" in "Marta will send" is
+    /// a verb, and "can't" gives the verb "ca". "May" the month is a noun.
+    private static let auxiliaryVerbs: Set<String> = [
+        "be", "have", "do", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "cannot", "ought",
+        "ca", "wo", "'s", "'re", "'m", "'ve", "\u{2019}s", "\u{2019}re", "\u{2019}m", "\u{2019}ve",
+    ]
 }

@@ -307,12 +307,13 @@ actor MeetingAnswerWriter {
         let notes = MeetingTerms(lines: input.notes)
         let tagger = MeetingTerms.tagger()
         let questionTerms = MeetingTerms.terms(in: question, tagger: tagger)
-        let wordTerms = MeetingTerms.terms(in: try await Self.searchWords(for: question, model: model).joined(separator: " "), tagger: tagger)
+        let searchWords = try await Self.searchWords(for: question, model: model).joined(separator: " ")
+        let wordTerms = MeetingTerms.terms(in: searchWords, tagger: tagger)
         let windows = MeetingLineSearch.windows(
             for: MeetingLineSearch.wanted(question: questionTerms, searchWords: wordTerms, in: transcript),
             in: transcript
         )
-        let relevance = MeetingAnswerRelevance(wanted: questionTerms.union(wordTerms), question: question)
+        let relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
         let noteCandidates = relevance.lines(input.notes.indices, in: notes)
         guard !windows.isEmpty || !noteCandidates.isEmpty else {
             try Task.checkCancellation()
