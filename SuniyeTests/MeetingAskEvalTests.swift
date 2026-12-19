@@ -96,76 +96,84 @@ final class MeetingAskEvalTests: XCTestCase {
         let writer = MeetingAnswerWriter(model: model)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        for meeting in meetings {
-            let meetingID = UUID()
-            let segments = meeting.segments.sorted { $0.audioStart < $1.audioStart }
-            let lines = segments.map {
-                MeetingAskLine(meetingID: meetingID, id: UUID(), track: $0.track, audioStart: $0.audioStart, seconds: $0.audioStart / MeetingAudioFormat.sampleRate, speaker: $0.track.speakerLabel, text: $0.text)
+        var runs: [Run] = []
+        do {
+            for meeting in meetings {
+                let meetingID = UUID()
+                let segments = meeting.segments.sorted { $0.audioStart < $1.audioStart }
+                let lines = segments.map {
+                    MeetingAskLine(meetingID: meetingID, id: UUID(), track: $0.track, audioStart: $0.audioStart, seconds: $0.audioStart / MeetingAudioFormat.sampleRate, speaker: $0.track.speakerLabel, text: $0.text)
+                }
+                let input = MeetingAskInput(
+                    lines: lines,
+                    notes: MarkdownPlainText.lines(of: meeting.notes, headings: true),
+                    speakerLabels: MeetingSpeakerLabels(them: MeetingTrack.them.speakerLabel)
+                )
+                var answers: [Answer] = []
+                for question in meeting.questions {
+                    await model.clear()
+                    let started = ContinuousClock.now
+                    let result: Result<MeetingAnswerResult, Error>
+                    do {
+                        result = .success(try await writer.answer(question.text, from: input))
+                    } catch {
+                        result = .failure(error)
+                    }
+                    let seconds = (ContinuousClock.now - started) / .seconds(1)
+                    let calls = await model.calls
+                    let request = calls.last { $0.request.kind == .answer }
+                    let keptStarts = zip(lines, segments).filter { request?.request.input.contains($0.0.prompt) == true }.map(\.1.audioStart)
+                    let searchWords = calls.first { $0.request.kind == .searchWords }?.reply
+                    var promptTokens: Int?
+                    if let request {
+                        promptTokens = try await appModel.tokens(in: request.request.text)
+                    }
+                    switch result {
+                    case let .success(result):
+                        answers.append(Answer(
+                            question: question.id,
+                            answer: result.answer.sentences.isEmpty ? meeting.notSaid : result.answer.sentences.map(Self.shown).joined(separator: " "),
+                            raw: request?.reply,
+                            searchWords: searchWords,
+                            error: nil,
+                            seconds: seconds,
+                            promptTokens: promptTokens,
+                            keptStarts: keptStarts,
+                            totalLines: lines.count,
+                            cites: result.answer.sentences.compactMap { $0.cite?.time },
+                            sentences: result.sentences.map { sentence in
+                                let cite = sentence.kept?.cite
+                                return Sentence(text: sentence.text, outcome: sentence.outcome.logName, cite: cite?.time, citeStart: cite?.audioStart)
+                            },
+                            unreadableTimes: result.unreadableTimes
+                        ))
+                    case let .failure(error):
+                        answers.append(Answer(
+                            question: question.id,
+                            answer: nil,
+                            raw: request?.reply,
+                            searchWords: searchWords,
+                            error: String(describing: error),
+                            seconds: seconds,
+                            promptTokens: promptTokens,
+                            keptStarts: keptStarts,
+                            totalLines: lines.count,
+                            cites: [],
+                            sentences: [],
+                            unreadableTimes: 0
+                        ))
+                    }
+                }
+                runs.append(Run(meeting: meeting.name, model: modelName, answers: answers))
             }
-            let input = MeetingAskInput(
-                lines: lines,
-                notes: MarkdownPlainText.lines(of: meeting.notes, headings: true),
-                speakerLabels: MeetingSpeakerLabels(them: MeetingTrack.them.speakerLabel)
-            )
-            var answers: [Answer] = []
-            for question in meeting.questions {
-                await model.clear()
-                let started = ContinuousClock.now
-                let result: Result<MeetingAnswerResult, Error>
-                do {
-                    result = .success(try await writer.answer(question.text, from: input))
-                } catch {
-                    result = .failure(error)
-                }
-                let seconds = (ContinuousClock.now - started) / .seconds(1)
-                let calls = await model.calls
-                let request = calls.last { $0.request.kind == .answer }
-                let keptStarts = zip(lines, segments).filter { request?.request.input.contains($0.0.prompt) == true }.map(\.1.audioStart)
-                let searchWords = calls.first { $0.request.kind == .searchWords }?.reply
-                var promptTokens: Int?
-                if let request {
-                    promptTokens = try await appModel.tokens(in: request.request.text)
-                }
-                switch result {
-                case let .success(result):
-                    answers.append(Answer(
-                        question: question.id,
-                        answer: result.answer.sentences.isEmpty ? meeting.notSaid : result.answer.sentences.map(Self.shown).joined(separator: " "),
-                        raw: request?.reply,
-                        searchWords: searchWords,
-                        error: nil,
-                        seconds: seconds,
-                        promptTokens: promptTokens,
-                        keptStarts: keptStarts,
-                        totalLines: lines.count,
-                        cites: result.answer.sentences.compactMap { $0.cite?.time },
-                        sentences: result.sentences.map { sentence in
-                            let cite = sentence.kept?.cite
-                            return Sentence(text: sentence.text, outcome: sentence.outcome.logName, cite: cite?.time, citeStart: cite?.audioStart)
-                        },
-                        unreadableTimes: result.unreadableTimes
-                    ))
-                case let .failure(error):
-                    answers.append(Answer(
-                        question: question.id,
-                        answer: nil,
-                        raw: request?.reply,
-                        searchWords: searchWords,
-                        error: String(describing: error),
-                        seconds: seconds,
-                        promptTokens: promptTokens,
-                        keptStarts: keptStarts,
-                        totalLines: lines.count,
-                        cites: [],
-                        sentences: [],
-                        unreadableTimes: 0
-                    ))
-                }
-            }
-            let run = Run(meeting: meeting.name, model: modelName, answers: answers)
-            try encoder.encode(run).write(to: outputURL.appendingPathComponent("ask-\(meeting.name)-\(modelName).json"))
+        } catch {
+            await stop()
+            throw error
         }
         await stop()
+        for run in runs {
+            try encoder.encode(run).write(to: outputURL.appendingPathComponent("ask-\(run.meeting)-\(modelName).json"))
+        }
     }
 
     /// The sentence with its time before its end mark, as the page shows it.
