@@ -14,8 +14,6 @@ struct MeetingAskSubmission: Identifiable, Sendable {
     /// The digest of the lines that it read: the lines that end by `cutoff`
     /// when it has one.
     let transcriptDigest: String
-    /// For "Shorter summary": the summary that it read.
-    let summaryDigest: String?
     /// For an Ask while the meeting records, the recorded time (audio
     /// samples) that it read up to; nil for the whole transcript.
     let cutoff: Int?
@@ -24,18 +22,16 @@ struct MeetingAskSubmission: Identifiable, Sendable {
     let started = ContinuousClock.now
 
     /// `segments`: the transcript as the page shows it; the Ask reads the
-    /// lines that end by `cutoff` when it has one. `summary` is the
-    /// summary's body, for "Shorter summary" only.
-    init(meetingID: UUID, request: MeetingAskRequest, segments: [MeetingSegment], record: MeetingRecord, notes: String, summary: String?, cutoff: Int?, engine: MeetingSummaryEngine) {
+    /// lines that end by `cutoff` when it has one.
+    init(meetingID: UUID, request: MeetingAskRequest, segments: [MeetingSegment], record: MeetingRecord, notes: String, cutoff: Int?, engine: MeetingSummaryEngine) {
         let read = Self.lines(of: segments, through: cutoff)
         self.init(
             meetingID: meetingID,
             request: request,
-            input: MeetingAskInput(segments: read, record: record, notes: notes, summary: summary),
+            input: MeetingAskInput(segments: read, record: record, notes: notes),
             engine: engine,
             notesDigest: MeetingTextDigest.notes(notes),
             transcriptDigest: MeetingTextDigest.transcript(read),
-            summaryDigest: summary.map(MeetingTextDigest.text),
             cutoff: cutoff,
             readThrough: read.map(\.audioEnd).max()
         )
@@ -48,7 +44,6 @@ struct MeetingAskSubmission: Identifiable, Sendable {
         engine: MeetingSummaryEngine,
         notesDigest: String,
         transcriptDigest: String,
-        summaryDigest: String?,
         cutoff: Int?,
         readThrough: Int?
     ) {
@@ -58,7 +53,6 @@ struct MeetingAskSubmission: Identifiable, Sendable {
         self.engine = engine
         self.notesDigest = notesDigest
         self.transcriptDigest = transcriptDigest
-        self.summaryDigest = summaryDigest
         self.cutoff = cutoff
         self.readThrough = readThrough
     }
@@ -77,7 +71,6 @@ struct MeetingAskSubmission: Identifiable, Sendable {
             engine: engine ?? self.engine,
             notesDigest: notesDigest,
             transcriptDigest: transcriptDigest,
-            summaryDigest: summaryDigest,
             cutoff: cutoff,
             readThrough: readThrough
         )
@@ -86,19 +79,6 @@ struct MeetingAskSubmission: Identifiable, Sendable {
     /// It read a line that ends after `cut`.
     func readsPast(_ cut: Int) -> Bool {
         readThrough.map { $0 > cut } ?? false
-    }
-}
-
-/// The new summary of "Shorter summary", which the page shows until the
-/// user replaces the summary with it or closes it. It is never saved.
-struct MeetingSummaryProposal {
-    let submission: MeetingAskSubmission
-    /// The new summary body, with the notes lines word for word.
-    let body: String
-
-    /// The summary or the notes changed after the proposal read them.
-    func isStale(summary: String?, notes: String) -> Bool {
-        summary.map(MeetingTextDigest.text) != submission.summaryDigest || MeetingTextDigest.notes(notes) != submission.notesDigest
     }
 }
 
@@ -159,16 +139,15 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
     }
 }
 
-/// What an Ask ends with: an answer, for "Shorter summary" the new summary
-/// body, or the answer of Ask your meetings.
+/// What an Ask ends with: the answer of one meeting, or of Ask your
+/// meetings.
 enum MeetingAskOutput: Sendable {
     case answer(MeetingAnswerResult)
-    case proposal(String)
     case library(MeetingLibraryResult)
 }
 
-/// One Ask of Ask your meetings: the question or "All meetings" recipe, the
-/// finished meetings when the user asked, and the engine.
+/// One Ask of Ask your meetings: the question, the finished meetings when
+/// the user asked, and the engine.
 struct MeetingLibrarySubmission: Identifiable, Sendable {
     let id = UUID()
     let request: MeetingAskRequest
@@ -295,23 +274,4 @@ extension MeetingAnswer.Cite {
     var time: String {
         MeetingTranscript.clock(Double(seconds))
     }
-}
-
-/// What the page shows of a "Shorter summary".
-enum MeetingProposalState {
-    case ready(MeetingSummaryProposal)
-    /// The summary or the notes changed after it: Ask Again sends the
-    /// request again.
-    case changed(MeetingAskRequest)
-}
-
-/// The summary that "Replace Summary" replaced.
-struct MeetingSummaryReplacement: Equatable {
-    let id = UUID()
-    let meetingID: UUID
-    let body: String
-    let source: MeetingSummarySource?
-    let editedAt: Date?
-    /// The body that replaced it.
-    let replacement: String
 }

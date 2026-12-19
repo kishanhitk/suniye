@@ -24,8 +24,7 @@ struct MeetingLibraryResult: Sendable {
     var lines: [UUID: String] = [:]
 }
 
-/// Answers a question, or runs an "All meetings" recipe, across the
-/// finished meetings: the index finds the lines that share the question's
+/// Answers a question across the finished meetings: the index finds the lines that share the question's
 /// terms or its search words, code keeps the best ones with the lines
 /// around them, and the model answers from them. Each cite names its
 /// meeting by its number in the prompt.
@@ -71,8 +70,7 @@ actor MeetingLibraryWriter {
         await index.wait(through: indexWrite)
         try Task.checkCancellation()
         let prompt = MeetingLibraryPrompt(request: request, now: now, calendar: calendar)
-        let output = request.isRecipe ? MeetingRecipeWriter.recipeOutputTokens : MeetingAnswerWriter.answerOutputTokens
-        let budget = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: output)
+        let budget = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: MeetingAnswerWriter.answerOutputTokens)
         let required = try await model.tokens(in: prompt.request(meetings: []).text)
         guard required <= budget else { throw MeetingAnswerError.questionTooLong }
 
@@ -107,10 +105,8 @@ actor MeetingLibraryWriter {
             lines: lines,
             transcript: transcript,
             kept: all,
-            candidates: request.isRecipe
-                ? all
-                : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
-                    .lines(all, of: transcript.lines, counts: counts),
+            candidates: MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
+                .lines(all, of: transcript.lines, counts: counts),
             notes: MeetingTerms(lines: []),
             noteCandidates: [],
             meetings: Dictionary(uniqueKeysWithValues: groups.enumerated().map { ($0.offset + 1, $0.element.meeting.id) })
@@ -201,12 +197,10 @@ struct MeetingLibraryPrompt {
     let now: Date
     let calendar: Calendar
 
-    /// The words that find the lines: the question, or the recipe's
-    /// instructions.
+    /// The words that find the lines.
     var searchText: String {
         switch request {
         case let .question(question): question
-        case let .recipe(recipe): recipe.instructions
         }
     }
 
@@ -236,24 +230,6 @@ struct MeetingLibraryPrompt {
                 - When the meetings do not answer the question, write only: \(Self.notSaid)
                 \(cite)
                 - Write the answer in the language of the question.
-                """
-            )
-        case let .recipe(recipe):
-            return MeetingSummaryRequest(
-                kind: .recipe,
-                instructions: "You follow the user's instructions on parts of their meetings' transcripts.",
-                input: """
-                \(block)
-
-                <instructions>
-                \(recipe.instructions)
-                </instructions>
-
-                Rules:
-                - Use only the meetings. Do not guess.
-                - Write one fact on each line.
-                - When the meetings have nothing for the instructions, write only: \(Self.notSaid)
-                \(cite)
                 """
             )
         }

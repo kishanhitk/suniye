@@ -395,19 +395,6 @@ python3 evals/meeting-summary/score_ask.py --answers /tmp/ask-eval/out
 - The sentences table counts what the reply check did with each sentence: cited by its time (`cited`), by a near line (`moved`), by its words (`by_words`), from the notes, or dropped (`refusal`, `irrelevant`, `no_line`).
 - Count wrong claims with a time by hand, from `--answers`.
 
-### Recipes
-
-The summary meetings, with the app's `MeetingRecipeWriter`: **List action items**, **Decisions** and **Follow-up email**. `SUNIYE_RECIPE_EVAL_RECIPES` can name the recipes, for example `action-items,decisions`.
-
-```bash
-evals/meeting-summary/run.sh . local /tmp/recipe-eval/out recipe
-evals/meeting-summary/run.sh . apple /tmp/recipe-eval/out recipe
-python3 evals/meeting-summary/score_recipe.py --answers /tmp/recipe-eval/out
-```
-
-- **List action items** expects the action facts of the meeting; **Decisions** its decision facts. A fact is found when a kept item matches all of its `match`; its time is right when the item cites the fact's line.
-- Items that match no fact, and the follow-up emails, are printed for a reading by hand.
-
 ### Ask your meetings
 
 A-45 and B-45 (`SUNIYE_ASK_EVAL_MEETINGS`), indexed with the two meetings of `meetings-library/dates.json` in the app's `MeetingIndex`, and every question of them asked across all of them with the app's `MeetingLibraryWriter`. "Today" is noon on the 15th of this month: A-45 and D-last are last month, B-45 and D-this today.

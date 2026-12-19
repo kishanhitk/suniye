@@ -49,7 +49,6 @@ extension MeetingAskKind {
     init(_ request: MeetingAskRequest) {
         switch request {
         case .question: self = .question
-        case let .recipe(recipe): self = recipe.rewritesSummary ? .shorterSummary : .recipe
         }
     }
 }

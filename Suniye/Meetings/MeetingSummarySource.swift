@@ -7,7 +7,7 @@ import Foundation
 /// the user sees and copies it.
 struct MeetingSummarySource: Codable, Equatable, Sendable {
     /// The lines that the model wrote, as `line(_:)` reads them.
-    private(set) var written: Set<String>
+    let written: Set<String>
     /// Digests of the notes and of the transcript that the summary is up to
     /// date with.
     private var notesDigest: String
@@ -16,7 +16,8 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
     /// The lines of `body` that are not lines of the notes. `transcript` is
     /// the transcript as the page shows it.
     init(body: String, input: MeetingSummaryInput, transcript: [MeetingSegment]) {
-        written = Self.written(body, noteLines: input.noteLines)
+        let noteLines = Set(input.noteLines)
+        written = Set(body.components(separatedBy: .newlines).compactMap { Self.line($0) }.filter { !noteLines.contains($0) })
         notesDigest = MeetingTextDigest.text(input.notes)
         transcriptDigest = MeetingTextDigest.transcript(transcript)
     }
@@ -31,20 +32,6 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
             changes.insert(.transcript)
         }
         return changes
-    }
-
-    /// The source of a new body that replaces the summary: the lines of
-    /// `body` that are not `noteLines`, with the digests of this source, so
-    /// a change that the old summary showed stays.
-    func replacingBody(_ body: String, noteLines: [String]) -> MeetingSummarySource {
-        var source = self
-        source.written = Self.written(body, noteLines: noteLines)
-        return source
-    }
-
-    private static func written(_ body: String, noteLines: [String]) -> Set<String> {
-        let noteLines = Set(noteLines)
-        return Set(body.components(separatedBy: .newlines).compactMap { line($0) }.filter { !noteLines.contains($0) })
     }
 
     /// The same lines, up to date with these notes and this transcript.

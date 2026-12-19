@@ -243,7 +243,6 @@ func makeTestMeetingCoordinator(engine: TranscriptionServiceProtocol, root: URL,
     MeetingCoordinator(
         store: MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true)),
         templates: MeetingTemplateStore(fileURL: root.appendingPathComponent("templates.json")),
-        recipes: MeetingRecipeStore(fileURL: root.appendingPathComponent("recipes.json")),
         settingsStore: MeetingSettingsStore(userDefaults: defaults),
         engine: engine,
         makeTranscriptEngine: { _ in engine },

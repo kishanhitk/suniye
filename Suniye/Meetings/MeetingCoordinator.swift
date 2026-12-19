@@ -373,9 +373,6 @@ final class MeetingCoordinator {
     /// index ends with the newest transcript of each meeting.
     @ObservationIgnored private var indexWrites: Task<Void, Never>?
     @ObservationIgnored private var indexWrite = 0
-    /// The summary that "Replace Summary" replaced, for its Undo, until the
-    /// meeting gets a new summary.
-    private(set) var replacedSummaries: [UUID: MeetingSummaryReplacement] = [:]
     @ObservationIgnored let store: MeetingStore
     /// The text that the meeting page saves; a quit waits for it.
     @ObservationIgnored let textSaves = MeetingTextSaves()
@@ -433,7 +430,6 @@ final class MeetingCoordinator {
     init(
         store: MeetingStore,
         templates: MeetingTemplateStore,
-        recipes: MeetingRecipeStore,
         settingsStore: MeetingSettingsStore,
         engine: TranscriptionServiceProtocol,
         makeTranscriptEngine: @escaping (ASRModelID) async throws -> TranscriptionServiceProtocol,
@@ -466,7 +462,6 @@ final class MeetingCoordinator {
         asks = MeetingAsks(
             modelWork: modelWork,
             store: store,
-            recipeStore: recipes,
             notesDrafts: notesDrafts,
             textSaves: textSaves,
             analytics: analytics,
@@ -506,11 +501,10 @@ final class MeetingCoordinator {
     func start() async {
         _ = await store.recoverInterruptedMeetings()
         meetings = await store.loadAll()
-        await asks.loadRecipes()
         writeIndex { await $0.checkIndex() }
         audioOnMac = await store.meetingsWithAudio(meetings.map(\.id))
         for record in meetings where record.status == .summarizing {
-            queueSummary(record.id)
+            modelWork.enqueue(record.id)
         }
         launched = true
         for id in Array(startWaiters.keys) {
@@ -1632,106 +1626,7 @@ final class MeetingCoordinator {
             let now = environment.now()
             await update(id) { $0.summaryEditedAt = now }
         }
-        replacedSummaries[id] = nil
         dropListText(id)
-    }
-
-    /// "Replace Summary": the proposal becomes the summary, after the summary
-    /// edits that wait, when it is still the meeting's proposal, the summary
-    /// is done and editable, and the summary and the notes are the ones that
-    /// the proposal read. When they changed, the proposal goes and the page
-    /// says so; when the summary cannot be edited now or a write fails, the
-    /// proposal stays.
-    func replaceSummary(with proposal: MeetingSummaryProposal) async -> Bool {
-        await textSaves.run(.summary, of: proposal.submission.meetingID) { [weak self] in
-            await self?.writeReplacement(proposal) ?? false
-        }
-    }
-
-    /// Undo of "Replace Summary": the old summary, its source and its edit
-    /// date come back, only while the summary is still the new one.
-    func undoReplaceSummary(_ replacement: MeetingSummaryReplacement) async {
-        let id = replacement.meetingID
-        await textSaves.run(.summary, of: id) { [weak self] in
-            guard let self else { return }
-            let current = await store.summarySource(of: id)
-            guard await swapSummary(
-                id, expecting: replacement.replacement, with: replacement.body, source: replacement.source,
-                editedAt: replacement.editedAt, previousSource: current, isCurrent: { self.replacedSummaries[id] == replacement }
-            ) else { return }
-            replacedSummaries[id] = nil
-        }
-    }
-
-    private func writeReplacement(_ proposal: MeetingSummaryProposal) async -> Bool {
-        let id = proposal.submission.meetingID
-        let isCurrent = { [asks] in asks.readyProposal(id) == proposal.submission.id }
-        guard isCurrent(), let summary = await store.summary(of: id) else { return false }
-        let oldSource = await store.summarySource(of: id)
-        let saved = await store.notes(of: id)
-        let notes = notesDrafts.texts[id] ?? saved ?? ""
-        guard isCurrent(), let editedAt = record(id).map(\.summaryEditedAt) else { return false }
-        guard !proposal.isStale(summary: summary, notes: notes) else {
-            asks.proposalChanged(id)
-            return false
-        }
-        let source = proposal.submission.input.summary.flatMap { input in oldSource?.replacingBody(proposal.body, noteLines: input.noteLines) }
-        guard await swapSummary(
-            id, expecting: summary, with: proposal.body, source: source,
-            editedAt: editedAt ?? environment.now(), previousSource: oldSource, isCurrent: isCurrent
-        ) else { return false }
-        replacedSummaries[id] = MeetingSummaryReplacement(meetingID: id, body: summary, source: oldSource, editedAt: editedAt, replacement: proposal.body)
-        if isCurrent() {
-            asks.closeProposal(id)
-        }
-        return true
-    }
-
-    /// Writes `body`, `source` and the edit date in place of `expected`, or
-    /// nothing: a failed record write puts the old summary back. It writes
-    /// only while the summary can be edited and `isCurrent` holds.
-    private func swapSummary(
-        _ id: UUID,
-        expecting expected: String,
-        with body: String,
-        source: MeetingSummarySource?,
-        editedAt: Date?,
-        previousSource oldSource: MeetingSummarySource?,
-        isCurrent: () -> Bool
-    ) async -> Bool {
-        guard isCurrent(), record(id)?.status == .done, transcriptPasses[id] == nil else { return false }
-        let oldEditedAt = record(id)?.summaryEditedAt
-        do {
-            guard try await store.replaceSummary(of: id, expecting: expected, with: body, source: source) else { return false }
-        } catch {
-            AppLogger.shared.log(.error, "meeting summary not replaced id=\(id.uuidString) error=\(error.localizedDescription)")
-            return false
-        }
-        guard await update(id, { $0.summaryEditedAt = editedAt }) else {
-            await update(id) { $0.summaryEditedAt = oldEditedAt }
-            do {
-                _ = try await store.replaceSummary(of: id, expecting: body, with: expected, source: oldSource)
-            } catch {
-                AppLogger.shared.log(.error, "meeting summary not put back id=\(id.uuidString) error=\(error.localizedDescription)")
-            }
-            return false
-        }
-        dropListText(id)
-        return true
-    }
-
-    /// The summary gets a new text from another path than the replace: the
-    /// proposal and the Undo of "Replace Summary" are for the old one.
-    private func summaryChanging(_ id: UUID) {
-        asks.summaryWillChange(id)
-        replacedSummaries[id] = nil
-    }
-
-    /// A new summary of the meeting starts: a proposal and an Undo of
-    /// "Replace Summary" are for the old one.
-    private func queueSummary(_ id: UUID) {
-        summaryChanging(id)
-        modelWork.enqueue(id)
     }
 
     /// The transcript lines that share the words of each line of the
@@ -1792,7 +1687,6 @@ final class MeetingCoordinator {
             pickDefaultTemplate(templateID)
         }
         let enough = MeetingSummaryWriter.hasEnoughSpeech(await transcript(of: id), notes: await savedNotes(of: id))
-        summaryChanging(id)
         await update(id) {
             if let templateID {
                 $0.templateID = templateID
@@ -1802,7 +1696,7 @@ final class MeetingCoordinator {
             $0.summaryOnThisMac = enough && onThisMac
         }
         if enough {
-            queueSummary(id)
+            modelWork.enqueue(id)
         }
     }
 
@@ -1811,7 +1705,6 @@ final class MeetingCoordinator {
         playback.close(id)
         modelWork.remove(id)
         asks.forget(id)
-        replacedSummaries[id] = nil
         try await store.delete(id)
         meetings.removeAll { $0.id == id }
         transcriptChanged(id, segments: nil)
@@ -2034,7 +1927,7 @@ final class MeetingCoordinator {
             }
             indexTranscript(of: id)
             if enough {
-                queueSummary(id)
+                modelWork.enqueue(id)
             }
         } catch {
             AppLogger.shared.log(.error, "meeting transcript not finished id=\(id.uuidString) error=\(error.localizedDescription)")

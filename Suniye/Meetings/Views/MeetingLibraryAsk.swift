@@ -8,8 +8,6 @@ struct MeetingLibraryAsk: View {
     @State private var question = ""
     @FocusState private var focused: Bool
     @State private var showsModelPanel = false
-    /// The recipe editor shows; true when it starts with a new recipe.
-    @State private var recipeEditor: Bool?
 
     var body: some View {
         let availability = MeetingSummaryAvailability(
@@ -25,21 +23,13 @@ struct MeetingLibraryAsk: View {
                 focus: $focused,
                 hasModel: (availability != .needsDownload && availability != .unavailable) || meetings.libraryMeetings.isEmpty,
                 canAsk: true,
-                recipes: meetings.asks.recipes.filter { $0.scope == .allMeetings },
-                chips: [],
                 ask: { text in
                     if ask(.question(text)) {
                         question = ""
                     }
                 },
-                run: { recipe in _ = ask(.recipe(recipe.request)) },
-                newRecipe: { recipeEditor = true },
-                editRecipes: { recipeEditor = false },
                 showNeedsModel: { showsModelPanel = true }
             )
-        }
-        .sheet(isPresented: Binding(get: { recipeEditor != nil }, set: { if !$0 { recipeEditor = nil } })) {
-            MeetingRecipeEditor(asks: meetings.asks, startsWithNewRecipe: recipeEditor == true, newRecipeScope: .allMeetings)
         }
         .onChange(of: availability) { _, availability in
             if case .ready = availability {
@@ -76,7 +66,7 @@ struct MeetingLibraryAsk: View {
                         asks.cancel()
                         focused = true
                     }
-                    .keyboardShortcut(question.hasPrefix("/") && focused ? nil : .cancelAction)
+                    .keyboardShortcut(.cancelAction)
                 }
             }
         } else if showsModelPanel, availability == .needsDownload || availability == .unavailable {

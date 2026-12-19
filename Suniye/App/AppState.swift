@@ -5032,7 +5032,6 @@ extension AppState: MeetingHost {
         return MeetingCoordinator(
             store: MeetingStore(),
             templates: MeetingTemplateStore(),
-            recipes: MeetingRecipeStore(),
             settingsStore: settingsStore,
             engine: transcriptionService,
             makeTranscriptEngine: { model in

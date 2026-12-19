@@ -30,23 +30,12 @@ struct MeetingAskInput: Sendable {
     /// The plain lines of the user's notes.
     let notes: [String]
     let speakerLabels: MeetingSpeakerLabels?
-    /// What "Shorter summary" writes again; nil for every other request.
-    var summary: MeetingAskSummary?
-}
-
-/// The summary that "Shorter summary" reads.
-struct MeetingAskSummary: Sendable {
-    let body: String
-    /// The lines of the notes that the new summary keeps word for word, as
-    /// `MeetingSummaryInput.noteLines` reads them.
-    let noteLines: [String]
 }
 
 extension MeetingAskInput {
     /// The meeting as its page shows it: `segments` with the page's times and
-    /// speakers, and `notes` as Markdown. `summary` is the summary's body for
-    /// "Shorter summary".
-    init(segments: [MeetingSegment], record: MeetingRecord, notes: String, summary: String? = nil) {
+    /// speakers, and `notes` as Markdown.
+    init(segments: [MeetingSegment], record: MeetingRecord, notes: String) {
         let timeline = MeetingTimeline(pauses: record.pauses)
         let labels = record.speakerLabels
         self.init(
@@ -62,48 +51,19 @@ extension MeetingAskInput {
                 )
             },
             notes: MarkdownPlainText.lines(of: notes, headings: true),
-            speakerLabels: labels,
-            summary: summary.map { MeetingAskSummary(body: $0, noteLines: MarkdownPlainText.lines(of: notes, headings: false)) }
+            speakerLabels: labels
         )
-    }
-}
-
-/// A recipe as an Ask sends it, and as a saved answer keeps it for Ask
-/// Again.
-struct MeetingAskRecipe: Codable, Equatable, Sendable {
-    let id: String
-    let name: String
-    let instructions: String
-
-    var rewritesSummary: Bool {
-        id == MeetingRecipe.shorterSummary.id
     }
 }
 
 enum MeetingAskRequest: Codable, Equatable, Sendable {
     case question(String)
-    case recipe(MeetingAskRecipe)
 
     /// The text that the answer shows above itself.
     var title: String {
         switch self {
         case let .question(question): question
-        case let .recipe(recipe): recipe.name
         }
-    }
-
-    var rewritesSummary: Bool {
-        if case let .recipe(recipe) = self {
-            return recipe.rewritesSummary
-        }
-        return false
-    }
-
-    var isRecipe: Bool {
-        if case .recipe = self {
-            return true
-        }
-        return false
     }
 }
 
@@ -147,8 +107,7 @@ struct MeetingAnswer: Codable, Equatable, Sendable {
 
         /// The model's words, without its time.
         let text: String
-        /// Nil for a fact from the notes, or for the greeting or closing of
-        /// a recipe.
+        /// Nil for a fact from the notes.
         let cite: Cite?
         let start: Start
     }

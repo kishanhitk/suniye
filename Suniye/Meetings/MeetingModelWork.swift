@@ -168,26 +168,17 @@ final class MeetingModelWork {
         on model: MeetingSummaryModel,
         selected: @escaping @Sendable (MeetingLibrarySubmission, Set<UUID>) async -> Bool
     ) async throws -> MeetingAskOutput {
-        let ask: MeetingAskSubmission
         switch work {
-        case let .meeting(submission):
-            ask = submission
+        case let .meeting(ask):
+            switch ask.request {
+            case let .question(question):
+                return .answer(try await MeetingAnswerWriter(model: model).answer(question, from: ask.input))
+            }
         case let .library(submission):
             let writer = MeetingLibraryWriter(model: model, index: submission.index)
             return .library(try await writer.answer(submission.request, meetings: submission.meetings, indexWrite: submission.indexWrite, now: submission.now) { read in
                 await selected(submission, read)
             })
-        }
-        switch ask.request {
-        case let .question(question):
-            return .answer(try await MeetingAnswerWriter(model: model).answer(question, from: ask.input))
-        case let .recipe(recipe):
-            let writer = MeetingRecipeWriter(model: model)
-            guard recipe.rewritesSummary else {
-                return .answer(try await writer.run(recipe, on: ask.input))
-            }
-            guard let summary = ask.input.summary else { throw MeetingAnswerError.failed(.empty) }
-            return .proposal(try await writer.shorterSummary(recipe, of: summary, notes: ask.input.notes))
         }
     }
 

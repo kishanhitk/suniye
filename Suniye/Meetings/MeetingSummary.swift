@@ -56,13 +56,6 @@ struct MeetingSummaryRequest: Hashable, Sendable {
         case answer
         /// Words that the transcript may use for the words of a question.
         case searchWords
-        /// A recipe on the whole transcript, on one part of it, or the join
-        /// of the replies of the parts.
-        case recipe
-        case recipePart
-        case recipeJoin
-        /// "Shorter summary": the summary written again.
-        case rewrite
     }
 
     let kind: Kind
@@ -81,8 +74,6 @@ struct MeetingSummaryRequest: Hashable, Sendable {
             return MeetingAnswerWriter.answerOutputTokens
         case .searchWords:
             return MeetingAnswerWriter.searchWordsOutputTokens
-        case .recipe, .recipePart, .recipeJoin, .rewrite:
-            return MeetingRecipeWriter.recipeOutputTokens
         }
     }
 
@@ -956,11 +947,6 @@ enum MeetingSummaryText {
             lines.removeFirst()
         }
         return (title, sections(lines.map(normalize)))
-    }
-
-    /// A body with no title line, cleaned as `parse` cleans one.
-    static func body(_ answer: String) -> String {
-        sections(answer.components(separatedBy: .newlines).map(normalize))
     }
 
     /// `body` with each line of the notes in it word for word. A line of the

@@ -16,10 +16,6 @@ final class MeetingAsks {
     private(set) var failures: [UUID: MeetingAskFailure] = [:]
     /// The last answer of each meeting whose page read it.
     private(set) var answers: [UUID: MeetingSavedAnswer] = [:]
-    /// The "Shorter summary" of each meeting, until Close, a replace, a
-    /// regenerate or a quit.
-    private(set) var proposals: [UUID: MeetingProposalState] = [:]
-    private(set) var recipes = MeetingRecipe.builtIn
     /// The scheduled Ask of Ask your meetings, until its answer or failure
     /// shows. It and `working` are never both set: the app runs one Ask.
     private(set) var libraryWorking: MeetingLibrarySubmission?
@@ -31,7 +27,6 @@ final class MeetingAsks {
 
     @ObservationIgnored private let modelWork: MeetingModelWork
     @ObservationIgnored private let store: MeetingStore
-    @ObservationIgnored private let recipeStore: MeetingRecipeStore
     @ObservationIgnored private let notesDrafts: MeetingNotesDrafts
     @ObservationIgnored private let textSaves: MeetingTextSaves
     @ObservationIgnored private let analytics: Analytics
@@ -59,7 +54,6 @@ final class MeetingAsks {
     init(
         modelWork: MeetingModelWork,
         store: MeetingStore,
-        recipeStore: MeetingRecipeStore,
         notesDrafts: MeetingNotesDrafts,
         textSaves: MeetingTextSaves,
         analytics: Analytics,
@@ -68,7 +62,6 @@ final class MeetingAsks {
     ) {
         self.modelWork = modelWork
         self.store = store
-        self.recipeStore = recipeStore
         self.notesDrafts = notesDrafts
         self.textSaves = textSaves
         self.analytics = analytics
@@ -83,25 +76,6 @@ final class MeetingAsks {
         modelWork.onLibrarySelected = { [weak self] submission, read in
             self?.librarySelected(submission, read: read) ?? false
         }
-    }
-
-    func loadRecipes() async {
-        recipes = await recipeStore.recipes()
-    }
-
-    /// Saves the list of the recipe editor. Names are trimmed; an empty one
-    /// stops the save.
-    func saveRecipes(_ drafts: [MeetingRecipe]) async throws {
-        let drafts = drafts.map { recipe in
-            var recipe = recipe
-            recipe.name = recipe.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            return recipe
-        }
-        if let unnamed = drafts.first(where: { $0.name.isEmpty }) {
-            throw MeetingRecipeError.emptyName(recipeID: unnamed.id)
-        }
-        try await recipeStore.save(drafts)
-        recipes = drafts
     }
 
     /// The on-device model that "Ask on this Mac" uses; nil when none is
@@ -128,21 +102,17 @@ final class MeetingAsks {
     }
 
     /// Asks about a meeting, from the transcript lines and the notes as its
-    /// page shows them, and for "Shorter summary" its summary body. With
-    /// `cutoff`, the Ask reads only the lines that end by it. The answer
-    /// replaces the meeting's last answer. False when no model can answer.
-    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, summary: String? = nil, cutoff: Int? = nil) -> Bool {
+    /// page shows them. With `cutoff`, the Ask reads only the lines that end
+    /// by it. The answer replaces the meeting's last answer. False when no
+    /// model can answer.
+    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, cutoff: Int? = nil) -> Bool {
         guard case let .ready(engine) = availability(choice(record.id)) else { return false }
-        if request.rewritesSummary, summary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
-            return false
-        }
         let submission = MeetingAskSubmission(
             meetingID: record.id,
             request: request,
             segments: segments,
             record: record,
             notes: notes,
-            summary: request.rewritesSummary ? summary : nil,
             cutoff: cutoff,
             engine: engine
         )
@@ -302,35 +272,6 @@ final class MeetingAsks {
         failures[id] = nil
     }
 
-    func closeProposal(_ id: UUID) {
-        proposals[id] = nil
-    }
-
-    /// The submission of the meeting's proposal that shows its text.
-    func readyProposal(_ id: UUID) -> UUID? {
-        guard case let .ready(proposal) = proposals[id] else { return nil }
-        return proposal.submission.id
-    }
-
-    /// The summary or the notes changed after the proposal: its text goes,
-    /// and the page offers Ask Again.
-    func proposalChanged(_ id: UUID) {
-        guard case let .ready(proposal) = proposals[id] else { return }
-        proposals[id] = .changed(proposal.submission.request)
-    }
-
-    /// Before a regenerate or another new summary of the meeting: its
-    /// proposal goes, and a "Shorter summary" that runs or failed stops.
-    func summaryWillChange(_ id: UUID) {
-        proposals[id] = nil
-        if failures[id]?.submission.request.rewritesSummary == true {
-            failures[id] = nil
-        }
-        if let working, working.meetingID == id, working.request.rewritesSummary {
-            cancel()
-        }
-    }
-
     func close(_ id: UUID) {
         answers[id] = nil
         write(nil, for: id)
@@ -358,10 +299,10 @@ final class MeetingAsks {
         }
     }
 
-    /// The meeting has an Ask to show: one that works, its answer, its
-    /// failure or its proposal.
+    /// The meeting has an Ask to show: one that works, its answer or its
+    /// failure.
     func hasAsk(for id: UUID) -> Bool {
-        working?.meetingID == id || failures[id] != nil || answers[id] != nil || proposals[id] != nil
+        working?.meetingID == id || failures[id] != nil || answers[id] != nil
     }
 
     /// Appends the question and the answer to the notes. The answer stays
@@ -384,7 +325,6 @@ final class MeetingAsks {
         meetingChanged(id)
         failures[id] = nil
         answers[id] = nil
-        proposals[id] = nil
         known.insert(id)
     }
 
@@ -394,11 +334,10 @@ final class MeetingAsks {
         modelWork.submit(.meeting(submission))
     }
 
-    /// A new Ask of the meeting replaces its answer, failure and proposal,
-    /// and the Ask that works.
+    /// A new Ask of the meeting replaces its answer and failure, and the Ask
+    /// that works.
     private func clearForAsk(_ id: UUID) {
         failures[id] = nil
-        proposals[id] = nil
         answers[id] = nil
         write(nil, for: id)
         working = nil
@@ -416,10 +355,6 @@ final class MeetingAsks {
             answers[submission.meetingID] = saved
             write(saved, for: submission.meetingID)
             outcome = saved.answer.sentences.isEmpty ? .notSaid : .answered
-        case let .success(.proposal(body)):
-            working = nil
-            proposals[submission.meetingID] = .ready(MeetingSummaryProposal(submission: submission, body: body))
-            outcome = .answered
         case let .failure(error):
             working = nil
             failures[submission.meetingID] = MeetingAskFailure(submission: submission, error: error)

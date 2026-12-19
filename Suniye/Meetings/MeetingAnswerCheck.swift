@@ -165,9 +165,6 @@ struct MeetingAnswerCheck {
         /// No time of the reply led to a line, and the words found one.
         case placedByWords(MeetingAnswer.Cite)
         case fromNotes
-        /// The first or last line of a recipe's reply with no fact in it,
-        /// such as an email's greeting.
-        case frame
         /// A sentence with no time that says the meeting lacks something.
         case refusal
         /// Only a line that the question is not about shares its words.
@@ -184,8 +181,6 @@ struct MeetingAnswerCheck {
                 return "by_words"
             case .fromNotes:
                 return "from_notes"
-            case .frame:
-                return "frame"
             case .refusal:
                 return "refusal"
             case .irrelevant:
@@ -206,7 +201,7 @@ struct MeetingAnswerCheck {
             switch outcome {
             case let .cited(cite, _), let .placedByWords(cite):
                 return MeetingAnswer.Sentence(text: text, cite: cite, start: start)
-            case .fromNotes, .frame:
+            case .fromNotes:
                 return MeetingAnswer.Sentence(text: text, cite: nil, start: start)
             case .refusal, .irrelevant, .noLine:
                 return nil
@@ -224,9 +219,6 @@ struct MeetingAnswerCheck {
     let notes: MeetingTerms
     /// The note lines that the question is about.
     let noteCandidates: [Int]
-    /// A recipe's reply keeps its first and last line when they hold no
-    /// fact: an email's greeting and closing.
-    var keepsFrame = false
     /// The meeting of each number of a prompt that numbers its meetings.
     /// Each time cites a line of its own meeting only: near the time, else by
     /// the words. A time with no number, or with a number that the prompt
@@ -238,8 +230,7 @@ struct MeetingAnswerCheck {
         let parsed = MeetingReply.sentences(of: reply)
         let tagger = MeetingTerms.tagger()
         let terms = parsed.sentences.map { MeetingTerms.terms(in: $0.text, tagger: tagger) }
-        let frameLines = keepsFrame ? self.frameLines(of: parsed.sentences, terms: terms) : []
-        var checked = zip(parsed.sentences, terms).map { check($0, terms: $1, frame: frameLines.contains($0.line)) }
+        var checked = zip(parsed.sentences, terms).map { check($0, terms: $1) }
         // The first kept sentence of a line starts the line, also when the
         // sentence before it on the line goes.
         var started: Set<Int> = []
@@ -252,18 +243,7 @@ struct MeetingAnswerCheck {
         return MeetingAnswerResult(sentences: checked, unreadableTimes: parsed.unreadableTimes)
     }
 
-    /// The first and the last line of a reply of more than one line, when
-    /// no sentence on the line holds a term of the transcript or the notes.
-    private func frameLines(of sentences: [MeetingReply.Sentence], terms: [Set<String>]) -> Set<Int> {
-        guard let last = sentences.last?.line, last > 0 else { return [] }
-        return Set([0, last].filter { line in
-            !zip(sentences, terms).contains { sentence, terms in
-                sentence.line == line && terms.contains { transcript.count(of: $0) > 0 || notes.count(of: $0) > 0 }
-            }
-        })
-    }
-
-    private func check(_ sentence: MeetingReply.Sentence, terms: Set<String>, frame: Bool) -> Sentence {
+    private func check(_ sentence: MeetingReply.Sentence, terms: Set<String>) -> Sentence {
         func outcome(_ outcome: Outcome) -> Sentence {
             Sentence(text: sentence.text, outcome: outcome, start: sentence.start)
         }
@@ -298,7 +278,7 @@ struct MeetingAnswerCheck {
         if note != nil {
             return outcome(.fromNotes)
         }
-        return outcome(frame ? .frame : dropped(terms))
+        return outcome(dropped(terms))
     }
 
     /// Why a sentence with no line goes: a line that the question is not
