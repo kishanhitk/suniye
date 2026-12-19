@@ -346,6 +346,7 @@ final class MeetingAsks {
         answers[id] = nil
         questionsBack[id] = nil
         unsaved.remove(id)
+        answerWrites[id] = nil
         known.insert(id)
     }
 
