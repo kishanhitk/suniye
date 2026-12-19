@@ -419,5 +419,5 @@ python3 evals/meeting-summary/score_library.py --answers /tmp/library-eval/out
 ```
 
 - Right meeting and time: a right answer whose sentences that cite the fact's line in the fact's meeting hold the whole `match`.
-- Dates: the date questions whose answer cites the line of the meeting in the named month, and holds its `match` without its `mustNot` words.
+- Dates: the date questions whose answer cites the line of the meeting in the named month and holds its `match`, with no kept sentence that matches a `mustNot` pattern. The pattern of "dates-this-month" matches a sentence that names Pinewood and does not say that it was dropped.
 - Sentences that cite another meeting are listed for a reading by hand.

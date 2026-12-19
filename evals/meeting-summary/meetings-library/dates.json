@@ -22,7 +22,7 @@
     }
   ],
   "questions": [
-    {"id": "dates-this-month", "text": "Who is on the vendor shortlist this month?", "meeting": "D-this", "line": 960000, "match": [["corvel"], ["ostra"]], "mustNot": ["pinewood"]},
+    {"id": "dates-this-month", "text": "Who is on the vendor shortlist this month?", "meeting": "D-this", "line": 960000, "match": [["corvel"], ["ostra"]], "mustNot": ["^(?!.*\\b(drop|dropped|removed|no longer|not)\\b).*\\bpinewood\\b"]},
     {"id": "dates-last-month", "text": "Who was on the vendor shortlist last month?", "meeting": "D-last", "line": 960000, "match": [["pinewood"]]}
   ]
 }

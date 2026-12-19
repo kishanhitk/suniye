@@ -13,7 +13,8 @@ of meetings-library/dates.json (a question whose Ask failed counts as wrong):
   question's, to read by hand (a later meeting can repeat a topic).
 - no answer: "do not say" for the questions with no answer.
 - dates: the date questions whose answer cites the line of the meeting in
-  the named month and holds its `match`, without its `mustNot` words.
+  the named month and holds its `match`, with no kept sentence that matches
+  a `mustNot` pattern.
 """
 
 import json
@@ -64,7 +65,7 @@ def main() -> None:
                     count["date_total"] += 1
                     lines = [s for s in kept if s.get("meeting") == question["meeting"] and s.get("citeStart") == question["line"]]
                     right = has_match(" ".join(s["text"] for s in lines), question["match"]) and not any(
-                        re.search(word, plain.lower()) for word in question.get("mustNot", [])
+                        re.search(pattern, s["text"].lower()) for s in kept for pattern in question.get("mustNot", [])
                     )
                     count["dates"] += right
                     rows.append((run["model"], answer["question"], "right" if right else "WRONG", answer.get("answer")))
