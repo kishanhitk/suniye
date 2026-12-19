@@ -540,7 +540,7 @@ final class MeetingCoordinator {
     /// stop that ends the meeting before now, only the lines that end by
     /// that end: the stop cuts the rest. False when no model can answer.
     func askLive(_ request: MeetingAskRequest, notes: String) -> Bool {
-        guard let session = live else { return false }
+        guard let session = live, !session.hasEnded else { return false }
         var cutoff = audioPosition(of: session)
         if let end = session.isStopping ? session.stopCut : countdownEnd {
             let wall = max(0, end.timeIntervalSince(session.record.startedAt))
@@ -1157,7 +1157,7 @@ final class MeetingCoordinator {
     }
 
     func pause() async {
-        guard let session = live, !session.isPaused else { return }
+        guard let session = live, !session.isPaused, !session.isStopping else { return }
         session.recorder.pause()
         let now = wallSeconds(of: session)
         await update(session.id) {
@@ -1168,7 +1168,7 @@ final class MeetingCoordinator {
 
     /// Stays paused when no track starts again.
     func resume() async throws {
-        guard let session = live, session.isPaused else { return }
+        guard let session = live, session.isPaused, !session.isStopping else { return }
         try session.recorder.resume()
         let now = wallSeconds(of: session)
         await update(session.id) {
@@ -1338,6 +1338,10 @@ final class MeetingCoordinator {
         await session.transcriber.cancel()
         session.finish(.abandon)
         await session.silenceWrite?.value
+        // The answer goes first, so no Ask or Add to Notes writes one after
+        // the queued writes end.
+        asks.forget(session.id)
+        await textSaves.finish(session.id)
         do {
             try await store.discardRecording(session.id, restoring: session.plan)
         } catch {
@@ -1347,8 +1351,8 @@ final class MeetingCoordinator {
         // its planned record.
         live = nil
         audioOnMac.remove(session.id)
-        asks.forget(session.id)
         meetings.removeAll { $0.id == session.id }
+        dropListText(session.id)
         if let plan = session.plan {
             insertInOrder(plan)
         }
