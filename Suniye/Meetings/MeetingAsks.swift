@@ -324,15 +324,21 @@ final class MeetingAsks {
         write(updated, for: id)
     }
 
-    /// For a deleted meeting: its Ask stops, and its answer goes with its
-    /// folder.
-    func forget(_ id: UUID) {
+    /// Before the meeting's folder goes: its Ask stops.
+    func stop(_ id: UUID) {
         if working?.meetingID == id {
             cancel()
         }
+    }
+
+    /// The meeting's folder went: its Ask stops, and its answer and failure
+    /// go.
+    func forget(_ id: UUID) {
+        stop(id)
         meetingChanged(id)
         failures[id] = nil
         answers[id] = nil
+        unsaved.remove(id)
         known.insert(id)
     }
 

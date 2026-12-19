@@ -1704,8 +1704,9 @@ final class MeetingCoordinator {
         guard live?.id != id, transcriptPasses[id] == nil else { return }
         playback.close(id)
         modelWork.remove(id)
-        asks.forget(id)
+        asks.stop(id)
         try await store.delete(id)
+        asks.forget(id)
         meetings.removeAll { $0.id == id }
         transcriptChanged(id, segments: nil)
         audioOnMac.remove(id)
