@@ -375,27 +375,35 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 ### Measured answers
 
-19 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)): the meetings A and B of [Measured limits](#measured-limits), and C-45, a third fact set that the tuning of the answer rules did not use. Each fact is asked in its own words and reworded. "None" and "near" questions have no answer in the meeting. The models are the ones of [Measured limits](#measured-limits).
+19 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)), on the models of [Measured limits](#measured-limits).
 
-| Model | Right, with the fact's time: A and B | Right, with the fact's time: C-45 | "Does not say" when the meeting does not say | Median seconds |
+- Meetings: A and B of [Measured limits](#measured-limits), and C-45, a third fact set that the tuning of the answer rules did not use.
+- Questions: A and B have 6 plain and 6 reworded questions for each meeting. C-45 has 4 plain and 8 reworded questions. "None" and "near" questions have no answer in the meeting.
+- A matched answer holds the expected words of the fact and cites the fact's line. The scorer does not read the meaning: the Osaka and dark mode claims below are matched answers.
+
+| Model | Matched answers: A and B | Matched answers: C-45 | "Does not say" when the meeting does not say | Median seconds |
 |---|---|---|---|---|
 | The local model | 42 of 48 | 10 of 12 | 13 of 20 | 1.1-2.1 |
 | Apple Intelligence | 40 of 48 | 9 of 12 | 13 of 20 | 1.5-2.7 |
 
 Ask your meetings, on A-45 and B-45 with two short meetings, one this month and one last month:
 
-| Model | Right, with the fact's meeting and time | Date questions | "Your meetings do not say" when they do not | Median seconds |
+| Model | Matched answers, in the fact's meeting | Date questions | "Your meetings do not say" when they do not | Median seconds |
 |---|---|---|---|---|
 | The local model | 20 of 24 | 2 of 2 | 7 of 8 | 0.9 |
 | Apple Intelligence | 19 of 24 | 2 of 2 | 7 of 8 | 1.2 |
 
-- Wrong claims with a time, read by hand: Apple 2 of 128 answers, the local model 0. Apple wrote "still does not need its own instance" for "we still do not know if the Osaka office needs its own instance", and "did not move out this quarter" for "we are not shipping dark mode this quarter". The check on the Mac keeps such a sentence, because it shares the words of its line.
+- Answers with a time that say the opposite of their line, read by hand: Apple 3 of 59 in a meeting Ask and 1 of 23 in Ask your meetings. The local model: 0 of 63 and 0 of 23.
+  - The line "we still do not know if the Osaka office needs its own instance" became "still does not need its own instance".
+  - The line "we are not shipping dark mode this quarter" became "did not move out this quarter", in both kinds of Ask.
+  - The line "nobody has checked yet whether the Lisbon team needs a separate VPN" became "needs a separate VPN".
+- The check on the Mac keeps such a sentence, because it shares the words of its line.
 - Hosted models are not measured.
 
 ### Not in this version
 
-- "What did I miss?" while recording (KIS-412). In the eval, Apple added small talk as open questions in each run, and the local model did not find the planted fact in any run.
-- Recipes and "Shorter summary" (KIS-413). With the transcript read in parts, three recipes (action items, decisions, their questions) found 11 of 16 planted facts on Apple and 7 of 16 on the local model, with 86 and 55 items that are not planted facts. The next version builds recipes on the part answers that the summary keeps.
+- "What did I miss?" while recording (KIS-412). In the evaluation, Apple added small talk as open questions in each run. The local model did not find the planted fact in any run.
+- Recipes and "Shorter summary" (KIS-413). With the transcript read in parts, three recipes (action items, decisions, their questions) found 11 of 16 planted facts on Apple and 7 of 16 on the local model. They also gave 86 (Apple) and 55 (local) items that are not planted facts. Apple put 28 typed note tasks in the wrong recipe.
 
 ## Edit
 
