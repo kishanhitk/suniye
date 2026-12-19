@@ -1599,7 +1599,11 @@ final class MeetingCoordinator {
     /// so a line that the user empties to retype it does not go.
     func editTranscript(_ id: UUID, texts: [UUID: String], deleteEmpty: Bool) async {
         guard record(id)?.status.hasFinalTranscript == true else { return }
-        let segments = await store.segments(of: id).compactMap { segment -> MeetingSegment? in
+        guard let saved = await store.readSegments(of: id) else {
+            AppLogger.shared.log(.error, "meeting transcript edit not saved id=\(id.uuidString) error=transcript not readable")
+            return
+        }
+        let segments = saved.compactMap { segment -> MeetingSegment? in
             guard let text = texts[segment.id] else { return segment }
             if text.isEmpty {
                 return deleteEmpty ? nil : segment

@@ -957,6 +957,25 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(after.answerMessage)
     }
 
+    func testATranscriptEditThatCannotReadTheTranscriptLeavesTheFileAsItIs() async throws {
+        let meeting = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let segments = await coordinator.transcript(of: meeting.id)
+        let line = try XCTUnwrap(segments.first)
+        let file = store.folder(for: meeting.id).appendingPathComponent("segments.jsonl")
+        let before = try Data(contentsOf: file)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+
+        XCTAssertEqual(try Data(contentsOf: file), before, "an edit that cannot read the transcript writes nothing")
+        XCTAssertNil(coordinator.record(meeting.id)?.transcriptEditedAt)
+        let shown = await coordinator.transcript(of: meeting.id)
+        XCTAssertEqual(shown, segments)
+    }
+
     func testATranscriptChangeDuringAnAskStopsIt() async throws {
         let meeting = try await transcribedMeeting()
         await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
