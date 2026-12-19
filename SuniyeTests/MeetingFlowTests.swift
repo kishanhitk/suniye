@@ -627,6 +627,28 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(kinds, [.searchWords], "no model reads the lines of a meeting that changed")
     }
 
+    func testAnAskInPlaceOfAnotherGivesItsQuestionBack() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let segments = await coordinator.transcript(of: meeting.id)
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?")))
+        XCTAssertTrue(coordinator.asks.ask(.question("Who owns the budget?"), about: meeting, segments: segments, notes: ""))
+        let libraryBack = coordinator.asks.takeLibraryQuestionBack()
+        XCTAssertTrue(coordinator.askLibrary(.question("What did we decide about pricing?")))
+        let meetingBack = coordinator.asks.takeQuestionBack(meeting.id)
+        XCTAssertTrue(coordinator.asks.ask(.question("Who owns the launch?"), about: meeting, segments: segments, notes: ""))
+        XCTAssertTrue(coordinator.asks.ask(.question("When is the launch?"), about: meeting, segments: segments, notes: ""))
+        await summaryModel.open()
+
+        XCTAssertEqual(libraryBack, "When do we ship the Android release?", "the Meetings page field gets its question back")
+        XCTAssertEqual(meetingBack, "Who owns the budget?", "the meeting's field gets its question back, also with its page closed")
+        XCTAssertEqual(coordinator.asks.libraryQuestionBack, "What did we decide about pricing?")
+        XCTAssertNil(coordinator.asks.takeQuestionBack(meeting.id), "a new Ask of the same meeting takes the place of its question")
+    }
+
     func testAMeetingThatChangesWhileAskYourMeetingsReadsItStopsTheAsk() async throws {
         let release = try await transcribedMeeting()
         await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [1 00:45]."])
