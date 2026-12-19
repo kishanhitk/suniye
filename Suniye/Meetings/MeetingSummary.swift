@@ -56,8 +56,6 @@ struct MeetingSummaryRequest: Hashable, Sendable {
         case answer
         /// Words that the transcript may use for the words of a question.
         case searchWords
-        /// "What did I miss?" on the last minutes of a recording.
-        case missed
         /// A recipe on the whole transcript, on one part of it, or the join
         /// of the replies of the parts.
         case recipe
@@ -83,8 +81,6 @@ struct MeetingSummaryRequest: Hashable, Sendable {
             return MeetingAnswerWriter.answerOutputTokens
         case .searchWords:
             return MeetingAnswerWriter.searchWordsOutputTokens
-        case .missed:
-            return MeetingAnswerWriter.missedOutputTokens
         case .recipe, .recipePart, .recipeJoin, .rewrite:
             return MeetingRecipeWriter.recipeOutputTokens
         }

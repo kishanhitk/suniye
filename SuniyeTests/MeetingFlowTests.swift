@@ -704,55 +704,6 @@ final class MeetingFlowTests: XCTestCase {
         )
     }
 
-    func testWhatDidIMissReadsTheLastFiveRecordedMinutesWithNoPauseNotesOrDictationLine() async throws {
-        useWords([
-            0.3: "We picked the blue logo for the launch.",
-            0.5: "The release moves to Thursday.",
-            0.7: "Priya sends the test steps after this call.",
-        ])
-        await summaryModel.answerQuestions(with: ["- The release moves to Thursday [01:00].\n- Priya sends the test steps after this call [15:16]."])
-        let coordinator = makeCoordinator()
-        coordinator.speechModelChanged(.parakeetV3)
-        try await coordinator.startMeeting(source: .manual)
-        let session = try XCTUnwrap(coordinator.live)
-
-        // Recorded time: a line at 0:00 and at 1:00, a pause of 10 minutes
-        // after 3:03, a dictation of 14 s at 5:03, a line at about 5:17
-        // (about 15:17 on the clock), and the Ask at 5:29.
-        record(you: silence(60), them: tone(2.5, level: 0.3) + silence(57.5))
-        record(you: silence(123), them: tone(2.5, level: 0.5) + silence(120.5))
-        await coordinator.pause()
-        clock += 600
-        try await coordinator.resume()
-        record(you: silence(120), them: silence(120))
-        coordinator.dictationChanged(active: true)
-        record(you: silence(14), them: silence(14))
-        coordinator.dictationCaptureEnded()
-        coordinator.dictationChanged(active: false)
-        record(you: silence(12), them: tone(2.5, level: 0.7) + silence(9.5))
-        let shown = await waitUntil { session.transcript.lines.count == 3 }
-
-        XCTAssertTrue(coordinator.askLive(.missed, notes: "Budget review next week."))
-        let answered = await waitUntil { coordinator.asks.answers[session.id] != nil }
-        let kinds = await summaryModel.kinds
-        let inputs = await summaryModel.inputs
-        let request = try XCTUnwrap(inputs.last)
-        let saved = try XCTUnwrap(coordinator.asks.answers[session.id])
-        let page = MeetingTranscriptLine.lines(of: session.transcript.lines, in: session.record).filter(\.isSpeech)
-        let last = try XCTUnwrap(session.transcript.lines.last)
-
-        XCTAssertTrue(shown)
-        XCTAssertTrue(answered)
-        XCTAssertEqual(kinds, [.missed])
-        XCTAssertTrue(request.contains("[01:00] Them: The release moves to Thursday."), "the pause does not count, so the line at 1:00 is in the last 5 minutes")
-        XCTAssertTrue(request.contains("[\(page[2].time)] Them: Priya sends the test steps after this call."), "a line has its time as the live transcript shows it")
-        XCTAssertGreaterThan(MeetingTimeline(pauses: session.record.pauses).wallSeconds(forSample: last.audioStart), 900, "the time on the clock holds the pause")
-        XCTAssertFalse(request.contains("blue logo"), "the line at 0:00 is more than 5 recorded minutes ago")
-        XCTAssertFalse(request.contains("Dictation"), "the dictation's line is no transcript line")
-        XCTAssertFalse(request.contains("Budget"), "the request holds no notes")
-        XCTAssertEqual(saved.answer.sentences.compactMap(\.cite?.line), session.transcript.lines.suffix(2).map(\.id))
-    }
-
     func testDuringTheCountdownAfterTheCallEndedAnAskReadsNoLineAfterTheCallsEnd() async throws {
         useWords([0.3: "We ship the Android release on Thursday.", 0.5: "I fix the build after the call."])
         let coordinator = makeCoordinator()
@@ -768,7 +719,7 @@ final class MeetingFlowTests: XCTestCase {
         record(you: silence(0.3) + tone(2.5, level: 0.5) + silence(6), them: silence(8.8))
         let shown = await waitUntil { session.transcript.lines.count == 2 }
 
-        XCTAssertTrue(coordinator.askLive(.missed, notes: ""))
+        XCTAssertTrue(coordinator.askLive(.question("When do we ship the Android release?"), notes: ""))
         let answered = await waitUntil { coordinator.asks.answers[session.id] != nil }
         let inputs = await summaryModel.inputs
         let request = try XCTUnwrap(inputs.last)
@@ -790,7 +741,7 @@ final class MeetingFlowTests: XCTestCase {
         let coordinator = makeCoordinator()
         let session = try await recordPastASilentCallEnd(coordinator)
 
-        XCTAssertTrue(coordinator.askLive(.missed, notes: ""))
+        XCTAssertTrue(coordinator.askLive(.question("When do we ship the Android release?"), notes: ""))
         let answered = await waitUntil { coordinator.asks.answers[session.id] != nil }
         let answer = coordinator.asks.answers[session.id]
         let counting = await endSilentCall(coordinator)
@@ -804,12 +755,12 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAnAskThatReadSpeechAfterASilentCallEndedStopsAtTheStop() async throws {
         await summaryModel.answerQuestions(with: ["- We ship the Android release on Thursday [00:00]."])
-        await summaryModel.hold(.missed)
+        await summaryModel.hold(.answer)
         useWords([0.3: "We ship the Android release on Thursday.", 0.5: "My bank code is in the top drawer."])
         let coordinator = makeCoordinator()
         let session = try await recordPastASilentCallEnd(coordinator)
 
-        XCTAssertTrue(coordinator.askLive(.missed, notes: ""))
+        XCTAssertTrue(coordinator.askLive(.question("When do we ship the Android release?"), notes: ""))
         let asking = await waitUntil { await self.summaryModel.waiting }
         let counting = await endSilentCall(coordinator)
         await coordinator.stopEndedCall()
@@ -1258,7 +1209,7 @@ final class MeetingFlowTests: XCTestCase {
             let record = try await store.update(meeting.id) { $0.transcriptEnd = cut }
             let segments = await store.segments(of: meeting.id)
             let read = meeting.id == past.id ? segments : segments.filter { $0.audioEnd <= cut }
-            let submission = MeetingAskSubmission(meetingID: meeting.id, request: .question("When do we ship?"), segments: read, record: record, notes: "", summary: nil, interval: nil, engine: .localModel)
+            let submission = MeetingAskSubmission(meetingID: meeting.id, request: .question("When do we ship?"), segments: read, record: record, notes: "", summary: nil, cutoff: nil, engine: .localModel)
             try await store.saveAnswer(MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: []), date: clock), for: meeting.id)
         }
         let coordinator = makeCoordinator()
@@ -2426,7 +2377,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             return summaryAnswer
         case .searchWords:
             return searchWords
-        case .answer, .missed, .recipe, .recipePart, .recipeJoin, .rewrite:
+        case .answer, .recipe, .recipePart, .recipeJoin, .rewrite:
             return answers.isEmpty ? "" : answers.removeFirst()
         }
     }

@@ -3,13 +3,6 @@ import SwiftUI
 /// The Ask field under a meeting page. Return asks, and ⌘J goes to the
 /// field. "/" as the first character opens the recipes. When no model can
 /// answer, the field shows dimmed, and a click on it or ⌘J shows why.
-/// A button above the empty Ask field: a recipe, or "What did I miss?".
-struct MeetingAskChip: Identifiable {
-    let id: String
-    let title: String
-    let run: () -> Void
-}
-
 struct MeetingAskComposer: View {
     let placeholder: String
     @Binding var text: String
@@ -20,8 +13,8 @@ struct MeetingAskComposer: View {
     let canAsk: Bool
     /// The recipes of the "/" menu, in order.
     let recipes: [MeetingRecipe]
-    /// The buttons above the empty field; none while an Ask shows.
-    let chips: [MeetingAskChip]
+    /// The recipes above the empty field; none while an Ask shows.
+    let chips: [MeetingRecipe]
     let ask: (String) -> Void
     let run: (MeetingRecipe) -> Void
     let newRecipe: () -> Void
@@ -33,8 +26,8 @@ struct MeetingAskComposer: View {
         VStack(alignment: .leading, spacing: 8) {
             if text.isEmpty, !chips.isEmpty, hasModel {
                 HStack(spacing: 8) {
-                    ForEach(chips) { chip in
-                        Button(chip.title, action: chip.run)
+                    ForEach(chips) { recipe in
+                        Button(recipe.name) { run(recipe) }
                             .buttonStyle(.bordered)
                             .disabled(!canAsk)
                     }

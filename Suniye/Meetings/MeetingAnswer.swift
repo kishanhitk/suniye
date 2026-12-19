@@ -83,17 +83,12 @@ struct MeetingAskRecipe: Codable, Equatable, Sendable {
 enum MeetingAskRequest: Codable, Equatable, Sendable {
     case question(String)
     case recipe(MeetingAskRecipe)
-    /// "What did I miss?": the lines of the last minutes of a recording.
-    case missed
-
-    static let missedTitle = "What did I miss?"
 
     /// The text that the answer shows above itself.
     var title: String {
         switch self {
         case let .question(question): question
         case let .recipe(recipe): recipe.name
-        case .missed: Self.missedTitle
         }
     }
 
@@ -109,59 +104,6 @@ enum MeetingAskRequest: Codable, Equatable, Sendable {
             return true
         }
         return false
-    }
-}
-
-/// A request of Ask your meetings: "What did I miss?" is for one recording
-/// only.
-enum MeetingLibraryRequest: Equatable, Sendable {
-    case question(String)
-    case recipe(MeetingAskRecipe)
-
-    var ask: MeetingAskRequest {
-        switch self {
-        case let .question(question): .question(question)
-        case let .recipe(recipe): .recipe(recipe)
-        }
-    }
-
-    var title: String {
-        ask.title
-    }
-
-    var isRecipe: Bool {
-        ask.isRecipe
-    }
-}
-
-/// The part of a recording that an Ask of a live meeting read, in recorded
-/// time (audio samples).
-struct MeetingAskInterval: Codable, Equatable, Sendable {
-    /// "What did I miss?" reads the lines of this many minutes before the
-    /// cutoff.
-    static let missedMinutes = 5
-
-    let start: Int
-    let cutoff: Int
-
-    /// The whole recording up to `cutoff`.
-    static func through(_ cutoff: Int) -> MeetingAskInterval {
-        MeetingAskInterval(start: 0, cutoff: cutoff)
-    }
-
-    static func missed(before cutoff: Int) -> MeetingAskInterval {
-        MeetingAskInterval(start: max(0, cutoff - missedMinutes * 60 * MeetingAudioFormat.sampleRate), cutoff: cutoff)
-    }
-
-    /// The line starts in the interval and ends by its cutoff.
-    func contains(_ segment: MeetingSegment) -> Bool {
-        segment.audioStart >= start && segment.audioEnd <= cutoff
-    }
-
-    /// The lines of `segments` that an Ask with `interval` reads: all of
-    /// them with no interval.
-    static func lines(of segments: [MeetingSegment], in interval: MeetingAskInterval?) -> [MeetingSegment] {
-        interval.map { interval in segments.filter(interval.contains) } ?? segments
     }
 }
 
@@ -231,7 +173,6 @@ enum MeetingAnswerError: Error, Equatable {
 actor MeetingAnswerWriter {
     static let answerOutputTokens = 300
     static let searchWordsOutputTokens = 60
-    static let missedOutputTokens = 400
     /// The transcript lines of one request fill at most this many tokens,
     /// also when the context holds more: the eval answered better from fewer
     /// lines.
@@ -255,42 +196,6 @@ actor MeetingAnswerWriter {
         } catch let MeetingSummaryError.failed(failure) {
             throw MeetingAnswerError.failed(failure)
         }
-    }
-
-    /// "What did I miss?" on the lines of `input`, which are the lines of
-    /// its interval; the notes are not read. Each item must cite one of the
-    /// lines.
-    func missed(from input: MeetingAskInput) async throws -> MeetingAnswerResult {
-        do {
-            return try await writeMissed(from: input)
-        } catch let MeetingSummaryError.failed(failure) {
-            throw MeetingAnswerError.failed(failure)
-        }
-    }
-
-    private func writeMissed(from input: MeetingAskInput) async throws -> MeetingAnswerResult {
-        let request = MeetingAnswerPrompt.missed(transcript: input.lines.map(\.prompt).joined(separator: "\n"), speakerLabels: input.speakerLabels)
-        let budget = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: Self.missedOutputTokens)
-        guard try await model.tokens(in: request.text) <= budget else {
-            throw MeetingAnswerError.meetingTooLong
-        }
-        let reply = try await model.reply(to: request)
-        let all = Array(input.lines.indices)
-        let check = MeetingAnswerCheck(
-            lines: input.lines,
-            transcript: MeetingTerms(lines: input.lines.map(\.text)),
-            kept: all,
-            candidates: all,
-            notes: MeetingTerms(lines: []),
-            noteCandidates: []
-        )
-        let checked = check.result(of: reply)
-        let result = MeetingAnswerResult(
-            sentences: checked.sentences.filter { !MeetingAnswerPrompt.saysNothing($0.text) },
-            unreadableTimes: checked.unreadableTimes
-        )
-        log(result, lines: all.count, of: all.count)
-        return result
     }
 
     private func write(_ question: String, from input: MeetingAskInput) async throws -> MeetingAnswerResult {
@@ -416,38 +321,6 @@ actor MeetingAnswerWriter {
 
 enum MeetingAnswerPrompt {
     static let notSaid = "This meeting does not say."
-    static let nothingMissed = "Nothing important was said."
-    static let noLinesToMiss = "No transcript lines in the last \(MeetingAskInterval.missedMinutes) minutes."
-
-    /// The reply's line for an interval with nothing to list: the answer
-    /// leaves it out, also beside other items.
-    static func saysNothing(_ sentence: String) -> Bool {
-        sentence.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).caseInsensitiveCompare("Nothing important was said") == .orderedSame
-    }
-
-    static func missed(transcript: String, speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
-        let minutes = MeetingAskInterval.missedMinutes
-        return MeetingSummaryRequest(
-            kind: .missed,
-            instructions: "You tell the user what they missed in a meeting that is still going on.",
-            input: """
-            <transcript last_minutes="\(minutes)">
-            \(transcript)
-            </transcript>
-
-            These are the last \(minutes) minutes of the meeting. The user was away. List what they need to know.
-
-            Rules:
-            - List only decisions, tasks with the person who does them, dates, numbers and open questions.
-            - Talk about the office, food, the weather, travel or the weekend is not an item. Leave it out.
-            - Write at most 5 list lines that start with "- ". Write statements, not questions.
-            - After each item, write the time of its transcript line in square brackets as the line shows it: [mm:ss], or [h:mm:ss] after one hour.
-            - When nothing fits, write only: \(nothingMissed)
-            \(MeetingSummaryPrompt.speakerRule(speakerLabels))
-            - Write in the language of the transcript.
-            """
-        )
-    }
 
     static func searchWords(_ question: String) -> MeetingSummaryRequest {
         MeetingSummaryRequest(

@@ -380,15 +380,11 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - While a meeting records, **Ask about this meeting so far** is under the notes and the live transcript. ⌘J puts the cursor in it.
 - An Ask reads the lines that the live transcript shows when you ask, and your notes. Its times are the times of the live transcript.
-- **What did I miss?** above the empty field reads the lines that start in the last 5 minutes of recorded time, and no notes. A pause does not count; the time of a dictation counts. The answer shows "Last 5 min" beside its title.
-  - With no line in those minutes, the answer is "No transcript lines in the last 5 minutes." and no model runs. A line can still be on its way.
-  - When nothing in them fits, the answer is "Nothing important was said."
 - Click a time to show its line on the Transcript tab. No audio plays while the meeting records. New lines do not scroll the tab until you scroll to its end.
 - During the countdown after a call ends, an Ask reads only the lines that end by the call's end.
 - A call that goes silent ends where its sound stopped. When the stop cuts the recording there, an Ask that read a later line stops, and its answer goes.
 - An Ask that runs at the stop goes on with the lines that it read. While the transcript finishes, the times are plain text and the field takes no question. When the final transcript fails, the Ask and its answer stay, with no field.
-- With the final transcript, a time opens its line there. A line that the final transcript does not have keeps its time as plain text. "The transcript changed after this answer." shows when the final lines of the minutes that the answer read differ from the lines that it read. More lines after them are no change.
-- **Ask Again** on a "What did I miss?" answer reads the same minutes again.
+- With the final transcript, a time opens its line there. A line that the final transcript does not have keeps its time as plain text. "The transcript changed after this answer." shows when the final lines up to the time of the Ask differ from the lines that it read. More lines after them are no change.
 
 ## Edit
 

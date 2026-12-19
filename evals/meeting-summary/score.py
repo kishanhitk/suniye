@@ -87,7 +87,7 @@ def main() -> None:
     rows = []
     for argument in (a for a in sys.argv[1:] if not a.startswith("--")):
         label, _, folder = argument.partition("=")
-        for path in sorted(p for p in Path(folder).glob("*.json") if not p.name.startswith(("ask-", "missed-", "recipe-", "library-"))):
+        for path in sorted(p for p in Path(folder).glob("*.json") if not p.name.startswith(("ask-", "recipe-", "library-"))):
             run = json.loads(path.read_text())
             rows.append((label, run["model"], run["meeting"], score(run, meetings[run["meeting"]])))
     print("| Run | Model | Meeting | Facts, of 6 | Missed | Other items | Typed lines word for word, of 4 | In their section | Heading as a line | Seconds |")

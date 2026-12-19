@@ -129,10 +129,9 @@ final class MeetingAsks {
 
     /// Asks about a meeting, from the transcript lines and the notes as its
     /// page shows them, and for "Shorter summary" its summary body. With
-    /// `interval`, the Ask reads only its lines. The answer replaces the
-    /// meeting's last answer. "What did I miss?" with no line is answered at
-    /// once, with no model. False when no model can answer.
-    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, summary: String? = nil, interval: MeetingAskInterval? = nil) -> Bool {
+    /// `cutoff`, the Ask reads only the lines that end by it. The answer
+    /// replaces the meeting's last answer. False when no model can answer.
+    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, summary: String? = nil, cutoff: Int? = nil) -> Bool {
         guard case let .ready(engine) = availability(choice(record.id)) else { return false }
         if request.rewritesSummary, summary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
             return false
@@ -144,16 +143,10 @@ final class MeetingAsks {
             record: record,
             notes: notes,
             summary: request.rewritesSummary ? summary : nil,
-            interval: interval,
+            cutoff: cutoff,
             engine: engine
         )
-        if request == .missed, submission.input.lines.isEmpty {
-            modelWork.cancelAsk()
-            clearForAsk(record.id)
-            finished(submission, with: .success(.answer(MeetingAnswerResult(sentences: [], unreadableTimes: 0))))
-        } else {
-            submit(submission)
-        }
+        submit(submission)
         return true
     }
 
@@ -194,7 +187,7 @@ final class MeetingAsks {
     /// setting. With no meeting, the page says so and no model runs; else
     /// false when no model can answer.
     func askLibrary(
-        _ request: MeetingLibraryRequest,
+        _ request: MeetingAskRequest,
         meetings: [MeetingRecord],
         index: MeetingIndex,
         after indexWrite: Int,
@@ -297,7 +290,7 @@ final class MeetingAsks {
         }
         analytics.track(.meetingAsked(
             provider: submission.engine,
-            kind: MeetingAskKind(submission.request.ask),
+            kind: MeetingAskKind(submission.request),
             scope: .allMeetings,
             outcome: outcome,
             reason: result.failure,
@@ -347,7 +340,7 @@ final class MeetingAsks {
     /// other text stops. A save of an edit that the Ask already read changes
     /// nothing.
     func transcriptChanged(_ id: UUID, segments: [MeetingSegment]) {
-        guard let working, working.meetingID == id, working.transcriptDigest != MeetingTextDigest.transcript(MeetingAskInterval.lines(of: segments, in: working.interval)) else { return }
+        guard let working, working.meetingID == id, working.transcriptDigest != MeetingTextDigest.transcript(MeetingAskSubmission.lines(of: segments, through: working.cutoff)) else { return }
         cancel()
     }
 

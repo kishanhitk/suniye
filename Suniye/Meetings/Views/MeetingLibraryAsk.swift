@@ -55,7 +55,7 @@ struct MeetingLibraryAsk: View {
         }
     }
 
-    private func ask(_ request: MeetingLibraryRequest) -> Bool {
+    private func ask(_ request: MeetingAskRequest) -> Bool {
         let asked = meetings.askLibrary(request)
         showsModelPanel = !asked
         return asked

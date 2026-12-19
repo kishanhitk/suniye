@@ -50,7 +50,6 @@ extension MeetingAskKind {
         switch request {
         case .question: self = .question
         case let .recipe(recipe): self = recipe.rewritesSummary ? .shorterSummary : .recipe
-        case .missed: self = .missed
         }
     }
 }

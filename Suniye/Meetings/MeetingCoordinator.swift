@@ -538,9 +538,8 @@ final class MeetingCoordinator {
     /// Asks about the meeting that records, from the lines that its live
     /// transcript shows now and `notes`. The Ask reads up to the recorded
     /// time now, and during the countdown after the call ended, only the
-    /// lines that end by the call's end: the stop cuts the rest. "What did
-    /// I miss?" reads the lines of its last minutes. False when no model can
-    /// answer.
+    /// lines that end by the call's end: the stop cuts the rest. False when
+    /// no model can answer.
     func askLive(_ request: MeetingAskRequest, notes: String) -> Bool {
         guard let session = live else { return false }
         var cutoff = audioPosition(of: session)
@@ -548,13 +547,12 @@ final class MeetingCoordinator {
             let wall = max(0, endedAt.timeIntervalSince(session.record.startedAt))
             cutoff = min(cutoff, MeetingTimeline(pauses: session.record.pauses).audioPosition(forWallSeconds: wall))
         }
-        let interval = request == .missed ? MeetingAskInterval.missed(before: cutoff) : .through(cutoff)
-        return asks.ask(request, about: session.record, segments: MeetingTranscript.ordered(session.transcript.lines), notes: notes, interval: interval)
+        return asks.ask(request, about: session.record, segments: MeetingTranscript.ordered(session.transcript.lines), notes: notes, cutoff: cutoff)
     }
 
     /// Asks across the meetings with a final transcript, after the index
     /// writes that wait now. False when no model can answer.
-    func askLibrary(_ request: MeetingLibraryRequest) -> Bool {
+    func askLibrary(_ request: MeetingAskRequest) -> Bool {
         asks.askLibrary(request, meetings: libraryMeetings, index: index, after: indexWrite)
     }
 

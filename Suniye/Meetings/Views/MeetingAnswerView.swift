@@ -27,8 +27,7 @@ struct MeetingAskPanel: View {
     let cancelled: () -> Void
     /// Escape cancels the working Ask; false while the recipes menu is open.
     let escapeCancels: Bool
-    /// The request again, and the interval of the answer that it replaces.
-    let askAgain: (MeetingAskRequest, MeetingAskInterval?) -> Void
+    let askAgain: (MeetingAskRequest) -> Void
     let addedToNotes: () -> Void
     /// "Ask All Meetings": the question goes to Ask your meetings. Nil while
     /// no model can answer it.
@@ -41,7 +40,7 @@ struct MeetingAskPanel: View {
 
     var body: some View {
         if let submission = asks.working, submission.meetingID == record.id {
-            MeetingAskCard(title: submission.request.title, detail: detail(submission.request)) {
+            MeetingAskCard(title: submission.request.title) {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
@@ -65,7 +64,7 @@ struct MeetingAskPanel: View {
                 self.proposal(proposal)
             case let .changed(request):
                 MeetingAskCard(title: request.title, close: { asks.closeProposal(record.id) }) {
-                    changed("The summary changed after this proposal.") { askAgain(request, nil) }
+                    changed("The summary changed after this proposal.") { askAgain(request) }
                 }
             }
         } else if let saved = asks.answers[record.id] {
@@ -76,9 +75,9 @@ struct MeetingAskPanel: View {
     // MARK: - Answer
 
     private func answer(_ saved: MeetingSavedAnswer) -> some View {
-        MeetingAskCard(title: saved.request.title, detail: detail(saved.request), close: { asks.close(record.id) }) {
+        MeetingAskCard(title: saved.request.title, close: { asks.close(record.id) }) {
             if saved.answer.sentences.isEmpty {
-                Text(empty(saved))
+                Text(saved.request.isRecipe ? MeetingRecipePrompt.nothing : MeetingAnswerPrompt.notSaid)
                 if case let .question(question) = saved.request, let askAllMeetings {
                     Button("Ask All Meetings") { askAllMeetings(question) }
                 }
@@ -93,7 +92,7 @@ struct MeetingAskPanel: View {
                 }
             }
             if showsChanges, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
-                changed(message) { askAgain(saved.request, saved.interval) }
+                changed(message) { askAgain(saved.request) }
             }
             if !saved.answer.sentences.isEmpty {
                 HStack(spacing: 10) {
@@ -116,18 +115,6 @@ struct MeetingAskPanel: View {
                     Button("OK", role: .cancel) {}
                 }
             }
-        }
-    }
-
-    private func detail(_ request: MeetingAskRequest) -> String? {
-        request == .missed ? "Last \(MeetingAskInterval.missedMinutes) min" : nil
-    }
-
-    private func empty(_ saved: MeetingSavedAnswer) -> String {
-        switch saved.request {
-        case .question: MeetingAnswerPrompt.notSaid
-        case .recipe: MeetingRecipePrompt.nothing
-        case .missed: saved.readNoLines ? MeetingAnswerPrompt.noLinesToMiss : MeetingAnswerPrompt.nothingMissed
         }
     }
 
@@ -210,25 +197,16 @@ struct MeetingAskPanel: View {
 /// The card of an Ask: its title, a close button, and its content.
 struct MeetingAskCard<Content: View>: View {
     let title: String
-    /// Beside the title, such as the minutes that "What did I miss?" read.
-    var detail: String?
     var close: (() -> Void)?
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title)
-                        .font(AppTypography.bodyMedium.weight(.semibold))
-                        .textSelection(.enabled)
-                    if let detail {
-                        Text(numbers: detail)
-                            .font(AppTypography.caption)
-                            .foregroundStyle(MainWindowPalette.secondaryText)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(title)
+                    .font(AppTypography.bodyMedium.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
                 if let close {
                     Button(action: close) {
                         Image(systemName: "xmark")

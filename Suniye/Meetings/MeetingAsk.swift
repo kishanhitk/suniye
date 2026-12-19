@@ -11,24 +11,23 @@ struct MeetingAskSubmission: Identifiable, Sendable {
     let engine: MeetingSummaryEngine
     /// What the answer read, so that its page can tell when the text changes.
     let notesDigest: String
-    /// The digest of the lines that it read: the lines of `interval` when
-    /// it has one.
+    /// The digest of the lines that it read: the lines that end by `cutoff`
+    /// when it has one.
     let transcriptDigest: String
     /// For "Shorter summary": the summary that it read.
     let summaryDigest: String?
-    /// The part of the recording that it read, for an Ask while the meeting
-    /// records and for "What did I miss?"; nil for the whole transcript.
-    let interval: MeetingAskInterval?
+    /// For an Ask while the meeting records, the recorded time (audio
+    /// samples) that it read up to; nil for the whole transcript.
+    let cutoff: Int?
     /// The end, in samples, of the last line that it read; nil with no line.
     let readThrough: Int?
     let started = ContinuousClock.now
 
     /// `segments`: the transcript as the page shows it; the Ask reads the
-    /// lines of `interval` when it has one. "What did I miss?" reads no
-    /// notes. `summary` is the summary's body, for "Shorter summary" only.
-    init(meetingID: UUID, request: MeetingAskRequest, segments: [MeetingSegment], record: MeetingRecord, notes: String, summary: String?, interval: MeetingAskInterval?, engine: MeetingSummaryEngine) {
-        let read = MeetingAskInterval.lines(of: segments, in: interval)
-        let notes = request == .missed ? "" : notes
+    /// lines that end by `cutoff` when it has one. `summary` is the
+    /// summary's body, for "Shorter summary" only.
+    init(meetingID: UUID, request: MeetingAskRequest, segments: [MeetingSegment], record: MeetingRecord, notes: String, summary: String?, cutoff: Int?, engine: MeetingSummaryEngine) {
+        let read = Self.lines(of: segments, through: cutoff)
         self.init(
             meetingID: meetingID,
             request: request,
@@ -37,7 +36,7 @@ struct MeetingAskSubmission: Identifiable, Sendable {
             notesDigest: MeetingTextDigest.notes(notes),
             transcriptDigest: MeetingTextDigest.transcript(read),
             summaryDigest: summary.map(MeetingTextDigest.text),
-            interval: interval,
+            cutoff: cutoff,
             readThrough: read.map(\.audioEnd).max()
         )
     }
@@ -50,7 +49,7 @@ struct MeetingAskSubmission: Identifiable, Sendable {
         notesDigest: String,
         transcriptDigest: String,
         summaryDigest: String?,
-        interval: MeetingAskInterval?,
+        cutoff: Int?,
         readThrough: Int?
     ) {
         self.meetingID = meetingID
@@ -60,8 +59,13 @@ struct MeetingAskSubmission: Identifiable, Sendable {
         self.notesDigest = notesDigest
         self.transcriptDigest = transcriptDigest
         self.summaryDigest = summaryDigest
-        self.interval = interval
+        self.cutoff = cutoff
         self.readThrough = readThrough
+    }
+
+    /// The lines of `segments` that end by `cutoff`; all of them with none.
+    static func lines(of segments: [MeetingSegment], through cutoff: Int?) -> [MeetingSegment] {
+        cutoff.map { cutoff in segments.filter { $0.audioEnd <= cutoff } } ?? segments
     }
 
     /// The same request and input, asked again, on `engine`.
@@ -74,7 +78,7 @@ struct MeetingAskSubmission: Identifiable, Sendable {
             notesDigest: notesDigest,
             transcriptDigest: transcriptDigest,
             summaryDigest: summaryDigest,
-            interval: interval,
+            cutoff: cutoff,
             readThrough: readThrough
         )
     }
@@ -108,7 +112,7 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
     let transcriptDigest: String
     /// The "Them" label that the lines had; nil with no call track.
     let them: String?
-    let interval: MeetingAskInterval?
+    let cutoff: Int?
     let readThrough: Int?
 
     init(_ submission: MeetingAskSubmission, answer: MeetingAnswer, date: Date) {
@@ -119,13 +123,8 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
         notesDigest = submission.notesDigest
         transcriptDigest = submission.transcriptDigest
         them = submission.input.speakerLabels?.them
-        interval = submission.interval
+        cutoff = submission.cutoff
         readThrough = submission.readThrough
-    }
-
-    /// The answer read no transcript line.
-    var readNoLines: Bool {
-        transcriptDigest == MeetingTextDigest.transcript([])
     }
 
     /// It read a line that ends after `cut`.
@@ -134,15 +133,15 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
     }
 
     /// What changed after the answer. A line that a cite cannot find any
-    /// more is a change of the transcript. An answer with an interval
-    /// compares the lines of its interval only, so a transcript that goes
-    /// on after it is no change. "What did I miss?" reads no notes.
+    /// more is a change of the transcript. An answer with a cutoff compares
+    /// the lines that end by it only, so a transcript that goes on after it
+    /// is no change.
     func changes(notes: String, segments: [MeetingSegment], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryChanges {
         var changes: MeetingSummaryChanges = []
-        if request != .missed, MeetingTextDigest.notes(notes) != notesDigest {
+        if MeetingTextDigest.notes(notes) != notesDigest {
             changes.insert(.notes)
         }
-        if MeetingTextDigest.transcript(MeetingAskInterval.lines(of: segments, in: interval)) != transcriptDigest
+        if MeetingTextDigest.transcript(MeetingAskSubmission.lines(of: segments, through: cutoff)) != transcriptDigest
             || speakerLabels?.them != them
             || answer.sentences.contains(where: { $0.cite.map { $0.segment(in: segments) == nil } ?? false }) {
             changes.insert(.transcript)
@@ -151,10 +150,9 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
     }
 
     /// After Add to Notes: the notes with the answer in them are the notes
-    /// that the answer read, when the notes before were. "What did I miss?"
-    /// reads no notes.
+    /// that the answer read, when the notes before were.
     func addedToNotes(before: String, after: String) -> MeetingSavedAnswer {
-        guard request != .missed, MeetingTextDigest.notes(before) == notesDigest else { return self }
+        guard MeetingTextDigest.notes(before) == notesDigest else { return self }
         var answer = self
         answer.notesDigest = MeetingTextDigest.notes(after)
         return answer
@@ -173,7 +171,7 @@ enum MeetingAskOutput: Sendable {
 /// finished meetings when the user asked, and the engine.
 struct MeetingLibrarySubmission: Identifiable, Sendable {
     let id = UUID()
-    let request: MeetingLibraryRequest
+    let request: MeetingAskRequest
     let meetings: [MeetingLibraryMeeting]
     let engine: MeetingSummaryEngine
     let index: MeetingIndex
@@ -214,7 +212,7 @@ struct MeetingLibraryAnswer {
         case answer(MeetingAnswer)
     }
 
-    let request: MeetingLibraryRequest
+    let request: MeetingAskRequest
     let content: Content
     let read: Set<UUID>
     /// The lines that the model read, as "Speaker: text" by ID: the

@@ -46,7 +46,7 @@ actor MeetingLibraryWriter {
     /// `selected` gets the meetings of the lines that the model will read,
     /// before the model reads them; false stops the Ask.
     func answer(
-        _ request: MeetingLibraryRequest,
+        _ request: MeetingAskRequest,
         meetings: [MeetingLibraryMeeting],
         indexWrite: Int,
         now: Date,
@@ -61,7 +61,7 @@ actor MeetingLibraryWriter {
     }
 
     private func write(
-        _ request: MeetingLibraryRequest,
+        _ request: MeetingAskRequest,
         meetings: [MeetingLibraryMeeting],
         indexWrite: Int,
         now: Date,
@@ -197,7 +197,7 @@ struct MeetingLibraryPrompt {
         }
     }
 
-    let request: MeetingLibraryRequest
+    let request: MeetingAskRequest
     let now: Date
     let calendar: Calendar
 

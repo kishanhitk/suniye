@@ -428,7 +428,7 @@ struct MeetingPage: View {
                 show: showLines,
                 cancelled: { askFocused = true },
                 escapeCancels: !(question.hasPrefix("/") && askFocused),
-                askAgain: { request, interval in ask(request, about: record, interval: interval) },
+                askAgain: { request in ask(request, about: record) },
                 addedToNotes: { tab = .notes },
                 askAllMeetings: meetings.asks.canAskLibrary ? { question in
                     if meetings.askLibrary(.question(question)) {
@@ -445,7 +445,7 @@ struct MeetingPage: View {
                     hasModel: availability != .needsDownload && availability != .unavailable,
                     canAsk: canAsk,
                     recipes: meetings.asks.recipes.filter { $0.scope == .meeting && (!$0.rewritesSummary || canShortenSummary(record)) },
-                    chips: showsChips && (live != nil || isFinal) ? chips(record) : [],
+                    chips: showsChips && isFinal ? MeetingRecipe.chipIDs.compactMap { id in meetings.asks.recipes.first { $0.id == id } } : [],
                     ask: { text in
                         if ask(.question(text), about: record) {
                             question = ""
@@ -503,16 +503,6 @@ struct MeetingPage: View {
     /// notice and a new Ask use it.
     private func hasFinalInput(_ record: MeetingRecord) -> Bool {
         live == nil && record.status.hasFinalTranscript && transcriptKey == readTranscript
-    }
-
-    private func chips(_ record: MeetingRecord) -> [MeetingAskChip] {
-        guard live == nil else {
-            return [MeetingAskChip(id: "missed", title: MeetingAskRequest.missedTitle) { ask(.missed, about: record) }]
-        }
-        let recipes = meetings.asks.recipes
-        return MeetingRecipe.chipIDs.compactMap { id in recipes.first { $0.id == id } }.map { (recipe: MeetingRecipe) in
-            MeetingAskChip(id: recipe.id, title: recipe.name) { ask(.recipe(recipe.request), about: record) }
-        }
     }
 
     private var showsChips: Bool {
@@ -574,10 +564,8 @@ struct MeetingPage: View {
         meetings.record(id).map { TranscriptKey(status: $0.status, transcribingAgain: meetings.transcriptPasses[id]?.kind == .again) }
     }
 
-    /// `interval`: for Ask Again of "What did I miss?", the part of the
-    /// recording that the answer read.
     @discardableResult
-    private func ask(_ request: MeetingAskRequest, about record: MeetingRecord, interval: MeetingAskInterval? = nil) -> Bool {
+    private func ask(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
         guard canAsk else { return false }
         if request.rewritesSummary, !canShortenSummary(record) {
             return false
@@ -585,9 +573,6 @@ struct MeetingPage: View {
         let asked: Bool
         if live != nil {
             asked = meetings.askLive(request, notes: askNotes ?? "")
-        } else if request == .missed {
-            guard let interval else { return false }
-            asked = meetings.asks.ask(request, about: record, segments: segments, notes: "", interval: interval)
         } else {
             asked = meetings.asks.ask(request, about: record, segments: segments, notes: askNotes ?? "", summary: summary)
         }
