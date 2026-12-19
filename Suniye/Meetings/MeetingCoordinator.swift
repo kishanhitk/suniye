@@ -560,11 +560,19 @@ final class MeetingCoordinator {
     }
 
     /// Asks the failed question of Ask your meetings again, on the current
-    /// meetings.
+    /// meetings. After a failed search, the index first writes again the
+    /// meetings whose last write or read failed.
     func tryAgainLibrary() async {
         guard let failure = asks.libraryFailure else { return }
         await asks.onAskedAgain?()
         guard asks.libraryFailure?.submission.id == failure.submission.id else { return }
+        if failure.error == .searchFailed {
+            writeIndex { coordinator in
+                for id in await coordinator.index.unusableMeetings() {
+                    await coordinator.writeIndexNow(of: id)
+                }
+            }
+        }
         _ = asks.askLibrary(failure.submission.request, meetings: libraryMeetings, index: index, after: indexWrite, on: failure.submission.engine)
     }
 

@@ -161,6 +161,10 @@ actor MeetingIndex {
         unusable.insert(id)
     }
 
+    func unusableMeetings() -> Set<UUID> {
+        unusable
+    }
+
     func remove(_ id: UUID) {
         guard open() != nil else {
             unusable.insert(id)
