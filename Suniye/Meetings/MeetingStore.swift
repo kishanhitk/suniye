@@ -293,6 +293,32 @@ actor MeetingStore {
         Set(ids.filter { !audioTracks(of: $0).isEmpty })
     }
 
+    /// The recording of `id` goes. With `plan`, the planned record that the
+    /// recording took comes back, with its notes and the other files of the
+    /// folder; without, the whole meeting goes. Every file is tried, and the
+    /// first failure is thrown.
+    func discardRecording(_ id: UUID, restoring plan: MeetingRecord?) throws {
+        guard let plan else { return try delete(id) }
+        var failure: Error?
+        do {
+            try save(plan)
+        } catch {
+            failure = error
+        }
+        let files = MeetingTrack.allCases.map { audioURL($0, for: id) }
+            + [segmentsURL(id, .transcript), segmentsURL(id, .draft), summaryURL(id), summarySourceURL(id), answerURL(id)]
+        for url in files where fileManager.fileExists(atPath: url.path) {
+            do {
+                try fileManager.removeItem(at: url)
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        if let failure {
+            throw failure
+        }
+    }
+
     func delete(_ id: UUID) throws {
         let url = folder(for: id)
         guard fileManager.fileExists(atPath: url.path) else { return }

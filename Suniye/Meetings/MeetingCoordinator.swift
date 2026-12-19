@@ -208,6 +208,8 @@ final class MeetingSession {
     }
 
     fileprivate(set) var record: MeetingRecord
+    /// The planned record that the recording took. Cancel puts it back.
+    let plan: MeetingRecord?
     /// How the recording started: one that started by itself also stops by
     /// itself when its call ends.
     let source: MeetingSource
@@ -254,8 +256,9 @@ final class MeetingSession {
     @ObservationIgnored private var end: MeetingLiveEnd?
     @ObservationIgnored private var endWaiter: CheckedContinuation<MeetingLiveEnd, Never>?
 
-    fileprivate init(record: MeetingRecord, source: MeetingSource, recorder: MeetingRecorder, speech: MeetingSpeechWatch, transcriber: MeetingTranscriber) {
+    fileprivate init(record: MeetingRecord, plan: MeetingRecord?, source: MeetingSource, recorder: MeetingRecorder, speech: MeetingSpeechWatch, transcriber: MeetingTranscriber) {
         self.record = record
+        self.plan = plan
         self.source = source
         self.recorder = recorder
         self.speech = speech
@@ -967,8 +970,12 @@ final class MeetingCoordinator {
             try? await store.delete(record.id)
             return other.id
         }
-        meetings.insert(record, at: meetings.firstIndex { $0.startedAt < record.startedAt } ?? meetings.endIndex)
+        insertInOrder(record)
         return record.id
+    }
+
+    private func insertInOrder(_ record: MeetingRecord) {
+        meetings.insert(record, at: meetings.firstIndex { $0.startedAt < record.startedAt } ?? meetings.endIndex)
     }
 
     /// The event page went away: a planned record with no notes goes too,
@@ -1051,7 +1058,7 @@ final class MeetingCoordinator {
         try await store.create(record)
         let speech = MeetingSpeechWatch(makeDetector: environment.makeSpeechDetector)
         let transcriber = makeTranscriber(for: id, tracks: recorder.tracks, file: .transcript)
-        let session = MeetingSession(record: record, source: source, recorder: recorder, speech: speech, transcriber: transcriber)
+        let session = MeetingSession(record: record, plan: plan, source: source, recorder: recorder, speech: speech, transcriber: transcriber)
         // The recorder's queue keeps its output and events in order, and so
         // do the streams of the speech watch and the transcriber, and the
         // main queue.
@@ -1099,11 +1106,7 @@ final class MeetingCoordinator {
         } catch {
             speech.stop()
             await transcriber.cancel()
-            if let plan {
-                try? await store.create(plan)
-            } else {
-                try? await store.delete(record.id)
-            }
+            try? await store.discardRecording(id, restoring: plan)
             throw MeetingStartError.couldNotStart(error.localizedDescription)
         }
         // No await between the start and `live`: `handle` drops the events of
@@ -1326,21 +1329,28 @@ final class MeetingCoordinator {
     }
 
     /// Cancel on the card of a recording that started by itself: the
-    /// recording and its files go.
+    /// recording and its files go. A planned record that it took comes back
+    /// with its notes.
     func cancelAutomaticRecording() async {
         guard case .startedAutomatically = callCard else { return }
         answerCallCard(.cancel)
         guard let session = beginStop() else { return }
-        live = nil
         await session.transcriber.cancel()
         session.finish(.abandon)
-        meetings.removeAll { $0.id == session.id }
+        await session.silenceWrite?.value
+        do {
+            try await store.discardRecording(session.id, restoring: session.plan)
+        } catch {
+            AppLogger.shared.log(.error, "canceled meeting not discarded id=\(session.id.uuidString) error=\(error.localizedDescription)")
+        }
+        // No await from here to the end: a new recording of the event finds
+        // its planned record.
+        live = nil
         audioOnMac.remove(session.id)
         asks.forget(session.id)
-        do {
-            try await store.delete(session.id)
-        } catch {
-            AppLogger.shared.log(.error, "canceled meeting not deleted id=\(session.id.uuidString) error=\(error.localizedDescription)")
+        meetings.removeAll { $0.id == session.id }
+        if let plan = session.plan {
+            insertInOrder(plan)
         }
         AppLogger.shared.log(.info, "meeting canceled id=\(session.id.uuidString)")
     }
@@ -1894,7 +1904,11 @@ final class MeetingCoordinator {
             await previous?.value
             guard let self else { return }
             session.passStarted = true
-            self.transcriptPasses[id]?.waiting = false
+            // After a Cancel, a new recording of the planned record can take
+            // the ID before this pass ends.
+            if self.transcribers[id] === transcriber {
+                self.transcriptPasses[id]?.waiting = false
+            }
             if !session.hasEnded {
                 do {
                     session.ownEngine = try await self.connect(transcriber, to: model)
@@ -1918,7 +1932,10 @@ final class MeetingCoordinator {
             await transcriber.idle()
             await self.unload(session.ownEngine)
             session.ownEngine = nil
-            self.transcribers[id] = nil
+            if self.transcribers[id] === transcriber {
+                self.transcribers[id] = nil
+            }
+            guard end == .stop else { return }
             if self.transcriptPasses[id] != nil {
                 await self.endPass(id)
             }
