@@ -450,12 +450,11 @@ struct MeetingPage: View {
                 showsModelPanel = false
             }
         }
-        // An Ask that stops with no answer and no failure (Cancel, or a
-        // change of the transcript) gives its question back, unless the user
-        // types the next one.
-        .onChange(of: workingQuestion) { asked, working in
-            guard let asked, working == nil, meetings.asks.working?.meetingID != id, meetings.asks.answers[id] == nil,
-                  meetings.asks.failures[id] == nil, question.isEmpty else { return }
+        // An Ask that stops with no answer and no failure (Cancel, a change
+        // of the transcript, or another Ask in its place) gives its question
+        // back, unless the user types the next one.
+        .onChange(of: meetings.asks.questionsBack[id], initial: true) { _, back in
+            guard back != nil, let asked = meetings.asks.takeQuestionBack(id), question.isEmpty else { return }
             question = asked
         }
     }
@@ -471,12 +470,6 @@ struct MeetingPage: View {
     /// notice and a new Ask use it.
     private func hasFinalInput(_ record: MeetingRecord) -> Bool {
         live == nil && record.status.hasFinalTranscript && transcriptKey == readTranscript
-    }
-
-    /// The question of the meeting's working Ask.
-    private var workingQuestion: String? {
-        guard let working = meetings.asks.working, working.meetingID == id, case let .question(question) = working.request else { return nil }
-        return question
     }
 
     /// The page has read what an Ask reads: while the meeting records, the

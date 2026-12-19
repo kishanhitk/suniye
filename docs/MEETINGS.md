@@ -348,7 +348,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The answer uses the transcript and your notes. It runs on the model of **Summary model**.
 - Each sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
 - Suniye checks each sentence on the Mac. A sentence that no transcript line or note line supports does not show. When no sentence is left, the answer is "This meeting does not say."
-- One Ask runs at a time. **Cancel** or Esc stops it. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
+- One Ask runs at a time. **Cancel** or Esc stops it. A new Ask of another meeting or of **Ask your meetings** also stops it. A stopped Ask gives its question back to its field, also when you open its page later. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
 - **Copy** copies the answer with its times. **Add to Notes** adds it, under its question, at the end of your notes.
 - The page keeps the last answer of each meeting in `answer.json` until the close button or a new Ask. When your notes or the transcript change after it, the page says "Your notes changed after this answer.", "The transcript changed after this answer." or "Your notes and the transcript changed after this answer.", with **Ask Again**.
 - When Suniye cannot write or remove `answer.json`, the page says "Couldn’t save this answer." or "Couldn’t remove the last answer.", with **Try Again**.

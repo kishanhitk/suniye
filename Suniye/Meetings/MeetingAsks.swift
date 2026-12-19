@@ -27,6 +27,9 @@ final class MeetingAsks {
     /// The question of an Ask of Ask your meetings that stopped with no
     /// answer and no failure, until the field takes it back.
     private(set) var libraryQuestionBack: String?
+    /// The question of each meeting's Ask that stopped with no answer and no
+    /// failure, until the meeting's field takes it back.
+    private(set) var questionsBack: [UUID: String] = [:]
 
     @ObservationIgnored private let modelWork: MeetingModelWork
     @ObservationIgnored private let store: MeetingStore
@@ -140,16 +143,16 @@ final class MeetingAsks {
     /// Cancel of the working Ask.
     func cancel() {
         modelWork.cancelAsk()
-        working = nil
-        if case let .question(question)? = libraryWorking?.request {
-            libraryQuestionBack = question
-        }
-        libraryWorking = nil
+        stopWorking()
     }
 
     func takeLibraryQuestionBack() -> String? {
         defer { libraryQuestionBack = nil }
         return libraryQuestionBack
+    }
+
+    func takeQuestionBack(_ id: UUID) -> String? {
+        questionsBack.removeValue(forKey: id)
     }
 
     // MARK: - Ask your meetings
@@ -235,7 +238,8 @@ final class MeetingAsks {
     }
 
     private func submitLibrary(_ submission: MeetingLibrarySubmission) {
-        working = nil
+        libraryWorking = nil
+        stopWorking()
         libraryAnswer = nil
         libraryFailure = nil
         changedDuringLibraryAsk = []
@@ -338,6 +342,7 @@ final class MeetingAsks {
         meetingChanged(id)
         failures[id] = nil
         answers[id] = nil
+        questionsBack[id] = nil
         unsaved.remove(id)
         known.insert(id)
     }
@@ -349,11 +354,28 @@ final class MeetingAsks {
     }
 
     /// A new Ask of the meeting replaces its answer and failure, and the Ask
-    /// that works.
+    /// that works. The question of a replaced Ask of the same meeting does not
+    /// come back: the new one takes its place.
     private func clearForAsk(_ id: UUID) {
         failures[id] = nil
         answers[id] = nil
+        questionsBack[id] = nil
         write(nil, for: id)
+        if working?.meetingID == id {
+            working = nil
+        }
+        stopWorking()
+    }
+
+    /// The Ask that works stops with no answer and no failure: its question
+    /// goes back to its field.
+    private func stopWorking() {
+        if let working, case let .question(question) = working.request {
+            questionsBack[working.meetingID] = question
+        }
+        if case let .question(question)? = libraryWorking?.request {
+            libraryQuestionBack = question
+        }
         working = nil
         libraryWorking = nil
     }
