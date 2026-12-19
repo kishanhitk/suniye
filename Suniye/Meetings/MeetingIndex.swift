@@ -203,9 +203,10 @@ actor MeetingIndex {
     /// The lines of `meetings` that hold a wanted term
     /// (`MeetingLineSearch.wanted`), weighed by the rarity of the term over
     /// the same meetings, so a meeting that the Ask does not read changes
-    /// nothing. Reads in one turn of the actor, so no write comes between the
-    /// reads.
-    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: Set<UUID>) throws -> Candidates {
+    /// nothing. Between lines of the same score, the lines of `preferred`
+    /// come first. Reads in one turn of the actor, so no write comes between
+    /// the reads.
+    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: Set<UUID>, preferred: Set<UUID>) throws -> Candidates {
         guard !meetings.isEmpty else { return Candidates(found: [], counts: Counts(lineCount: 0, terms: [:])) }
         let usable = meetings.subtracting(unusable)
         guard !usable.isEmpty else {
@@ -214,14 +215,14 @@ actor MeetingIndex {
         }
         guard open() != nil else { throw SearchError() }
         do {
-            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","))
+            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","), preferred: preferred)
         } catch {
             fail("search", error)
             throw SearchError()
         }
     }
 
-    private func candidates(question: Set<String>, searchWords: Set<String>, list: String) throws -> Candidates {
+    private func candidates(question: Set<String>, searchWords: Set<String>, list: String, preferred: Set<UUID>) throws -> Candidates {
         var terms: [String: Int] = [:]
         for term in question.union(searchWords) {
             terms[term] = try count(
@@ -246,8 +247,12 @@ actor MeetingIndex {
                 text: searched.sorted().map(Self.phrase).joined(separator: " OR ")
             )
             let best = matches
-                .map { row in (row: row, score: Self.score(row.terms, searched, weights)) }
-                .sorted { $0.score != $1.score ? $0.score > $1.score : ($0.row.line.meetingID.uuidString, $0.row.line.position) < ($1.row.line.meetingID.uuidString, $1.row.line.position) }
+                .map { row in (row: row, score: Self.score(row.terms, searched, weights), preferred: preferred.contains(row.line.meetingID)) }
+                .sorted {
+                    if $0.score != $1.score { return $0.score > $1.score }
+                    if $0.preferred != $1.preferred { return $0.preferred }
+                    return ($0.row.line.meetingID.uuidString, $0.row.line.position) < ($1.row.line.meetingID.uuidString, $1.row.line.position)
+                }
                 .prefix(Self.searchLimit)
             for match in best where seen.insert(match.row.line).inserted {
                 found.append(Candidates.Found(line: match.row.line, score: Self.score(match.row.terms, weights.keys, weights)))

@@ -82,13 +82,15 @@ actor MeetingLibraryWriter {
         let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
         let searchWords = dates?.removed(from: modelWords) ?? modelWords
         let byID = Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0) })
+        let named = dates.map { dates in Set(meetings.filter { dates.interval.start <= $0.startedAt && $0.startedAt < dates.interval.end }.map(\.id)) } ?? []
         let candidates = try await index.candidates(
             question: MeetingTerms.terms(in: question, tagger: tagger),
             searchWords: MeetingTerms.terms(in: searchWords, tagger: tagger),
-            in: Set(byID.keys)
+            in: Set(byID.keys),
+            preferred: named
         )
         let counts = candidates.counts
-        let ranked = rank(candidates.found, meetings: byID, in: dates?.interval)
+        let ranked = rank(candidates.found, named: named)
         guard !ranked.isEmpty else {
             guard await selected([]) else { throw CancellationError() }
             AppLogger.shared.log(.info, "meeting library ask found no lines meetings=\(meetings.count)")
@@ -126,15 +128,11 @@ actor MeetingLibraryWriter {
     /// best one, as the windows of a meeting Ask, best first: by score, then
     /// the lines of meetings in the time that the question names, then in
     /// the index's order.
-    private func rank(_ found: [MeetingIndex.Candidates.Found], meetings: [UUID: MeetingLibraryMeeting], in interval: DateInterval?) -> [MeetingIndexLine] {
-        func named(_ line: MeetingIndexLine) -> Bool {
-            guard let interval, let startedAt = meetings[line.meetingID]?.startedAt else { return false }
-            return interval.start <= startedAt && startedAt < interval.end
-        }
+    private func rank(_ found: [MeetingIndex.Candidates.Found], named: Set<UUID>) -> [MeetingIndexLine] {
         let best = found.map(\.score).max() ?? 0
         return found.enumerated()
             .filter { $0.element.score >= MeetingLineSearch.cutoff * best }
-            .map { (found: $0.element, named: named($0.element.line), order: $0.offset) }
+            .map { (found: $0.element, named: named.contains($0.element.line.meetingID), order: $0.offset) }
             .sorted {
                 if $0.found.score != $1.found.score { return $0.found.score > $1.found.score }
                 if $0.named != $1.named { return $0.named }
