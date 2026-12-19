@@ -47,7 +47,9 @@ elif [ "$TASK" = library ]; then
   rm -f "$OUTPUT/library-$MODEL.json"
 elif [ -n "$ONLY" ]; then
   echo "$ONLY" | tr ',' '\n' | while IFS= read -r name; do
-    [ -n "$name" ] && rm -f "$OUTPUT/ask-$name-$MODEL.json"
+    if [ -n "$name" ]; then
+      rm -f "$OUTPUT/ask-$name-$MODEL.json"
+    fi
   done
 else
   find "$OUTPUT" -maxdepth 1 -name "ask-*-$MODEL.json" -delete
