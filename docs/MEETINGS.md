@@ -336,7 +336,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
 - Suniye finds the lines on the Mac with a text match. The model does not choose the lines.
   - Apple's language tagger gives the base form of each word, and drops words such as "the", "we" and "to".
-  - A transcript line must share 2 words with the summary line, or 1 when the summary line has only 1 word. A word in more than half of the transcript lines does not count.
+  - A transcript line must share 2 words with the summary line, or 1 when the summary line has only 1 word. A word in more than 2 transcript lines, and in more than half of them, does not count.
   - A rare word weighs more than a common word. The shared words must hold at least a quarter of the summary line's weight. The 3 lines with the most weight show.
 - A line with no matching transcript lines has no button.
 - While the meeting audio is on the Mac, **Play** and a line's time play the audio from that line on the Transcript tab. Without the audio, **Play** does not show, and a line's time shows that line in the transcript.

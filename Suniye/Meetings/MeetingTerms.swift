@@ -14,10 +14,10 @@ extension MeetingTermCounts {
         log(1 + Double(lineCount) / Double(max(1, count(of: term))))
     }
 
-    /// A term in more than half of the lines tells one line from another too
-    /// little.
+    /// A term in more than two lines, and in more than half of them, tells
+    /// one line from another too little.
     func isTelling(_ term: String) -> Bool {
-        Double(count(of: term)) <= max(1, Double(lineCount) / 2)
+        Double(count(of: term)) <= max(2, Double(lineCount) / 2)
     }
 }
 
