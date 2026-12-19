@@ -238,7 +238,6 @@ final class MeetingAsks {
     }
 
     private func submitLibrary(_ submission: MeetingLibrarySubmission) {
-        libraryWorking = nil
         stopWorking()
         libraryAnswer = nil
         libraryFailure = nil
@@ -354,17 +353,14 @@ final class MeetingAsks {
     }
 
     /// A new Ask of the meeting replaces its answer and failure, and the Ask
-    /// that works. The question of a replaced Ask of the same meeting does not
-    /// come back: the new one takes its place.
+    /// that works. The question of a replaced Ask of the same meeting does
+    /// not come back: the new one takes its place.
     private func clearForAsk(_ id: UUID) {
+        stopWorking()
         failures[id] = nil
         answers[id] = nil
         questionsBack[id] = nil
         write(nil, for: id)
-        if working?.meetingID == id {
-            working = nil
-        }
-        stopWorking()
     }
 
     /// The Ask that works stops with no answer and no failure: its question
