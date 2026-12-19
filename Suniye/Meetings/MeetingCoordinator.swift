@@ -1731,6 +1731,7 @@ final class MeetingCoordinator {
         playback.close(id)
         modelWork.remove(id)
         asks.stop(id)
+        await textSaves.finish(id)
         try await store.delete(id)
         asks.forget(id)
         meetings.removeAll { $0.id == id }
