@@ -246,6 +246,8 @@ final class MeetingSession {
     @ObservationIgnored fileprivate var ownEngine: TranscriptionServiceProtocol?
     /// Set by the first stop, so that a second one does nothing.
     @ObservationIgnored fileprivate var isStopping = false
+    /// The time where the stop ends the meeting, when it ends before now.
+    @ObservationIgnored fileprivate var stopCut: Date?
     /// Recorded time of the last Keep Recording on the no-speech card: the
     /// time with no speech counts from there.
     @ObservationIgnored fileprivate var speechCountsFrom: TimeInterval?
@@ -531,17 +533,24 @@ final class MeetingCoordinator {
 
     /// Asks about the meeting that records, from the lines that its live
     /// transcript shows now and `notes`. The Ask reads up to the recorded
-    /// time now, and during the countdown after the call ended, only the
-    /// lines that end by the call's end: the stop cuts the rest. False when
-    /// no model can answer.
+    /// time now; during the countdown after the call ended, and during a
+    /// stop that ends the meeting before now, only the lines that end by
+    /// that end: the stop cuts the rest. False when no model can answer.
     func askLive(_ request: MeetingAskRequest, notes: String) -> Bool {
         guard let session = live else { return false }
         var cutoff = audioPosition(of: session)
-        if case let .callEnded(_, _, endedAt, stopsAt) = callCard, stopsAt != nil {
-            let wall = max(0, endedAt.timeIntervalSince(session.record.startedAt))
+        if let end = session.isStopping ? session.stopCut : countdownEnd {
+            let wall = max(0, end.timeIntervalSince(session.record.startedAt))
             cutoff = min(cutoff, MeetingTimeline(pauses: session.record.pauses).audioPosition(forWallSeconds: wall))
         }
         return asks.ask(request, about: session.record, segments: MeetingTranscript.ordered(session.transcript.lines), notes: notes, cutoff: cutoff)
+    }
+
+    /// The end of the call while the call-ended card counts down to the
+    /// stop, which ends the meeting there.
+    private var countdownEnd: Date? {
+        guard case let .callEnded(_, _, endedAt, stopsAt) = callCard, stopsAt != nil else { return nil }
+        return endedAt
     }
 
     /// Asks across the meetings with a final transcript, after the index
@@ -1177,7 +1186,7 @@ final class MeetingCoordinator {
     /// or a stop already runs. `startsAnother` is true when a new recording
     /// starts at once.
     private func endRecording(_ reason: MeetingStopReason, endingAt cut: Date?, startsAnother: Bool = false) async -> MeetingSession? {
-        guard let session = beginStop() else { return nil }
+        guard let session = beginStop(endingAt: cut) else { return nil }
         let now = wallSeconds(of: session)
         let end = cut.map { min(now, max(0, $0.timeIntervalSince(session.record.startedAt))) } ?? now
         await session.silenceWrite?.value
@@ -1783,9 +1792,10 @@ final class MeetingCoordinator {
 
     /// The live meeting with its capture stopped, marked so that a second
     /// stop does nothing; nil when nothing records or a stop already runs.
-    private func beginStop() -> MeetingSession? {
+    private func beginStop(endingAt cut: Date? = nil) -> MeetingSession? {
         guard let session = live, !session.isStopping else { return nil }
         session.isStopping = true
+        session.stopCut = cut
         session.recorder.stop()
         session.speech.stop()
         liveCheck?.cancel()
