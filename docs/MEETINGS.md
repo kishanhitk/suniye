@@ -433,6 +433,6 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
 
-`meetings-index.sqlite` in the same folder holds the transcript lines of the finished meetings, and their words, for **Ask your meetings**. Suniye checks it against the meetings at each launch.
+`meetings-index.sqlite` in `~/Library/Application Support/Suniye/meetings/` (`meetings-preview` for Suniye Preview), next to the meeting folders, holds the transcript lines of the finished meetings, and their words, for **Ask your meetings**. Suniye checks it against the meetings at each launch.
 
 **Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.
