@@ -641,15 +641,13 @@ final class MeetingCoordinator {
         await syncIndex(record)
     }
 
-    /// The meeting's transcript changed on disk, or the meeting went: Asks
-    /// that read the old text stop or go, and the index write that follows
-    /// is queued in the same turn, so no Ask asked after this reads the old
-    /// text. Call it right after the store write: the index write reads the
-    /// record when it runs.
-    private func transcriptChanged(_ id: UUID, segments: [MeetingSegment]?) {
-        if let segments {
-            asks.transcriptChanged(id, segments: segments)
-        }
+    /// The meeting's transcript changed on disk: Asks that read the old
+    /// text stop or go, and the index write that follows is queued in the
+    /// same turn, so no Ask asked after this reads the old text. Call it
+    /// right after the store write: the index write reads the record when it
+    /// runs.
+    private func transcriptChanged(_ id: UUID, segments: [MeetingSegment]) {
+        asks.transcriptChanged(id, segments: segments)
         asks.meetingChanged(id)
         indexTranscript(of: id)
     }
@@ -1735,7 +1733,7 @@ final class MeetingCoordinator {
         try await store.delete(id)
         asks.forget(id)
         meetings.removeAll { $0.id == id }
-        transcriptChanged(id, segments: nil)
+        indexTranscript(of: id)
         audioOnMac.remove(id)
         closeCards { $0.isFewWords(about: id) }
         if openMeetingID == id {
