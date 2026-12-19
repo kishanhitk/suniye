@@ -196,23 +196,40 @@ actor MeetingIndex {
         let counts: Counts
     }
 
+    /// A search that could not read the index, or that none of its meetings
+    /// can answer because their writes failed.
+    struct SearchError: Error {}
+
     /// The lines of `meetings` that hold a wanted term
     /// (`MeetingLineSearch.wanted`), weighed by the rarity of the term over
     /// the same meetings, so a meeting that the Ask does not read changes
     /// nothing. Reads in one turn of the actor, so no write comes between the
     /// reads.
-    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: Set<UUID>) -> Candidates {
-        let meetings = meetings.subtracting(unusable)
-        guard !meetings.isEmpty, open() != nil else { return Candidates(found: [], counts: Counts(lineCount: 0, terms: [:])) }
-        let list = meetings.map { "'\($0.uuidString)'" }.joined(separator: ",")
+    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: Set<UUID>) throws -> Candidates {
+        guard !meetings.isEmpty else { return Candidates(found: [], counts: Counts(lineCount: 0, terms: [:])) }
+        let usable = meetings.subtracting(unusable)
+        guard !usable.isEmpty else {
+            AppLogger.shared.log(.error, "meeting index search has no usable meeting meetings=\(meetings.count)")
+            throw SearchError()
+        }
+        guard open() != nil else { throw SearchError() }
+        do {
+            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","))
+        } catch {
+            fail("search", error)
+            throw SearchError()
+        }
+    }
+
+    private func candidates(question: Set<String>, searchWords: Set<String>, list: String) throws -> Candidates {
         var terms: [String: Int] = [:]
         for term in question.union(searchWords) {
-            terms[term] = count(
+            terms[term] = try count(
                 "SELECT count(*) FROM lines_fts f JOIN lines l ON l.id = f.rowid WHERE lines_fts MATCH ? AND l.meeting IN (\(list))",
                 text: Self.phrase(term)
             )
         }
-        let counts = Counts(lineCount: count("SELECT count(*) FROM lines WHERE meeting IN (\(list))", text: nil), terms: terms)
+        let counts = Counts(lineCount: try count("SELECT count(*) FROM lines WHERE meeting IN (\(list))", text: nil), terms: terms)
         let weights = MeetingLineSearch.wanted(question: question, searchWords: searchWords, in: counts)
             .reduce(into: [String: Double]()) { $0[$1.key] = $1.value * counts.weight($1.key) }
         var found: [Candidates.Found] = []
@@ -220,7 +237,7 @@ actor MeetingIndex {
         for search in [question, searchWords.subtracting(question)] {
             let searched = search.filter { weights[$0] != nil }
             guard !searched.isEmpty else { continue }
-            let matches = rows(
+            let matches = try rows(
                 """
                 SELECT l.meeting, l.position, l.segment, l.track, l.start, l.seconds, l.text, l.terms FROM lines_fts f
                 JOIN lines l ON l.id = f.rowid
@@ -246,13 +263,18 @@ actor MeetingIndex {
     /// Each line with the `before` lines before it and the `after` lines
     /// after it in its meeting, in order; read in one turn of the actor, so
     /// no write comes between them.
-    func windows(around found: [MeetingIndexLine], before: Int, after: Int) -> [[MeetingIndexLine]] {
-        guard open() != nil else { return [] }
-        return found.map { line in
-            rows(
-                "SELECT meeting, position, segment, track, start, seconds, text, terms FROM lines WHERE meeting = ? AND position BETWEEN \(max(0, line.position - before)) AND \(line.position + after) ORDER BY position",
-                text: line.meetingID.uuidString
-            ).map(\.line)
+    func windows(around found: [MeetingIndexLine], before: Int, after: Int) throws -> [[MeetingIndexLine]] {
+        guard open() != nil else { throw SearchError() }
+        do {
+            return try found.map { line in
+                try rows(
+                    "SELECT meeting, position, segment, track, start, seconds, text, terms FROM lines WHERE meeting = ? AND position BETWEEN \(max(0, line.position - before)) AND \(line.position + after) ORDER BY position",
+                    text: line.meetingID.uuidString
+                ).map(\.line)
+            }
+        } catch {
+            fail("windows", error)
+            throw SearchError()
         }
     }
 
@@ -300,7 +322,7 @@ actor MeetingIndex {
     """
 
     /// The database, opened and given its tables on first use; nil when it
-    /// cannot open, and Ask your meetings then finds no line.
+    /// cannot open, and Ask your meetings then fails.
     private func open() -> OpaquePointer? {
         if let database {
             return database
@@ -357,12 +379,17 @@ actor MeetingIndex {
 
     /// The rows of `sql`, which selects meeting, position, segment, track,
     /// start, seconds, text and terms, in that order.
-    private func rows(_ sql: String, text: String) -> [(line: MeetingIndexLine, terms: Set<String>)] {
-        guard let statement = try? prepare(sql) else { return [] }
+    private func rows(_ sql: String, text: String) throws -> [(line: MeetingIndexLine, terms: Set<String>)] {
+        let statement = try prepare(sql)
         defer { sqlite3_finalize(statement) }
         bind(statement, 1, text)
         var rows: [(line: MeetingIndexLine, terms: Set<String>)] = []
-        while sqlite3_step(statement) == SQLITE_ROW {
+        while true {
+            let step = sqlite3_step(statement)
+            if step == SQLITE_DONE {
+                return rows
+            }
+            guard step == SQLITE_ROW else { throw IndexError(database) }
             guard let meeting = UUID(uuidString: column(statement, 0)),
                   let segment = UUID(uuidString: column(statement, 2)),
                   let track = MeetingTrack(rawValue: column(statement, 3)) else { continue }
@@ -377,16 +404,16 @@ actor MeetingIndex {
             )
             rows.append((line, Set(column(statement, 7).split(separator: " ").map(String.init))))
         }
-        return rows
     }
 
-    private func count(_ sql: String, text: String?) -> Int {
-        guard let statement = try? prepare(sql) else { return 0 }
+    private func count(_ sql: String, text: String?) throws -> Int {
+        let statement = try prepare(sql)
         defer { sqlite3_finalize(statement) }
         if let text {
             bind(statement, 1, text)
         }
-        return sqlite3_step(statement) == SQLITE_ROW ? Int(sqlite3_column_int64(statement, 0)) : 0
+        guard sqlite3_step(statement) == SQLITE_ROW else { throw IndexError(database) }
+        return Int(sqlite3_column_int64(statement, 0))
     }
 
     private func execute(_ sql: String) throws {

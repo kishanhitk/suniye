@@ -216,6 +216,7 @@ extension MeetingAnswerError {
         switch self {
         case .questionTooLong: "The question is too long."
         case .meetingTooLong: "This meeting is too long to ask about."
+        case .searchFailed: "Couldn’t search your meetings."
         case let .failed(failure): failure.cause(hosted: hosted)
         }
     }
@@ -225,6 +226,7 @@ extension MeetingAnswerError {
     func actions(hosted: Bool, canRunOnThisMac: Bool) -> [MeetingSummaryFailureAction] {
         switch self {
         case .questionTooLong, .meetingTooLong: []
+        case .searchFailed: [.tryAgain]
         case let .failed(failure): MeetingSummaryFailureAction.actions(for: failure, hosted: hosted, canRunOnThisMac: canRunOnThisMac)
         }
     }

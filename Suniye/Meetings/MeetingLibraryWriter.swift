@@ -56,6 +56,8 @@ actor MeetingLibraryWriter {
             return try await write(request, meetings: meetings, indexWrite: indexWrite, now: now, calendar: calendar, selected: selected)
         } catch let MeetingSummaryError.failed(failure) {
             throw MeetingAnswerError.failed(failure)
+        } catch is MeetingIndex.SearchError {
+            throw MeetingAnswerError.searchFailed
         }
     }
 
@@ -80,7 +82,7 @@ actor MeetingLibraryWriter {
         let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
         let searchWords = dates?.removed(from: modelWords) ?? modelWords
         let byID = Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0) })
-        let candidates = await index.candidates(
+        let candidates = try await index.candidates(
             question: MeetingTerms.terms(in: question, tagger: tagger),
             searchWords: MeetingTerms.terms(in: searchWords, tagger: tagger),
             in: Set(byID.keys)
@@ -148,7 +150,7 @@ actor MeetingLibraryWriter {
     private func select(_ ranked: [MeetingIndexLine], prompt: MeetingLibraryPrompt, meetings: [UUID: MeetingLibraryMeeting], room: Int, budget: Int) async throws -> [MeetingLibraryPrompt.Group] {
         let sample = ranked.map(\.text).joined(separator: "\n")
         let tokensPerCharacter = Double(try await model.tokens(in: sample)) / Double(max(1, sample.count))
-        let windows = await index.windows(around: ranked, before: Self.linesBefore, after: Self.linesAfter)
+        let windows = try await index.windows(around: ranked, before: Self.linesBefore, after: Self.linesAfter)
         var kept = MeetingLineSearch.fit(windows, room: room) { Int((Double($0.text.count + 12) * tokensPerCharacter).rounded(.up)) }
         while !kept.isEmpty {
             let groups = Self.groups(Set(kept.joined()), meetings: meetings)

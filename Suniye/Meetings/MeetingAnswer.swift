@@ -121,6 +121,8 @@ enum MeetingAnswerError: Error, Equatable {
     case questionTooLong
     /// The notes, or the lines that the question is about, do not fit.
     case meetingTooLong
+    /// Ask your meetings could not read the search index.
+    case searchFailed
     case failed(MeetingSummaryFailure)
 }
 

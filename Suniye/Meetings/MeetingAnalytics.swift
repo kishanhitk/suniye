@@ -40,7 +40,7 @@ extension MeetingAskOutcome {
         switch error {
         case .questionTooLong: self = .questionTooLong
         case .meetingTooLong: self = .meetingTooLong
-        case .failed: self = .failed
+        case .searchFailed, .failed: self = .failed
         }
     }
 }

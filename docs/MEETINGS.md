@@ -361,7 +361,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - Suniye finds the lines on the Mac: the lines that share the words of the question, or the search words that the model writes for it, with the 2 lines before and the 3 lines after each one. A found line that scores less than half of the best one is left out, as in a meeting Ask; it can still be one of the lines around a kept line. The model reads only those lines, with the title and date of each meeting.
 - "today", "yesterday", "this week", "last week", "this month" and "last month" in a question set a time. The search leaves those words out. Between two lines with the same score, the line of a meeting in that time comes first. Other meetings are not left out.
 - **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
-- With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say."
+- With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say." When Suniye cannot read its search index, the Ask fails with "Couldn’t search your meetings." and **Try Again**.
 - The answer goes when a meeting that it read is deleted, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
 
 ### While recording
