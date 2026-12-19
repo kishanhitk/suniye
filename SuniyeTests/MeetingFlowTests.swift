@@ -583,6 +583,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(cite.meetingID, release.id, "meeting 2 is the later one, with the same line at 00:45")
         let inputs = await summaryModel.inputs
         XCTAssertTrue(inputs.last?.contains("Meeting 2: Release sync,") == true)
+        XCTAssertTrue(inputs.last?.contains("[2 00:45] You: We ship the Android release on Thursday.") == true, "each line shows the bracket that the model copies")
         XCTAssertFalse(inputs.last?.contains("budget") == true)
         XCTAssertEqual(event("meeting_asked")?["scope"], .label("all_meetings"))
 

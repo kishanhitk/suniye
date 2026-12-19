@@ -206,7 +206,7 @@ struct MeetingLibraryPrompt {
         These are the parts of your meetings that share words with the request. "…" marks lines that are left out.
         Today is \(Self.date(now, calendar: calendar, year: true)).
         """
-        let cite = "- After each fact, write the number of its meeting and the time of its line in square brackets, as the meeting and the line show them: [number mm:ss], or [number h:mm:ss] after one hour."
+        let cite = "- After each fact, write the bracket of its line as the line shows it: the meeting's number and the time, such as [2 04:05], or [2 1:04:05] after one hour."
         switch request {
         case let .question(question):
             return MeetingSummaryRequest(
@@ -247,8 +247,9 @@ struct MeetingLibraryPrompt {
     }
 
     /// Each meeting as "Meeting 2: Weekly product sync, 18 Dec" (with the
-    /// year when it is not the year of `now`), then its lines, with "…"
-    /// where lines are left out.
+    /// year when it is not the year of `now`), then its lines as "[2 04:05]
+    /// Them: text", with "…" where lines are left out. The model copies the
+    /// bracket of a line as its cite.
     static func transcript(_ groups: [Group], now: Date, calendar: Calendar) -> String {
         groups.enumerated().map { number, group in
             let startedAt = group.meeting.startedAt
@@ -258,7 +259,7 @@ struct MeetingLibraryPrompt {
                 if indexed.position != (previous.map { $0 + 1 } ?? 0) {
                     text.append("…")
                 }
-                text.append(line.prompt)
+                text.append("[\(number + 1) \(MeetingTranscript.clock(Double(line.seconds)))] " + line.spoken)
                 previous = indexed.position
             }
             return text.joined(separator: "\n")
