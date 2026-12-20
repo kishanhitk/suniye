@@ -90,6 +90,7 @@ struct MeetingFolderNameSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .disabled(isSaving)
                 Button(actionTitle, action: save)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
@@ -97,6 +98,7 @@ struct MeetingFolderNameSheet: View {
         }
         .padding(20)
         .frame(width: 320)
+        .interactiveDismissDisabled(isSaving)
     }
 
     private var title: String {
