@@ -285,7 +285,7 @@ API endpoint:
 - A free Gemini API key lets Google use the text to train its models. Use a paid key for meetings.
 - A local server (Ollama, LM Studio) with a small context can cut a long transcript with no error. Suniye plans a hosted request for a context of 128,000 tokens.
 
-When Suniye cannot read the transcript, a summary or **Regenerate** fails with "Suniye can’t read the transcript." and **Try Again**, and the saved summary stays on disk. No model runs.
+When Suniye cannot read the transcript, a summary or **Regenerate** fails with "Suniye can’t read the transcript. Your notes are saved." and **Try Again**, and the saved summary stays on disk. No model runs.
 
 When a hosted summary fails, the meeting page shows the cause. Suniye does not switch to another model by itself. **Summarize on this Mac** writes that one summary with the Automatic rule and leaves the setting as it is.
 
