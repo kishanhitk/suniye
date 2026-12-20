@@ -920,11 +920,12 @@ enum MeetingSummaryItems {
         matcher.best(for: item)?.text.contains(where: questionMarks.contains) ?? false
     }
 
-    /// A text match over each sentence of `segments`: a segment can hold a
-    /// question and a remark.
+    /// A text match over each sentence of the turns of `segments`: a segment
+    /// can hold a question and a remark, and a question can go on into the
+    /// next segment.
     static func questionMatcher(_ segments: [MeetingSegment]) -> MeetingLineMatcher {
         let tokenizer = NLTokenizer(unit: .sentence)
-        return MeetingLineMatcher(segments: MeetingTranscript.ordered(segments).flatMap { segment in
+        return MeetingLineMatcher(segments: MeetingTranscript.runs(segments).flatMap { segment in
             tokenizer.string = segment.text
             return tokenizer.tokens(for: segment.text.startIndex ..< segment.text.endIndex).map {
                 segment.withText(segment.text[$0].trimmingCharacters(in: .whitespacesAndNewlines))

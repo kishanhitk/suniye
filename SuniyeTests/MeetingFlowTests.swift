@@ -1984,6 +1984,35 @@ final class MeetingFlowTests: XCTestCase {
         """, "a typed line stays; another item needs a transcript line that asks it")
     }
 
+    func testAnOpenQuestionCanGoOnIntoTheNextSegmentOfItsTurn() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "Who will own the production database migration",
+            0.5: "tomorrow?",
+        ])
+        await summaryModel.answerItems(part: "Open questions: Who will own the production database migration tomorrow?", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.5] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Open questions
+        - Who will own the production database migration tomorrow?
+        """, "the question of a turn is one sentence, also over two segments")
+    }
+
     func testOpenQuestionsOfASummaryFromTheWholeTranscriptNeedATranscriptLineToo() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,
