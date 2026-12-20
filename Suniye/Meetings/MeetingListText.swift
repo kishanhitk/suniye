@@ -5,15 +5,28 @@ enum MeetingListScope: Hashable {
     case all
     case openActionItems
     case trash
+    /// The People page, on its People or Companies list.
+    case people(MeetingPeopleTab)
+    /// The page of a person, by `MeetingPerson.key`.
+    case person(String)
+    /// The page of a company, by its email domain.
+    case company(String)
 
     /// The meetings that an Ask of this list reads; nil when the list has
     /// no Ask.
     var askScope: MeetingLibraryScope? {
         switch self {
         case .all: .all
-        case .openActionItems, .trash: nil
+        case let .person(key): .person(key)
+        case let .company(domain): .company(domain)
+        case .openActionItems, .trash, .people: nil
         }
     }
+}
+
+enum MeetingPeopleTab: Hashable {
+    case people
+    case companies
 }
 
 /// A meeting's day in a short label: "Today", "Yesterday" or "17 Nov".

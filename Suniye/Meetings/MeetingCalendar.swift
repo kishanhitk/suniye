@@ -222,6 +222,9 @@ final class MeetingAgenda {
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var readsAgain = false
     @ObservationIgnored private var onRefresh: (() async -> Void)?
+    /// Runs with the events of each read, before the all-day and declined
+    /// events go.
+    @ObservationIgnored var onEventsRead: (([MeetingEvent]) -> Void)?
 
     init(reader: MeetingCalendarReading, now: @escaping () -> Date, settings: MeetingSettings) {
         self.reader = reader
@@ -337,7 +340,9 @@ final class MeetingAgenda {
         let hidden = Set(settings.hiddenCalendarIDs)
         let chosen = calendars.map(\.id).filter { !hidden.contains($0) }
         guard !chosen.isEmpty else { return [] }
-        return await reader.events(from: start, to: end, in: chosen)
+        let events = await reader.events(from: start, to: end, in: chosen)
+        onEventsRead?(events)
+        return events
             .filter { !$0.isAllDay && !$0.isDeclined }
             .sorted { ($0.start, $0.title) < ($1.start, $1.title) }
     }

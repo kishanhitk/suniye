@@ -49,7 +49,7 @@ struct MeetingEventPage: View {
                 Text(numbers: metaLine)
                     .font(AppTypography.body)
                     .foregroundStyle(MainWindowPalette.secondaryText)
-                MeetingAttendeesLine(event: event, limit: nil)
+                MeetingAttendeesLine(event: event, limit: nil, meetings: meetings)
                 if let lastTime, let card {
                     MeetingLastTimeCard(meetings: meetings, lastTime: lastTime, checks: card.checks)
                 }
@@ -151,21 +151,9 @@ struct MeetingEventPage: View {
     }
 
     private var backLink: some View {
-        Button {
+        MeetingBackLink(title: meetings.listTitle) {
             meetings.openMeetingID = nil
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "chevron.backward")
-                    .font(.system(size: 10, weight: .semibold))
-                Text("Meetings")
-            }
-            .font(AppTypography.body)
-            .foregroundStyle(Color.accentColor)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .keyboardShortcut("[", modifiers: .command)
-        .accessibilityLabel("Back to Meetings")
     }
 
     /// "Today · 2:30 to 3:00 PM · Zoom · in 4 min"

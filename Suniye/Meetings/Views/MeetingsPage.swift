@@ -17,7 +17,22 @@ struct MeetingsSection: View {
                     .id(id)
             }
         } else {
-            MeetingsPage(meetings: meetings, appState: appState)
+            switch meetings.listScope {
+            case .all, .openActionItems, .trash:
+                MeetingsPage(meetings: meetings, appState: appState)
+            case let .people(tab):
+                MeetingPeopleList(meetings: meetings, tab: tab)
+            case let .person(key):
+                if let person = meetings.people.person(key) {
+                    MeetingPersonPage(meetings: meetings, appState: appState, subject: .person(person))
+                        .id(meetings.listScope)
+                }
+            case let .company(domain):
+                if let company = meetings.people.company(domain) {
+                    MeetingPersonPage(meetings: meetings, appState: appState, subject: .company(company))
+                        .id(meetings.listScope)
+                }
+            }
         }
     }
 
@@ -116,7 +131,7 @@ struct MeetingsPage: View {
             }
 
             HStack(alignment: .center, spacing: 16) {
-                MeetingScopeMenu(scope: $meetings.listScope, openActionItems: openActionItemCount)
+                MeetingScopeMenu(scope: $meetings.listScope, openActionItems: openActionItemCount, people: meetings.people.mostMet(2))
                 if meetings.listScope == .trash {
                     Text("Meetings in the trash are deleted after 30 days.")
                         .font(AppTypography.body)
@@ -149,11 +164,13 @@ struct MeetingsPage: View {
                 )
             case .trash:
                 MeetingTrashList(meetings: meetings, actions: actions)
+            case .people, .person, .company:
+                EmptyView()
             }
         }
         .meetingActionDialogs(actions, meetings: meetings)
         .task(id: ListTextLoad(value: meetings.recordedMeetings.map(\.id), revision: meetings.listTextRevision)) {
-            let groups = await meetings.actionItemGroups()
+            let groups = await meetings.actionItemGroups(of: meetings.recordedMeetings)
             if !Task.isCancelled {
                 itemGroups = groups
                 checks.publish(groups.flatMap(\.rows))
@@ -270,7 +287,7 @@ struct MeetingsPage: View {
         switch meetings.listScope {
         case .all: !listed.isEmpty
         case .openActionItems: !MeetingActionItemsList.shown(itemGroups, query: "", checkedHere: checks.checkedHere).isEmpty
-        case .trash: false
+        case .trash, .people, .person, .company: false
         }
     }
 
@@ -285,7 +302,7 @@ struct MeetingsPage: View {
             let count = MeetingActionItemsList.shown(itemGroups, query: query, checkedHere: checks.checkedHere).reduce(0) { $0 + $1.rows.count }
             guard count > 0 else { return nil }
             return count == 1 ? "1 action item" : "\(count) action items"
-        case .trash:
+        case .trash, .people, .person, .company:
             return nil
         }
     }
@@ -326,7 +343,7 @@ struct MeetingsPage: View {
 }
 
 /// The meeting that records now, on top of the list.
-private struct LiveMeetingRow: View {
+struct LiveMeetingRow: View {
     let session: MeetingSession
     let open: () -> Void
 
@@ -406,6 +423,28 @@ struct MeetingRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableButtonStyle(pressedScale: 0.995))
+    }
+}
+
+/// "‹ Meetings" above a page title. ⌘[ goes back too.
+struct MeetingBackLink: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.backward")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(title)
+            }
+            .font(AppTypography.body)
+            .foregroundStyle(Color.accentColor)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("[", modifiers: .command)
+        .accessibilityLabel("Back to \(title)")
     }
 }
 

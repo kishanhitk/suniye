@@ -150,10 +150,16 @@ enum MeetingAskOutput: Sendable {
 /// own field, and its Ask, answer and failure show only in its list.
 enum MeetingLibraryScope: Hashable, Sendable {
     case all
+    /// The meetings with a person, by `MeetingPerson.key`.
+    case person(String)
+    /// The meetings with a person of a company, by its email domain.
+    case company(String)
 
     var analytics: MeetingAskScope {
         switch self {
         case .all: .allMeetings
+        case .person: .person
+        case .company: .company
         }
     }
 }

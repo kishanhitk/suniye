@@ -93,7 +93,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 ### Event page
 
-- Title, "Today · 2:30 to 3:00 PM · Zoom · in 4 min", and "With" and every other person.
+- Title, "Today · 2:30 to 3:00 PM · Zoom · in 4 min", and "With" and every other person. The name of a person who has a page opens it (see People).
 - Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch, unless it has a follow-up link (below).
 - A planned record shows under Coming up while its event shows there. After that, it shows in the meetings list ("Not recorded." when it has no notes line). The `suniye` command does not list planned records.
 - An event that does not repeat keeps its notes when it moves to another time.
@@ -372,7 +372,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 ### Reminders
 
-- An open action item shows **Add to Reminders** at its end while the pointer is on it: on the Summary tab, also while the line holds the caret and in the line's context menu, and in **Open action items**.
+- An open action item shows **Add to Reminders** at its end while the pointer is on it: on the Summary tab, also while the line holds the caret and in the line's context menu, in **Open action items**, and on a person or company page.
 - The first click asks for access to Reminders. Without access, the alert "Suniye can’t use Reminders" opens **System Settings › Privacy & Security › Reminders**.
 - The reminder goes to the default list for new reminders. Its title is the item text, its notes are "From “<meeting title>”, <day>." It has no due date.
 - After the add, the toast "Added to Reminders" has **Open**, which opens the Reminders app. The item shows "In Reminders" at its end.
@@ -463,7 +463,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 ## Follow-up email
 
 - **Follow-up Email…** in the ··· menu of a finished meeting with a summary, also in the meetings list, opens an email to copy or to open in the email app. Suniye sends nothing.
-- **To** has the people of the linked event that have an email address, not you, each address once. Type more addresses in the field: Return or a comma makes each one a chip. Text that is not an address stays in the field in red, and **Open in Mail** waits until you fix or remove it.
+- **To** has the people of the linked event that have an email address, not you (see People), each address once. Type more addresses in the field: Return or a comma makes each one a chip. Text that is not an address stays in the field in red, and **Open in Mail** waits until you fix or remove it.
 - **Subject** is "Notes from" and the meeting title.
 - The body comes from the summary's sections, with no model: "Decisions", then the open items of "Action items", "Next steps" or "Next". No model gets the summary for an email.
 - On the meeting page, it uses the summary that the page shows, with edits that are not saved yet. From the meetings list, it uses the saved summary.
@@ -471,6 +471,18 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - A body longer than 5 000 characters (`MeetingMail.bodyLimit`) does not go in the `mailto:` link. The sheet says "This email is long. Open in Mail copies the text for you to paste into the message." **Open in Mail** copies the body and opens the email with no body.
 - The sheet keeps no draft. Each **Follow-up Email…** starts from a new one.
 - The sheet closes when its meeting goes to the Trash.
+
+## People
+
+- The menu left of the search field has **People**: the 2 people of the most recorded meetings, with their counts, and **All People…**.
+- **People** lists each person of the recorded meetings (not planned, not in the Trash) who is not you: initials, name, company, and "12 meetings · Today". The person of the newest meeting comes first; between two, more meetings first. **Companies** lists the companies the same way: "6 people · 18 meetings · Today". A meeting with three people of one company counts once.
+- A person is an email address of an event attendee, in any case. An attendee with no address is a person by name. A person with an address and one without are two people, also when the names are the same. The name is the one of the newest meeting.
+- You are each address that a calendar event marks as you, in a saved meeting or in any read of the calendar. Suniye keeps these addresses and never removes one, so a calendar that does not mark you, or an event that left the calendar, still leaves you out.
+- A company is the email domain. Its name is the label before the top-level domain, with a capital first letter: "northwind.dev" is "Northwind". Before a two-letter country domain, "co", "com", "net", "org", "ac", "edu", "gov", "ne" and "or" are part of the suffix: "acme.co.uk" is "Acme". The page shows the domain. Addresses of mail services for anyone (gmail.com, icloud.com, outlook.com, any yahoo domain and others) have no company.
+- A person's page: the address, the company and the count; the open action items of every meeting with the person; their live recording, their events of today and tomorrow, then their meetings, newest first; and **Ask about** the person. A company's page is the same for the people of the company. Upcoming events do not count.
+- **Ask about** asks the finished meetings of the person or company, as **Ask your meetings** does. Each list and page has its own field, answer and failure. One Ask runs at a time: a new Ask on another page stops the Ask that works, and its question goes back to the field of its own page. **Try Again** asks the meetings of its page as they are then.
+- In the "With" line of a meeting or event page, a click shows every name; the name of a person who has a page opens it. A meeting or event page opened from a person or company page goes back to it ("‹ Priya Shah"). A person who is in no recorded meeting shows as plain text.
+- Nothing comes from outside the Mac.
 
 ## Edit
 

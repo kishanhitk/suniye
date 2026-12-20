@@ -339,8 +339,14 @@ final class MeetingCoordinator {
 
     /// Every loaded record, also those in the Trash. Newest first.
     private var records: [MeetingRecord] = [] {
-        didSet { libraryMeetingsChanged() }
+        didSet {
+            addSelfAddresses(of: records.compactMap(\.event))
+            peopleChanged()
+        }
     }
+
+    /// The people and companies of the recorded meetings.
+    private(set) var people = MeetingPeople(recorded: [], me: [])
 
     /// Newest first, without the meetings in the Trash.
     var meetings: [MeetingRecord] {
@@ -377,7 +383,13 @@ final class MeetingCoordinator {
     /// The tab that the next meeting page opens on; nil for its default.
     var openMeetingTab: MeetingTab?
     /// What the Meetings list shows. It stays while a meeting page is open.
-    var listScope: MeetingListScope = .all
+    var listScope: MeetingListScope = .all {
+        didSet {
+            if case .person = listScope, listScope != oldValue {
+                analytics.track(.meetingPersonOpened)
+            }
+        }
+    }
     /// The meeting whose page is on screen, so a notice does not repeat it.
     var pageOnScreen: UUID?
     private(set) var settings: MeetingSettings
@@ -519,6 +531,10 @@ final class MeetingCoordinator {
         asks.libraryChoice = { [weak self] in self?.settings.summaryModel ?? .automatic }
         asks.onAskedAgain = { [weak self] in await self?.host?.meetingSummaryAskedAgain() }
         detector.onEvent = { [weak self] in self?.handle($0) }
+        agenda.onEventsRead = { [weak self] events in
+            guard let self, addSelfAddresses(of: events) else { return }
+            peopleChanged()
+        }
         summaryDrafts.isWritten = { [weak self] id in self?.record(id)?.status == .done }
         summaryDrafts.write = { [weak self] id, markdown, isEdit in
             await self?.saveSummary(id, markdown: markdown, isEdit: isEdit) ?? false
@@ -586,7 +602,64 @@ final class MeetingCoordinator {
     func libraryMeetings(in scope: MeetingLibraryScope) -> [MeetingRecord] {
         switch scope {
         case .all: libraryMeetings
+        case let .person(key): libraryMeetings(among: people.person(key)?.meetingIDs ?? [])
+        case let .company(domain): libraryMeetings(among: people.company(domain)?.meetingIDs ?? [])
         }
+    }
+
+    private func libraryMeetings(among ids: [UUID]) -> [MeetingRecord] {
+        let ids = Set(ids)
+        return libraryMeetings.filter { ids.contains($0.id) }
+    }
+
+    // MARK: - People
+
+    /// The page that a meeting or event page goes back to.
+    var listTitle: String {
+        switch listScope {
+        case .all, .openActionItems, .trash: "Meetings"
+        case .people: "People"
+        case let .person(key): people.person(key)?.name ?? "People"
+        case let .company(domain): people.company(domain)?.name ?? "People"
+        }
+    }
+
+    /// Opens the page of the person of `key`, from a meeting or event page.
+    func openPerson(_ key: String) {
+        openMeetingID = nil
+        listScope = .person(key)
+    }
+
+    /// Adds the address of each attendee that `events` mark as the user. The
+    /// self set changes nothing else, so it is saved here, not through
+    /// `updateSettings`. True when an address was new.
+    @discardableResult
+    private func addSelfAddresses(of events: [MeetingEvent]) -> Bool {
+        let known = Set(settings.selfAddresses)
+        let new = Set(events.flatMap(\.attendees).filter(\.isMe).compactMap { $0.email?.lowercased() }).subtracting(known)
+        guard !new.isEmpty else { return false }
+        settings.selfAddresses += new.sorted()
+        settingsStore.save(settings)
+        agenda.settings = settings
+        return true
+    }
+
+    /// The recorded meetings or the self set changed. A person or company
+    /// page whose person or company is gone shows the People page.
+    private func peopleChanged() {
+        let people = MeetingPeople(recorded: recordedMeetings, me: Set(settings.selfAddresses))
+        if people != self.people {
+            self.people = people
+        }
+        switch listScope {
+        case let .person(key) where people.person(key) == nil:
+            listScope = .people(.people)
+        case let .company(domain) where people.company(domain) == nil:
+            listScope = .people(.companies)
+        default:
+            break
+        }
+        libraryMeetingsChanged()
     }
 
     private func libraryMeetingsChanged() {
@@ -793,12 +866,14 @@ final class MeetingCoordinator {
         return items
     }
 
-    /// The action items of every finished meeting, newest meeting first,
-    /// for Open action items. While a summary is written again, its meeting
-    /// shows the items of the summary before, which no one can check.
-    func actionItemGroups() async -> [MeetingActionItemGroup] {
+    /// The action items of the finished meetings of `records`, newest
+    /// meeting first, for Open action items. While a summary is written
+    /// again, its meeting shows the items of the summary before, which no one
+    /// can check.
+    func actionItemGroups(of records: [MeetingRecord]) async -> [MeetingActionItemGroup] {
         var groups: [MeetingActionItemGroup] = []
-        for record in recordedMeetings.sorted(by: { $0.startedAt > $1.startedAt }) where record.status == .done || record.status == .summarizing {
+        for record in records.sorted(by: { $0.startedAt > $1.startedAt }) where record.status == .done || record.status == .summarizing {
+            guard !Task.isCancelled else { break }
             if let items = await followUpItems(of: record.id)?.items, !items.isEmpty {
                 groups.append(MeetingActionItemGroup(meetingID: record.id, items: items))
             }

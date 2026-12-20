@@ -36,28 +36,28 @@ enum MeetingEventText {
         }
     }
 
-    /// "Priya Shah, Arjun Rao, Meera Iyer +2": the other people, `limit` of
-    /// them by name.
-    static func names(_ event: MeetingEvent, limit: Int? = nil) -> String? {
-        let names = event.others.map(\.name)
+    /// "Priya Shah, Arjun Rao, Meera Iyer +2": `limit` of `others` by name.
+    static func names(_ others: [MeetingAttendee], limit: Int? = nil) -> String? {
+        let names = others.map(\.name)
         guard !names.isEmpty else { return nil }
         guard let limit, names.count > limit else { return names.joined(separator: ", ") }
         return names.prefix(limit).joined(separator: ", ") + " +\(names.count - limit)"
     }
 }
 
-/// "With Priya Shah, Arjun Rao, Meera Iyer +2". A click on a cut list shows
-/// every name.
+/// "With Priya Shah, Arjun Rao, Meera Iyer +2". A click shows every name;
+/// the name of a person who has a page opens it.
 struct MeetingAttendeesLine: View {
     static let shownNames = 3
 
     let event: MeetingEvent
     var limit: Int? = MeetingAttendeesLine.shownNames
+    let meetings: MeetingCoordinator
     @State private var showsAll = false
 
     var body: some View {
-        if let names = MeetingEventText.names(event, limit: limit) {
-            let isCut = limit.map { event.others.count > $0 } ?? false
+        let others = meetings.people.others(in: event)
+        if let names = MeetingEventText.names(others, limit: limit) {
             Button {
                 showsAll = true
             } label: {
@@ -68,11 +68,19 @@ struct MeetingAttendeesLine: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.plain)
-            .disabled(!isCut)
             .popover(isPresented: $showsAll, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(event.others.enumerated()), id: \.offset) { _, person in
-                        Text(person.name)
+                    ForEach(Array(others.enumerated()), id: \.offset) { _, attendee in
+                        let key = MeetingPeople.key(of: attendee)
+                        if meetings.people.person(key) != nil {
+                            Button(attendee.name) {
+                                showsAll = false
+                                meetings.openPerson(key)
+                            }
+                            .buttonStyle(.link)
+                        } else {
+                            Text(attendee.name)
+                        }
                     }
                 }
                 .padding(14)

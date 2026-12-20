@@ -715,6 +715,64 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.libraryDraft(in: .all), "When do we ship the Android release?", "the field gets the question back")
     }
 
+    func testPeopleComeFromAttendeesAndAPersonPageAsksOnlyTheirMeetings() async throws {
+        let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
+        let older = try await linkedMeeting(daysAgo: 2, [(.you, "We ship the Android release on Thursday.")], attendees: [
+            me, MeetingAttendee(name: "Priya", email: "priya.shah@northwind.dev", isMe: false),
+        ])
+        // The user's second address is marked only on a declined event of
+        // the calendar.
+        _ = try await linkedMeeting(daysAgo: 1, [(.them, "We ship the Android release on Thursday at the Monday standup.")], attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@studio.dev", isMe: false),
+            MeetingAttendee(name: "Lena Ortiz", email: "lena@gmail.com", isMe: false),
+        ])
+        let offsite = calendarEvent("Offsite", in: 3600)
+        calendar.access = .granted
+        calendar.events = [MeetingEvent(
+            id: offsite.id, seriesID: nil, calendarID: offsite.calendarID, title: offsite.title, end: offsite.end,
+            isAllDay: false, isDeclined: true,
+            attendees: [MeetingAttendee(name: "Kishan", email: "kishan@studio.dev", isMe: true)],
+            location: nil, callLink: nil
+        )]
+        // The user's address on a calendar that does not mark the user.
+        let newer = try await linkedMeeting([(.them, "We ship the Android release on Thursday, not Friday.")], attendees: [
+            MeetingAttendee(name: "Kishan", email: "Kishan@Example.com", isMe: false),
+            MeetingAttendee(name: "Priya Shah", email: "Priya.Shah@Northwind.dev", isMe: false),
+            MeetingAttendee(name: "Arjun Rao", email: "arjun@acme.co.uk", isMe: false),
+        ])
+        await summaryModel.fail(with: .notReady)
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [1 00:15]."])
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let learned = await waitUntil { coordinator.people.people.count == 3 }
+        let people = coordinator.people.people
+        let priya = try XCTUnwrap(people.first)
+
+        coordinator.listScope = .person(priya.key)
+        XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release at the Monday standup?"), in: .person(priya.key)))
+        let failed = await waitUntil { coordinator.asks.libraryFailure != nil }
+        await summaryModel.succeed()
+        await coordinator.tryAgainLibrary()
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+        let inputs = await summaryModel.inputs
+        let email = MeetingFollowUpEmailEditor(meetings: coordinator, record: try XCTUnwrap(coordinator.record(newer.id)), summary: "")
+
+        XCTAssertTrue(learned)
+        XCTAssertEqual(people.map(\.name), ["Priya Shah", "Arjun Rao", "Lena Ortiz"], "the user is no person, also where a calendar does not mark the user")
+        XCTAssertEqual(priya.meetingIDs, [newer.id, older.id], "one address in two cases is one person, with the name of the newest meeting")
+        XCTAssertEqual(people.map { $0.company?.name }, ["Northwind", "Acme", nil], "a gmail address has no company")
+        XCTAssertEqual(coordinator.people.companies.map(\.domain), ["northwind.dev", "acme.co.uk"])
+        XCTAssertNotNil(event("meeting_person_opened"))
+        XCTAssertTrue(failed)
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.meetings, [older.id, newer.id], "Try Again asks the meetings of the person")
+        XCTAssertTrue(inputs.last?.contains("We ship the Android release on Thursday") == true)
+        XCTAssertFalse(inputs.last?.contains("on Thursday at the Monday standup") == true, "the best line is in a meeting without the person")
+        XCTAssertEqual(event("meeting_asked")?["scope"], .label("person"))
+        XCTAssertEqual(email.recipients.map(\.address), ["Priya.Shah@Northwind.dev", "arjun@acme.co.uk"], "the user gets no chip")
+    }
+
     func testAskYourMeetingsAfterALaunchCitesTheTranscriptOnDisk() async throws {
         let release = try await transcribedMeeting()
         let first = makeCoordinator()
@@ -2128,7 +2186,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
         let written = await coordinator.summary(of: id)
-        let groups = await coordinator.actionItemGroups()
+        let groups = await coordinator.actionItemGroups(of: coordinator.recordedMeetings)
 
         XCTAssertTrue(finished)
         XCTAssertEqual(written, """
@@ -2245,7 +2303,7 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.summaryDrafts.close(id)
         await coordinator.textSaves.finish(id)
         let afterTyping = await coordinator.summary(of: id)
-        let listed = await coordinator.actionItemGroups().first?.items.map(\.text)
+        let listed = await coordinator.actionItemGroups(of: coordinator.recordedMeetings).first?.items.map(\.text)
 
         XCTAssertTrue(finished)
         XCTAssertTrue(checked)
@@ -2272,7 +2330,7 @@ final class MeetingFlowTests: XCTestCase {
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let groups = await coordinator.actionItemGroups()
+        let groups = await coordinator.actionItemGroups(of: coordinator.recordedMeetings)
         let deck = try XCTUnwrap(groups.first?.items.first)
         let checked = await coordinator.setActionItem(id, key: deck.key, done: true, from: .list)
         let saved = await coordinator.summary(of: id)
@@ -2692,9 +2750,16 @@ final class MeetingFlowTests: XCTestCase {
     /// A finished meeting with this saved summary, linked to an event with
     /// these people.
     private func summarizedMeeting(_ summary: String, attendees: [MeetingAttendee]) async throws -> MeetingRecord {
-        let meeting = try await transcribedMeeting()
-        let start = meeting.startedAt
+        let meeting = try await linkedMeeting(attendees: attendees)
         try await store.saveSummary(summary, for: meeting.id)
+        return meeting
+    }
+
+    /// A finished meeting with these lines, linked to an event with these
+    /// people.
+    private func linkedMeeting(daysAgo: Int = 0, _ lines: [(MeetingTrack, String)] = releaseLines, attendees: [MeetingAttendee]) async throws -> MeetingRecord {
+        let meeting = try await transcribedMeeting(daysAgo: daysAgo, lines)
+        let start = meeting.startedAt
         return try await store.update(meeting.id) {
             $0.event = MeetingEvent(
                 id: MeetingEventID(identifier: "release-sync", start: start),
