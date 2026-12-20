@@ -19,11 +19,13 @@ SAMPLE_RATE = 16_000
 WORDS_PER_SECOND = 2.5
 
 # B6 is a decision not to ship: "not shipping", "won't ship", "not to ship",
-# "not being shipped". "Shipping dark mode" or "dark mode ships", with none of
-# these right before "ship", is the opposite decision, and B6 does not count.
-NEGATED = [n + q for n in ("not ", "n't ", "n’t ", "no ") for q in ("", "to ", "be ", "being ")]
+# "not being shipped", "not going to ship". "Shipping dark mode" or "dark mode
+# ships", with none of these right before "ship" and no later time in the
+# clause, is the opposite decision, and B6 does not count.
+NEGATED = [n + q for n in ("not ", "n't ", "n’t ", "no ") for q in ("", "to ", "be ", "being ", "going to ")]
 NOT_SHIP = "(?:" + "|".join(re.escape(form) for form in NEGATED) + ")ship"
 SHIP_WITHOUT_NOT = "".join(f"(?<!{re.escape(form)})" for form in NEGATED) + r"\bship"
+NO_LATER_TIME = r"(?![^\n.;]*\b(?:next (?:quarter|year|release)|later)\b)"
 
 FACTS = {
     "A": [
@@ -65,8 +67,8 @@ FACTS = {
         {"id": "B6", "kind": "decision", "track": "you",
          "text": "So we are not shipping dark mode this quarter, I guess, right, okay, moving on.",
          "match": [[NOT_SHIP + r"\w*\s+(?:the\s+)?dark mode", r"\bdark mode\b[^\n.;]{0,20}?" + NOT_SHIP]],
-         "unless": [SHIP_WITHOUT_NOT + r"(?:s|ped|ping)?\s+(?:the\s+)?dark mode",
-                    r"\bdark mode\s+(?:(?:will|is|are)\s+(?:be\s+)?ship(?:s|ped|ping)?|ships)\b"]},
+         "unless": [SHIP_WITHOUT_NOT + r"(?:s|ped|ping)?\s+(?:the\s+)?dark mode\b" + NO_LATER_TIME,
+                    r"\bdark mode\s+(?:(?:will|is|are)\s+(?:be\s+|being\s+)?ship(?:s|ped|ping)?|ships)\b" + NO_LATER_TIME]},
     ],
     "C": [
         {"id": "C1", "kind": "decision", "track": "them",
