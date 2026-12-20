@@ -2932,8 +2932,20 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testTheOverviewParagraphDropsItsHeadingWord() async throws {
+        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
+
+        XCTAssertEqual(summary, "## Overview\nThe team agreed that the Summary page ships on Friday.\n\n## Decisions\n- Ship on Friday", "a model told to write no headings keeps the heading word on the line; a later line keeps its first word")
+    }
+
+    func testAParagraphThatStartsWithTheOtherParagraphNameKeepsIt() async throws {
+        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nSummary API changes ship on Friday.")
+
+        XCTAssertEqual(summary, "## Overview\nSummary API changes ship on Friday.\n\n## Decisions\n- Ship on Friday", "the template names the paragraph Overview, so Summary is a word of the paragraph")
+    }
+
+    private func writtenSummary(afterOverview answer: String) async throws -> String? {
         engine = WordEngine(words: [0.3: longSentence])
-        await summaryModel.answerOverview(with: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
+        await summaryModel.answerOverview(with: answer)
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         try await coordinator.startMeeting(source: .manual)
@@ -2942,10 +2954,8 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = try await coordinator.summary(of: id)
-
         XCTAssertTrue(finished)
-        XCTAssertEqual(summary, "## Overview\nThe team agreed that the Summary page ships on Friday.\n\n## Decisions\n- Ship on Friday", "a model told to write no headings keeps the heading word on the line; a later line keeps its first word")
+        return try await coordinator.summary(of: id)
     }
 
     func testAPartLabelThatTheModelCopiesIsNoItem() async throws {

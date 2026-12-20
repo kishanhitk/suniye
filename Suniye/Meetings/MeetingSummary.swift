@@ -454,7 +454,7 @@ actor MeetingSummaryWriter {
             request = MeetingSummaryPrompt.overview(items: shown, sections: sections, template: input.template, paragraph: paragraph)
         }
         guard try await tokens(in: request.text) <= room else { return (nil, "") }
-        return MeetingSummaryText.overview(try await run(request))
+        return MeetingSummaryText.overview(try await run(request), heading: paragraph)
     }
 
     // MARK: - Whole
@@ -1059,8 +1059,9 @@ enum MeetingSummaryText {
     }
 
     /// The title line and the first paragraph of an overview answer: a model
-    /// that goes on after the paragraph repeats the notes.
-    static func overview(_ answer: String) -> (title: String?, paragraph: String) {
+    /// that goes on after the paragraph repeats the notes. `heading` is the
+    /// template's name of the paragraph, which the request shows.
+    static func overview(_ answer: String, heading: String?) -> (title: String?, paragraph: String) {
         var lines = answer.components(separatedBy: .newlines)
             .map { $0.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces) }
             .drop { $0.isEmpty }
@@ -1071,7 +1072,7 @@ enum MeetingSummaryText {
         }
         var body = Array(lines.drop { $0.isEmpty || $0.hasPrefix("#") })
         if let first = body.first {
-            body[0] = withoutParagraphLabel(first)
+            body[0] = withoutParagraphLabel(first, heading: heading)
         }
         let paragraph = body
             .drop { $0.isEmpty || $0.hasPrefix("#") }
@@ -1099,16 +1100,17 @@ enum MeetingSummaryText {
         return end.map { String(text[..<$0]) } ?? text
     }
 
-    /// "Overview: The team…" or "Overview The team…" without "Overview", and
-    /// a line of only "Overview" as an empty line. A model told to write no
-    /// headings can keep the heading word.
-    private static func withoutParagraphLabel(_ line: String) -> String {
+    /// "Overview: The team…" without "Overview:", and a line of only
+    /// "Overview" as an empty line. A model told to write no headings can keep
+    /// the heading word of the request, so "Overview The team…" also loses it
+    /// when Overview is `heading`; "Summary API changes…" keeps its first word.
+    private static func withoutParagraphLabel(_ line: String, heading: String?) -> String {
         for label in MeetingSummaryLayout.paragraphNames where line.lowercased().hasPrefix(label) {
             let rest = line.dropFirst(label.count)
             if rest.isEmpty || rest.hasPrefix(":") {
                 return rest.dropFirst().trimmingCharacters(in: .whitespaces)
             }
-            if rest.first?.isWhitespace == true, rest.drop(while: \.isWhitespace).first?.isUppercase == true {
+            if label == heading?.lowercased(), rest.first?.isWhitespace == true, rest.drop(while: \.isWhitespace).first?.isUppercase == true {
                 return rest.trimmingCharacters(in: .whitespaces)
             }
         }
