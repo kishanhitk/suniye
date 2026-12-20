@@ -1626,8 +1626,8 @@ final class MeetingCoordinator {
         await session.transcriber.endLive()
         if let callEnd = record(session.id)?.transcriptEnd {
             // A line decoded during the call can hold talk after its end.
-            let lines = await store.segments(of: session.id)
             do {
+                let lines = try await store.savedSegments(of: session.id)
                 try await store.replaceSegments(lines.filter { $0.audioEnd <= callEnd }, of: session.id)
             } catch {
                 AppLogger.shared.log(.error, "meeting lines after the call end not dropped id=\(session.id.uuidString) error=\(error.localizedDescription)")

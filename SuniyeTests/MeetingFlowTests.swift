@@ -910,6 +910,24 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(coordinator.asks.answers[session.id], "no answer from speech that the stop cut")
     }
 
+    func testTheStopAtACallEndKeepsLinesThatItCannotRead() async throws {
+        let coordinator = makeCoordinator()
+        let session = try await recordPastASilentCallEnd(coordinator)
+        let counting = await endSilentCall(coordinator)
+        let file = store.folder(for: session.id).appendingPathComponent("segments.jsonl")
+        let before = try Data(contentsOf: file)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        await coordinator.stopEndedCall()
+        let finished = await waitUntil { coordinator.record(session.id)?.status == .interrupted }
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+
+        XCTAssertTrue(counting)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(coordinator.record(session.id)?.transcriptFailure, "Suniye can’t read the transcript.")
+        XCTAssertEqual(try Data(contentsOf: file), before, "the stop does not write the lines that it could not read")
+    }
+
     func testAnAskThatTheModelRefusesSaysTheMeetingDoesNotSay() async throws {
         let meeting = try await transcribedMeeting()
         await summaryModel.answerQuestions(with: ["The transcript does not say who owns the Android release."])
