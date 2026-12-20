@@ -10,7 +10,11 @@ struct MeetingActionFailure: Equatable {
 @MainActor
 @Observable
 final class MeetingActions {
-    var deleting: MeetingRecord?
+    /// Delete Immediately in the Trash, waiting for its answer.
+    var deletingFromTrash: MeetingRecord?
+    /// Empty Trash, waiting for its answer: the meetings that the Trash
+    /// showed at the click.
+    var emptyingTrash: [MeetingRecord]?
     var askingTranscribeAgain: MeetingRecord?
     var replacingSummary: SummaryReplacement?
     var failure: MeetingActionFailure?
@@ -70,8 +74,49 @@ final class MeetingActions {
         }
     }
 
-    func confirmDelete(_ record: MeetingRecord) {
-        deleting = record
+    func moveToTrash(_ record: MeetingRecord, meetings: MeetingCoordinator) {
+        Self.endEditing()
+        Task {
+            do {
+                try await meetings.moveToTrash(record.id)
+            } catch {
+                failure = Self.trashFailure(error)
+            }
+        }
+    }
+
+    /// Ends the edit of every text field, so the typed text has its save
+    /// queued: before a quit or a move to the Trash.
+    static func endEditing() {
+        for window in NSApp.windows {
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    /// What a failed Move to Trash says.
+    static func trashFailure(_ error: Error) -> MeetingActionFailure {
+        guard case let MeetingTrashError.unsaved(part, cause) = error else {
+            let cause = if case let MeetingTrashError.notMoved(cause) = error { cause } else { error }
+            return MeetingActionFailure(title: "Couldn’t move the meeting to the Trash", message: cause.localizedDescription)
+        }
+        let title = switch part {
+        case .title: "Couldn’t save the title"
+        case .notes: "Couldn’t save your notes"
+        case .summary: "Couldn’t save your summary"
+        case .transcript: "Couldn’t save the transcript"
+        case .answer: "Couldn’t save the answer"
+        }
+        return MeetingActionFailure(title: title, message: cause.localizedDescription)
+    }
+
+    func restore(_ record: MeetingRecord, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                try await meetings.restore(record.id)
+            } catch {
+                failure = MeetingActionFailure(title: "Couldn’t restore the meeting", message: error.localizedDescription)
+            }
+        }
     }
 
     static func deleteQuestion(title: String) -> String {
@@ -80,14 +125,9 @@ final class MeetingActions {
 
     static let deleteMessage = "This deletes the summary, notes, transcript and audio. You can’t undo it."
 
-    /// The delete question outside the main window: from a card.
-    static func deleteAlert(title: String) -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = deleteQuestion(title: title)
-        alert.informativeText = deleteMessage
-        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
-        return alert
+    static func emptyTrashMessage(count: Int) -> String {
+        let meetings = count == 1 ? "1 meeting" : "\(count) meetings"
+        return "This deletes \(meetings) with their summaries, notes, transcripts and audio. You can’t undo it."
     }
 
     /// Asks once the typed text is saved, so the question knows about the
@@ -138,14 +178,14 @@ private struct MeetingActionDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .confirmationDialog(
-                actions.deleting.map { MeetingActions.deleteQuestion(title: $0.title) } ?? "",
-                isPresented: Binding(get: { actions.deleting != nil }, set: { if !$0 { actions.deleting = nil } }),
-                presenting: actions.deleting
+                actions.deletingFromTrash.map { MeetingActions.deleteQuestion(title: $0.title) } ?? "",
+                isPresented: Binding(get: { actions.deletingFromTrash != nil }, set: { if !$0 { actions.deletingFromTrash = nil } }),
+                presenting: actions.deletingFromTrash
             ) { record in
                 Button("Delete", role: .destructive) {
                     Task {
                         do {
-                            try await meetings.delete(record.id)
+                            try await meetings.deleteFromTrash(record)
                         } catch {
                             AppLogger.shared.log(.error, "meeting delete failed id=\(record.id.uuidString) error=\(error.localizedDescription)")
                             actions.failure = MeetingActionFailure(title: "Couldn’t delete the meeting", message: error.localizedDescription)
@@ -155,6 +195,24 @@ private struct MeetingActionDialogs: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text(MeetingActions.deleteMessage)
+            }
+            .alert(
+                "Empty the Trash?",
+                isPresented: Binding(get: { actions.emptyingTrash != nil }, set: { if !$0 { actions.emptyingTrash = nil } }),
+                presenting: actions.emptyingTrash
+            ) { shown in
+                Button("Empty Trash") {
+                    Task {
+                        do {
+                            try await meetings.emptyTrash(shown)
+                        } catch {
+                            actions.failure = MeetingActionFailure(title: "Couldn’t empty the Trash", message: error.localizedDescription)
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { shown in
+                Text(MeetingActions.emptyTrashMessage(count: shown.count))
             }
             .alert(
                 actions.askingTranscribeAgain.map { "Transcribe “\($0.title)” again?" } ?? "",
@@ -240,9 +298,9 @@ struct MeetingMenuItems: View {
         }
         if !isLive {
             Divider()
-            Button("Delete Meeting…") { actions.confirmDelete(record) }
+            Button("Move to Trash") { actions.moveToTrash(record, meetings: meetings) }
                 .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(meetings.transcriptPasses[record.id] != nil)
+                .disabled(!meetings.canMoveToTrash(record))
         }
     }
 }

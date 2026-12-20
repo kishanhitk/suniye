@@ -78,8 +78,11 @@ extension ControlRouter {
         guard !title.isEmpty else {
             throw ControlError(.invalidValue, "Give a title.")
         }
+        meetings.textSaves.save(.title, of: record.id) { [meetings] in
+            try await meetings.rename(record.id, to: title)
+        }
         await meetings.textSaves.finish(record.id)
-        guard await meetings.rename(record.id, to: title) else {
+        if meetings.textSaves.failure(.title, of: record.id) != nil {
             throw ControlError(.saveFailed, "Suniye could not save the new title.")
         }
         return MeetingResult(meeting: Self.item(currentRecord(record.id) ?? record))

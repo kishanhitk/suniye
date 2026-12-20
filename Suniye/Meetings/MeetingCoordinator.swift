@@ -150,6 +150,14 @@ enum MeetingNotice: Equatable {
     case transcribedAgain(UUID)
     /// Transcribe Again failed, and the transcript did not change.
     case notTranscribedAgain(UUID)
+    case movedToTrash(UUID)
+}
+
+/// Why Move to Trash left the meeting where it was.
+enum MeetingTrashError: Error {
+    /// The text of this part is not saved.
+    case unsaved(MeetingTextPart, Error)
+    case notMoved(Error)
 }
 
 /// A transcript pass of one meeting, from the moment it is asked for until it
@@ -328,8 +336,18 @@ final class MeetingCoordinator {
     static let fewWordLimit = 20
     static let changedInputSeconds: Duration = .seconds(5)
 
-    /// Newest first.
-    private(set) var meetings: [MeetingRecord] = []
+    /// Every loaded record, also those in the Trash. Newest first.
+    private var records: [MeetingRecord] = []
+
+    /// Newest first, without the meetings in the Trash.
+    var meetings: [MeetingRecord] {
+        records.filter { $0.trashedAt == nil }
+    }
+
+    /// The meetings in the Trash, the last one moved there first.
+    var trashed: [MeetingRecord] {
+        records.filter { $0.trashedAt != nil }.sorted { ($0.trashedAt ?? .distantPast) > ($1.trashedAt ?? .distantPast) }
+    }
     private(set) var live: MeetingSession? {
         didSet {
             if oldValue !== live {
@@ -518,9 +536,9 @@ final class MeetingCoordinator {
     /// transcript that a quit or a crash left waits for Finish Transcript.
     func start() async {
         _ = await store.recoverInterruptedMeetings()
-        meetings = await store.loadAll()
+        records = await store.loadAll()
         writeIndex { await $0.checkIndex() }
-        audioOnMac = await store.meetingsWithAudio(meetings.map(\.id))
+        audioOnMac = await store.meetingsWithAudio(records.map(\.id))
         for record in meetings where record.status == .summarizing {
             modelWork.enqueue(record.id)
         }
@@ -530,7 +548,7 @@ final class MeetingCoordinator {
         }
         updateCallDetection()
         agenda.start(every: environment.calendarRefreshInterval) { [weak self] in
-            self?.calendarRefreshed()
+            await self?.calendarRefreshed()
         }
         await deleteEmptyPlans()
         await deleteExpiredAudio()
@@ -926,13 +944,14 @@ final class MeetingCoordinator {
 
     /// After each read of the calendar: the reminders, and the end of the
     /// "Don't Remind" choices of events that ended.
-    private func calendarRefreshed() {
+    private func calendarRefreshed() async {
         let now = environment.now()
         let ended = settings.unremindedEventIDs.filter { $0.start.addingTimeInterval(MeetingEvent.reminderStay) < now }
         if !ended.isEmpty {
             updateSettings { $0.unremindedEventIDs.removeAll { ended.contains($0) } }
         }
         remind()
+        await emptyExpiredTrash(now: agenda.now)
     }
 
     // MARK: - Reminders
@@ -1048,7 +1067,7 @@ final class MeetingCoordinator {
     }
 
     private func insertInOrder(_ record: MeetingRecord) {
-        meetings.insert(record, at: meetings.firstIndex { $0.startedAt < record.startedAt } ?? meetings.endIndex)
+        records.insert(record, at: records.firstIndex { $0.startedAt < record.startedAt } ?? records.endIndex)
     }
 
     /// The event page went away: a planned record with no notes goes too,
@@ -1057,7 +1076,7 @@ final class MeetingCoordinator {
         await textSaves.finish(id)
         guard await store.notes(of: id)?.allSatisfy(\.isWhitespace) == true,
               id != startingPlanID, record(id)?.status == .planned, !notesDrafts.isHeld(id) else { return }
-        meetings.removeAll { $0.id == id }
+        records.removeAll { $0.id == id }
         do {
             try await store.delete(id)
         } catch {
@@ -1186,8 +1205,8 @@ final class MeetingCoordinator {
         // a session that is not live, and the recorder sends some at once.
         live = session
         updateMicrophoneSilence()
-        meetings.removeAll { $0.id == id }
-        meetings.insert(record, at: 0)
+        records.removeAll { $0.id == id }
+        records.insert(record, at: 0)
         audioOnMac.insert(record.id)
         if case .offer = callCard {
             closeCallCard()
@@ -1424,7 +1443,7 @@ final class MeetingCoordinator {
         // its planned record.
         live = nil
         audioOnMac.remove(session.id)
-        meetings.removeAll { $0.id == session.id }
+        records.removeAll { $0.id == session.id }
         dropListText(session.id)
         if let plan = session.plan {
             insertInOrder(plan)
@@ -1455,12 +1474,11 @@ final class MeetingCoordinator {
         answerCallCard(.keepMeeting)
     }
 
-    /// Delete on the question that Delete Meeting… on the few-words card
-    /// asks. While the question showed, the card may have closed by itself
-    /// or waited behind a new card.
-    func deleteMeetingWithFewWords(_ id: UUID) async throws {
+    /// Move to Trash on the few-words card. While its text saved, the card
+    /// may have closed by itself or waited behind a new card.
+    func trashMeetingWithFewWords(_ id: UUID) async throws {
         let asked = ([callCard].compactMap { $0 } + waitingCards.map(\.card)).contains { $0.isFewWords(about: id) }
-        try await delete(id)
+        try await moveToTrash(id)
         if asked, record(id) == nil {
             analytics.track(.meetingCallCard(card: .fewWords, action: .deleteMeeting))
         }
@@ -1669,12 +1687,11 @@ final class MeetingCoordinator {
         await update(id) { $0.link(to: event) }
     }
 
-    /// False when the title is empty or could not be saved.
-    @discardableResult
-    func rename(_ id: UUID, to title: String) async -> Bool {
+    /// An empty title changes nothing.
+    func rename(_ id: UUID, to title: String) async throws {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        return await update(id) {
+        guard !trimmed.isEmpty else { return }
+        try await saveChange(id) {
             $0.title = trimmed
             $0.titleSource = .user
         }
@@ -1684,12 +1701,13 @@ final class MeetingCoordinator {
     /// and the speakers stay. An empty text deletes its line when the edit
     /// ended (`deleteEmpty`); until then the line keeps its old text on disk,
     /// so a line that the user empties to retype it does not go.
-    func editTranscript(_ id: UUID, texts: [UUID: String], deleteEmpty: Bool) async {
+    func editTranscript(_ id: UUID, texts: [UUID: String], deleteEmpty: Bool) async throws {
         guard record(id)?.status.hasFinalTranscript == true else { return }
         guard let saved = await store.readSegments(of: id) else {
             AppLogger.shared.log(.error, "meeting transcript edit not saved id=\(id.uuidString) error=transcript not readable")
-            return
+            throw MeetingEditError.transcriptUnreadable
         }
+        guard saved.contains(where: { texts[$0.id] != nil }) else { return }
         let segments = saved.compactMap { segment -> MeetingSegment? in
             guard let text = texts[segment.id] else { return segment }
             if text.isEmpty {
@@ -1701,7 +1719,7 @@ final class MeetingCoordinator {
             try await store.replaceSegments(segments, of: id)
         } catch {
             AppLogger.shared.log(.error, "meeting transcript edit not saved id=\(id.uuidString) error=\(error.localizedDescription)")
-            return
+            throw error
         }
         transcriptChanged(id, segments: segments)
         if record(id)?.transcriptEditedAt == nil {
@@ -1840,27 +1858,153 @@ final class MeetingCoordinator {
         return true
     }
 
-    func delete(_ id: UUID) async throws {
-        guard live?.id != id, transcriptPasses[id] == nil else { return }
+    // MARK: - Trash
+
+    /// Days from the move to the Trash until Suniye deletes the meeting.
+    static let trashDays = 30
+
+    /// When Suniye deletes a meeting that went to the Trash at `trashedAt`.
+    static func trashDeletion(after trashedAt: Date) -> Date {
+        trashedAt.addingTimeInterval(TimeInterval(trashDays) * 24 * 60 * 60)
+    }
+
+    /// Whole days until the delete, rounded up, from 1 to 30.
+    static func trashDaysLeft(after trashedAt: Date, now: Date) -> Int {
+        let days = Int((trashDeletion(after: trashedAt).timeIntervalSince(now) / (24 * 60 * 60)).rounded(.up))
+        return min(trashDays, max(1, days))
+    }
+
+    /// Meetings in the Trash whose delete after 30 days failed; Suniye tries
+    /// again at the next calendar refresh.
+    private(set) var trashDeleteFailures: Set<UUID> = []
+
+    /// Whether Move to Trash works now: not while the meeting records, a
+    /// recording takes the plan, a transcript pass runs, or a Regenerate or
+    /// another move holds the summary.
+    func canMoveToTrash(_ record: MeetingRecord) -> Bool {
+        isMovable(record.id) && !summaryDrafts.isReserved(record.id)
+    }
+
+    private func isMovable(_ id: UUID) -> Bool {
+        live?.id != id && startingPlanID != id && transcriptPasses[id] == nil
+    }
+
+    /// Saves the text that the user typed, waits for the summary write that
+    /// runs, then moves the meeting to the Trash. The meeting stays when its
+    /// text or the move is not saved. Until the move ends, the summary is
+    /// reserved: no Regenerate, summary edit or second move starts.
+    func moveToTrash(_ id: UUID) async throws {
+        guard let current = record(id), canMoveToTrash(current), summaryDrafts.reserve(id) else { return }
+        defer { summaryDrafts.unreserve(id) }
+        if let unsaved = await textSaves.finishAll(id) {
+            throw MeetingTrashError.unsaved(unsaved.part, unsaved.error)
+        }
+        if record(id)?.status == .done, await !summaryDrafts.flush(id) {
+            throw MeetingTrashError.unsaved(.summary, MeetingEditError.summaryNotSaved)
+        }
+        await modelWork.removeAndWait(id)
+        guard isMovable(id) else {
+            if record(id)?.status == .summarizing {
+                modelWork.enqueue(id)
+            }
+            return
+        }
+        let now = environment.now()
+        let moved: MeetingRecord
+        do {
+            moved = try await store.update(id) { $0.trashedAt = now }
+        } catch {
+            AppLogger.shared.log(.error, "meeting not moved to the trash id=\(id.uuidString) error=\(error.localizedDescription)")
+            if record(id)?.status == .summarizing {
+                modelWork.enqueue(id)
+            }
+            throw MeetingTrashError.notMoved(error)
+        }
+        apply(moved)
+        analytics.track(.meetingMovedToTrash)
         playback.close(id)
-        modelWork.remove(id)
-        asks.stop(id)
-        await textSaves.finish(id)
-        try await store.delete(id)
         asks.forget(id)
         summaryDrafts.forget(id)
-        meetings.removeAll { $0.id == id }
-        dropListText(id)
         indexTranscript(of: id)
-        audioOnMac.remove(id)
         closeCards { $0.isFewWords(about: id) }
         if openMeetingID == id {
             openMeetingID = nil
         }
+        onNotice?(.movedToTrash(id))
     }
 
+    /// Brings a meeting back from the Trash, with its last answer and its
+    /// index lines.
+    func restore(_ id: UUID) async throws {
+        guard records.contains(where: { $0.id == id && $0.trashedAt != nil }) else { return }
+        let restored: MeetingRecord
+        do {
+            restored = try await store.update(id) { $0.trashedAt = nil }
+        } catch {
+            AppLogger.shared.log(.error, "meeting not restored id=\(id.uuidString) error=\(error.localizedDescription)")
+            throw error
+        }
+        apply(restored)
+        analytics.track(.meetingRestored)
+        trashDeleteFailures.remove(id)
+        asks.unforget(id)
+        indexTranscript(of: id)
+        if restored.status == .summarizing {
+            modelWork.enqueue(id)
+        }
+    }
+
+    /// Delete Immediately of `record` as the Trash showed it. Nothing
+    /// happens when the meeting left the Trash meanwhile, also when it went
+    /// back to the Trash later.
+    func deleteFromTrash(_ record: MeetingRecord) async throws {
+        if let (_, error) = await deleteFromTrash([record]).first {
+            throw error
+        }
+    }
+
+    /// Empty Trash of the meetings that the Trash showed at the click;
+    /// throws the first error after it tried all of them.
+    func emptyTrash(_ shown: [MeetingRecord]) async throws {
+        if let (_, error) = await deleteFromTrash(shown).first {
+            throw error
+        }
+    }
+
+    /// Deletes the meetings that went to the Trash 30 days or more before
+    /// the calendar read at `now`.
+    private func emptyExpiredTrash(now: Date) async {
+        let expired = trashed.filter { $0.trashedAt.map { Self.trashDeletion(after: $0) <= now } == true }
+        for (failed, _) in await deleteFromTrash(expired) where trashed.contains(where: { $0.id == failed.id && $0.trashedAt == failed.trashedAt }) {
+            trashDeleteFailures.insert(failed.id)
+        }
+    }
+
+    /// Deletes each meeting whose `trashedAt` on disk is still the one of
+    /// its record here. Returns the records that a delete failed for.
+    private func deleteFromTrash(_ shown: [MeetingRecord]) async -> [(MeetingRecord, Error)] {
+        var failed: [(MeetingRecord, Error)] = []
+        for record in shown {
+            guard let trashedAt = record.trashedAt else { continue }
+            do {
+                guard try await store.deleteFromTrash(record.id, trashedAt: trashedAt) else { continue }
+            } catch {
+                AppLogger.shared.log(.error, "meeting not deleted from the trash id=\(record.id.uuidString) error=\(error.localizedDescription)")
+                failed.append((record, error))
+                continue
+            }
+            records.removeAll { $0.id == record.id }
+            audioOnMac.remove(record.id)
+            textSaves.forget(record.id)
+            trashDeleteFailures.remove(record.id)
+            dropListText(record.id)
+        }
+        return failed
+    }
+
+    /// A meeting outside the Trash.
     func record(_ id: UUID) -> MeetingRecord? {
-        meetings.first { $0.id == id }
+        records.first { $0.id == id && $0.trashedAt == nil }
     }
 
     // MARK: - Dictation and the speech model
@@ -2140,7 +2284,7 @@ final class MeetingCoordinator {
     /// audio open in the player keeps it until the next check.
     private func deleteExpiredAudio() async {
         let now = environment.now()
-        for record in meetings where audioOnMac.contains(record.id) && record.status.hasFinalTranscript
+        for record in records where audioOnMac.contains(record.id) && record.status.hasFinalTranscript
             && transcriptPasses[record.id] == nil && playback.meetingID != record.id {
             if let days = settings.audioRetention.days,
                now < (record.endedAt ?? record.startedAt).addingTimeInterval(TimeInterval(days) * 24 * 60 * 60) {
@@ -2305,22 +2449,24 @@ final class MeetingCoordinator {
         MeetingTimeline(pauses: session.record.pauses).audioPosition(forWallSeconds: wallSeconds(of: session))
     }
 
+    /// `saveChange` where a failed write is only logged.
+    private func update(_ id: UUID, _ change: @escaping (inout MeetingRecord) -> Void) async {
+        try? await saveChange(id, change)
+    }
+
     /// Memory holds the change at once, so the next action sees it, and also
     /// when the write fails. The store's copy does not replace it: an update
     /// that started later may not be on disk yet.
-    /// False when the store could not write the change.
-    @discardableResult
-    private func update(_ id: UUID, _ change: @escaping (inout MeetingRecord) -> Void) async -> Bool {
+    private func saveChange(_ id: UUID, _ change: @escaping (inout MeetingRecord) -> Void) async throws {
         if var record = live?.id == id ? live?.record : record(id) {
             change(&record)
             apply(record)
         }
         do {
             _ = try await store.update(id, change)
-            return true
         } catch {
             AppLogger.shared.log(.error, "meeting not saved id=\(id.uuidString) error=\(error.localizedDescription)")
-            return false
+            throw error
         }
     }
 
@@ -2354,11 +2500,11 @@ final class MeetingCoordinator {
 
     private func apply(_ record: MeetingRecord) {
         dropListText(record.id)
-        if let index = meetings.firstIndex(where: { $0.id == record.id }) {
-            if meetings[index].speakerLabels != record.speakerLabels {
+        if let index = records.firstIndex(where: { $0.id == record.id }) {
+            if records[index].speakerLabels != record.speakerLabels {
                 asks.meetingChanged(record.id)
             }
-            meetings[index] = record
+            records[index] = record
         }
         if let live, live.id == record.id {
             live.record = record
