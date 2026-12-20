@@ -189,6 +189,9 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     var event: MeetingEvent?
     /// When the user moved the meeting to the Trash; nil outside the Trash.
     var trashedAt: Date?
+    /// On a planned record: the earlier meeting that the user linked the
+    /// event to as its follow-up. The Last time card reads it.
+    var followUpOf: UUID?
 
     init(
         id: UUID = UUID(),
@@ -247,6 +250,7 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         microphoneSilences = try container.decodeIfPresent([MeetingMicrophoneSilence].self, forKey: .microphoneSilences) ?? []
         event = try container.decodeIfPresent(MeetingEvent.self, forKey: .event)
         trashedAt = try container.decodeIfPresent(Date.self, forKey: .trashedAt)
+        followUpOf = try container.decodeIfPresent(UUID.self, forKey: .followUpOf)
     }
 
     var duration: TimeInterval? {

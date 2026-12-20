@@ -206,6 +206,9 @@ final class MeetingAgenda {
     private(set) var calendars: [MeetingCalendarInfo] = []
     /// The time of the last refresh, for the countdowns.
     private(set) var now: Date
+    /// A read of the calendar ended since launch; until then `upcoming` is
+    /// empty because nothing was read.
+    @ObservationIgnored private(set) var hasRead = false
 
     /// The coordinator's settings, set on each change.
     var settings: MeetingSettings
@@ -285,6 +288,7 @@ final class MeetingAgenda {
             repeat {
                 readsAgain = false
                 await read()
+                hasRead = true
                 await onRefresh?()
             } while readsAgain
             reading = nil

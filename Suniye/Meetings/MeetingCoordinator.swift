@@ -448,7 +448,7 @@ final class MeetingCoordinator {
     }
     @ObservationIgnored private var loadedModel: ASRModelID?
     @ObservationIgnored private var listTexts: [UUID: MeetingListText] = [:]
-    @ObservationIgnored private var actionItemsRead: [UUID: [MeetingActionItem]] = [:]
+    @ObservationIgnored private var followUpItemsRead: [UUID: MeetingFollowUpItems] = [:]
     /// Requests that wait for `start()` to load the meetings.
     @ObservationIgnored private var startWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     @ObservationIgnored private var liveCheck: Task<Void, Never>?
@@ -743,14 +743,15 @@ final class MeetingCoordinator {
 
     private func dropListText(_ id: UUID) {
         listTexts[id] = nil
-        actionItemsRead[id] = nil
+        followUpItemsRead[id] = nil
         listTextRevision += 1
     }
 
-    /// The action items of the saved summary of a meeting, one per key; nil
-    /// when its summary cannot be read, which is not the same as no items.
-    func actionItems(of id: UUID) async -> [MeetingActionItem]? {
-        if let cached = actionItemsRead[id] {
+    /// The action items and open questions of the saved summary of a
+    /// meeting; nil when its summary cannot be read, which is not the same
+    /// as no items.
+    func followUpItems(of id: UUID) async -> MeetingFollowUpItems? {
+        if let cached = followUpItemsRead[id] {
             return cached
         }
         let revision = listTextRevision
@@ -761,9 +762,9 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting summary not read for action items id=\(id.uuidString) error=\(error.localizedDescription)")
             return nil
         }
-        let items = summary.map(MeetingActionItems.uniqueItems) ?? []
+        let items = MeetingFollowUpItems(summary: summary ?? "")
         if revision == listTextRevision {
-            actionItemsRead[id] = items
+            followUpItemsRead[id] = items
         }
         return items
     }
@@ -774,7 +775,7 @@ final class MeetingCoordinator {
     func actionItemGroups() async -> [MeetingActionItemGroup] {
         var groups: [MeetingActionItemGroup] = []
         for record in recordedMeetings.sorted(by: { $0.startedAt > $1.startedAt }) where record.status == .done || record.status == .summarizing {
-            if let items = await actionItems(of: record.id), !items.isEmpty {
+            if let items = await followUpItems(of: record.id)?.items, !items.isEmpty {
                 groups.append(MeetingActionItemGroup(meetingID: record.id, items: items))
             }
         }
@@ -1003,6 +1004,12 @@ final class MeetingCoordinator {
         }
         remind()
         await emptyExpiredTrash(now: agenda.now)
+        let expired = meetings.filter { record in
+            record.status == .planned && record.followUpOf != nil && !notesDrafts.isHeld(record.id) && !comingUpShows(record)
+        }
+        for record in expired {
+            await unplan(record.id)
+        }
     }
 
     // MARK: - Reminders
@@ -1086,6 +1093,40 @@ final class MeetingCoordinator {
             .sorted { $0.startedAt > $1.startedAt }
     }
 
+    /// The meeting that the Last time card of `event` reads: the meeting
+    /// that its planned record links as follow-up, else the last recorded
+    /// meeting of its series. A link to a meeting in the Trash, or to a
+    /// deleted one, counts as no link.
+    func lastTimeMeeting(for event: MeetingEvent, planID: UUID) -> MeetingRecord? {
+        if let linkedID = record(planID)?.followUpOf, let linked = recordedMeetings.first(where: { $0.id == linkedID }) {
+            return linked
+        }
+        return event.seriesID.flatMap { series($0, before: event.start).first }
+    }
+
+    /// Links the event of the planned record to an earlier meeting as its
+    /// follow-up, or removes the link with nil. Nothing changes when the
+    /// write fails, or when a recording takes the plan.
+    func linkFollowUp(_ planID: UUID, to meetingID: UUID?) async throws {
+        guard isLinkable(planID) else { return }
+        let linked: MeetingRecord
+        do {
+            linked = try await store.update(planID) { record in
+                guard record.status == .planned else { return }
+                record.followUpOf = meetingID
+            }
+        } catch {
+            AppLogger.shared.log(.error, "meeting follow-up link not saved id=\(planID.uuidString) error=\(error.localizedDescription)")
+            throw error
+        }
+        guard isLinkable(planID) else { return }
+        apply(linked)
+    }
+
+    private func isLinkable(_ planID: UUID) -> Bool {
+        startingPlanID != planID && record(planID)?.status == .planned
+    }
+
     /// The meeting that recorded the event, else the event's page: the page
     /// of its planned record, made now when it has none. Throws when that
     /// record cannot be saved.
@@ -1117,16 +1158,23 @@ final class MeetingCoordinator {
         return record.id
     }
 
+    private func comingUpShows(_ plan: MeetingRecord) -> Bool {
+        agenda.upcoming.contains { plan.event?.isSame(as: $0) == true }
+    }
+
     private func insertInOrder(_ record: MeetingRecord) {
         records.insert(record, at: records.firstIndex { $0.startedAt < record.startedAt } ?? records.endIndex)
     }
 
     /// The event page went away: a planned record with no notes goes too,
-    /// unless a page or a starting recording holds it.
+    /// unless a page or a starting recording holds it, or it has a
+    /// follow-up link and Coming up shows its event or the calendar was not
+    /// read yet.
     func unplan(_ id: UUID) async {
         await textSaves.finish(id)
         guard await store.notes(of: id)?.allSatisfy(\.isWhitespace) == true,
-              id != startingPlanID, record(id)?.status == .planned, !notesDrafts.isHeld(id) else { return }
+              id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
+              plan.followUpOf == nil || agenda.hasRead && !comingUpShows(plan) else { return }
         records.removeAll { $0.id == id }
         do {
             try await store.delete(id)
@@ -1149,9 +1197,10 @@ final class MeetingCoordinator {
     }
 
     /// A page that closed while the app was open, or a quit, can leave a
-    /// planned record with no notes.
+    /// planned record with no notes. One with a follow-up link waits for
+    /// the calendar read.
     private func deleteEmptyPlans() async {
-        for record in meetings where record.status == .planned {
+        for record in meetings where record.status == .planned && record.followUpOf == nil {
             await unplan(record.id)
         }
     }

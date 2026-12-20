@@ -15,6 +15,40 @@ struct MeetingSectionItem: Equatable, Sendable {
     let isDone: Bool
 }
 
+/// The action items and the open questions of one meeting's saved
+/// summary.
+struct MeetingFollowUpItems: Equatable {
+    /// One per key, in the order of the summary.
+    let items: [MeetingActionItem]
+    /// The items of its "Open questions" sections that are not done.
+    let questions: [String]
+
+    init(summary: String) {
+        items = MeetingActionItems.uniqueItems(in: summary)
+        questions = MeetingActionItems.sectionItems(named: ["open questions"], in: summary).filter { !$0.isDone }.map(\.text)
+    }
+}
+
+/// What the Last time card of an event page shows: the open action items
+/// and open questions of one done meeting, and the rows that the user
+/// checked on the page. Nil when nothing is open.
+struct MeetingLastTime {
+    let record: MeetingRecord
+    let rows: [MeetingActionItemRow]
+    let questions: [String]
+
+    init?(record: MeetingRecord, items: MeetingFollowUpItems, checkedHere: Set<String>) {
+        guard record.status == .done else { return nil }
+        let rows = items.items
+            .map { MeetingActionItemRow(meetingID: record.id, item: $0) }
+            .filter { !$0.item.isDone || checkedHere.contains($0.id) }
+        guard !rows.isEmpty || !items.questions.isEmpty else { return nil }
+        self.record = record
+        self.rows = rows
+        questions = items.questions
+    }
+}
+
 /// The action items of a summary. The check state lives in `summary.md`
 /// as GFM task lines, so Copy, Export and the command line carry it.
 enum MeetingActionItems {
