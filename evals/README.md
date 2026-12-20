@@ -394,7 +394,7 @@ python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 
 ### Scores
 
-- Facts: a fact is found when, for each group of its `match` list in `make_meetings.py`, one pattern of the group is in the summary. A fact with `unless` is not found when one of those patterns is in the summary. A fact with `section` counts only when one item under that section holds it.
+- Facts: a fact is found when, for each group of its `match` list in `make_meetings.py`, one pattern of the group is in the summary. A fact with `unless` is not found when one of those patterns is in the summary. A fact with `section` counts only when one item under that section holds it, and that item does not end with "?".
 - Other items: list items that hold no whole planted fact or asked question and share less than 60% of the words of each typed line: filler talk, or a part of a fact without its key words.
 - Typed lines: typed lines that are a summary line word for word, of 4.
 - In their section: typed lines under **Action items**, where each of the 4 tasks belongs.

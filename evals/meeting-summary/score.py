@@ -6,7 +6,8 @@
 For each run (label, model, meeting) it prints:
 - facts: planted facts in the summary (see make_meetings.py for the match
   rule; a fact with "unless" does not count when one of those patterns matches,
-  and a fact with "section" counts only in one item under that section)
+  and a fact with "section" counts only in one item under that section that
+  is not a question)
 - open asks, in the "-asked" meetings: asked questions that nobody answered,
   under "Open questions"
 - answered, in the "-asked" meetings: items under Action items, Decisions or
@@ -61,7 +62,7 @@ def has_fact(text: str, fact: dict) -> bool:
 
 def found(body: str, fact: dict) -> bool:
     if "section" in fact:
-        return any(has_fact(line, fact) for line in section_lines(body, fact["section"]))
+        return any(has_fact(line, fact) for line in section_lines(body, fact["section"]) if not line.endswith("?"))
     return has_fact(body, fact)
 
 
