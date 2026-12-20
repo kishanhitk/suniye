@@ -43,7 +43,7 @@ enum MeetingFollowUpEmail {
     }
 
     /// The summary goes without its done tasks and with no task marks, so
-    /// a done task cannot reach the email and no bracket reaches the model.
+    /// a done task cannot reach the email and no task mark reaches the model.
     static func request(summary: String) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .followUpEmail,
