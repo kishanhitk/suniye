@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 import SuniyeAnalytics
 
 /// Which model can write a summary now.
@@ -272,7 +273,8 @@ extension MeetingRecord {
 /// order and drops repeats, so no last step can lose an item; the model then
 /// writes only the title and the paragraph. A template with no list section
 /// is written by the model from the whole transcript, or from notes on its
-/// parts when it does not fit.
+/// parts when it does not fit. An open question of a small model stays only
+/// when a transcript sentence asks it.
 ///
 /// The answer to each request is kept: a summary that a dictation stopped
 /// goes on where it stopped.
@@ -353,11 +355,17 @@ actor MeetingSummaryWriter {
             sections.append(notesSection)
         }
         let lists = sections.filter { $0 != layout.paragraph }
+        let questions = layout.lists.first(where: MeetingSummaryLayout.isOpenQuestions)
+        let matcher = questions.map { _ in MeetingSummaryItems.questionMatcher(input.segments) }
         var found = [notes]
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
             let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
-            found.append(MeetingSummaryItems.parse(try await run(request), sections: layout.lists))
+            var items = MeetingSummaryItems.parse(try await run(request), sections: layout.lists)
+            if let questions, let matcher {
+                items[questions] = items[questions]?.filter { MeetingSummaryItems.isAsked($0, by: matcher) }
+            }
+            found.append(items)
         }
         let items = MeetingSummaryItems.join(found, sections: lists)
         guard items.values.contains(where: { !$0.isEmpty }) else { return nil }
@@ -480,7 +488,14 @@ actor MeetingSummaryWriter {
         guard !parsed.body.isEmpty else {
             throw MeetingSummaryError.failed(.empty)
         }
-        return MeetingSummary(title: parsed.title, body: MeetingSummaryText.keeping(input.noteLines, in: parsed.body), parts: parts)
+        var body = MeetingSummaryText.keeping(input.noteLines, in: parsed.body)
+        if !model.writesWholeSummary {
+            body = MeetingSummaryText.askedQuestions(in: body, notes: Set(input.noteLines), segments: input.segments)
+        }
+        guard !body.isEmpty else {
+            throw MeetingSummaryError.failed(.empty)
+        }
+        return MeetingSummary(title: parsed.title, body: body, parts: parts)
     }
 
     private func notesOnParts(_ input: MeetingSummaryInput, context: Int) async throws -> [String] {
@@ -832,6 +847,12 @@ struct MeetingSummaryLayout: Equatable, Sendable {
     static let paragraphNames = ["overview", "summary"]
     /// The section of the lines of the notes that fit no other section.
     static let notesSection = "Notes"
+    static let openQuestions = "Open questions"
+
+    /// Also "Open questions:", as a model writes a heading.
+    static func isOpenQuestions(_ section: String) -> Bool {
+        [openQuestions.lowercased(), openQuestions.lowercased() + ":"].contains(section.lowercased())
+    }
 
     var lists: [String] {
         sections.filter { $0 != paragraph }
@@ -892,6 +913,26 @@ enum MeetingSummaryItems {
         }
         return joined
     }
+
+    /// The transcript sentence that the text match finds for `item` holds a
+    /// question mark.
+    static func isAsked(_ item: String, by matcher: MeetingLineMatcher) -> Bool {
+        matcher.best(for: item)?.text.contains(where: questionMarks.contains) ?? false
+    }
+
+    /// A text match over each sentence of `segments`: a segment can hold a
+    /// question and a remark.
+    static func questionMatcher(_ segments: [MeetingSegment]) -> MeetingLineMatcher {
+        let tokenizer = NLTokenizer(unit: .sentence)
+        return MeetingLineMatcher(segments: MeetingTranscript.ordered(segments).flatMap { segment in
+            tokenizer.string = segment.text
+            return tokenizer.tokens(for: segment.text.startIndex ..< segment.text.endIndex).map {
+                segment.withText(segment.text[$0].trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+        })
+    }
+
+    private static let questionMarks: Set<Character> = ["?", "？", "؟"]
 
     /// The text of a "- ", "* ", "• ", "1. " or "1) " line.
     private static func listItem(_ line: String) -> String? {
@@ -973,6 +1014,24 @@ enum MeetingSummaryText {
             return lines.joined(separator: "\n")
         }
         return lines.joined(separator: "\n") + "\n\n" + (["## \(MeetingSummaryLayout.notesSection)"] + added).joined(separator: "\n")
+    }
+
+    /// `body` without the lines under its "Open questions" heading that no
+    /// transcript sentence asks (`MeetingSummaryItems.isAsked`), and
+    /// without the heading when none stays. A line of `notes` stays.
+    static func askedQuestions(in body: String, notes: Set<String>, segments: [MeetingSegment]) -> String {
+        let matcher = MeetingSummaryItems.questionMatcher(segments)
+        return body.components(separatedBy: "\n\n")
+            .compactMap { block in
+                var lines = block.components(separatedBy: "\n")
+                guard let heading = lines.first, heading.hasPrefix("## "), MeetingSummaryLayout.isOpenQuestions(heading.dropFirst(3).trimmingCharacters(in: .whitespaces)) else { return block }
+                lines = [heading] + lines.dropFirst().filter { line in
+                    guard let text = MeetingSummarySource.line(line), !notes.contains(text) else { return true }
+                    return MeetingSummaryItems.isAsked(text, by: matcher)
+                }
+                return lines.count > 1 ? lines.joined(separator: "\n") : nil
+            }
+            .joined(separator: "\n\n")
     }
 
     /// The title line and the first paragraph of an overview answer: a model

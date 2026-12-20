@@ -26,6 +26,11 @@ struct MeetingLineMatcher: Sendable {
         return found
     }
 
+    /// The segment with the largest share of the words of `line`.
+    func best(for line: String) -> MeetingSegment? {
+        terms.best(for: MeetingTerms.terms(in: line, tagger: MeetingTerms.tagger()), in: segments.indices).map { segments[$0.index] }
+    }
+
     /// Up to `limit` segments with the largest shares, in time order.
     private func matches(for wanted: Set<String>) -> [MeetingSegment] {
         let best = terms.shares(of: wanted, in: segments.indices)

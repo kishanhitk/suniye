@@ -1948,6 +1948,66 @@ final class MeetingFlowTests: XCTestCase {
         ], "the lines that share its words, in time order")
     }
 
+    func testOpenQuestionsKeepOnlyItemsThatATranscriptLineAsks() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "Can we get the staging keys before the demo?",
+            0.5: "The weather this week has been kind of strange. Can everyone hear me?",
+            0.6: "We still do not know if the Osaka office needs its own instance.",
+        ])
+        await summaryModel.answerItems(
+            part: "Open questions: Can we get the staging keys before the demo?; What is the weather this week like?; Does the Osaka office need its own instance?; We still do not know if the Osaka office needs its own instance; Who books the venue?",
+            notes: "Open questions: Who signs off on the Tallinn lease?"
+        )
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "Who signs off on the Tallinn lease?", base: "", ended: true)
+        for level: Float in [0.3, 0.4, 0.5, 0.6] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Open questions
+        - Who signs off on the Tallinn lease?
+        - Can we get the staging keys before the demo?
+        """, "a typed line stays; another item needs a transcript line that asks it")
+    }
+
+    func testOpenQuestionsOfASummaryFromTheWholeTranscriptNeedATranscriptLineToo() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "Can we get the staging keys before the demo?",
+            0.5: "The weather this week has been kind of strange.",
+        ])
+        await summaryModel.answerItems(part: "Open questions: What is the weather this week like?", notes: "")
+        await summaryModel.answerSummary(with: "Small talk\n## Overview\nThey talked.\n\n## Open questions\n- What is the weather this week like?\n- Can we get the staging keys before the demo?")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.5] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, "## Overview\nThey talked.\n\n## Open questions\n- Can we get the staging keys before the demo?", "with no item from the parts, the model writes the whole summary, and its questions get the same check")
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.
@@ -2238,6 +2298,8 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var searchWordsFailure: MeetingSummaryFailure?
     private var summaryAnswer = "Release plan\n## Overview\nShip on Friday."
     private var searchWords = "ship, Android, release, Thursday"
+    private var partItems: String?
+    private var notesItems: String?
     /// One for each answer request, in order.
     private var answers: [String] = []
 
@@ -2251,6 +2313,11 @@ private actor GatedSummaryModel: MeetingSummaryModel {
 
     func answerSummary(with answer: String) {
         summaryAnswer = answer
+    }
+
+    func answerItems(part: String, notes: String) {
+        partItems = part
+        notesItems = notes
     }
 
     func answerQuestions(with answers: [String]) {
@@ -2308,9 +2375,15 @@ private actor GatedSummaryModel: MeetingSummaryModel {
         }
         switch request.kind {
         case .userNotes:
+            if let notesItems {
+                return notesItems
+            }
             // The line about shipping is a decision.
             return request.input.contains("\nDone:") ? "Done: - we ship on friday; if QA passes" : "Decisions: - we ship on friday; if QA passes"
         case .part:
+            if let partItems {
+                return partItems
+            }
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
             return "Title: Release plan\nThe team agreed to ship on Friday."
