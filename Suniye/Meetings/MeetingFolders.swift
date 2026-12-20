@@ -105,23 +105,27 @@ actor MeetingFolderStore {
     /// Changes the folders with one read and one write in the actor, so two
     /// changes at once cannot lose each other. Each write also removes the
     /// IDs of meetings whose folder is gone from the disk; a meeting that
-    /// cannot be read keeps its folders. Returns the folders and a number
-    /// that goes up with each write; a change that changes nothing writes
-    /// nothing.
-    func change(_ change: @Sendable (inout [MeetingFolder]) throws -> Void) throws -> (folders: [MeetingFolder], revision: Int) {
+    /// cannot be read keeps its folders. Returns the folders, a number that
+    /// goes up with each write, and how many times a meeting joined a folder;
+    /// a change that changes nothing writes nothing.
+    func change(_ change: @Sendable (inout [MeetingFolder]) throws -> Void) throws -> (folders: [MeetingFolder], revision: Int, joined: Int) {
         guard let saved = load() else { throw StoreError.unreadable }
         var folders = saved
         try change(&folders)
-        guard folders != saved else { return (folders, revision) }
+        guard folders != saved else { return (folders, revision, 0) }
         for index in folders.indices {
             folders[index].meetingIDs.removeAll { !FileManager.default.fileExists(atPath: meetings.folder(for: $0).path) }
+        }
+        let before = Dictionary(saved.map { ($0.id, Set($0.meetingIDs)) }, uniquingKeysWith: { first, _ in first })
+        let joined = folders.reduce(0) { count, folder in
+            count + Set(folder.meetingIDs).subtracting(before[folder.id] ?? []).count
         }
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(File(folders: folders)).write(to: fileURL, options: .atomic)
         revision += 1
-        return (folders, revision)
+        return (folders, revision, joined)
     }
 
     /// nil when the file is there but cannot be read.

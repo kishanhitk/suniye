@@ -748,6 +748,7 @@ final class MeetingFlowTests: XCTestCase {
         try await store.saveNotes("Ship on Thursday.", for: recording)
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(recording)?.status == .done }
+        let folderAdds = analytics.trackedEvents.filter { $0.name == "meeting_folder_added" }.map { $0.props["auto"] }
 
         coordinator.listScope = .folder(product)
         XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release at the Monday standup?"), in: .folder(product)))
@@ -766,6 +767,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(asked, "sync", "the folder asks about the series of its meeting")
         XCTAssertNil(askedAfter, "an answered series does not ask again")
         XCTAssertEqual(inFolder, [synced.id, recording], "a new recording of the series joins the folder")
+        XCTAssertEqual(folderAdds, [.bool(false), .bool(true)], "one event for the user's add, one for the series add")
         XCTAssertTrue(finished)
         XCTAssertTrue(answered)
         XCTAssertEqual(answerMeetings, [synced.id, recording], "the Ask reads only the meetings of the folder")

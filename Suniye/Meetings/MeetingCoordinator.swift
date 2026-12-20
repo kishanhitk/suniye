@@ -737,10 +737,11 @@ final class MeetingCoordinator {
         if let meetingID {
             folder.meetingIDs = [meetingID]
         }
-        try await changeFolders { [folder] folders in
+        let joined = try await changeFolders { [folder] folders in
             try MeetingFolders.check(folder.name, in: folders)
             folders.append(folder)
         }
+        trackFolderAdds(joined, auto: false)
         return folder.id
     }
 
@@ -761,10 +762,11 @@ final class MeetingCoordinator {
 
     /// Adds the meeting to the folder, or takes it out.
     func setFolder(_ folderID: UUID, contains: Bool, for meetingID: UUID) async throws {
-        try await changeFolders { folders in
+        let joined = try await changeFolders { folders in
             guard let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
             folders[index].set(meetingID, contained: contains)
         }
+        trackFolderAdds(joined, auto: false)
     }
 
     /// Add Future Meetings with `adds`: each meeting that links to an event
@@ -799,27 +801,36 @@ final class MeetingCoordinator {
     private func addToSeriesFolders(_ id: UUID, event: MeetingEvent?) async {
         guard let seriesID = event?.seriesID else { return }
         do {
-            try await changeFolders { folders in
+            let joined = try await changeFolders { folders in
                 for index in folders.indices where folders[index].addsSeries.contains(seriesID) {
                     folders[index].set(id, contained: true)
                 }
             }
+            trackFolderAdds(joined, auto: true)
         } catch {
             AppLogger.shared.log(.error, "meeting not added to the folders of its series id=\(id.uuidString) error=\(error.localizedDescription)")
         }
     }
 
+    private func trackFolderAdds(_ count: Int, auto: Bool) {
+        for _ in 0 ..< count {
+            analytics.track(.meetingFolderAdded(auto: auto))
+        }
+    }
+
     /// One write of the folders. A folder that the write deletes ends its
-    /// Ask, and a list that shows it shows all meetings.
-    private func changeFolders(_ change: @Sendable (inout [MeetingFolder]) throws -> Void) async throws {
-        let written: (folders: [MeetingFolder], revision: Int)
+    /// Ask, and a list that shows it shows all meetings. Returns how many
+    /// times a meeting joined a folder.
+    @discardableResult
+    private func changeFolders(_ change: @Sendable (inout [MeetingFolder]) throws -> Void) async throws -> Int {
+        let written: (folders: [MeetingFolder], revision: Int, joined: Int)
         do {
             written = try await folderStore.change(change)
         } catch {
             AppLogger.shared.log(.error, "meeting folders not saved error=\(error.localizedDescription)")
             throw error
         }
-        guard written.revision > folderRevision else { return }
+        guard written.revision > folderRevision else { return written.joined }
         folderRevision = written.revision
         let gone = Set(folders.map(\.id)).subtracting(written.folders.map(\.id))
         for id in gone {
@@ -832,6 +843,7 @@ final class MeetingCoordinator {
             folders = written.folders
             libraryMeetingsChanged()
         }
+        return written.joined
     }
 
     /// Asks across the finished meetings of `scope`, after the index writes
