@@ -94,10 +94,26 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 ### Event page
 
 - Title, "Today · 2:30 to 3:00 PM · Zoom · in 4 min", and "With" and every other person.
-- Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch.
+- Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch, unless it has a follow-up link (below).
 - A planned record shows under Coming up while its event shows there. After that, it shows in the meetings list ("Not recorded." when it has no notes line). The `suniye` command does not list planned records.
 - An event that does not repeat keeps its notes when it moves to another time.
-- "Earlier in this series": the last 5 meetings of the same repeating event.
+- "Earlier in this series": the last 5 meetings of the same repeating event, without the meeting of the Last time card.
+
+### Last time
+
+- The event page shows **Last time** and the day of the last meeting, with **Open Meeting**, between the people and the notes.
+- The meeting is the follow-up link of the event, else the last recorded meeting of the same repeating event. A meeting in the Trash does not count.
+- **Open action items**: the open items of its summary, with checkboxes. A check writes that summary. A checked row stays, struck through, until the page closes.
+- **Open questions**: the items of its **Open questions** sections.
+- The card shows only when the meeting's summary is written and has open items or open questions.
+
+### Follow-up link
+
+- The ··· menu of the event page: **Link as Follow-up…**, or **Change Follow-up Link…** and **Remove Follow-up Link**. The sheet lists the recorded meetings before the event, newest first; the search field searches titles.
+- The link also works for an event that does not repeat. It changes only the meeting of the Last time card, not the summary or the Ask.
+- A link to a meeting in the Trash counts again after Restore. A link to a deleted meeting counts as no link.
+- A link on an event with no notes goes when the event leaves Coming up. With notes, it stays with the notes.
+- The recording of the event does not keep the link.
 
 ### Link
 
@@ -472,7 +488,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 
 | File | Content |
 |---|---|
-| `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event |
+| `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event, the follow-up link of a planned record (`followUpOf`) |
 | `segments.jsonl` | Transcript lines |
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
