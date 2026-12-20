@@ -2084,6 +2084,30 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
     }
 
+    func testTranscribeAgainKeepsATranscriptThatCannotBeRead() async throws {
+        let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 1)
+        try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
+        let file = store.folder(for: meeting.id).appendingPathComponent("segments.jsonl")
+        let before = try Data(contentsOf: file)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.audioRetention = .sevenDays }
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        coordinator.transcribeAgain(meeting.id)
+        let finished = await waitUntil { coordinator.transcriptPasses[meeting.id] == nil }
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        let decodes = await engine.calls
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(notices, [.notTranscribedAgain(meeting.id)])
+        XCTAssertEqual(decodes, 0, "Transcribe Again stops before it decodes")
+        XCTAssertEqual(try Data(contentsOf: file), before, "a new transcript does not replace lines that it could not read")
+    }
+
     func testAFailedTranscribeAgainKeepsTheTranscript() async throws {
         let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 1)
         try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
