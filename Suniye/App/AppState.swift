@@ -3091,8 +3091,13 @@ final class AppState {
                 }
             }
             await meetings.stop()
-            let final = await meetings.transcript(of: session.id)
-            AppLogger.shared.log(.info, "e2e meeting live finished id=\(session.id.uuidString) shown=\(session.transcript.lines.count) final=\(final.count) status=\(meetings.record(session.id)?.status.rawValue ?? "")")
+            let final: String
+            do {
+                final = "final=\(try await meetings.transcript(of: session.id).count)"
+            } catch {
+                final = "error=\(error.localizedDescription)"
+            }
+            AppLogger.shared.log(.info, "e2e meeting live finished id=\(session.id.uuidString) shown=\(session.transcript.lines.count) \(final) status=\(meetings.record(session.id)?.status.rawValue ?? "")")
         }
     }
 

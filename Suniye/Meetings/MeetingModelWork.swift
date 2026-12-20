@@ -346,19 +346,19 @@ final class MeetingModelWork {
             return
         }
         let started = ContinuousClock.now
-        let segments = await store.segments(of: id)
-        let input = MeetingSummaryInput(
-            segments: segments,
-            notes: await store.notes(of: id) ?? "",
-            template: await templates.template(for: record),
-            speakerLabels: record.speakerLabels
-        )
         let change: (inout MeetingRecord) -> Void
         let outcome: MeetingOutcome
         var failure: MeetingSummaryFailure?
         var parts: Int?
         var written: String?
         do {
+            let segments = try await store.savedSegments(of: id)
+            let input = MeetingSummaryInput(
+                segments: segments,
+                notes: await store.notes(of: id) ?? "",
+                template: await templates.template(for: record),
+                speakerLabels: record.speakerLabels
+            )
             let previous: String?
             do {
                 previous = try await store.savedSummary(of: id)
@@ -395,9 +395,12 @@ final class MeetingModelWork {
         } catch {
             // Only the kind: app.log goes into diagnostic reports.
             let kind: MeetingSummaryFailure
-            if case let MeetingSummaryError.failed(failed) = error {
+            switch error {
+            case let MeetingSummaryError.failed(failed):
                 kind = failed
-            } else {
+            case MeetingStore.StoreError.unreadableTranscript:
+                kind = .transcriptUnreadable
+            default:
                 kind = .modelError
             }
             AppLogger.shared.log(.error, "meeting summary failed id=\(id.uuidString) engine=\(engine.rawValue) failure=\(kind.rawValue)")

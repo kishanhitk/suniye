@@ -68,7 +68,7 @@ final class CommandLineFlowTests: XCTestCase {
 
         let all = try await runTool(["meetings", "show", String(record.id.uuidString.prefix(8)), "--part", "all", "--no-launch"], socket: socket)
         XCTAssertEqual(all.status, 0, all.errors)
-        let segments = await app.appState.meetings.transcript(of: record.id)
+        let segments = try await app.appState.meetings.transcript(of: record.id)
         let expected = MeetingExport.markdown(
             record: try XCTUnwrap(app.appState.meetings.record(record.id)),
             summary: "## Overview\nThe release moves to Friday.",
@@ -202,6 +202,22 @@ final class CommandLineFlowTests: XCTestCase {
         XCTAssertEqual(error.code, .unreadable)
         _ = chmod(notesFile.path, 0o600)
         XCTAssertEqual(try String(contentsOf: notesFile, encoding: .utf8), "Private")
+    }
+
+    func testAnUnreadableTranscriptIsAnErrorAndNotAnEmptyTranscript() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let record = try await seedMeeting(in: app, title: "Sync", startedAt: wall, lines: [(.you, 1, 3, "We ship on Friday.")])
+        await app.launch()
+        let socket = try serve(app)
+        let file = store(app).folder(for: record.id).appendingPathComponent("segments.jsonl")
+        XCTAssertEqual(chmod(file.path, 0o200), 0)
+        addTeardownBlock { _ = chmod(file.path, 0o600) }
+
+        let transcript = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .transcript), socket)
+        let all = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .all), socket)
+
+        XCTAssertEqual(transcript.code, .unreadable)
+        XCTAssertEqual(all.code, .unreadable)
     }
 
     // MARK: - Prompts and settings

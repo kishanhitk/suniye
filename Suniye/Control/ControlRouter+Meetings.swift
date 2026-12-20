@@ -36,14 +36,14 @@ extension ControlRouter {
             }
             result.notes = notes
         case .transcript:
-            let segments = await meetings.transcript(of: id)
+            let segments = try await transcriptNow(of: id)
             result.lines = Self.lines(of: record, segments: segments, fromMs: params.fromMs, toMs: params.toMs)
         case .all:
             result.markdown = MeetingExport.markdown(
                 record: record,
                 summary: await meetings.summary(of: id),
                 notes: await notesNow(of: id) ?? "",
-                segments: await meetings.transcript(of: id)
+                segments: try await transcriptNow(of: id)
             )
         }
         return result
@@ -130,6 +130,14 @@ extension ControlRouter {
             return draft
         }
         return await meetings.notes(of: id)
+    }
+
+    private func transcriptNow(of id: UUID) async throws -> [MeetingSegment] {
+        do {
+            return try await meetings.transcript(of: id)
+        } catch {
+            throw ControlError(.unreadable, "The transcript of this meeting cannot be read.")
+        }
     }
 
     static func item(_ record: MeetingRecord) -> MeetingItem {
