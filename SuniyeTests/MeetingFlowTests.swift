@@ -1,3 +1,4 @@
+import AVFoundation
 import SuniyeAnalytics
 import XCTest
 @testable import Suniye
@@ -10,6 +11,14 @@ private func tone(_ seconds: Double, level: Float) -> [Float] {
 
 private func silence(_ seconds: Double) -> [Float] {
     Array(repeating: 0, count: Int(seconds * Double(rate)))
+}
+
+private func tone44k(_ seconds: Double, level: Float) -> [Float] {
+    (0 ..< Int(seconds * 44_100)).map { level * Float(sin(2 * Double.pi * 220 * Double($0) / 44_100)) }
+}
+
+private func silence44k(_ seconds: Double) -> [Float] {
+    Array(repeating: 0, count: Int(seconds * 44_100))
 }
 
 private let zoom = MeetingCallApp(name: "Zoom", bundleID: "us.zoom.xos", isBrowser: false)
@@ -2653,6 +2662,98 @@ final class MeetingFlowTests: XCTestCase {
         ], "the lines that share its words, in time order")
     }
 
+    func testOpenQuestionsKeepOnlyItemsThatATranscriptLineAsks() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "Can we get the staging keys before the demo?",
+            0.5: "The weather this week has been kind of strange. Can everyone hear me?",
+            0.6: "We still do not know if the Osaka office needs its own instance.",
+            0.7: "The release notes are ready.",
+            0.8: "Are the release notes ready?",
+        ])
+        await summaryModel.answerItems(
+            part: "Open questions: Can we get the staging keys before the demo?; What is the weather this week like?; Does the Osaka office need its own instance?; We still do not know if the Osaka office needs its own instance; Who books the venue?; Are the release notes ready?",
+            notes: "Open questions: Who signs off on the Tallinn lease?"
+        )
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "Who signs off on the Tallinn lease?", base: "", ended: true)
+        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Open questions
+        - Who signs off on the Tallinn lease?
+        - Can we get the staging keys before the demo?
+        - Are the release notes ready?
+        """, "a typed line stays; another item needs a transcript sentence that asks it, also when a remark has the same words")
+    }
+
+    func testAnOpenQuestionCanGoOnIntoTheNextSegmentOfItsTurn() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "Who will own the production database migration",
+            0.5: "tomorrow?",
+        ])
+        await summaryModel.answerItems(part: "Open questions: Who will own the production database migration tomorrow?", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.5] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Open questions
+        - Who will own the production database migration tomorrow?
+        """, "the question of a turn is one sentence, also over two segments")
+    }
+
+    func testOpenQuestionsOfASummaryFromTheWholeTranscriptNeedATranscriptLineToo() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "Can we get the staging keys before the demo?",
+            0.5: "The weather this week has been kind of strange.",
+        ])
+        await summaryModel.answerItems(part: "Open questions: What is the weather this week like?", notes: "")
+        await summaryModel.answerSummary(with: "Small talk\n## Overview\nThey talked.\n\n## Open questions\n- What is the weather this week like?\n- Can we get the staging keys before the demo?")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.5] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, "## Overview\nThey talked.\n\n## Open questions\n- Can we get the staging keys before the demo?", "with no item from the parts, the model writes the whole summary, and its questions get the same check")
+    }
+
     func testFollowUpEmailOpensAModelDraftForTheAttendees() async throws {
         let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [
             MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
@@ -3020,6 +3121,209 @@ final class MeetingFlowTests: XCTestCase {
         return MeetingFollowUpEmailEditor(meetings: coordinator, record: email.record, summary: email.summary)
     }
 
+    func testAnImportedAudioFileBecomesAMeetingWithATranscriptAndSummary() async throws {
+        let today = try await finishedMeeting(status: .done, endedDaysAgo: 0)
+        let created = clock.addingTimeInterval(-2 * 24 * 60 * 60)
+        // Speech on the left channel only: the mix of both channels has the
+        // level of the one sentence.
+        let file = try audioFile("interview.wav", sampleRate: 44_100, channels: [tone44k(2.5, level: 0.6) + silence44k(0.5), silence44k(3)], created: created)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.audioRetention = .sevenDays }
+        await summaryModel.close()
+        await coordinator.start()
+
+        coordinator.importFile(file)
+        let card = try XCTUnwrap(coordinator.imports.first)
+        let published = await waitUntil { coordinator.record(card.id) != nil }
+        let record = try XCTUnwrap(coordinator.record(card.id))
+        let segments = await store.segments(of: card.id)
+        let samples = try MeetingAudioFileReader.sampleCount(at: store.audioURL(.you, for: card.id))
+        let track = try AVAudioFile(forReading: store.audioURL(.you, for: card.id)).fileFormat
+
+        XCTAssertEqual(card.fileName, "interview.wav")
+        XCTAssertTrue(published)
+        XCTAssertEqual(coordinator.imports, [], "the card goes when the meeting joins the list")
+        XCTAssertEqual(record.title, "interview")
+        XCTAssertEqual(record.titleSource, .placeholder)
+        XCTAssertEqual(record.startedAt.timeIntervalSince1970, created.timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(record.endedAt?.timeIntervalSince(record.startedAt) ?? 0, 3, accuracy: 0.01)
+        XCTAssertEqual(record.tracks, [.you])
+        XCTAssertEqual(record.status, .summarizing)
+        XCTAssertEqual(coordinator.meetings.map(\.id), [today.id, card.id], "the list keeps the order of the start dates")
+        XCTAssertEqual(segments.map(\.text), [longSentence], "the transcript comes from the mix of both channels")
+        XCTAssertEqual(Double(samples), 3 * Double(rate), accuracy: 16)
+        XCTAssertEqual(track.sampleRate, Double(rate))
+        XCTAssertEqual(track.channelCount, 1)
+        XCTAssertTrue(coordinator.audioOnMac.contains(card.id))
+        XCTAssertEqual(stagedImports(), [], "the files moved to the meeting")
+
+        await summaryModel.open()
+        let summarized = await waitUntil { coordinator.record(card.id)?.status == .done }
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(coordinator.record(card.id)?.title, "Release plan", "the summary's title replaces the file name")
+    }
+
+    func testCancelEndsAnImportThatWaitsOrTranscribes() async throws {
+        let first = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 0)
+        let second = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 1)
+        let file = try audioFile("call.wav", sampleRate: 16_000, channels: [tone(2.5, level: 0.3) + silence(0.5)])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe2 }
+        await coordinator.start()
+
+        // Behind another transcript: the card and the files go at once.
+        await transcriptEngine.close()
+        coordinator.finishTranscript(first.id)
+        let firstDecodes = await waitUntil { await self.transcriptEngine.waiting }
+        coordinator.importFile(file)
+        let waiting = try XCTUnwrap(coordinator.imports.first)
+        let waits = await waitUntil { coordinator.imports.first?.step == .waiting }
+        let stagedWhileWaiting = await waitUntil { self.stagedImports() == [waiting.id] }
+        coordinator.cancelImport(waiting.id)
+        let cardGone = coordinator.imports.isEmpty
+        let filesGone = await waitUntil { self.stagedImports().isEmpty }
+        await transcriptEngine.open()
+        let firstDone = await waitUntil { coordinator.transcriptPasses[first.id] == nil }
+
+        XCTAssertTrue(firstDecodes)
+        XCTAssertTrue(waits)
+        XCTAssertTrue(stagedWhileWaiting)
+        XCTAssertTrue(cardGone)
+        XCTAssertTrue(filesGone, "the files of a waiting import go before the transcript ahead of it ends")
+        XCTAssertTrue(firstDone)
+
+        // While its audio decodes: the decode stops, the engine unloads, and
+        // the next transcript runs.
+        await transcriptEngine.close()
+        coordinator.importFile(file)
+        let decoding = try XCTUnwrap(coordinator.imports.first)
+        let blocked = await waitUntil { await self.transcriptEngine.waiting }
+        coordinator.cancelImport(decoding.id)
+        let decodeCanceled = await waitUntil { await self.transcriptEngine.canceled == 1 }
+        let unloaded = await waitUntil { await self.transcriptEngine.unloads == 2 }
+        let cleaned = await waitUntil { self.stagedImports().isEmpty }
+        await transcriptEngine.open()
+        coordinator.finishTranscript(second.id)
+        let secondDone = await waitUntil { coordinator.record(second.id)?.status.hasFinalTranscript == true }
+
+        XCTAssertTrue(blocked)
+        XCTAssertTrue(coordinator.imports.isEmpty)
+        XCTAssertTrue(decodeCanceled)
+        XCTAssertTrue(unloaded)
+        XCTAssertTrue(cleaned)
+        XCTAssertTrue(secondDone, "the transcript after a canceled import runs")
+        let calls = await transcriptEngine.calls
+        let unloads = await transcriptEngine.unloads
+        let sharedCalls = await engine.calls
+        XCTAssertEqual(calls, 3, "one chunk for each of the two meetings and one for the import that decoded; none for the import that waited")
+        XCTAssertEqual(unloads, 3, "the import that waited loaded no engine")
+        XCTAssertEqual(sharedCalls, 0)
+        XCTAssertNil(coordinator.record(waiting.id))
+        XCTAssertNil(coordinator.record(decoding.id))
+    }
+
+    func testAnImportRefusesAFileItCannotUse() async throws {
+        let empty = try audioFile("empty.wav", sampleRate: 16_000, channels: [[]])
+        let text = root.appendingPathComponent("notes.m4a")
+        try Data("Not audio.".utf8).write(to: text)
+        let standup = try audioFile("standup.wav", sampleRate: 16_000, channels: [tone(2.5, level: 0.3) + silence(0.5)])
+        let coordinator = makeCoordinator()
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+
+        coordinator.importFile(text)
+        coordinator.importFile(empty)
+        let refused = await waitUntil { notices.count == 2 }
+        freeBytes = 1_000
+        coordinator.importFile(standup)
+        let refusedForSpace = await waitUntil { notices.count == 3 }
+
+        XCTAssertTrue(refused)
+        XCTAssertTrue(refusedForSpace)
+        let refusals = notices.compactMap { notice -> String? in
+            guard case let .notImported(fileName, reason) = notice else { return nil }
+            return "\(fileName): \(reason)"
+        }
+        XCTAssertEqual(refusals.sorted(), [
+            "empty.wav: The file has no audio.",
+            "notes.m4a: Suniye can’t read audio from this file.",
+            "standup.wav: Your Mac doesn’t have enough free space.",
+        ])
+        XCTAssertTrue(coordinator.imports.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: importsFolder.path), "a refused file writes nothing")
+        XCTAssertEqual(coordinator.meetings, [])
+    }
+
+    func testATranscriptAskedDuringARecordingWaitsForIt() async throws {
+        let earlier = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 1)
+        let file = try audioFile("call.wav", sampleRate: 16_000, channels: [tone(2.5, level: 0.3) + silence(0.5)])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        coordinator.finishTranscript(earlier.id)
+        coordinator.importFile(file)
+        let card = try XCTUnwrap(coordinator.imports.first)
+        let importWaits = await waitUntil { coordinator.imports.first?.step == .waiting }
+        let finishWaits = coordinator.transcriptPasses[earlier.id]?.waiting
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let allDone = await waitUntil {
+            [id, earlier.id, card.id].allSatisfy { coordinator.record($0)?.status.hasFinalTranscript == true }
+        }
+
+        XCTAssertEqual(finishWaits, true, "Finish Transcript waits for the transcript of the recording")
+        XCTAssertTrue(importWaits)
+        XCTAssertTrue(allDone)
+    }
+
+    private var importsFolder: URL {
+        store.rootDirectory.appendingPathComponent(".imports", isDirectory: true)
+    }
+
+    /// The meetings of imports that have files on the disk.
+    private func stagedImports() -> [UUID] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: importsFolder.path)) ?? []).compactMap(UUID.init(uuidString:))
+    }
+
+    /// A 16-bit WAV file with one array of samples per channel.
+    private func audioFile(_ name: String, sampleRate: Double, channels: [[Float]], created: Date? = nil) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let frames = channels[0].count
+        do {
+            let file = try AVAudioFile(
+                forWriting: url,
+                settings: [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVSampleRateKey: sampleRate,
+                    AVNumberOfChannelsKey: channels.count,
+                    AVLinearPCMBitDepthKey: 16,
+                    AVLinearPCMIsFloatKey: false,
+                ],
+                commonFormat: .pcmFormatFloat32,
+                interleaved: false
+            )
+            if frames > 0 {
+                let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(frames)))
+                buffer.frameLength = AVAudioFrameCount(frames)
+                for (index, samples) in channels.enumerated() {
+                    buffer.floatChannelData?[index].update(from: samples, count: frames)
+                }
+                try file.write(from: buffer)
+            }
+        }
+        if let created {
+            try FileManager.default.setAttributes([.creationDate: created, .modificationDate: created], ofItemAtPath: url.path)
+        }
+        return url
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.
@@ -3310,6 +3614,8 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var searchWordsFailure: MeetingSummaryFailure?
     private var summaryAnswer = "Release plan\n## Overview\nShip on Friday."
     private var searchWords = "ship, Android, release, Thursday"
+    private var partItems: String?
+    private var notesItems: String?
     /// One for each answer request, in order.
     private var answers: [String] = []
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
@@ -3324,6 +3630,11 @@ private actor GatedSummaryModel: MeetingSummaryModel {
 
     func answerSummary(with answer: String) {
         summaryAnswer = answer
+    }
+
+    func answerItems(part: String, notes: String) {
+        partItems = part
+        notesItems = notes
     }
 
     func answerQuestions(with answers: [String]) {
@@ -3385,9 +3696,15 @@ private actor GatedSummaryModel: MeetingSummaryModel {
         }
         switch request.kind {
         case .userNotes:
+            if let notesItems {
+                return notesItems
+            }
             // The line about shipping is a decision.
             return request.input.contains("\nDone:") ? "Done: - we ship on friday; if QA passes" : "Decisions: - we ship on friday; if QA passes"
         case .part:
+            if let partItems {
+                return partItems
+            }
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
             return "Title: Release plan\nThe team agreed to ship on Friday."

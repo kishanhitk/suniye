@@ -35,10 +35,23 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 
 - Menu bar: **Record Meeting**.
 - Meetings page: **Record Meeting**.
+- Meetings page: **Import…** or a dropped audio file (see [Import](#import)).
 - A call (see [Calls](#calls)).
 - An event of the calendar: **Join and Record** or **Record** (see [Calendar](#calendar)).
 
 Suniye does not tell the other people in a call that you record it. Some places need the consent of every person in a call: you are responsible for telling them.
+
+## Import
+
+- Meetings page: **Import…** opens a panel for one audio file. A file dropped on the Meetings page does the same; of a drop of several files, Suniye imports the first one.
+- Any format that macOS reads: MP3, M4A, WAV, AIFF and others. The file must have at least 8 kHz audio and be 4 hours or shorter.
+- Suniye mixes all channels of the file into one "You" track at 16 kHz, then writes the transcript on the Mac with the transcript model, as after a recording. The file stays as it is; Suniye keeps no copy of it.
+- A card for each import shows "Preparing interview.m4a…", then "interview.m4a: waiting for another transcript…" while another transcript is written or a meeting records, then "Transcribing interview.m4a…" with the minutes done.
+- **Cancel** on the card ends the import, at each step. The meeting joins the list only when its transcript is done, so a Cancel or a failure removes nothing from your meetings.
+- When the transcript is done, the meeting is on the list with the file name as its title until the summary gives one. Its date is the file's creation date, else its modification date. It has one track, so its transcript has no speaker names.
+- **Keep meeting audio** applies to the converted track from the meeting's date: with **7 Days**, a file from last month keeps no audio.
+- A file that cannot be imported shows a toast "Couldn’t import “interview.m4a”" with the cause: "Suniye can’t read audio from this file.", "The file has no audio.", "The file is longer than 4 hours.", "Your Mac doesn’t have enough free space." (Suniye needs twice the size of the 16 kHz track), or the error of the transcript model.
+- An import that a quit stopped is gone at the next launch.
 
 ## Calls
 
@@ -326,6 +339,9 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - A template's "## " headings are the sections of the summary. A section named Overview or Summary is a short paragraph; every other section is a list.
 - On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the overview. No last step can drop an item.
 - The built-in sections (Decisions, Action items, Dates and numbers, Open questions) have fixed rules for what goes in them. A template that you wrote or edited goes to each part as a guide to its sections.
+- On the Mac, an item under **Open questions** stays only when the transcript sentence with its words holds a "?". The lines of your notes stay. A hosted model's open questions are not checked.
+  - A question that speech to text writes without "?" does not show under Open questions.
+  - A line such as "We still do not know if the Osaka office needs its own instance." does not show there either.
 - The built-in templates have a **Dates and numbers** section for the dates and numbers that fit no other section.
 - A template with no list section is summarized by the model in one step, or from notes on the parts when the transcript is long. So is a template so long that a part would hold less than 1,000 tokens of transcript.
 - **Regenerate** (the arrow at the right of the tabs, on the Summary tab) opens the templates; the current one has a checkmark. The menu lists **Automatic** first. The template that you pick writes the summary again, with the model of **Summary model**. Another template also becomes the **Default template**, unless the default is Automatic. A summary that you edited is replaced only after you answer "Replace your edited summary?".
@@ -553,6 +569,8 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 | `reminders.json` | The action items that have a reminder: the item, the reminder's IDs, and the state at the last sync |
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
+
+An import works in `meetings/.imports/<meeting id>/` until its transcript is done, then Suniye moves the folder next to the other meetings. Suniye deletes `.imports` at each launch.
 
 `meetings-index.sqlite` in `~/Library/Application Support/Suniye/meetings/` (`meetings-preview` for Suniye Preview), next to the meeting folders, holds the transcript lines of the finished meetings, and their words, for **Ask your meetings**. Suniye checks it against the meetings at each launch.
 

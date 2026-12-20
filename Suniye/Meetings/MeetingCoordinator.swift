@@ -152,6 +152,7 @@ enum MeetingNotice: Equatable {
     case notTranscribedAgain(UUID)
     case addedToReminders
     case movedToTrash(UUID)
+    case notImported(fileName: String, reason: String)
 }
 
 /// Why Move to Trash left the meeting where it was.
@@ -372,6 +373,8 @@ final class MeetingCoordinator {
     /// The transcript passes that wait or run, by meeting. One runs at a
     /// time, in the order they were asked for.
     private(set) var transcriptPasses: [UUID: MeetingTranscriptPass] = [:]
+    /// In the order they were asked for.
+    private(set) var imports: [MeetingImport] = []
     /// The meetings whose audio is on the Mac.
     private(set) var audioOnMac: Set<UUID> = []
     /// Goes up each time a meeting, its notes or its transcript change, so a
@@ -415,6 +418,9 @@ final class MeetingCoordinator {
     @ObservationIgnored private var indexWrites: Task<Void, Never>?
     @ObservationIgnored private var indexWrite = 0
     @ObservationIgnored let store: MeetingStore
+    /// The meetings of imports, until their transcript is done. Hidden, so
+    /// `store` never lists them.
+    @ObservationIgnored private let importStore: MeetingStore
     /// The text that the meeting page saves; a quit waits for it.
     @ObservationIgnored let textSaves = MeetingTextSaves()
     /// The notes that a page edits or the command line adds to.
@@ -450,6 +456,10 @@ final class MeetingCoordinator {
     @ObservationIgnored private var remindedEvents: Set<MeetingEventID> = []
     /// The pass asked for last: each pass starts when the one before it ends.
     @ObservationIgnored private var lastPass: Task<Void, Never>?
+    /// The passes that wait or run, a recording's from its start.
+    @ObservationIgnored private var passesInChain = 0
+    /// The task that does the step of each import now.
+    @ObservationIgnored private var importTasks: [UUID: Task<Void, Never>] = [:]
     /// The passes that decode now. Each one waits while a dictation runs.
     @ObservationIgnored private var transcribers: [UUID: MeetingTranscriber] = [:]
     /// Engines of chosen transcript models that are loaded now.
@@ -485,6 +495,7 @@ final class MeetingCoordinator {
         analytics: Analytics
     ) {
         self.store = store
+        importStore = MeetingStore(rootDirectory: store.rootDirectory.appendingPathComponent(".imports", isDirectory: true))
         self.templates = templates
         self.settingsStore = settingsStore
         self.engine = engine
@@ -586,6 +597,7 @@ final class MeetingCoordinator {
     /// that are not written yet, and delete the audio whose time is over. A
     /// transcript that a quit or a crash left waits for Finish Transcript.
     func start() async {
+        await deleteImportsOfLastLaunch()
         _ = await store.recoverInterruptedMeetings()
         records = await store.loadAll()
         if settings.markdownCopy, let folder = settings.markdownCopyFolder {
@@ -1432,7 +1444,7 @@ final class MeetingCoordinator {
         }
         try await store.create(record)
         let speech = MeetingSpeechWatch(makeDetector: environment.makeSpeechDetector)
-        let transcriber = makeTranscriber(for: id, tracks: recorder.tracks, file: .transcript)
+        let transcriber = makeTranscriber(for: id, tracks: recorder.tracks, file: .transcript, in: store)
         let session = MeetingSession(record: record, plan: plan, source: source, recorder: recorder, speech: speech, transcriber: transcriber)
         // The recorder's queue keeps its output and events in order, and so
         // do the streams of the speech watch and the transcriber, and the
@@ -2397,6 +2409,132 @@ final class MeetingCoordinator {
         ))
     }
 
+    // MARK: - Import
+
+    /// Makes a meeting from an audio file. It joins the list only when its
+    /// transcript is done, so a Cancel or a failure removes nothing of the
+    /// user's.
+    func importFile(_ url: URL) {
+        guard launched else { return }
+        let id = UUID()
+        imports.append(MeetingImport(id: id, fileName: url.lastPathComponent, step: .preparing))
+        importTasks[id] = Task { [weak self] in
+            await self?.prepareImport(id, from: url)
+        }
+    }
+
+    /// Ends the import at once. One that waits for another transcript loses
+    /// its files now; one that converts or transcribes, when its step stops.
+    func cancelImport(_ id: UUID) {
+        guard let index = imports.firstIndex(where: { $0.id == id }) else { return }
+        let step = imports.remove(at: index).step
+        importTasks[id]?.cancel()
+        if let transcriber = transcribers[id] {
+            Task { await transcriber.cancel() }
+        }
+        if step == .waiting {
+            Task { await deleteImportFiles(id) }
+        }
+    }
+
+    private func deleteImportsOfLastLaunch() async {
+        do {
+            try await MeetingAudioImport.deleteStaging(at: importStore.rootDirectory)
+        } catch {
+            AppLogger.shared.log(.error, "meeting imports of the last launch not deleted error=\(error.localizedDescription)")
+        }
+    }
+
+    /// Checks and converts the file, then queues its transcript.
+    private func prepareImport(_ id: UUID, from url: URL) async {
+        do {
+            let source = try await MeetingAudioImport.check(url, limit: Self.recordingLimit, freeBytes: environment.freeDiskBytes())
+            try Task.checkCancellation()
+            try await importStore.create(MeetingRecord(
+                id: id,
+                title: source.title,
+                startedAt: source.startedAt ?? environment.now(),
+                tracks: [.you],
+                status: .finishing,
+                templateID: settings.templateID
+            ))
+            let seconds = try await MeetingAudioImport.convert(source, limit: Self.recordingLimit, to: importStore.audioURL(.you, for: id))
+            try Task.checkCancellation()
+            queueImportPass(id, seconds: seconds)
+        } catch {
+            await endImport(id, failure: error)
+        }
+    }
+
+    private func queueImportPass(_ id: UUID, seconds: TimeInterval) {
+        if let index = imports.firstIndex(where: { $0.id == id }) {
+            imports[index].step = passesInChain > 0 ? .waiting : .transcribing(nil)
+        }
+        let model = settings.transcriptModel
+        importTasks[id] = chainPass { [weak self] previous in
+            await previous?.value
+            await self?.transcribeImport(id, model: model, seconds: seconds)
+        }
+    }
+
+    private func transcribeImport(_ id: UUID, model: ASRModelID?, seconds: TimeInterval) async {
+        do {
+            try Task.checkCancellation()
+            if let index = imports.firstIndex(where: { $0.id == id }) {
+                imports[index].step = .transcribing(nil)
+            }
+            let transcript = try await runPass(id, model: model, file: .transcript, in: importStore)
+            try await publishImport(id, transcript: transcript, seconds: seconds)
+        } catch {
+            await endImport(id, failure: error)
+        }
+    }
+
+    /// The staging record is done while a Cancel can still come; the move
+    /// and the list entry are one step, with no await in between.
+    private func publishImport(_ id: UUID, transcript: [MeetingSegment], seconds: TimeInterval) async throws {
+        let enough = MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: "")
+        let templateID = settings.templateID
+        let record = try await importStore.update(id) {
+            $0.status = enough ? .summarizing : .noSpeech
+            $0.endedAt = $0.startedAt.addingTimeInterval(seconds)
+            $0.templateID = templateID
+        }
+        try Task.checkCancellation()
+        try FileManager.default.moveItem(at: importStore.folder(for: id), to: store.folder(for: id))
+        imports.removeAll { $0.id == id }
+        importTasks[id] = nil
+        insertInOrder(record)
+        audioOnMac.insert(id)
+        markdownCopies.changed(id)
+        AppLogger.shared.log(.info, "meeting imported id=\(id.uuidString) seconds=\(Int(seconds)) lines=\(transcript.count)")
+        indexTranscript(of: id)
+        if enough {
+            modelWork.enqueue(id)
+        }
+        await deleteExpiredAudio()
+    }
+
+    /// An import that does not join the list: its files go, and the failure
+    /// shows unless the user canceled it.
+    private func endImport(_ id: UUID, failure: Error) async {
+        importTasks[id] = nil
+        let shown = imports.first { $0.id == id }
+        imports.removeAll { $0.id == id }
+        await deleteImportFiles(id)
+        guard let shown else { return }
+        AppLogger.shared.log(.error, "meeting import failed id=\(id.uuidString) error=\(failure.localizedDescription)")
+        onNotice?(.notImported(fileName: shown.fileName, reason: failure.localizedDescription))
+    }
+
+    private func deleteImportFiles(_ id: UUID) async {
+        do {
+            try await importStore.delete(id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting import files not deleted id=\(id.uuidString) error=\(error.localizedDescription)")
+        }
+    }
+
     /// Queues the transcript pass of `id` behind the passes asked before it,
     /// with the transcript model set now, and returns it; nil when a pass of
     /// `id` already waits or runs. One pass at a time: two passes with a
@@ -2405,10 +2543,9 @@ final class MeetingCoordinator {
     @discardableResult
     private func queuePass(_ id: UUID, kind: MeetingTranscriptPass.Kind) -> Task<Void, Never>? {
         guard transcriptPasses[id] == nil else { return nil }
-        transcriptPasses[id] = MeetingTranscriptPass(kind: kind, waiting: !transcriptPasses.isEmpty)
+        transcriptPasses[id] = MeetingTranscriptPass(kind: kind, waiting: passesInChain > 0)
         let model = settings.transcriptModel
-        let previous = lastPass
-        let pass = Task { [weak self] in
+        return chainPass { [weak self] previous in
             if kind == .first {
                 await self?.update(id) { $0.status = .finishing }
             }
@@ -2418,12 +2555,24 @@ final class MeetingCoordinator {
             case .first:
                 await self?.transcribe(id, model: model) { [weak self] in
                     guard let self else { throw CancellationError() }
-                    return try await self.runPass(id, model: model, file: .transcript)
+                    return try await self.runPass(id, model: model, file: .transcript, in: self.store)
                 }
             case .again:
                 await self?.writeTranscriptAgain(id, model: model)
             }
             await self?.endPass(id)
+        }
+    }
+
+    /// Puts a pass at the end of the chain: `body` gets the pass before it to
+    /// wait for, and the pass counts in `passesInChain` until `body` returns.
+    @discardableResult
+    private func chainPass(_ body: @escaping @MainActor (_ previous: Task<Void, Never>?) async -> Void) -> Task<Void, Never> {
+        let previous = lastPass
+        passesInChain += 1
+        let pass = Task { [weak self] in
+            await body(previous)
+            self?.passesInChain -= 1
         }
         lastPass = pass
         return pass
@@ -2443,10 +2592,9 @@ final class MeetingCoordinator {
         let id = session.id
         let model = settings.transcriptModel
         session.transcriptModel = model
-        let previous = lastPass
         let transcriber = session.transcriber
         transcribers[id] = transcriber
-        let pass = Task { [weak self] in
+        session.pass = chainPass { [weak self] previous in
             await previous?.value
             guard let self else { return }
             session.passStarted = true
@@ -2489,8 +2637,6 @@ final class MeetingCoordinator {
                 self.askAboutFewWords(id)
             }
         }
-        session.pass = pass
-        lastPass = pass
     }
 
     /// Writes the transcript, then queues the summary.
@@ -2550,7 +2696,7 @@ final class MeetingCoordinator {
         }
         await store.deleteDraft(of: id)
         do {
-            let transcript = try await runPass(id, model: chosenModel, file: .draft)
+            let transcript = try await runPass(id, model: chosenModel, file: .draft, in: store)
             guard !transcript.isEmpty else { throw TranscribeAgainError.noLines }
             try await store.keepDraft(of: id)
             transcriptChanged(id, segments: transcript)
@@ -2592,15 +2738,18 @@ final class MeetingCoordinator {
         }
     }
 
-    /// A pass from the audio files, on the engine of `model`.
-    private func runPass(_ id: UUID, model: ASRModelID?, file: MeetingStore.SegmentFile) async throws -> [MeetingSegment] {
-        let transcriber = makeTranscriber(for: id, tracks: store.audioTracks(of: id), file: file)
+    /// A pass from the audio files in `store`, on the engine of `model`. A
+    /// cancel of the task while the engine loads ends it before it decodes.
+    private func runPass(_ id: UUID, model: ASRModelID?, file: MeetingStore.SegmentFile, in store: MeetingStore) async throws -> [MeetingSegment] {
+        let transcriber = makeTranscriber(for: id, tracks: store.audioTracks(of: id), file: file, in: store)
         let ownEngine = try await connect(transcriber, to: model)
         do {
+            try Task.checkCancellation()
             let transcript = try await run(transcriber, for: id)
             await unload(ownEngine)
             return transcript
         } catch {
+            await transcriber.idle()
             await unload(ownEngine)
             throw error
         }
@@ -2635,7 +2784,7 @@ final class MeetingCoordinator {
         return try await transcriber.transcribe()
     }
 
-    private func makeTranscriber(for id: UUID, tracks: [MeetingTrack], file: MeetingStore.SegmentFile) -> MeetingTranscriber {
+    private func makeTranscriber(for id: UUID, tracks: [MeetingTrack], file: MeetingStore.SegmentFile, in store: MeetingStore) -> MeetingTranscriber {
         MeetingTranscriber(
             meetingID: id,
             tracks: tracks,
@@ -2648,7 +2797,11 @@ final class MeetingCoordinator {
     }
 
     private func show(_ progress: MeetingTranscriptProgress, of id: UUID) {
-        transcriptPasses[id]?.progress = progress
+        if let index = imports.firstIndex(where: { $0.id == id }) {
+            imports[index].step = .transcribing(progress)
+        } else {
+            transcriptPasses[id]?.progress = progress
+        }
     }
 
     private func handle(_ event: MeetingRecorderEvent, from session: MeetingSession) {
