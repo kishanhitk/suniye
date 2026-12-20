@@ -341,8 +341,7 @@ struct MeetingMenuItems: View {
 
 /// "Tue, 17 Nov · 41 min"
 private func seriesItemTitle(_ record: MeetingRecord) -> String {
-    let day = record.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-    return [day, record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
+    return [MeetingDayText.withWeekday(record.startedAt), record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
 }
 
 /// The words of Mute Microphone, on the pill and the meeting page.

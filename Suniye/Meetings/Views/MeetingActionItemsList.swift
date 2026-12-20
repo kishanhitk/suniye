@@ -1,15 +1,5 @@
 import SwiftUI
 
-/// One row of Open action items: one item of one meeting.
-struct MeetingActionItemRow: Identifiable, Equatable {
-    let meetingID: UUID
-    let item: MeetingActionItem
-
-    var id: String {
-        "\(meetingID.uuidString)/\(item.key)"
-    }
-}
-
 /// Open action items: the open items of every finished meeting, by
 /// meeting, newest first. A row that the user checks here stays, struck
 /// through, until the page goes or shows all meetings.
@@ -17,15 +7,11 @@ struct MeetingActionItemsList: View {
     let meetings: MeetingCoordinator
     let groups: [MeetingActionItemGroup]
     let query: String
-    /// The rows that the user checked in this visit of the list.
-    let checkedHere: Set<String>
-    /// The state that a row shows while its check saves.
-    let saving: [String: Bool]
-    let toggle: (MeetingActionItemRow, Bool) -> Void
+    let checks: MeetingItemChecks
     let addToReminders: (MeetingActionItemRow) -> Void
 
     var body: some View {
-        let shown = Self.shown(groups, query: query, checkedHere: checkedHere)
+        let shown = Self.shown(groups, query: query, checkedHere: checks.checkedHere)
         if shown.isEmpty {
             if query.isEmpty {
                 EmptyStateCard(icon: "checklist", title: "No Open Action Items", detail: "Action items from your summaries show here.")
@@ -41,10 +27,10 @@ struct MeetingActionItemsList: View {
                         ForEach(entry.rows) { row in
                             MeetingActionItemRowView(
                                 row: row,
-                                done: saving[row.id] ?? row.item.isDone,
+                                done: checks.isDone(row),
                                 canCheck: canCheck,
                                 reminders: meetings.reminderSync,
-                                toggle: { toggle(row, $0) },
+                                toggle: { checks.toggle(row, done: $0, from: .list, meetings: meetings) },
                                 open: { open(row.meetingID) },
                                 addToReminders: { addToReminders(row) }
                             )
@@ -59,7 +45,7 @@ struct MeetingActionItemsList: View {
     /// this visit.
     static func shown(_ groups: [MeetingActionItemGroup], query: String, checkedHere: Set<String>) -> [(meetingID: UUID, rows: [MeetingActionItemRow])] {
         groups.compactMap { group in
-            let rows = group.items.map { MeetingActionItemRow(meetingID: group.meetingID, item: $0) }.filter { row in
+            let rows = group.rows.filter { row in
                 (!row.item.isDone || checkedHere.contains(row.id))
                     && (query.isEmpty || row.item.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
             }

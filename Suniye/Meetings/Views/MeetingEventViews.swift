@@ -176,3 +176,110 @@ struct MeetingLinkSheet: View {
         .accessibilityAddTraits(chosen == event.id ? .isSelected : [])
     }
 }
+
+/// Link as Follow-up: the recorded meetings that started before the event,
+/// newest first.
+struct MeetingFollowUpSheet: View {
+    let meetings: MeetingCoordinator
+    let planID: UUID
+    let event: MeetingEvent
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
+    @State private var chosen: UUID?
+    @State private var isSaving = false
+    @State private var failure: MeetingActionFailure?
+
+    var body: some View {
+        let earlier = meetings.recordedMeetings
+            .filter { $0.startedAt < event.start }
+            .sorted { $0.startedAt > $1.startedAt }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shown = query.isEmpty ? earlier : earlier.filter { $0.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        let linked = meetings.record(planID)?.followUpOf
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Link as follow-up")
+                .font(AppTypography.cardTitle)
+            TextField("Search meetings", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+            if shown.isEmpty {
+                Text(earlier.isEmpty ? "No earlier meetings." : "No meetings match.")
+                    .foregroundStyle(MainWindowPalette.secondaryText)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(shown) { record in
+                            row(record)
+                        }
+                    }
+                }
+                .frame(maxHeight: 360)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(isSaving)
+                Button("Link") {
+                    guard let chosen else { return }
+                    isSaving = true
+                    Task {
+                        do {
+                            try await meetings.linkFollowUp(planID, to: chosen)
+                            dismiss()
+                        } catch {
+                            failure = MeetingActionFailure(title: "Couldn’t link the meeting", message: error.localizedDescription)
+                        }
+                        isSaving = false
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isSaving || chosen == nil || chosen == linked || !shown.contains { $0.id == chosen })
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+        .interactiveDismissDisabled(isSaving)
+        .onAppear {
+            chosen = earlier.first { $0.id == linked }?.id ?? earlier.first?.id
+        }
+        .alert(
+            failure?.title ?? "",
+            isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
+            presenting: failure
+        ) { _ in
+            Button("OK") {}
+        } message: { failure in
+            Text(failure.message)
+        }
+    }
+
+    private func row(_ record: MeetingRecord) -> some View {
+        Button {
+            chosen = record.id
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: chosen == record.id ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(chosen == record.id ? Color.accentColor : MainWindowPalette.secondaryText)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(record.title)
+                        .font(AppTypography.bodyMedium)
+                        .lineLimit(1)
+                    Text(numbers: MeetingDayText.withWeekday(record.startedAt))
+                        .font(AppTypography.body)
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(chosen == record.id ? Color.accentColor.opacity(0.1) : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen == record.id ? .isSelected : [])
+    }
+}
