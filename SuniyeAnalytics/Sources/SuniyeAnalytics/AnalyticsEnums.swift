@@ -359,6 +359,10 @@ public enum MeetingAskKind: String, Sendable, CaseIterable {
 public enum MeetingAskScope: String, Sendable, CaseIterable {
     case meeting
     case allMeetings = "all_meetings"
+    /// The meetings with one person.
+    case person
+    /// The meetings with the people of one company.
+    case company
 }
 
 /// How an Ask ended.
@@ -384,6 +388,8 @@ public enum MeetingActionItemPlace: String, Sendable, CaseIterable {
     case list
     /// The Last time card of an event page.
     case lastTime = "last_time"
+    /// The page of a person or a company.
+    case personPage = "person_page"
 }
 
 /// The card about a call or a recording at the top right of the screen.

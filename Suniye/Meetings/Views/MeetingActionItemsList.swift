@@ -81,8 +81,10 @@ struct MeetingActionItemsList: View {
 /// One item: its check, its text, which opens its meeting, and its place
 /// in Reminders. "Add to Reminders" shows while the pointer is on an open
 /// item that has no reminder.
-private struct MeetingActionItemRowView: View {
+struct MeetingActionItemRowView: View {
     let row: MeetingActionItemRow
+    /// The meeting of the item, under its text, where no header names it.
+    var detail: String?
     let done: Bool
     let canCheck: Bool
     let reminders: MeetingReminderSync
@@ -103,12 +105,19 @@ private struct MeetingActionItemRowView: View {
                 .accessibilityLabel(row.item.text)
             }
             Button(action: open) {
-                Text(row.item.text)
-                    .font(AppTypography.body)
-                    .strikethrough(done)
-                    .foregroundStyle(done || !canCheck ? MainWindowPalette.secondaryText : Color.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.item.text)
+                        .font(AppTypography.body)
+                        .strikethrough(done)
+                        .foregroundStyle(done || !canCheck ? MainWindowPalette.secondaryText : Color.primary)
+                    if let detail {
+                        Text(numbers: detail)
+                            .font(AppTypography.body)
+                            .foregroundStyle(MainWindowPalette.secondaryText)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if isLinked {

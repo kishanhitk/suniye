@@ -74,7 +74,7 @@ struct MeetingPage: View {
                         .foregroundStyle(MainWindowPalette.secondaryText)
                 }
                 if let event = record.event {
-                    MeetingAttendeesLine(event: event)
+                    MeetingAttendeesLine(event: event, meetings: meetings)
                 }
                 if let live {
                     MeetingLiveBanner(session: live, meetings: meetings)
@@ -208,23 +208,11 @@ struct MeetingPage: View {
 
     // MARK: - Header
 
-    /// "‹ Meetings" above the title, back to the list.
+    /// "‹ Meetings" above the title, back to the list or page it opened from.
     private var backLink: some View {
-        Button {
+        MeetingBackLink(title: meetings.listTitle) {
             meetings.openMeetingID = nil
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "chevron.backward")
-                    .font(.system(size: 10, weight: .semibold))
-                Text("Meetings")
-            }
-            .font(AppTypography.body)
-            .foregroundStyle(Color.accentColor)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .keyboardShortcut("[", modifiers: .command)
-        .accessibilityLabel("Back to Meetings")
     }
 
     private func header(_ record: MeetingRecord) -> some View {
@@ -436,7 +424,7 @@ struct MeetingPage: View {
                 askAgain: { request in ask(request, about: record) },
                 addedToNotes: { tab = .notes },
                 askAllMeetings: meetings.asks.canAskLibrary ? { question in
-                    if meetings.askLibrary(.question(question)) {
+                    if meetings.askAllMeetings(.question(question)) {
                         meetings.openMeetingID = nil
                     }
                 } : nil

@@ -18,11 +18,11 @@ enum MeetingFollowUpEmail {
         "Notes from \(title)"
     }
 
-    /// The people of the event with an email address, without the user, each
-    /// address once.
-    static func recipients(of event: MeetingEvent?) -> [MeetingMailRecipient] {
+    /// The people of the event with an email address, without the user,
+    /// each address once.
+    static func recipients(of event: MeetingEvent?, people: MeetingPeople) -> [MeetingMailRecipient] {
         var seen: Set<String> = []
-        return (event?.others ?? []).compactMap { attendee in
+        return (event.map(people.others(in:)) ?? []).compactMap { attendee in
             guard let address = attendee.email, seen.insert(address.lowercased()).inserted else { return nil }
             return MeetingMailRecipient(name: attendee.name == address ? "" : attendee.name, address: address)
         }
@@ -107,7 +107,7 @@ final class MeetingFollowUpEmailEditor {
     init(meetings: MeetingCoordinator, record: MeetingRecord, summary: String) {
         self.meetings = meetings
         id = record.id
-        recipients = MeetingFollowUpEmail.recipients(of: record.event)
+        recipients = MeetingFollowUpEmail.recipients(of: record.event, people: meetings.people)
         subject = MeetingFollowUpEmail.subject(title: record.title)
         text = MeetingFollowUpEmail.sectionsDraft(summary: summary)
     }

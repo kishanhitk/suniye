@@ -65,6 +65,9 @@ struct MeetingSettings: Codable, Equatable, Sendable {
     var calendarCardAnswered = false
     /// Events that get no reminder.
     var unremindedEventIDs: [MeetingEventID] = []
+    /// The user's email addresses, lowercased: each address that a calendar
+    /// event marked as the user. None is ever removed.
+    var selfAddresses: [String] = []
     /// After each summary, a Markdown file of the meeting goes to
     /// `markdownCopyFolder`.
     var markdownCopy = false
@@ -98,6 +101,7 @@ struct MeetingSettings: Codable, Equatable, Sendable {
         showNextMeetingInMenuBar = try container.decodeIfPresent(Bool.self, forKey: .showNextMeetingInMenuBar) ?? showNextMeetingInMenuBar
         calendarCardAnswered = try container.decodeIfPresent(Bool.self, forKey: .calendarCardAnswered) ?? calendarCardAnswered
         unremindedEventIDs = try container.decodeIfPresent([MeetingEventID].self, forKey: .unremindedEventIDs) ?? unremindedEventIDs
+        selfAddresses = try container.decodeIfPresent([String].self, forKey: .selfAddresses) ?? selfAddresses
         markdownCopy = try container.decodeIfPresent(Bool.self, forKey: .markdownCopy) ?? markdownCopy
         markdownCopyFolder = try container.decodeIfPresent(String.self, forKey: .markdownCopyFolder)
         markdownCopyDeletes = try container.decodeIfPresent([MeetingCopyDelete].self, forKey: .markdownCopyDeletes) ?? markdownCopyDeletes

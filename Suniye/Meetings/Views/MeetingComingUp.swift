@@ -21,6 +21,7 @@ struct MeetingComingUp: View {
                     }
                     MeetingComingUpRow(
                         event: event,
+                        detail: detail(of: event),
                         now: meetings.agenda.now,
                         canRecord: meetings.live == nil,
                         open: { actions.open(event, meetings: meetings) },
@@ -44,6 +45,17 @@ struct MeetingComingUp: View {
             .padding(.bottom, 4)
     }
 
+    /// "in 4 min · Zoom · Priya Shah, Arjun Rao, Meera Iyer +2"
+    private func detail(of event: MeetingEvent) -> String? {
+        let now = meetings.agenda.now
+        let parts = [
+            event.isNear(now) ? MeetingEventText.countdown(to: event, at: now) : nil,
+            event.callLink?.service.name ?? event.location,
+            MeetingEventText.names(meetings.people.others(in: event), limit: MeetingAttendeesLine.shownNames),
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// The first event of tomorrow gets the "Tomorrow" header.
     private func startsTomorrow(_ event: MeetingEvent, after previous: MeetingEvent?) -> Bool {
         let calendar = Calendar.autoupdatingCurrent
@@ -53,9 +65,10 @@ struct MeetingComingUp: View {
 }
 
 /// One event. The event that runs, or starts in 5 minutes or less, has a
-/// highlight, its countdown and the button that records it.
-private struct MeetingComingUpRow: View {
+/// highlight and the button that records it.
+struct MeetingComingUpRow: View {
     let event: MeetingEvent
+    let detail: String?
     let now: Date
     let canRecord: Bool
     let open: () -> Void
@@ -74,7 +87,7 @@ private struct MeetingComingUpRow: View {
                         Text(event.title)
                             .font(AppTypography.bodyMedium)
                             .lineLimit(1)
-                        if let detail = detail(isNear: isNear) {
+                        if let detail {
                             Text(numbers: detail)
                                 .font(AppTypography.body)
                                 .foregroundStyle(MainWindowPalette.secondaryText)
@@ -101,15 +114,5 @@ private struct MeetingComingUpRow: View {
                 .fill(isNear ? Color.accentColor.opacity(0.08) : .clear)
         )
         .padding(.horizontal, -12)
-    }
-
-    /// "in 4 min · Zoom · Priya Shah, Arjun Rao, Meera Iyer +2"
-    private func detail(isNear: Bool) -> String? {
-        let parts = [
-            isNear ? MeetingEventText.countdown(to: event, at: now) : nil,
-            event.callLink?.service.name ?? event.location,
-            MeetingEventText.names(event, limit: MeetingAttendeesLine.shownNames),
-        ].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
