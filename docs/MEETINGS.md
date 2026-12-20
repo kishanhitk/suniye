@@ -11,7 +11,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
 - The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
-- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
+- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, whether a model or the summary's sections wrote a follow-up email that you opened in the email app, and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
 
 ## Tracks
 
@@ -428,6 +428,31 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 
 - "What did I miss?" while recording (KIS-412). In the evaluation, Apple added small talk as open questions in each run. The local model did not find the planted fact in any run.
 - Recipes and "Shorter summary" (KIS-413). With the transcript read in parts, three recipes (action items, decisions, their questions) found 11 of 16 planted facts on Apple and 7 of 16 on the local model. They also gave 86 (Apple) and 55 (local) items that are not planted facts. Apple put 28 typed note tasks in the wrong recipe.
+
+## Follow-up email
+
+- **Follow-up Email…** in the ··· menu of a finished meeting with a summary, also in the meetings list, opens an email to copy or to open in the email app. Suniye sends nothing.
+- **To** has the people of the linked event that have an email address, not you, each address once. Type more addresses in the field: Return or a comma makes each one a chip. Text that is not an address stays in the field in red, and **Open in Mail** waits until you fix or remove it.
+- **Subject** is "Notes from" and the meeting title.
+- The body comes from the summary that the page shows, with edits that are not saved yet. From the meetings list, it comes from the saved summary.
+- The local model writes the body when it is the summary model of the meeting. "Writing the email…" shows until it ends. It waits for an Ask, and while you dictate.
+- Any other summary model, a model failure, a reply cut at 600 tokens, or a summary that does not fit the model gives the body from the summary's sections at once: "Decisions", then the open items of "Action items", "Next steps" or "Next". A hosted model never gets the summary for an email.
+- **Copy** copies "Subject:", the subject, a blank line and the body. **Open in Mail** opens a new email in the default email app. When no app opens it, the sheet says "Couldn’t open an email app. Copy the email and paste it into a new message."
+- A body longer than 5 000 characters (`MeetingMail.bodyLimit`) does not go in the `mailto:` link. The sheet says "This email is long. Open in Mail copies the text for you to paste into the message." **Open in Mail** copies the body and opens the email with no body.
+- The sheet keeps no draft. Each **Follow-up Email…** writes a new one.
+- The sheet closes, and its draft stops, when its meeting goes to the Trash.
+
+### Measured emails
+
+20 Dec 2026, with `evals/meeting-summary`, on the summaries of A-45, A-120, B-45 and B-120 ([Measured limits](#measured-limits)). Facts: the action and decision facts that the summary has. Read by hand for lines that add a name, a date, a number or an owner.
+
+| Model | Facts in the email | Lines with a fact that the summary does not have | Emails that copy the request |
+|---|---|---|---|
+| The local model | 6 of 6 | 0 | 0 of 4 |
+| Apple Intelligence | 10 of 10 | 2 | 0 of 4 |
+
+- Apple changed an owner in 2 emails: "Ask Priya for the hiring plan draft" became "Priya will provide the hiring plan draft". So Apple gets the body from the sections.
+- Hosted models are not measured, so they get the body from the sections.
 
 ## Edit
 
