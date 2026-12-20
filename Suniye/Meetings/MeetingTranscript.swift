@@ -50,24 +50,30 @@ enum MeetingTranscript {
         timeline: MeetingTimeline?,
         speakerLabels: MeetingSpeakerLabels?
     ) -> [String] {
-        var turns: [(track: MeetingTrack, start: Int, text: String)] = []
-        for segment in ordered(segments) {
-            if let last = turns.last, last.track == segment.track {
-                turns[turns.count - 1].text += " " + segment.text
-            } else {
-                turns.append((segment.track, segment.audioStart, segment.text))
-            }
-        }
-        return turns.map { turn in
+        runs(segments).map { turn in
             var line = ""
             if let timeline {
-                line += "[\(clock(timeline.wallSeconds(forSample: turn.start)))] "
+                line += "[\(clock(timeline.wallSeconds(forSample: turn.audioStart)))] "
             }
             if let speakerLabels {
                 line += "\(speakerLabels.label(turn.track)): "
             }
             return line + turn.text
         }
+    }
+
+    /// The segments in time order, with the segments of one track in a row
+    /// joined into one.
+    static func runs(_ segments: [MeetingSegment]) -> [MeetingSegment] {
+        var runs: [MeetingSegment] = []
+        for segment in ordered(segments) {
+            if let last = runs.last, last.track == segment.track {
+                runs[runs.count - 1] = MeetingSegment(id: last.id, track: last.track, audioStart: last.audioStart, audioEnd: segment.audioEnd, text: last.text + " " + segment.text)
+            } else {
+                runs.append(segment)
+            }
+        }
+        return runs
     }
 
     /// "04:05" under an hour, "1:04:05" from an hour on.
