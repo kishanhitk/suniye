@@ -175,6 +175,7 @@ After a quit or a crash, the next launch writes no transcript by itself: it does
 - A line "Dictation" or "Microphone muted" cannot be edited, has no time link and is not in Copy Transcript or Export as Markdown.
 - Lines are saved as they show. After a quit or a crash, **Finish Transcript** starts after the last saved line.
 - When Suniye cannot read the saved lines, the transcript fails and the saved lines stay. A recording shows "Suniye can’t read the transcript." with **Finish Transcript**, an import ends with that cause, and **Transcribe Again** says that the transcript did not change.
+- When Suniye cannot read the transcript of a finished meeting, the Transcript tab shows "Suniye can’t read the transcript.", and Ask, the matching lines and the change notices are off. Export fails with that cause, and `suniye meetings show` fails with an unreadable error. Search does not match its lines.
 - When the transcript model cannot load at the start, the Transcript tab says "The transcript comes after you stop." with the cause, and the stop tries the model again.
 - The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time. With the pointer over the pill, it shows Pause, Mute Microphone, Stop and Open Notes, and the last 3 lines of the live transcript above it (below it when the pill is at the top of the screen). The lines have no scroll and no copy.
 - After the stop, the transcript model writes the rest of the transcript from the audio files: the audio after the last saved line of each track. The meeting page shows "Finishing the transcript…" with the minutes done. Lines shown during the call stay, except a "You" line that the echo filter drops because the call moved to speakers, and lines after the end of a call that a recording followed.
@@ -283,6 +284,8 @@ API endpoint:
 - You agree for one endpoint host. After a change of the host, open the sheet and agree again.
 - A free Gemini API key lets Google use the text to train its models. Use a paid key for meetings.
 - A local server (Ollama, LM Studio) with a small context can cut a long transcript with no error. Suniye plans a hosted request for a context of 128,000 tokens.
+
+When Suniye cannot read the transcript, a summary or **Regenerate** fails with "Suniye can’t read the transcript. Your notes are saved." and **Try Again**, and the saved summary stays on disk. No model runs.
 
 When a hosted summary fails, the meeting page shows the cause. Suniye does not switch to another model by itself. **Summarize on this Mac** writes that one summary with the Automatic rule and leaves the setting as it is.
 

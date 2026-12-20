@@ -41,6 +41,7 @@ struct MeetingPage: View {
     @State private var holdsNotes = false
     @State private var holdsSummary = false
     @State private var notesUnreadable = false
+    @State private var transcriptReadFailure: String?
     /// The parts of the text that the user changed in this visit of the page.
     @State private var editedParts: Set<MeetingEditedText> = []
     /// The audio played in this visit of the page.
@@ -124,12 +125,23 @@ struct MeetingPage: View {
             }
             .task(id: transcriptKey) {
                 let key = transcriptKey
-                let read = await meetings.transcript(of: id)
-                guard !Task.isCancelled else { return }
-                segments = read
-                readTranscript = key
-                if let cite = meetings.takeReveal(for: id), let segment = cite.segment(in: read) {
-                    showLines([segment.id])
+                do {
+                    let read = try await meetings.transcript(of: id)
+                    guard !Task.isCancelled else { return }
+                    segments = read
+                    readTranscript = key
+                    transcriptReadFailure = nil
+                    if let cite = meetings.takeReveal(for: id), let segment = cite.segment(in: read) {
+                        showLines([segment.id])
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    segments = []
+                    readTranscript = nil
+                    transcriptReadFailure = error.localizedDescription
+                    if meetings.takeReveal(for: id) != nil {
+                        tab = .transcript
+                    }
                 }
             }
             // An edit on the Transcript tab changes the segments at each
@@ -368,6 +380,9 @@ struct MeetingPage: View {
         case .transcript:
             if record.status == .finishing {
                 MeetingTranscriptProgressView(progress: meetings.transcriptPasses[id]?.progress, isWaiting: meetings.transcriptPasses[id]?.waiting ?? false)
+            } else if let transcriptReadFailure {
+                Text(transcriptReadFailure)
+                    .foregroundStyle(MainWindowPalette.secondaryText)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
                     if let pass = meetings.transcriptPasses[id], pass.kind == .again {
@@ -507,7 +522,7 @@ struct MeetingPage: View {
     /// Nil notes are not read yet, and a summary that an older build wrote
     /// has no source: neither shows a change.
     private var summaryChanges: MeetingSummaryChanges {
-        guard let summarySource, let notes else { return [] }
+        guard let summarySource, let notes, let record = meetings.record(id), hasFinalInput(record) else { return [] }
         return summarySource.changes(notes: notes, transcript: segments)
     }
 
@@ -528,7 +543,7 @@ struct MeetingPage: View {
     }
 
     private func matchingLines(of line: String, in record: MeetingRecord) -> [MeetingTranscriptLine] {
-        guard let text = MeetingSummarySource.line(line), let found = matches[text] else { return [] }
+        guard hasFinalInput(record), let text = MeetingSummarySource.line(line), let found = matches[text] else { return [] }
         return MeetingTranscriptLine.lines(of: found, in: record)
     }
 

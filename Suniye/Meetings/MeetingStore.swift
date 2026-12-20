@@ -180,11 +180,6 @@ actor MeetingStore {
         try? fileManager.removeItem(at: segmentsURL(id, .draft))
     }
 
-    /// In time order; [] also when the file cannot be read.
-    func segments(of id: UUID, in file: SegmentFile = .transcript) -> [MeetingSegment] {
-        readSegments(of: id, in: file) ?? []
-    }
-
     /// In time order; [] when the file does not exist; throws when it cannot
     /// be read.
     func savedSegments(of id: UUID, in file: SegmentFile = .transcript) throws -> [MeetingSegment] {
@@ -271,9 +266,7 @@ actor MeetingStore {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: summaryURL(id).path])
         }
         let notes = try savedNotes(of: id)
-        guard let segments = readSegments(of: id) else {
-            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: segmentsURL(id, .transcript).path])
-        }
+        let segments = try savedSegments(of: id)
         return MeetingCopySource(record: record, summary: summary, notes: notes, segments: MeetingTranscript.final(segments, of: record))
     }
 

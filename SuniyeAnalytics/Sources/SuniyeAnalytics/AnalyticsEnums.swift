@@ -337,6 +337,7 @@ public enum MeetingSummaryFailure: String, Sendable, CaseIterable, Codable {
     case planLimit = "plan_limit"
     /// OpenAI does not let the account use its plan in an app.
     case planNotAllowed = "plan_not_allowed"
+    case transcriptUnreadable = "transcript_unreadable"
 }
 
 /// How one ChatGPT sign-in from Settings ended. `denied`: the user said no

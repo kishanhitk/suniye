@@ -187,24 +187,6 @@ private enum MeetingLiveEnd {
     case abandon
 }
 
-/// The lines of a meeting as `MeetingCoordinator.transcript(of:from:)` reads
-/// them. Times are wall-clock seconds from the meeting start, as the page
-/// shows them.
-struct MeetingTranscriptRead: Equatable, Sendable {
-    enum State: Equatable, Sendable {
-        /// No line that starts before `completeThrough` comes later, so a
-        /// reader can ask again from there.
-        case recording(completeThrough: TimeInterval)
-        /// The final pass can still add lines anywhere: read all again later.
-        case finishing
-        /// The lines do not change any more, except by an edit.
-        case final
-    }
-
-    let lines: [MeetingSegment]
-    let state: State
-}
-
 /// The meeting that records now, as the meeting page and the pill show it.
 @MainActor
 @Observable
@@ -1001,12 +983,15 @@ final class MeetingCoordinator {
             return cached
         }
         let revision = listTextRevision
+        // Search matches no line of a transcript that cannot be read, and
+        // reads it again next time.
+        let lines = try? await transcript(of: id)
         let text = MeetingListText(
             summary: await store.summary(of: id),
             notes: await store.notes(of: id) ?? "",
-            transcript: await transcript(of: id).map(\.text)
+            transcript: lines?.map(\.text) ?? []
         )
-        if revision == listTextRevision {
+        if revision == listTextRevision, lines != nil {
             listTexts[id] = text
         }
         return text
@@ -1117,32 +1102,13 @@ final class MeetingCoordinator {
     /// The transcript as a reader sees it: the shown lines while the meeting
     /// records, else `MeetingTranscript.final(_:of:)`, also while the app
     /// still finishes it.
-    func transcript(of id: UUID) async -> [MeetingSegment] {
+    func transcript(of id: UUID) async throws -> [MeetingSegment] {
         if let live, live.id == id {
             return live.transcript.lines
         }
-        let segments = await store.segments(of: id)
+        let segments = try await store.savedSegments(of: id)
         guard let record = record(id) else { return segments }
         return MeetingTranscript.final(segments, of: record)
-    }
-
-    /// The lines that start at `from` or later, in wall-clock seconds from
-    /// the meeting start.
-    func transcript(of id: UUID, from: TimeInterval) async -> MeetingTranscriptRead {
-        let record = record(id)
-        let timeline = MeetingTimeline(pauses: record?.pauses ?? [])
-        let state: MeetingTranscriptRead.State
-        if let live, live.id == id {
-            state = .recording(completeThrough: timeline.wallSeconds(forSample: live.transcript.completeThrough))
-        } else if record?.status.hasFinalTranscript == true, transcriptPasses[id] == nil {
-            state = .final
-        } else {
-            state = .finishing
-        }
-        // The state comes first: the final pass stores its last lines before it
-        // sets the final status, so a `.final` read always gets them.
-        let lines = await transcript(of: id)
-        return MeetingTranscriptRead(lines: lines.filter { timeline.wallSeconds(forSample: $0.audioStart) >= from }, state: state)
     }
 
     func summary(of id: UUID) async -> String? {
@@ -1167,7 +1133,7 @@ final class MeetingCoordinator {
             record: record,
             summary: await summary(of: record.id),
             notes: await notes(of: record.id) ?? "",
-            segments: await transcript(of: record.id)
+            segments: try await transcript(of: record.id)
         )
         try markdown.write(to: url, atomically: true, encoding: .utf8)
     }
@@ -2227,8 +2193,7 @@ final class MeetingCoordinator {
     /// for a line with none.
     func matchingLines(of id: UUID) async -> [String: [MeetingSegment]] {
         await textSaves.finish(id)
-        guard let source = await store.summarySource(of: id) else { return [:] }
-        let segments = await transcript(of: id)
+        guard let source = await store.summarySource(of: id), let segments = try? await transcript(of: id) else { return [:] }
         return await Task.detached { MeetingLineMatcher(segments: segments).matches(for: source.written) }.value
     }
 
@@ -2249,8 +2214,8 @@ final class MeetingCoordinator {
     /// they are now, so the page stops showing their changes.
     func acknowledgeSummaryChanges(_ id: UUID) async -> MeetingSummarySource? {
         await textSaves.finish(id)
-        guard let source = await store.summarySource(of: id) else { return nil }
-        let current = source.acknowledging(notes: await store.notes(of: id) ?? "", transcript: await transcript(of: id))
+        guard let source = await store.summarySource(of: id), let lines = try? await transcript(of: id) else { return nil }
+        let current = source.acknowledging(notes: await store.notes(of: id) ?? "", transcript: lines)
         do {
             try await store.saveSummarySource(current, for: id)
         } catch {
@@ -2289,16 +2254,21 @@ final class MeetingCoordinator {
         if let templateID {
             pickDefaultTemplate(templateID)
         }
-        let enough = MeetingSummaryWriter.hasEnoughSpeech(await transcript(of: id), notes: await savedNotes(of: id))
+        let status: MeetingStatus
+        if let lines = try? await transcript(of: id) {
+            status = MeetingSummaryWriter.hasEnoughSpeech(lines, notes: await savedNotes(of: id)) ? .summarizing : .noSpeech
+        } else {
+            status = .summaryFailed
+        }
         await update(id) {
             if let templateID {
                 $0.templateID = templateID
             }
-            $0.status = enough ? .summarizing : .noSpeech
-            $0.summaryFailure = nil
-            $0.summaryOnThisMac = enough && onThisMac
+            $0.status = status
+            $0.summaryFailure = status == .summaryFailed ? .transcriptUnreadable : nil
+            $0.summaryOnThisMac = status == .summarizing && onThisMac
         }
-        if enough {
+        if status == .summarizing {
             modelWork.enqueue(id)
         }
         return true

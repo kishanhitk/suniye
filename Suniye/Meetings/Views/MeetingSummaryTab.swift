@@ -94,7 +94,10 @@ struct MeetingSummaryTab: View {
             EmptyStateCard(
                 icon: "exclamationmark.triangle",
                 title: MeetingStatus.summaryFailedTitle,
-                detail: [record.summaryFailure?.cause(hosted: record.summaryRanOnService), "Your transcript and notes are saved."]
+                detail: [
+                    record.summaryFailure?.cause(hosted: record.summaryRanOnService),
+                    record.summaryFailure == .transcriptUnreadable ? "Your notes are saved." : "Your transcript and notes are saved.",
+                ]
                     .compactMap { $0 }.joined(separator: " ")
             ) {
                 failureActions
