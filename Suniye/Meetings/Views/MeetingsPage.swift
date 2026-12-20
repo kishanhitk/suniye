@@ -92,8 +92,8 @@ struct MeetingsPage: View {
                     detail: MeetingDurationText.savedAudio(of: record),
                     actionTitle: "Finish Transcript",
                     action: { meetings.finishTranscript(record.id) },
-                    secondaryActionTitle: "Delete",
-                    secondaryAction: { actions.confirmDelete(record) }
+                    secondaryActionTitle: "Move to Trash",
+                    secondaryAction: { actions.moveToTrash(record, meetings: meetings) }
                 )
             }
 
@@ -122,7 +122,16 @@ struct MeetingsPage: View {
 
             HStack(alignment: .center, spacing: 16) {
                 MeetingScopeMenu(scope: $meetings.listScope, openActionItems: openActionItemCount)
-                if showsSearch {
+                if meetings.listScope == .trash {
+                    Text("Meetings in the trash are deleted after 30 days.")
+                        .font(AppTypography.body)
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                    Spacer()
+                    Button("Empty Trash…") {
+                        actions.emptyingTrash = meetings.trashed
+                    }
+                    .disabled(meetings.trashed.isEmpty)
+                } else if showsSearch {
                     TranscriptSearchBar(
                         searchText: $searchText,
                         isSearchFocused: $isSearchFocused,
@@ -144,6 +153,8 @@ struct MeetingsPage: View {
                     saving: savingChecks.mapValues(\.done),
                     toggle: toggle
                 )
+            case .trash:
+                MeetingTrashList(meetings: meetings, actions: actions)
             }
         }
         .meetingActionDialogs(actions, meetings: meetings)
@@ -267,6 +278,7 @@ struct MeetingsPage: View {
         switch meetings.listScope {
         case .all: !listed.isEmpty
         case .openActionItems: !MeetingActionItemsList.shown(itemGroups, query: "", checkedHere: checkedHere).isEmpty
+        case .trash: false
         }
     }
 
@@ -281,6 +293,8 @@ struct MeetingsPage: View {
             let count = MeetingActionItemsList.shown(itemGroups, query: query, checkedHere: checkedHere).reduce(0) { $0 + $1.rows.count }
             guard count > 0 else { return nil }
             return count == 1 ? "1 action item" : "\(count) action items"
+        case .trash:
+            return nil
         }
     }
 

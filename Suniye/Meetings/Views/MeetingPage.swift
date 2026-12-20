@@ -241,7 +241,7 @@ struct MeetingPage: View {
                     MeetingTitleField(title: record.title) { title in
                         noteEdit(.title)
                         meetings.textSaves.save(.title, of: id) {
-                            await meetings.rename(id, to: title)
+                            try await meetings.rename(id, to: title)
                         }
                     }
                     .frame(height: MeetingTitleField.height)
@@ -574,7 +574,7 @@ struct MeetingPage: View {
             return text.isEmpty && ended ? nil : segment.withText(text)
         }
         meetings.textSaves.edited(.transcript, of: id, ended: ended) { [meetings, id] in
-            await meetings.editTranscript(id, texts: texts, deleteEmpty: ended)
+            try await meetings.editTranscript(id, texts: texts, deleteEmpty: ended)
         }
     }
 

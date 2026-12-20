@@ -10,6 +10,18 @@ enum MeetingTextPart: Hashable, CaseIterable {
     case answer
 }
 
+enum MeetingEditError: LocalizedError {
+    case transcriptUnreadable
+    case summaryNotSaved
+
+    var errorDescription: String? {
+        switch self {
+        case .transcriptUnreadable: "Suniye can’t read the transcript."
+        case .summaryNotSaved: "Suniye can’t write the summary file."
+        }
+    }
+}
+
 /// The saves of the text that the user edits on a meeting page. A burst of
 /// typing writes once, after a short pause; a page change writes at once; a
 /// quit waits for every save. The saves of one part run in the order they
@@ -22,8 +34,14 @@ final class MeetingTextSaves {
     }
 
     private struct Waiting {
-        let save: () async -> Void
+        let save: () async throws -> Void
         let timer: Task<Void, Never>
+    }
+
+    /// The last save of a part failed, and no later save of it worked.
+    private struct Failure {
+        let save: () async throws -> Void
+        let error: Error
     }
 
     private struct Running {
@@ -34,6 +52,7 @@ final class MeetingTextSaves {
     private let pause = Duration.milliseconds(750)
     private var waiting: [Key: Waiting] = [:]
     private var running: [Key: Running] = [:]
+    private var failures: [Key: Failure] = [:]
 
     /// Nothing waits and nothing runs.
     var isIdle: Bool {
@@ -48,7 +67,7 @@ final class MeetingTextSaves {
 
     /// Keeps the newest text of a part. It saves after the pause, unless more
     /// typing comes first.
-    func stage(_ part: MeetingTextPart, of meetingID: UUID, save: @escaping () async -> Void) {
+    func stage(_ part: MeetingTextPart, of meetingID: UUID, save: @escaping () async throws -> Void) {
         let key = Key(meetingID: meetingID, part: part)
         waiting[key]?.timer.cancel()
         let pause = pause
@@ -62,14 +81,14 @@ final class MeetingTextSaves {
 
     /// Saves a part now, with no pause: an edit that ended, such as a title
     /// after Return.
-    func save(_ part: MeetingTextPart, of meetingID: UUID, save: @escaping () async -> Void) {
+    func save(_ part: MeetingTextPart, of meetingID: UUID, save: @escaping () async throws -> Void) {
         stage(part, of: meetingID, save: save)
         start(Key(meetingID: meetingID, part: part))
     }
 
     /// Stages the text of an edit that goes on; saves the text of an edit
     /// that ended now.
-    func edited(_ part: MeetingTextPart, of meetingID: UUID, ended: Bool, save: @escaping () async -> Void) {
+    func edited(_ part: MeetingTextPart, of meetingID: UUID, ended: Bool, save: @escaping () async throws -> Void) {
         if ended {
             self.save(part, of: meetingID, save: save)
         } else {
@@ -96,6 +115,44 @@ final class MeetingTextSaves {
         }
     }
 
+    /// `finish`, and then each part of the meeting whose last save failed
+    /// saves again. Returns the first part that is still not saved, with its
+    /// error.
+    func finishAll(_ meetingID: UUID) async -> (part: MeetingTextPart, error: Error)? {
+        await finish(meetingID)
+        for part in MeetingTextPart.allCases {
+            if let failed = failures[Key(meetingID: meetingID, part: part)] {
+                save(part, of: meetingID, save: failed.save)
+            }
+        }
+        await finish(meetingID)
+        for part in MeetingTextPart.allCases {
+            if let failed = failures[Key(meetingID: meetingID, part: part)] {
+                return (part, failed.error)
+            }
+        }
+        return nil
+    }
+
+    /// The error of the last save of the part, while no later save of it
+    /// worked.
+    func failure(_ part: MeetingTextPart, of meetingID: UUID) -> Error? {
+        failures[Key(meetingID: meetingID, part: part)]?.error
+    }
+
+    /// A failed save of the part, if any, saves `save` when it is retried.
+    func retryFailure(_ part: MeetingTextPart, of meetingID: UUID, with save: @escaping () async throws -> Void) {
+        let key = Key(meetingID: meetingID, part: part)
+        if let failed = failures[key] {
+            failures[key] = Failure(save: save, error: failed.error)
+        }
+    }
+
+    /// The meeting is deleted: its failed saves are not retried.
+    func forget(_ meetingID: UUID) {
+        failures = failures.filter { $0.key.meetingID != meetingID }
+    }
+
     /// Returns when no save waits or runs: a quit.
     func finish() async {
         while true {
@@ -114,7 +171,12 @@ final class MeetingTextSaves {
         let token = UUID()
         let task = Task { [weak self] in
             await previous?.value
-            await entry.save()
+            do {
+                try await entry.save()
+                self?.failures[key] = nil
+            } catch {
+                self?.failures[key] = Failure(save: entry.save, error: error)
+            }
             if self?.running[key]?.token == token {
                 self?.running[key] = nil
             }

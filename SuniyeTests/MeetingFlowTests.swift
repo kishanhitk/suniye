@@ -619,7 +619,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?")))
         _ = await waitUntil { await self.summaryModel.waiting }
         let segments = await coordinator.transcript(of: release.id)
-        await coordinator.editTranscript(release.id, texts: [segments[2].id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try await coordinator.editTranscript(release.id, texts: [segments[2].id: "We ship the Android release on Friday."], deleteEmpty: true)
         await summaryModel.open()
         let ended = await waitUntil { coordinator.asks.libraryWorking == nil }
 
@@ -662,7 +662,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?")))
         _ = await waitUntil { await self.summaryModel.kinds.count == 2 }
         let segments = await coordinator.transcript(of: release.id)
-        await coordinator.editTranscript(release.id, texts: [segments[2].id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try await coordinator.editTranscript(release.id, texts: [segments[2].id: "We ship the Android release on Friday."], deleteEmpty: true)
 
         XCTAssertNil(coordinator.asks.libraryWorking, "the Ask stops at the change")
         let stopped = await waitUntil { await !self.summaryModel.waiting }
@@ -895,7 +895,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(stored?.request, .question("Who owns the pricing page copy?"))
     }
 
-    func testDeletingAMeetingDuringItsAskSavesNoAnswerAndTheSummaryRunsNext() async throws {
+    func testTrashingAMeetingDuringItsAskSavesNoAnswerAndTheSummaryRunsNext() async throws {
         let asked = try await transcribedMeeting()
         let summarizing = try await transcribedMeeting()
         await summaryModel.close()
@@ -905,7 +905,7 @@ final class MeetingFlowTests: XCTestCase {
         try await ask("When do we ship the Android release?", about: asked.id, in: coordinator)
         _ = await waitUntil { await self.summaryModel.waiting }
         await coordinator.regenerate(summarizing.id)
-        try await coordinator.delete(asked.id)
+        try await coordinator.moveToTrash(asked.id)
         await summaryModel.open()
         let summarized = await waitUntil { coordinator.record(summarizing.id)?.status == .done }
 
@@ -948,7 +948,7 @@ final class MeetingFlowTests: XCTestCase {
         let segments = await coordinator.transcript(of: meeting.id)
         let line = try XCTUnwrap(segments.first { $0.text.contains("Android") })
 
-        await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
         let edited = await coordinator.transcript(of: meeting.id)
         let changes = try XCTUnwrap(coordinator.asks.answers[meeting.id]).changes(notes: "", segments: edited, speakerLabels: meeting.speakerLabels)
         _ = coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: edited, notes: "")
@@ -970,9 +970,15 @@ final class MeetingFlowTests: XCTestCase {
         let before = try Data(contentsOf: file)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
-        await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        var failure: Error?
+        do {
+            try await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        } catch {
+            failure = error
+        }
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
 
+        XCTAssertEqual(failure as? MeetingEditError, .transcriptUnreadable, "the page's save hears that the edit is not saved")
         XCTAssertEqual(try Data(contentsOf: file), before, "an edit that cannot read the transcript writes nothing")
         XCTAssertNil(coordinator.record(meeting.id)?.transcriptEditedAt)
         let shown = await coordinator.transcript(of: meeting.id)
@@ -991,9 +997,9 @@ final class MeetingFlowTests: XCTestCase {
         let typed = segments.map { $0.id == android.id ? $0.withText("We ship the Android release on Friday.") : $0 }
 
         _ = coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: typed, notes: "")
-        await coordinator.editTranscript(meeting.id, texts: [android.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try await coordinator.editTranscript(meeting.id, texts: [android.id: "We ship the Android release on Friday."], deleteEmpty: true)
         let afterOwnEdit = coordinator.asks.working?.meetingID
-        await coordinator.editTranscript(meeting.id, texts: [other.id: "Let us start."], deleteEmpty: true)
+        try await coordinator.editTranscript(meeting.id, texts: [other.id: "Let us start."], deleteEmpty: true)
         let afterOtherEdit = coordinator.asks.working
         await summaryModel.open()
         try await Task.sleep(for: .milliseconds(100))
@@ -1598,6 +1604,96 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
     }
 
+    func testMoveToTrashHidesTheMeetingEverywhereAndRestoreBringsItBack() async throws {
+        let trashed = try await transcribedMeeting()
+        let kept = try await transcribedMeeting()
+        let segments = await store.segments(of: trashed.id)
+        let submission = MeetingAskSubmission(meetingID: trashed.id, request: .question("When do we ship?"), segments: segments, record: trashed, notes: "", cutoff: nil, engine: .localModel)
+        try await store.saveAnswer(MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: []), date: clock), for: trashed.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let words: Set<String> = ["android", "release"]
+        func indexed(_ id: UUID) async -> Bool {
+            (try? await coordinator.index.candidates(question: words, searchWords: [], in: [id], preferred: []).found.isEmpty == false) ?? false
+        }
+        let indexedAtLaunch = await waitUntil { await indexed(trashed.id) }
+
+        // Notes that the disk refuses keep the meeting where it is.
+        let notesFile = store.folder(for: trashed.id).appendingPathComponent("notes.txt")
+        try FileManager.default.createDirectory(at: notesFile, withIntermediateDirectories: false)
+        coordinator.notesDrafts.edit(trashed.id, markdown: "Ask legal.", base: "", ended: true)
+        var refused: MeetingTrashError?
+        do {
+            try await coordinator.moveToTrash(trashed.id)
+        } catch let error as MeetingTrashError {
+            refused = error
+        }
+        let stayed = coordinator.record(trashed.id) != nil
+
+        try FileManager.default.removeItem(at: notesFile)
+        try await coordinator.moveToTrash(trashed.id)
+        let notesSaved = await store.notes(of: trashed.id)
+        let unindexed = await waitUntil { await !indexed(trashed.id) }
+        let hidden = (
+            meetings: coordinator.meetings.map(\.id),
+            recorded: coordinator.recordedMeetings.map(\.id),
+            library: coordinator.libraryMeetings.map(\.id),
+            trash: coordinator.trashed.map(\.id)
+        )
+
+        try await coordinator.restore(trashed.id)
+        let reindexed = await waitUntil { await indexed(trashed.id) }
+        await coordinator.asks.load(try XCTUnwrap(coordinator.record(trashed.id)))
+
+        XCTAssertTrue(indexedAtLaunch)
+        guard case .unsaved(.notes, _) = refused else { return XCTFail("the notes are not saved, not \(String(describing: refused))") }
+        XCTAssertTrue(stayed)
+        XCTAssertEqual(notesSaved, "Ask legal.", "the move retries the failed save first")
+        XCTAssertTrue(unindexed)
+        XCTAssertEqual(hidden.meetings, [kept.id])
+        XCTAssertEqual(hidden.recorded, [kept.id], "the command line lists recorded meetings")
+        XCTAssertEqual(hidden.library, [kept.id], "Ask your meetings reads the library")
+        XCTAssertEqual(hidden.trash, [trashed.id])
+        XCTAssertEqual(Set(coordinator.meetings.map(\.id)), [trashed.id, kept.id])
+        XCTAssertTrue(coordinator.trashed.isEmpty)
+        XCTAssertTrue(reindexed)
+        XCTAssertNotNil(coordinator.asks.answers[trashed.id], "the saved answer loads again")
+    }
+
+    func testTheTrashDeletesAMeetingThirtyDaysAfterItsMove() async throws {
+        // A time whose milliseconds read back from the file 1 ms less.
+        clock += 0.857
+        let meeting = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let folder = store.folder(for: meeting.id)
+        try await coordinator.moveToTrash(meeting.id)
+        let shownAtTheFirstMove = coordinator.trashed
+
+        // Undo, and a move a day later; Empty Trash answers the first list.
+        try await coordinator.restore(meeting.id)
+        clock += 24 * 3_600
+        try await coordinator.moveToTrash(meeting.id)
+        try await coordinator.emptyTrash(shownAtTheFirstMove)
+        let keptByTheOldList = FileManager.default.fileExists(atPath: folder.path)
+
+        clock += 30 * 24 * 3_600 - 3_600
+        await coordinator.agenda.refresh()
+        let keptAtTheLastHour = FileManager.default.fileExists(atPath: folder.path)
+        let trashedAt = try XCTUnwrap(coordinator.trashed.first?.trashedAt)
+        let daysLeft = MeetingCoordinator.trashDaysLeft(after: trashedAt, now: clock)
+
+        clock += 3_600
+        await coordinator.agenda.refresh()
+
+        XCTAssertTrue(keptByTheOldList, "the meeting went back to the Trash after the list was shown")
+        XCTAssertTrue(keptAtTheLastHour, "29 days and 23 hours after the move, the meeting stays")
+        XCTAssertEqual(daysLeft, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertTrue(coordinator.trashed.isEmpty)
+        XCTAssertEqual(analytics.trackedEvents.map(\.name).filter { $0.hasPrefix("meeting_moved") || $0.hasPrefix("meeting_restored") }, ["meeting_moved_to_trash", "meeting_restored", "meeting_moved_to_trash"])
+    }
+
     func testAFewWordsCardAsksAfterTheTranscriptUnlessTheMeetingHasNotes() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
@@ -1615,12 +1711,13 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
         let asked = await waitUntil { coordinator.callCard != nil }
         let card = coordinator.callCard
-        try await coordinator.deleteMeetingWithFewWords(fewWords)
+        try await coordinator.trashMeetingWithFewWords(fewWords)
 
         XCTAssertNil(cardWithNotes, "notes make a meeting worth keeping")
         XCTAssertTrue(asked)
         XCTAssertEqual(card, .fewWords(meetingID: fewWords, title: "Meeting", recorded: 120), "3 words: \"Them speaks here.\"")
         XCTAssertNil(coordinator.record(fewWords))
+        XCTAssertEqual(coordinator.trashed.map(\.id), [fewWords])
         XCTAssertNil(coordinator.callCard)
         XCTAssertEqual(cardAnswers, ["few_words delete_meeting"])
     }
@@ -2176,11 +2273,11 @@ final class MeetingFlowTests: XCTestCase {
         let afterNotesEdit = await notice()
         let lines = await coordinator.transcript(of: id)
         let line = try XCTUnwrap(lines.first)
-        await coordinator.editTranscript(id, texts: [line.id: "Ship it on Monday."], deleteEmpty: true)
+        try await coordinator.editTranscript(id, texts: [line.id: "Ship it on Monday."], deleteEmpty: true)
         let afterTranscriptEdit = await notice()
         let acknowledged = await coordinator.acknowledgeSummaryChanges(id)
         let afterDismiss = await notice()
-        await coordinator.editTranscript(id, texts: [line.id: "Ship it on Tuesday."], deleteEmpty: true)
+        try await coordinator.editTranscript(id, texts: [line.id: "Ship it on Tuesday."], deleteEmpty: true)
         let afterSecondEdit = await notice()
         let regenerated = await coordinator.regenerateUnlessEdited(id)
         let rewritten = await waitUntil { coordinator.record(id)?.status == .done }

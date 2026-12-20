@@ -216,7 +216,7 @@ final class MeetingAgenda {
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var readsAgain = false
-    @ObservationIgnored private var onRefresh: (() -> Void)?
+    @ObservationIgnored private var onRefresh: (() async -> Void)?
 
     init(reader: MeetingCalendarReading, now: @escaping () -> Date, settings: MeetingSettings) {
         self.reader = reader
@@ -244,8 +244,9 @@ final class MeetingAgenda {
     }
 
     /// Reads the calendar now, each `interval`, and when an event or a
-    /// calendar changes. `onRefresh` runs after each read.
-    func start(every interval: Duration, onRefresh: @escaping () -> Void) {
+    /// calendar changes. `onRefresh` runs after each read, and the refresh
+    /// ends after it.
+    func start(every interval: Duration, onRefresh: @escaping () async -> Void) {
         self.onRefresh = onRefresh
         reader.onChange = { [weak self] in
             Task { await self?.refresh() }
@@ -284,9 +285,9 @@ final class MeetingAgenda {
             repeat {
                 readsAgain = false
                 await read()
+                await onRefresh?()
             } while readsAgain
             reading = nil
-            onRefresh?()
         }
         reading = task
         await task.value

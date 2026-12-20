@@ -81,13 +81,15 @@ final class MeetingModelWork {
         runNext()
     }
 
-    /// For a deleted meeting.
-    func remove(_ id: UUID) {
+    /// For a meeting that goes to the Trash: takes it out of the queue,
+    /// stops its summary and returns when no summary of it runs. A write that
+    /// already started ends first.
+    func removeAndWait(_ id: UUID) async {
         queue.removeAll { $0 == id }
         writers[id] = nil
-        if running?.id == id {
-            task?.cancel()
-        }
+        guard running?.id == id, let summary = task else { return }
+        summary.cancel()
+        await summary.value
     }
 
     func hold(_ held: Bool) {

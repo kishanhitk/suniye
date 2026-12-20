@@ -4879,9 +4879,7 @@ extension AppState: MeetingHost {
     /// first; a logout, restart or shutdown does not, so it never blocks one.
     /// The text that a meeting page has not saved yet is saved first.
     func terminateReplyForMeeting() -> NSApplication.TerminateReply {
-        for window in NSApp.windows {
-            window.makeFirstResponder(nil)
-        }
+        MeetingActions.endEditing()
         let isRecording = meetings.live != nil
         guard isRecording || !meetings.textSaves.isIdle || meetings.summaryDrafts.hasUnsavedText else { return .terminateNow }
         if isRecording, !Self.systemIsQuittingApps() {
@@ -5012,6 +5010,17 @@ extension AppState: MeetingHost {
                 actionTitle: id == pageOnScreen ? nil : "Open"
             ) { [weak self] in
                 self?.openMeeting(id)
+            }
+        case let .movedToTrash(id):
+            learningToastPresenter.show(message: "Moved to Trash", detail: nil, actionTitle: "Undo") { [weak self] in
+                guard let self else { return }
+                Task {
+                    do {
+                        try await self.meetings.restore(id)
+                    } catch {
+                        self.learningToastPresenter.show(message: "Couldn’t restore the meeting", detail: error.localizedDescription, actionTitle: nil, action: nil)
+                    }
+                }
             }
         }
     }

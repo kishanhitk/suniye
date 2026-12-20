@@ -133,9 +133,9 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 - A full disk.
 - **Quit Suniye** asks first: "Quitting stops the recording. Finish the transcript when you open Suniye again." A logout, restart or shutdown stops and saves with no question.
 
-After the stop, when the final transcript has fewer than 20 words and the meeting has no notes, a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Delete Meeting…**. **Delete Meeting…** asks first, with the question of the meeting page. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
+After the stop, when the final transcript has fewer than 20 words and the meeting has no notes, a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Move to Trash**. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
 
-After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Delete**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
+After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
 ## Transcript
 
@@ -197,7 +197,7 @@ Measured on an M5 on 8 Dec 2026 (GPU rows: 11 Dec 2026) with the same meeting by
 - **Until the Transcript Is Ready** (default): the audio goes when the transcript is final.
 - **7 Days** or **30 Days**: the audio goes that long after the end of the meeting.
 
-Suniye checks at launch and after each transcript, with no timer. A change of the setting applies at the next check, so a wrong click deletes nothing at once. A meeting with no finished transcript keeps its audio for **Finish Transcript**, and the meeting whose audio plays keeps it until the next check. **Delete Meeting** deletes the audio at once.
+Suniye checks at launch and after each transcript, with no timer. A change of the setting applies at the next check, so a wrong click deletes nothing at once. A meeting with no finished transcript keeps its audio for **Finish Transcript**, and the meeting whose audio plays keeps it until the next check. A meeting in the Trash keeps its audio as this setting says. **Empty Trash** and **Delete Immediately** delete the audio at once.
 
 ### Play
 
@@ -205,7 +205,7 @@ While the audio is on the Mac and the transcript is finished, the Transcript tab
 
 - A click on the time of a line plays from there. Space plays and pauses while no text that you can edit has the keyboard.
 - The lines that play get a light band: two lines when two people talk at once, and between lines the line that started last. The transcript scrolls to the band until you scroll; play, a click on a time or a move of the position bar starts it again.
-- The playback pauses when you open another tab or start a dictation, and it does not start again by itself. It stops when you leave the meeting page, when a recording starts and when you delete the meeting. Play is off while a meeting or a dictation records.
+- The playback pauses when you open another tab or start a dictation, and it does not start again by itself. It stops when you leave the meeting page, when a recording starts and when you move the meeting to the Trash. Play is off while a meeting or a dictation records.
 - The audio files hold no paused time: the playback goes from the moment of a pause to the moment of the resume, and the time jumps by the length of the pause.
 - Playback only sends sound to the output and opens no input, so call detection does not see it.
 
@@ -347,7 +347,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 ### Open action items
 
-- The button left of the search field on the Meetings page shows what the page lists: **All meetings** or **Open action items**. Its menu shows the number of open items.
+- The button left of the search field on the Meetings page shows what the page lists: **All meetings**, **Open action items** or **Trash**. Its menu shows the number of open items.
 - **Open action items** lists the open items of every meeting, by meeting, newest first, with the meeting's title and day. The search field searches the item text only.
 - A click on a checkbox checks the item in its summary. The row stays, struck through, until you leave the list; a second click opens the item again.
 - A click on a meeting's title or on an item's text opens the meeting on its Summary tab.
@@ -385,7 +385,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - "today", "yesterday", "this week", "last week", "this month" and "last month" in a question set a time. The search leaves those words out. Between two lines with the same score, the line of a meeting in that time comes first. Other meetings are not left out.
 - **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
 - With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say." When Suniye cannot read its search index, the Ask fails with "Couldn’t search your meetings." and **Try Again**.
-- The answer goes when a meeting that it read is deleted, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
+- The answer goes when a meeting that it read goes to the Trash, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
 
 ### While recording
 
@@ -441,6 +441,17 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - Copy, Export as Markdown, Search and Regenerate use the edited text.
 - The meetings list and Search read the summary and the notes as plain text: no list numbers, no bold, italic, code or link marks. Search leaves out the headings of the summary and finds the headings of the notes. Each line shows as it does in the editor.
 - A quit, a tab change or leaving the meeting page saves the text that you typed.
+
+## Trash
+
+- **Move to Trash** (⌘⌫) is in the ··· menu, the context menu of a row, the "Too little speech to summarize" state, the banner of a recording that a quit stopped and the "Only a few words were recorded" card. It asks no question. A toast says "Moved to Trash" with **Undo**.
+- Move to Trash first saves the text that you typed. When a save fails, the meeting stays and an alert names the text: "Couldn’t save your notes", "Couldn’t save your summary", "Couldn’t save the transcript" or "Couldn’t save the title".
+- A summary that a model writes when you move the meeting ends first. Move to Trash is off while the meeting records, a transcript is written, or Regenerate starts.
+- A meeting in the Trash is in no list, search, Ask, "Earlier in This Series" and `suniye` output. **Restore** brings it back with its last answer.
+- **Trash** in the menu left of the search field shows the meetings in the Trash, the last one moved first, with the days until Suniye deletes them. **Restore** and **Delete Immediately…** are on each row. **Empty Trash…** deletes all of them after a question.
+- Suniye deletes a meeting 30 days after it went to the Trash, at the first calendar check after that time (every 30 s, also with no calendar), or at the next launch. When that delete fails, the row shows "Couldn’t delete. Suniye tries again." When **Delete Immediately** or **Empty Trash** fails, an alert shows the error and the row stays.
+- **Empty Trash** deletes the meetings that the Trash showed when you clicked it. A meeting that you restored meanwhile stays, also when you moved it to the Trash again.
+- `meeting.json` holds the time of the move as `trashedAt`.
 
 ## Files
 

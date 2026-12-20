@@ -11,6 +11,8 @@ struct MeetingScopeMenu: View {
             choice(.all)
             choice(.openActionItems)
                 .badge(openActionItems)
+            Divider()
+            choice(.trash)
         } label: {
             Text(Self.title(of: scope))
         }
@@ -21,6 +23,7 @@ struct MeetingScopeMenu: View {
         switch scope {
         case .all: "All meetings"
         case .openActionItems: "Open action items"
+        case .trash: "Trash"
         }
     }
 
