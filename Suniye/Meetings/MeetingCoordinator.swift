@@ -1168,13 +1168,13 @@ final class MeetingCoordinator {
 
     /// The event page went away: a planned record with no notes goes too,
     /// unless a page or a starting recording holds it, or it has a
-    /// follow-up link and Coming up shows its event or the calendar was not
-    /// read yet.
+    /// follow-up link and Coming up shows its event or the calendar's
+    /// answer is not known yet.
     func unplan(_ id: UUID) async {
         await textSaves.finish(id)
         guard await store.notes(of: id)?.allSatisfy(\.isWhitespace) == true,
               id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
-              plan.followUpOf == nil || agenda.hasRead && !comingUpShows(plan) else { return }
+              plan.followUpOf == nil || agenda.knowsUpcoming && !comingUpShows(plan) else { return }
         records.removeAll { $0.id == id }
         do {
             try await store.delete(id)

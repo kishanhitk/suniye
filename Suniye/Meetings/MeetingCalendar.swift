@@ -234,6 +234,13 @@ final class MeetingAgenda {
         settings.calendarConnected && access == .granted
     }
 
+    /// `upcoming` is the calendar's answer: a read ended since launch, and
+    /// it did not get zero calendars with access on, which EventKit gives
+    /// while its store loads. With access off, the empty list is the answer.
+    var knowsUpcoming: Bool {
+        hasRead && !(isConnected && calendars.isEmpty)
+    }
+
     /// The user connected the calendar, but access is off in System Settings.
     var isBlocked: Bool {
         settings.calendarConnected && access == .denied
@@ -305,17 +312,25 @@ final class MeetingAgenda {
             readEvents = []
             return
         }
-        calendars = await reader.calendars()
+        let list = await reader.calendars()
         let calendar = Calendar.autoupdatingCurrent
         let today = calendar.startOfDay(for: now)
         let end = calendar.date(byAdding: .day, value: 2, to: today) ?? today.addingTimeInterval(2 * 86_400)
         let now = now
-        readEvents = await meetings(from: now, to: end).filter { $0.end > now }
+        let events = await meetings(in: list, from: now, to: end).filter { $0.end > now }
+        // Both change together, so no reader sees the new calendars with
+        // the events of the read before.
+        calendars = list
+        readEvents = events
     }
 
     /// The timed events of the chosen calendars that overlap `start..<end`,
     /// in the order they start; none while the calendar is not connected.
     func meetings(from start: Date, to end: Date) async -> [MeetingEvent] {
+        await meetings(in: calendars, from: start, to: end)
+    }
+
+    private func meetings(in calendars: [MeetingCalendarInfo], from start: Date, to end: Date) async -> [MeetingEvent] {
         guard isConnected else { return [] }
         let hidden = Set(settings.hiddenCalendarIDs)
         let chosen = calendars.map(\.id).filter { !hidden.contains($0) }

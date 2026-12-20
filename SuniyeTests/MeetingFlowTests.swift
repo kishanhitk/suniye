@@ -1337,7 +1337,11 @@ final class MeetingFlowTests: XCTestCase {
         await relaunched.unplan(plan)
         let keptAgain = await store.record(plan)?.followUpOf
         calendar.events = []
-        calendar.change()
+        calendar.calendarList = []
+        await relaunched.agenda.refresh()
+        let keptWhileLoading = await store.record(plan)?.followUpOf
+        calendar.calendarList = [MeetingCalendarInfo(id: "work", title: "Work", account: "Google", red: 1, green: 0.6, blue: 0)]
+        await relaunched.agenda.refresh()
         let expired = await waitUntil { await self.store.record(plan) == nil }
 
         XCTAssertTrue(read)
@@ -1352,6 +1356,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNotNil(removedOnDisk, "Remove Follow-up Link keeps the plan")
         XCTAssertNil(removedOnDisk?.followUpOf)
         XCTAssertEqual(keptAgain, vendor.id)
+        XCTAssertEqual(keptWhileLoading, vendor.id, "a read with no calendars is no answer")
         XCTAssertTrue(expired, "the link goes when its event leaves Coming up")
     }
 
