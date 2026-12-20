@@ -3017,12 +3017,14 @@ final class MeetingFlowTests: XCTestCase {
         let cancelledStarted = await waitUntil { await self.summaryModel.waiting }
         XCTAssertTrue(cancelledStarted)
         cancelledWriting.cancel()
+        await cancelledWriting.value
+        let cancelledStopped = await waitUntil { await !self.summaryModel.waiting }
         let next = try await openFollowUpEmail(emailed, pageSummary: nil, in: coordinator)
         await summaryModel.answerEmail(with: "Hi all,\n\nThe second draft.\n\nBest regards")
         await summaryModel.open()
         await next.write()
-        await cancelledWriting.value
 
+        XCTAssertTrue(cancelledStopped, "a cancelled sheet stops its draft before another sheet asks")
         XCTAssertEqual(next.text, "Hi all,\n\nThe second draft.\n\nBest regards")
         XCTAssertEqual(cancelled.text, "", "a cancelled sheet shows no draft")
     }
