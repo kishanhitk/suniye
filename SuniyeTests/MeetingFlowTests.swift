@@ -2955,22 +2955,28 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         let segments = await coordinator.transcript(of: meeting.id)
 
-        coordinator.dictationChanged(active: true)
+        await summaryModel.close()
         let editor = try await openFollowUpEmail(meeting, pageSummary: nil, in: coordinator)
         let writing = Task { await editor.write() }
+        let draftStarted = await waitUntil { await self.summaryModel.waiting }
+        coordinator.dictationChanged(active: true)
+        let draftHeld = await waitUntil { await !self.summaryModel.waiting }
         XCTAssertTrue(coordinator.asks.ask(.question("When do we ship?"), about: meeting, segments: segments, notes: ""))
+        await summaryModel.open()
         try await Task.sleep(for: .milliseconds(50))
         let kindsWhileHeld = await summaryModel.kinds
         coordinator.dictationChanged(active: false)
         await writing.value
         let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
 
-        XCTAssertEqual(kindsWhileHeld, [], "nothing runs on the Mac during the dictation")
+        XCTAssertTrue(draftStarted)
+        XCTAssertTrue(draftHeld)
+        XCTAssertEqual(kindsWhileHeld, [.followUpEmail], "nothing more runs on the Mac during the dictation")
         XCTAssertTrue(answered)
         XCTAssertEqual(editor.text, "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards")
         let kinds = await summaryModel.kinds
         let mostAtOnce = await summaryModel.mostAtOnce
-        XCTAssertEqual(kinds, [.searchWords, .answer, .followUpEmail], "the Ask goes first")
+        XCTAssertEqual(kinds, [.followUpEmail, .searchWords, .answer, .followUpEmail], "the Ask goes before the draft that the dictation stopped")
         XCTAssertEqual(mostAtOnce, 1)
     }
 
