@@ -99,8 +99,9 @@ struct MicrophoneUser: Equatable, Sendable {
 /// - A call that starts while the followed call goes on asks whether to
 ///   stop the recording and record it.
 /// - After the followed call ended, a call that starts waits for the
-///   recording to stop, unless the user keeps the recording: then the
-///   recording follows it.
+///   recording to stop, unless the user keeps the recording or the
+///   coordinator follows it (`followWaitingCall`): then the recording
+///   follows it.
 struct MeetingCallWatch {
     static let callAppDelay: TimeInterval = 2
     static let browserDelay: TimeInterval = 20
@@ -114,6 +115,9 @@ struct MeetingCallWatch {
         case callStarted(MeetingCallApp, confirmed: Bool)
         /// The recording follows this call from now on.
         case followed(MeetingCallApp)
+        /// A call started after the followed call ended, and waits for the
+        /// recording to stop.
+        case callWaits(MeetingCallApp, confirmed: Bool)
         /// A call that the recording does not follow ended.
         case callEnded(MeetingCallApp)
         /// The call that the recording follows ended at `endedAt`, on the
@@ -185,7 +189,7 @@ struct MeetingCallWatch {
     /// as Keep Recording picks it. Call it after `recordingStopped()`.
     mutating func waitingCallStarted() -> [Event] {
         guard !isRecording else { return [] }
-        let newest = holders.values.filter(\.waits).max { $0.since < $1.since }
+        let newest = newestWaitingCall
         stopWaiting()
         return newest.map { [.callStarted($0.app, confirmed: $0.confirmed)] } ?? []
     }
@@ -195,11 +199,19 @@ struct MeetingCallWatch {
     /// starts, or, after a silent end, the same call.
     mutating func keepRecording(at now: TimeInterval) -> [Event] {
         followedCallEnded = false
-        let newest = holders.values.filter(\.waits).max { $0.since < $1.since }
+        guard let newest = newestWaitingCall else { return [] }
+        return followWaitingCall(newest.app, at: now)
+    }
+
+    /// The recording follows `app`, a call that waits, as Keep Recording
+    /// does. Nothing happens when `app` does not wait.
+    mutating func followWaitingCall(_ app: MeetingCallApp, at now: TimeInterval) -> [Event] {
+        guard holders[app.bundleID]?.waits == true else { return [] }
+        followedCallEnded = false
         stopWaiting()
-        guard isRecording, let newest else { return [] }
-        follow(newest.app, at: now)
-        return [.followed(newest.app)]
+        guard isRecording else { return [] }
+        follow(app, at: now)
+        return [.followed(app)]
     }
 
     /// For a detector that stops reading: the next read starts every timer
@@ -258,7 +270,7 @@ struct MeetingCallWatch {
         guard isRecording else { return [.callStarted(holder.app, confirmed: holder.confirmed)] }
         if followedCallEnded {
             holder.waits = true
-            return []
+            return [.callWaits(holder.app, confirmed: holder.confirmed)]
         }
         guard recordedCall?.bundleID != holder.app.bundleID else { return [] }
         guard recordedCall == nil, follows(holder.app) else { return [.callStarted(holder.app, confirmed: holder.confirmed)] }
@@ -268,6 +280,10 @@ struct MeetingCallWatch {
 
     private func follows(_ app: MeetingCallApp) -> Bool {
         followedService.map { $0.runs(in: app) } ?? true
+    }
+
+    private var newestWaitingCall: Holder? {
+        holders.values.filter(\.waits).max { $0.since < $1.since }
     }
 
     private mutating func stopWaiting() {

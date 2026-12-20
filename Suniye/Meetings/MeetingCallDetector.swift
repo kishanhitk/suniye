@@ -73,6 +73,10 @@ final class MeetingCallDetector {
         send(watch.keepRecording(at: uptime()))
     }
 
+    func followWaitingCall(_ app: MeetingCallApp) {
+        send(watch.followWaitingCall(app, at: uptime()))
+    }
+
     /// A dictation's capture can hide a call app that takes the microphone
     /// while it records, so the detector reads again when it ends.
     func dictationChanged(active: Bool) {

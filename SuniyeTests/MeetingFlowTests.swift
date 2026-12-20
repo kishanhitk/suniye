@@ -24,6 +24,7 @@ private func silence44k(_ seconds: Double) -> [Float] {
 private let zoom = MeetingCallApp(name: "Zoom", bundleID: "us.zoom.xos", isBrowser: false)
 private let faceTime = MeetingCallApp(name: "FaceTime", bundleID: "com.apple.FaceTime", isBrowser: false)
 private let teams = MeetingCallApp(name: "Microsoft Teams", bundleID: "com.microsoft.teams2", isBrowser: false)
+private let chrome = MeetingCallApp(name: "Chrome", bundleID: "com.google.Chrome", isBrowser: true)
 
 private func holding(_ apps: MeetingCallApp...) -> [MicrophoneUser] {
     apps.map { MicrophoneUser(app: $0, runsOutput: true) }
@@ -2072,6 +2073,60 @@ final class MeetingFlowTests: XCTestCase {
             return XCTFail("the recording follows the call that waited, so its end shows the card, not \(String(describing: card))")
         }
         await coordinator.stop()
+    }
+
+    func testACallThatComesBackDuringTheCountdownKeepsTheRecording() async throws {
+        cardDurations.stop = 0.5
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        hold([], after: 1)
+        let cardAfterTheEnd = coordinator.callCard
+        hold(holding(zoom), after: 10)
+        hold(holding(zoom), after: 2)
+        let cardAfterTheReturn = coordinator.callCard
+        try await Task.sleep(for: .milliseconds(700))
+        let liveAfterTheCountdown = coordinator.live?.id
+        // Zoom ends again, and a Teams call starts during that countdown.
+        hold([], after: 60)
+        hold(holding(teams), after: 1)
+        hold(holding(teams), after: 2)
+        let cardAfterTeams = coordinator.callCard
+        let teamsRecords = await waitUntil { coordinator.live.map { $0.id != id } ?? false }
+        let teamsRecording = coordinator.live?.record.callAppBundleID
+        await coordinator.stop()
+
+        // An offer recording follows a browser call, which ends and comes
+        // back in a tab whose title names no call service.
+        hold(holding(chrome), after: 1)
+        hold(holding(chrome), after: MeetingCallWatch.browserDelay)
+        await coordinator.recordOfferedCall()
+        let chromeID = try XCTUnwrap(coordinator.live?.id)
+        hold([], after: 1)
+        hold(holding(chrome), after: 1)
+        hold(holding(chrome), after: MeetingCallWatch.browserDelay)
+        let cardAfterTheBrowserReturn = coordinator.callCard
+        await coordinator.stop()
+
+        guard case .callEnded(zoom, silent: false, _, stopsAt: .some) = cardAfterTheEnd else {
+            return XCTFail("the call end starts the countdown, not \(String(describing: cardAfterTheEnd))")
+        }
+        if case .callEnded = cardAfterTheReturn {
+            XCTFail("the card closes when the same call comes back")
+        }
+        XCTAssertEqual(liveAfterTheCountdown, id, "the countdown of the first end does not stop the recording")
+        guard case .callEnded(zoom, silent: false, _, stopsAt: .some) = cardAfterTeams else {
+            return XCTFail("the recording followed Zoom again, and a call of another app waits, not \(String(describing: cardAfterTeams))")
+        }
+        XCTAssertTrue(teamsRecords, "the countdown stops the recording, and the call that waited records")
+        XCTAssertEqual(teamsRecording, teams.bundleID)
+        guard case .callEnded(chrome, silent: false, _, stopsAt: nil) = cardAfterTheBrowserReturn else {
+            return XCTFail("a browser use that is not a confirmed call waits, not \(String(describing: cardAfterTheBrowserReturn))")
+        }
+        XCTAssertNotEqual(chromeID, id)
     }
 
     func testKeptAudioGoesAtTheFirstLaunchAfterItsTime() async throws {

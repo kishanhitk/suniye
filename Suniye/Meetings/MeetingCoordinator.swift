@@ -263,6 +263,8 @@ final class MeetingSession {
     /// The recording follows a call now, so a silent call track is a
     /// problem. A continuation's earlier call app does not count.
     @ObservationIgnored fileprivate var followsCall = false
+    /// The call whose end the call-ended card named last.
+    @ObservationIgnored fileprivate var endedCall: MeetingCallApp?
     @ObservationIgnored private var end: MeetingLiveEnd?
     @ObservationIgnored private var endWaiter: CheckedContinuation<MeetingLiveEnd, Never>?
 
@@ -2167,12 +2169,17 @@ final class MeetingCoordinator {
                     }
                 }
             }
+        case let .callWaits(app, confirmed):
+            // The call that ended comes back: the recording goes on with it.
+            guard confirmed, let session = live, session.endedCall?.bundleID == app.bundleID, callJoins(session.record, app: app) else { return }
+            detector.followWaitingCall(app)
         case let .callEnded(app):
             if case let .offer(offered, _) = callCard, offered == app {
                 answerCallCard(.callEnded)
             }
         case let .recordedCallEnded(app, endedAt, silent):
             guard let session = live else { return }
+            session.endedCall = app
             let now = environment.now()
             let ended = now.addingTimeInterval(endedAt - environment.uptime())
             guard session.source == .automatic else {
@@ -2183,6 +2190,20 @@ final class MeetingCoordinator {
             showCard(.callEnded(app, silent: silent, endedAt: ended, stopsAt: now.addingTimeInterval(delay)), for: delay)
         case .recordedCallResumed:
             closeCards { if case .callEnded(_, silent: true, _, _) = $0 { true } else { false } }
+        }
+    }
+
+    /// A recording of a call of `app` that starts now would link to the
+    /// event of `record`, or neither has an event.
+    private func callJoins(_ record: MeetingRecord, app: MeetingCallApp) -> Bool {
+        let event = MeetingAgenda.event(for: environment.now(), callApp: app, in: agenda.upcoming)
+        switch (record.event, event) {
+        case (nil, nil):
+            return true
+        case let (linked?, found?):
+            return linked.isSame(as: found)
+        default:
+            return false
         }
     }
 
