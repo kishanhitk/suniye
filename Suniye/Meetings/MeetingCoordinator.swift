@@ -565,7 +565,7 @@ final class MeetingCoordinator {
         }
         await deleteEmptyPlans()
         await deleteExpiredAudio()
-        await reminderSync.load(meetings.map(\.id))
+        await reminderSync.load((meetings + trashed).map(\.id))
     }
 
     // MARK: - Ask your meetings
@@ -1955,6 +1955,7 @@ final class MeetingCoordinator {
             throw MeetingTrashError.unsaved(.summary, MeetingEditError.summaryNotSaved)
         }
         await modelWork.removeAndWait(id)
+        await reminderSync.finishRun(id)
         let unsavedDuringWait = await textSaves.finishAll(id)
         guard unsavedDuringWait == nil, isMovable(id) else {
             if record(id)?.status == .summarizing {
@@ -2002,6 +2003,7 @@ final class MeetingCoordinator {
         }
         apply(restored)
         analytics.track(.meetingRestored)
+        reminderSync.request(id)
         trashDeleteFailures.remove(id)
         asks.unforget(id)
         indexTranscript(of: id)
@@ -2052,6 +2054,7 @@ final class MeetingCoordinator {
             records.removeAll { $0.id == record.id }
             audioOnMac.remove(record.id)
             textSaves.forget(record.id)
+            reminderSync.forget(record.id)
             trashDeleteFailures.remove(record.id)
             dropListText(record.id)
         }

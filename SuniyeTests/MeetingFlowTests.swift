@@ -2318,6 +2318,37 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(afterDelete.contains("- [x] Send the deck to Arjun."), "the item keeps its check")
     }
 
+    func testAMeetingInTheTrashSyncsItsRemindersAfterItsRestore() async throws {
+        let meeting = try await transcribedMeeting()
+        let id = meeting.id
+        try await store.saveSummary("## Action items\n- [ ] Send the deck to Arjun.", for: id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let deck = "send the deck to arjun"
+        let added = await coordinator.reminderSync.add(id, key: deck)
+        let reminderID = try XCTUnwrap(reminders.ids.first)
+        try await coordinator.moveToTrash(id)
+
+        // The app starts again while the meeting is in the Trash, and the
+        // phone completes the reminder.
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        let reads = reminders.reads
+        reminders.complete(reminderID, true)
+        try await Task.sleep(for: .milliseconds(100))
+        let inTrash = await store.summary(of: id)
+
+        guard case .added = added else { return XCTFail("the reminder is not added") }
+        XCTAssertEqual(relaunched.trashed.map(\.id), [id])
+        XCTAssertEqual(reminders.reads, reads, "no sync of a meeting in the Trash")
+        XCTAssertEqual(inTrash, "## Action items\n- [ ] Send the deck to Arjun.")
+
+        try await relaunched.restore(id)
+        let checked = await waitUntil { await self.store.summary(of: id) == "## Action items\n- [x] Send the deck to Arjun." }
+        XCTAssertTrue(checked, "the restore syncs the item with its reminder")
+        XCTAssertTrue(relaunched.reminderSync.isLinked(id, key: deck))
+    }
+
     func testATemplatePickedWhileTheMeetingRecordsWritesItsSummary() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)

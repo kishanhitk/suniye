@@ -170,6 +170,15 @@ final class MeetingReminderSync {
         }
     }
 
+    /// Returns when no run of the meeting runs. A run stops at its next read
+    /// of the summary once the summary cannot change, and keeps the results
+    /// of the Reminders writes that it started.
+    func finishRun(_ id: UUID) async {
+        while let run = runs[id] {
+            await run.value
+        }
+    }
+
     /// The meeting is deleted; its reminders stay in Reminders.
     func forget(_ id: UUID) {
         runs[id]?.cancel()

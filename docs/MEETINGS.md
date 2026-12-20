@@ -364,6 +364,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - Checks follow in both directions. A check in Suniye completes the reminder. A completion in Reminders, on any device, checks the item when Suniye next reads Reminders: when Reminders changes, when the app becomes active and at launch. The side that changed since the last sync sets the other side.
 - A reminder that you delete: the item loses "In Reminders" and keeps its check. A reworded item loses its link at the next sync, and its old reminder stays in Reminders.
 - While Suniye cannot read Reminders or the summary, or the summary has text that is not saved yet, nothing changes, and the links stay.
+- A meeting in the Trash does not sync. Move to Trash waits for a Reminders write that runs, and keeps its result. Restore syncs the meeting at once.
 - A meeting that the Trash deletes keeps its reminders in Reminders.
 
 ### Matching lines
