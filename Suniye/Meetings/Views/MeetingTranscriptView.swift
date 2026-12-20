@@ -126,7 +126,7 @@ struct MeetingLiveTranscriptPane: View {
     }
 
     private var lines: [MeetingTranscriptLine] {
-        MeetingTranscriptLine.lines(of: session.transcript.lines, in: session.record, through: session.transcript.completeThrough)
+        MeetingTranscriptLine.lines(of: session.lines, in: session.record, through: session.linesCompleteThrough)
     }
 }
 

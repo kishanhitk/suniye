@@ -21,18 +21,25 @@ enum MeetingTranscript {
         segments.sorted { ($0.audioStart, $0.track) < ($1.audioStart, $1.track) }
     }
 
-    /// The transcript that a reader sees. A transcript that the user edited
-    /// is as the user left it: the pass wrote it filtered, and an edit must
-    /// not hide a line or bring one back.
+    /// The transcript that a reader sees. A final transcript that the user
+    /// edited is as the user left it: the pass wrote it filtered, and an edit
+    /// must not hide a line or bring one back. Until the pass of a
+    /// continuation ends, its new lines are filtered, also when the user
+    /// edited the earlier part.
     static func final(_ segments: [MeetingSegment], of record: MeetingRecord) -> [MeetingSegment] {
-        record.transcriptEditedAt == nil ? filtered(segments, of: record) : ordered(segments)
+        record.transcriptEditedAt != nil && record.status.hasFinalTranscript
+            ? ordered(segments)
+            : filtered(segments, of: record, from: record.recordingStart)
     }
 
     /// The lines of a pass that a transcript keeps: no echo of the call, and
-    /// no line that reaches past the end of the call that the meeting followed.
-    static func filtered(_ segments: [MeetingSegment], of record: MeetingRecord) -> [MeetingSegment] {
-        let kept = record.transcriptEnd.map { end in segments.filter { $0.audioEnd <= end } } ?? segments
-        return final(kept, callPlayedOnSpeakers: record.callPlayedOnSpeakers)
+    /// no line that reaches past the end of the call that the meeting
+    /// followed. The lines before `boundary` are final and stay as they are.
+    static func filtered(_ segments: [MeetingSegment], of record: MeetingRecord, from boundary: Int) -> [MeetingSegment] {
+        let earlier = segments.filter { $0.audioStart < boundary }
+        let new = segments.filter { $0.audioStart >= boundary }
+        let kept = record.transcriptEnd.map { end in new.filter { $0.audioEnd <= end } } ?? new
+        return ordered(earlier + final(kept, callPlayedOnSpeakers: record.callPlayedOnSpeakers))
     }
 
     /// Every segment in time order, without the echo segments.

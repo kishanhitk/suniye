@@ -114,6 +114,9 @@ enum MeetingStartError: LocalizedError, Equatable {
     case notEnoughSpace
     case noMicrophoneAccess
     case couldNotStart(String)
+    /// The meeting changed while Continue Recording waited, so it can no
+    /// longer take a recording.
+    case notContinuable
 
     var errorDescription: String? {
         switch self {
@@ -125,6 +128,8 @@ enum MeetingStartError: LocalizedError, Equatable {
             return "Suniye needs microphone access to record a meeting."
         case let .couldNotStart(reason):
             return reason
+        case .notContinuable:
+            return "Suniye can’t add to this meeting now."
         }
     }
 }
@@ -187,6 +192,14 @@ private enum MeetingLiveEnd {
     case abandon
 }
 
+/// A recording that continues a finished meeting.
+struct MeetingContinuation {
+    /// The transcript before this recording.
+    let earlier: [MeetingSegment]
+    /// The meeting has a summary, which stays: no summary runs after Stop.
+    let keepsSummary: Bool
+}
+
 /// The meeting that records now, as the meeting page and the pill show it.
 @MainActor
 @Observable
@@ -205,6 +218,8 @@ final class MeetingSession {
     /// How the recording started: one that started by itself also stops by
     /// itself when its call ends.
     let source: MeetingSource
+    /// Set when the recording continues a finished meeting.
+    let continuation: MeetingContinuation?
     fileprivate(set) var youLevel: Float = 0
     fileprivate(set) var themLevel: Float = 0
     fileprivate(set) var callAudioProblem: CallAudioProblem?
@@ -242,16 +257,28 @@ final class MeetingSession {
     @ObservationIgnored fileprivate var isStopping = false
     /// The time where the stop ends the meeting, when it ends before now.
     @ObservationIgnored fileprivate var stopCut: Date?
-    /// Recorded time of the last Keep Recording on the no-speech card: the
-    /// time with no speech counts from there.
+    /// Recorded time of the last Keep Recording on the no-speech card, or of
+    /// the start of a continuation: the time with no speech counts from there.
     @ObservationIgnored fileprivate var speechCountsFrom: TimeInterval?
+    /// The recording follows a call now, so a silent call track is a
+    /// problem. A continuation's earlier call app does not count.
+    @ObservationIgnored fileprivate var followsCall = false
     @ObservationIgnored private var end: MeetingLiveEnd?
     @ObservationIgnored private var endWaiter: CheckedContinuation<MeetingLiveEnd, Never>?
 
-    fileprivate init(record: MeetingRecord, plan: MeetingRecord?, source: MeetingSource, recorder: MeetingRecorder, speech: MeetingSpeechWatch, transcriber: MeetingTranscriber) {
+    fileprivate init(
+        record: MeetingRecord,
+        plan: MeetingRecord?,
+        source: MeetingSource,
+        continuation: MeetingContinuation?,
+        recorder: MeetingRecorder,
+        speech: MeetingSpeechWatch,
+        transcriber: MeetingTranscriber
+    ) {
         self.record = record
         self.plan = plan
         self.source = source
+        self.continuation = continuation
         self.recorder = recorder
         self.speech = speech
         self.transcriber = transcriber
@@ -280,6 +307,17 @@ final class MeetingSession {
         record.id
     }
 
+    /// The transcript lines to show and read: the earlier lines of a
+    /// continued meeting, then the live lines.
+    var lines: [MeetingSegment] {
+        (continuation?.earlier ?? []) + transcript.lines
+    }
+
+    /// The audio position up to which `lines` are complete.
+    var linesCompleteThrough: Int {
+        max(transcript.completeThrough, record.recordingStart)
+    }
+
     var hasCallTrack: Bool {
         record.hasCallTrack
     }
@@ -300,6 +338,24 @@ final class MeetingSession {
     /// Recorded time: the wall clock since the start, without the pauses.
     func elapsed(at date: Date) -> TimeInterval {
         MeetingTimeline(pauses: record.pauses).audioSeconds(forWallSeconds: date.timeIntervalSince(record.startedAt))
+    }
+
+    /// The recorded time of the meeting when this recording started: the
+    /// earlier recordings of a continuation.
+    fileprivate var startElapsed: TimeInterval {
+        Double(record.recordingStart) / Double(MeetingAudioFormat.sampleRate)
+    }
+
+    /// Recorded time since this recording started.
+    fileprivate func recordingElapsed(at date: Date) -> TimeInterval {
+        elapsed(at: date) - startElapsed
+    }
+
+    /// `MeetingCoordinator.recordingLimit`, or less when the audio files
+    /// keep earlier audio and would reach the most that a WAV file holds.
+    fileprivate var recordingLimit: TimeInterval {
+        let room = MeetingAudioFormat.maximumSamples - (record.recordingStart - record.audioStart)
+        return min(MeetingCoordinator.recordingLimit, Double(room) / Double(MeetingAudioFormat.sampleRate))
     }
 }
 
@@ -468,6 +524,9 @@ final class MeetingCoordinator {
     /// The planned record that a recording takes while it starts: its page
     /// may close meanwhile, and must not delete it.
     @ObservationIgnored private var startingPlanID: UUID?
+    /// The meeting that Continue Recording readies: its text cannot be
+    /// edited, and it cannot move to the Trash or be transcribed again.
+    private(set) var continuingID: UUID?
     @ObservationIgnored private var changedInputReset: Task<Void, Never>?
 
     init(
@@ -707,7 +766,7 @@ final class MeetingCoordinator {
             let wall = max(0, end.timeIntervalSince(session.record.startedAt))
             cutoff = min(cutoff, MeetingTimeline(pauses: session.record.pauses).audioPosition(forWallSeconds: wall))
         }
-        return asks.ask(request, about: session.record, segments: MeetingTranscript.ordered(session.transcript.lines), notes: notes, cutoff: cutoff)
+        return asks.ask(request, about: session.record, segments: MeetingTranscript.ordered(session.lines), notes: notes, cutoff: cutoff)
     }
 
     /// The end of the call while the call-ended card counts down to the
@@ -1110,7 +1169,7 @@ final class MeetingCoordinator {
     /// still finishes it.
     func transcript(of id: UUID) async throws -> [MeetingSegment] {
         if let live, live.id == id {
-            return live.transcript.lines
+            return live.lines
         }
         let segments = try await store.savedSegments(of: id)
         guard let record = record(id) else { return segments }
@@ -1557,9 +1616,165 @@ final class MeetingCoordinator {
             endReminder(of: event.id)
         }
         try await store.create(record)
+        do {
+            try await beginSession(record: record, plan: plan, source: source, recorder: recorder, callApp: callApp, service: chosen?.callLink?.service)
+        } catch {
+            try? await store.discardRecording(id, restoring: plan)
+            throw error
+        }
+        records.removeAll { $0.id == id }
+        records.insert(record, at: 0)
+        // A recording that takes a planned record keeps its folders.
+        if plan == nil {
+            await addToSeriesFolders(id, event: event)
+        }
+    }
+
+    /// Continue Recording is in the menu of a recorded meeting that has its
+    /// transcript and ended before now.
+    func canOffer(_ record: MeetingRecord) -> Bool {
+        !record.tracks.isEmpty && record.hasTranscript && record.trashedAt == nil
+            && record.endedAt.map { $0 <= environment.now() } == true
+    }
+
+    /// Continue Recording can start: nothing records or starts, and no
+    /// transcript pass or summary work holds the meeting.
+    func canContinue(_ record: MeetingRecord) -> Bool {
+        canOffer(record) && live == nil && !isStarting && transcriptPasses[record.id] == nil
+            && !summaryDrafts.isReserved(record.id)
+    }
+
+    /// Records new audio into the finished meeting `id`. The earlier
+    /// transcript stays as it is, and the new lines follow it.
+    func continueRecording(_ id: UUID) async throws {
+        try await continueMeeting(id, source: .manual)
+    }
+
+    /// The start saves the typed text and stops the summary work, as Move to
+    /// Trash does, then readies the audio and writes the record once. Until
+    /// the recording starts, the meeting's summary is reserved and its text
+    /// cannot be edited. A failure leaves the meeting as the summary work
+    /// left it, less talk after the call end and an Ask answer that read it.
+    private func continueMeeting(_ id: UUID, source: MeetingSource) async throws {
+        guard live == nil, !isStarting else { throw MeetingStartError.alreadyRecording }
+        guard let current = record(id), canContinue(current) else { throw MeetingStartError.notContinuable }
+        isStarting = true
+        defer { isStarting = false }
+        try await checkCanStart()
+        guard let checked = record(id), canOffer(checked), transcriptPasses[id] == nil, summaryDrafts.reserve(id) else {
+            throw MeetingStartError.notContinuable
+        }
+        continuingID = id
+        defer {
+            continuingID = nil
+            releaseSummary(id)
+        }
+        host?.endMeetingTextEditing()
+        if let unsaved = await settleWork(of: id) {
+            throw MeetingStartError.couldNotStart(unsaved.error.localizedDescription)
+        }
+        do {
+            guard let settled = record(id), canOffer(settled), transcriptPasses[id] == nil else {
+                throw MeetingStartError.notContinuable
+            }
+            try await startContinuation(of: settled, source: source)
+        } catch {
+            requeueSummary(id)
+            throw error
+        }
+    }
+
+    private func startContinuation(of settled: MeetingRecord, source: MeetingSource) async throws {
+        let id = settled.id
+        let earlier = try await store.savedSegments(of: id)
+        let oldTimeline = MeetingTimeline(pauses: settled.pauses)
+        let end = settled.endedAt.map { oldTimeline.audioSeconds(forWallSeconds: $0.timeIntervalSince(settled.startedAt)) } ?? 0
+        // Rounded up, so the timeline puts the new first sample after the end.
+        let endPosition = Int((end * Double(MeetingAudioFormat.sampleRate)).rounded(.up))
+        let audio = try await store.prepareContinuation(of: id, tracks: settled.tracks, after: max(endPosition, earlier.map(\.audioEnd).max() ?? 0))
+        let gapStart = oldTimeline.wallSeconds(forSample: audio.position)
+        var started = settled
+        started.pauses.append(MeetingPause(start: gapStart, end: max(gapStart, environment.now().timeIntervalSince(settled.startedAt)), endedMeeting: true))
+        started.status = .recording
+        started.endedAt = nil
+        started.transcriptEnd = nil
+        started.transcriptFailure = nil
+        started.callPlayedOnSpeakers = environment.callPlaysOnSpeakers()
+        started.audioStart = audio.audioStart
+        started.recordingStart = audio.position
+        do {
+            try await deleteAnswer(of: id, readingPast: settled.transcriptEnd)
+            _ = try await store.update(id) { $0.takeRecordingState(of: started) }
+        } catch {
+            await store.restoreAudio(of: id, to: audio.lengths)
+            throw error
+        }
+        let recorder = MeetingRecorder(
+            sources: environment.makeSources(host?.meetingInputDeviceID).filter { settled.tracks.contains($0.key) },
+            audioURL: { [store] in store.audioURL($0, for: id) },
+            firstPosition: audio.position,
+            appends: audio.appends
+        )
+        let continuation = MeetingContinuation(earlier: MeetingTranscript.final(earlier, of: settled), keepsSummary: store.hasSummary(of: id))
+        var record = self.record(id) ?? started
+        record.takeRecordingState(of: started)
+        do {
+            try await beginSession(record: record, plan: nil, source: source, recorder: recorder, callApp: nil, service: nil, continuation: continuation)
+        } catch {
+            do {
+                _ = try await store.update(id) { $0.takeRecordingState(of: settled) }
+            } catch {
+                AppLogger.shared.log(.error, "meeting continuation not undone id=\(id.uuidString) error=\(error.localizedDescription)")
+            }
+            await store.restoreAudio(of: id, to: audio.lengths)
+            throw error
+        }
+        // A rename during the start is in memory and on disk, not in `record`.
+        if var current = self.record(id) {
+            current.takeRecordingState(of: started)
+            apply(current)
+        }
+        if writeFailure?.meetingID == id {
+            writeFailure = nil
+        }
+        closeCards { $0.isFewWords(about: id) }
+    }
+
+    /// Deletes the saved Ask answer of `id` that reads past `cut`, or that
+    /// cannot be read: once the cut goes, nothing hides that talk from it.
+    private func deleteAnswer(of id: UUID, readingPast cut: Int?) async throws {
+        guard let cut else { return }
+        let answer = await store.answer(of: id)
+        guard answer?.readsPast(cut) ?? true else { return }
+        try await store.deleteAnswer(of: id)
+        asks.recordingCut(id, at: cut)
+    }
+
+    /// Starts the recorder of `record` and makes it the live meeting. On a
+    /// failure the caller undoes the record.
+    private func beginSession(
+        record: MeetingRecord,
+        plan: MeetingRecord?,
+        source: MeetingSource,
+        recorder: MeetingRecorder,
+        callApp: MeetingCallApp?,
+        service: MeetingCallService?,
+        continuation: MeetingContinuation? = nil
+    ) async throws {
+        let id = record.id
         let speech = MeetingSpeechWatch(makeDetector: environment.makeSpeechDetector)
-        let transcriber = makeTranscriber(for: id, tracks: recorder.tracks, file: .transcript, in: store)
-        let session = MeetingSession(record: record, plan: plan, source: source, recorder: recorder, speech: speech, transcriber: transcriber)
+        let transcriber = makeTranscriber(for: id, tracks: recorder.tracks, file: .transcript, audioStart: record.audioStart, in: store)
+        let session = MeetingSession(
+            record: record,
+            plan: plan,
+            source: source,
+            continuation: continuation,
+            recorder: recorder,
+            speech: speech,
+            transcriber: transcriber
+        )
+        session.speechCountsFrom = continuation == nil ? nil : session.startElapsed
+        session.followsCall = callApp != nil
         // The recorder's queue keeps its output and events in order, and so
         // do the streams of the speech watch and the transcriber, and the
         // main queue.
@@ -1607,28 +1822,21 @@ final class MeetingCoordinator {
         } catch {
             speech.stop()
             await transcriber.cancel()
-            try? await store.discardRecording(id, restoring: plan)
             throw MeetingStartError.couldNotStart(error.localizedDescription)
         }
         // No await between the start and `live`: `handle` drops the events of
         // a session that is not live, and the recorder sends some at once.
         live = session
         updateMicrophoneSilence()
-        records.removeAll { $0.id == id }
-        records.insert(record, at: 0)
-        audioOnMac.insert(record.id)
+        audioOnMac.insert(id)
         if case .offer = callCard {
             closeCallCard()
         }
-        detector.recordingStarted(call: callApp, service: chosen?.callLink?.service)
+        detector.recordingStarted(call: callApp, service: service)
         startPass(of: session)
         checkLive(session)
         analytics.track(.meetingStarted(source: source))
-        AppLogger.shared.log(.info, "meeting started id=\(record.id.uuidString) source=\(source.rawValue) tracks=\(recorder.tracks.map(\.rawValue).joined(separator: ","))")
-        // A recording that takes a planned record keeps its folders.
-        if plan == nil {
-            await addToSeriesFolders(id, event: event)
-        }
+        AppLogger.shared.log(.info, "meeting started id=\(id.uuidString) source=\(source.rawValue) tracks=\(recorder.tracks.map(\.rawValue).joined(separator: ",")) continues=\(continuation != nil)")
     }
 
     /// Stop and Record: stops the meeting that records, once a new one can
@@ -1724,7 +1932,7 @@ final class MeetingCoordinator {
         trackEnd(of: session, atWallSeconds: end, reason: reason)
         switch reason {
         case .timeLimit:
-            onNotice?(.stoppedAtTimeLimit(session.id, after: Self.recordingLimit))
+            onNotice?(.stoppedAtTimeLimit(session.id, after: session.recordingLimit))
         case .noSpeech:
             onNotice?(.stoppedWithoutSpeech(session.id, after: environment.speechlessLimit))
         case .diskFull:
@@ -1794,7 +2002,15 @@ final class MeetingCoordinator {
     /// The audio is on the Mac, the transcript is final, and no new
     /// transcript is being written for the meeting.
     func canTranscribeAgain(_ record: MeetingRecord) -> Bool {
-        audioOnMac.contains(record.id) && record.status.hasFinalTranscript && transcriptPasses[record.id] == nil
+        hasPlayableAudio(record) && transcriptPasses[record.id] == nil && continuingID != record.id
+    }
+
+    /// The transcript is final, and audio on the Mac starts at the start of
+    /// the meeting: play and Transcribe Again read the files from there. A
+    /// continuation that found no audio starts files that cover only the
+    /// new part.
+    func hasPlayableAudio(_ record: MeetingRecord) -> Bool {
+        audioOnMac.contains(record.id) && record.status.hasFinalTranscript && record.audioStart == 0
     }
 
     /// Writes the transcript again from the kept audio, with the transcript
@@ -1938,14 +2154,17 @@ final class MeetingCoordinator {
         case let .followed(app):
             guard let session = live else { return }
             closeCards { if case .callEnded = $0 { true } else { false } }
+            if !session.followsCall {
+                session.followsCall = true
+                // A silence that the recorder reported before is a problem now.
+                session.recorder.rearmCallSilence()
+            }
             if session.record.callAppBundleID == nil {
                 Task {
                     await update(session.id) {
                         $0.callAppName = app.name
                         $0.callAppBundleID = app.bundleID
                     }
-                    // A silence that the recorder reported before is a problem now.
-                    session.recorder.rearmCallSilence()
                 }
             }
         case let .callEnded(app):
@@ -2310,7 +2529,7 @@ final class MeetingCoordinator {
     }
 
     private func isMovable(_ id: UUID) -> Bool {
-        live?.id != id && startingPlanID != id && transcriptPasses[id] == nil
+        live?.id != id && startingPlanID != id && continuingID != id && transcriptPasses[id] == nil
     }
 
     /// Saves the text that the user typed, waits for the summary write that
@@ -2320,22 +2539,11 @@ final class MeetingCoordinator {
     func moveToTrash(_ id: UUID) async throws {
         guard let current = record(id), canMoveToTrash(current), summaryDrafts.reserve(id) else { return }
         defer { releaseSummary(id) }
-        if let unsaved = await textSaves.finishAll(id) {
+        if let unsaved = await settleWork(of: id) {
             throw MeetingTrashError.unsaved(unsaved.part, unsaved.error)
         }
-        if record(id)?.status == .done, await !summaryDrafts.flush(id) {
-            throw MeetingTrashError.unsaved(.summary, MeetingEditError.summaryNotSaved)
-        }
-        await modelWork.removeAndWait(id)
-        await reminderSync.finishRun(id)
-        let unsavedDuringWait = await textSaves.finishAll(id)
-        guard unsavedDuringWait == nil, isMovable(id) else {
-            if record(id)?.status == .summarizing {
-                modelWork.enqueue(id)
-            }
-            if let unsavedDuringWait {
-                throw MeetingTrashError.unsaved(unsavedDuringWait.part, unsavedDuringWait.error)
-            }
+        guard isMovable(id) else {
+            requeueSummary(id)
             return
         }
         let now = environment.now()
@@ -2344,9 +2552,7 @@ final class MeetingCoordinator {
             moved = try await store.update(id) { $0.trashedAt = now }
         } catch {
             AppLogger.shared.log(.error, "meeting not moved to the trash id=\(id.uuidString) error=\(error.localizedDescription)")
-            if record(id)?.status == .summarizing {
-                modelWork.enqueue(id)
-            }
+            requeueSummary(id)
             throw MeetingTrashError.notMoved(error)
         }
         apply(moved)
@@ -2360,6 +2566,30 @@ final class MeetingCoordinator {
             openMeetingID = nil
         }
         onNotice?(.movedToTrash(id))
+    }
+
+    /// Saves the typed text of `id` and stops its summary work and reminder
+    /// sync, for a change that they must not overlap. A failure returns the
+    /// part whose text is not saved, and the summary work goes on.
+    private func settleWork(of id: UUID) async -> (part: MeetingTextPart, error: Error)? {
+        if let unsaved = await textSaves.finishAll(id) {
+            return unsaved
+        }
+        if record(id)?.status == .done, await !summaryDrafts.flush(id) {
+            return (.summary, MeetingEditError.summaryNotSaved)
+        }
+        await modelWork.removeAndWait(id)
+        await reminderSync.finishRun(id)
+        guard let unsaved = await textSaves.finishAll(id) else { return nil }
+        requeueSummary(id)
+        return unsaved
+    }
+
+    /// Queues again the summary that `settleWork` stopped.
+    private func requeueSummary(_ id: UUID) {
+        if record(id)?.status == .summarizing {
+            modelWork.enqueue(id)
+        }
     }
 
     /// Brings a meeting back from the Trash, with its last answer and its
@@ -2509,7 +2739,7 @@ final class MeetingCoordinator {
     }
 
     private func trackEnd(of session: MeetingSession, atWallSeconds end: Double, reason: MeetingStopReason) {
-        let recorded = MeetingTimeline(pauses: session.record.pauses).audioSeconds(forWallSeconds: end)
+        let recorded = MeetingTimeline(pauses: session.record.pauses).audioSeconds(forWallSeconds: end) - session.startElapsed
         analytics.track(.meetingEnded(
             durationMs: Int(recorded / 60) * 60_000,
             tracks: MeetingTracks(session.workingTracks),
@@ -2804,7 +3034,8 @@ final class MeetingCoordinator {
         }
     }
 
-    /// Writes the transcript, then queues the summary.
+    /// Writes the transcript, then queues the summary. A continued meeting
+    /// that has a summary keeps it, and no summary runs by itself.
     /// True when the transcript has fewer than `fewWordLimit` words and the
     /// meeting has no notes.
     @discardableResult
@@ -2817,23 +3048,10 @@ final class MeetingCoordinator {
             let transcript = try await pass()
             segments = transcript.count
             outcome = segments == 0 ? .noSpeech : .done
-            let start = await summaryStart(id, transcript: transcript)
-            // A draft that could not be saved still counts as notes, and
-            // notes that cannot be read may hold text.
-            fewWords = start.notes.map {
-                MeetingTranscript.wordCount(of: transcript) < Self.fewWordLimit && MeetingSummaryWriter.isBlank($0)
-                    && MeetingSummaryWriter.isBlank(notesDrafts.texts[id] ?? "")
-            } ?? false
-            let now = environment.now()
-            await update(id) {
-                $0.status = start.status
-                $0.summaryFailure = start.failure
-                $0.transcriptFailure = nil
-                $0.transcriptWrittenAt = now
-            }
-            indexTranscript(of: id)
-            if start.status == .summarizing {
-                modelWork.enqueue(id)
+            if store.hasSummary(of: id) {
+                await keepSummary(of: id)
+            } else {
+                fewWords = await startSummary(of: id, transcript: transcript)
             }
         } catch {
             AppLogger.shared.log(.error, "meeting transcript not finished id=\(id.uuidString) error=\(error.localizedDescription)")
@@ -2853,6 +3071,47 @@ final class MeetingCoordinator {
         return fewWords
     }
 
+    /// True when the transcript has fewer than `fewWordLimit` words and the
+    /// meeting has no notes.
+    private func startSummary(of id: UUID, transcript: [MeetingSegment]) async -> Bool {
+        let start = await summaryStart(id, transcript: transcript)
+        // A draft that could not be saved still counts as notes, and
+        // notes that cannot be read may hold text.
+        let fewWords = start.notes.map {
+            MeetingTranscript.wordCount(of: transcript) < Self.fewWordLimit && MeetingSummaryWriter.isBlank($0)
+                && MeetingSummaryWriter.isBlank(notesDrafts.texts[id] ?? "")
+        } ?? false
+        let now = environment.now()
+        await update(id) {
+            $0.status = start.status
+            $0.summaryFailure = start.failure
+            $0.transcriptFailure = nil
+            $0.transcriptWrittenAt = now
+        }
+        indexTranscript(of: id)
+        if start.status == .summarizing {
+            modelWork.enqueue(id)
+        }
+        return fewWords
+    }
+
+    /// The summary stays as it is, and the Summary tab tells that the
+    /// transcript changed after it. A summary that cannot be read keeps the
+    /// state of a Regenerate that could not read it. A Regenerate that the
+    /// continuation stopped leaves no model choice behind.
+    private func keepSummary(of id: UUID) async {
+        let readable = (try? await store.savedSummary(of: id)) != nil
+        let now = environment.now()
+        await update(id) {
+            $0.status = readable ? .done : .summaryFailed
+            $0.summaryFailure = nil
+            $0.summaryOnThisMac = false
+            $0.transcriptFailure = nil
+            $0.transcriptWrittenAt = now
+        }
+        indexTranscript(of: id)
+    }
+
     /// Writes a draft from the kept audio, and the draft replaces the
     /// transcript only when it is complete and has a line: a model that hears
     /// nothing keeps the transcript. The notes, the summary and the meeting's
@@ -2869,7 +3128,10 @@ final class MeetingCoordinator {
             guard !transcript.isEmpty else { throw TranscribeAgainError.noLines }
             try await store.keepDraft(of: id)
             transcriptChanged(id, segments: transcript)
-            await update(id) { $0.transcriptEditedAt = nil }
+            await update(id) {
+                $0.transcriptEditedAt = nil
+                $0.recordingStart = 0
+            }
             dropListText(id)
             onNotice?(.transcribedAgain(id))
         } catch {
@@ -2971,8 +3233,11 @@ final class MeetingCoordinator {
     /// check.
     private func deleteExpiredAudio() async {
         let now = environment.now()
-        for record in records where audioOnMac.contains(record.id) && record.status.hasFinalTranscript
-            && transcriptPasses[record.id] == nil && playback.meetingID != record.id {
+        // Each record is read when the loop gets to it: a continuation can
+        // start during an await of the loop.
+        for id in records.map(\.id) {
+            guard let record = record(id), audioOnMac.contains(id), record.status.hasFinalTranscript,
+                  transcriptPasses[id] == nil, playback.meetingID != id, !summaryDrafts.isReserved(id) else { continue }
             if let days = settings.audioRetention.days,
                now < (record.endedAt ?? record.startedAt).addingTimeInterval(TimeInterval(days) * 24 * 60 * 60) {
                 continue
@@ -2988,7 +3253,7 @@ final class MeetingCoordinator {
     /// A pass from the audio files in `store`, on the engine of `model`. A
     /// cancel of the task while the engine loads ends it before it decodes.
     private func runPass(_ id: UUID, model: ASRModelID?, file: MeetingStore.SegmentFile, in store: MeetingStore) async throws -> [MeetingSegment] {
-        let transcriber = makeTranscriber(for: id, tracks: store.audioTracks(of: id), file: file, in: store)
+        let transcriber = makeTranscriber(for: id, tracks: store.audioTracks(of: id), file: file, audioStart: record(id)?.audioStart ?? 0, in: store)
         let ownEngine = try await connect(transcriber, to: model)
         do {
             try Task.checkCancellation()
@@ -3031,12 +3296,13 @@ final class MeetingCoordinator {
         return try await transcriber.transcribe()
     }
 
-    private func makeTranscriber(for id: UUID, tracks: [MeetingTrack], file: MeetingStore.SegmentFile, in store: MeetingStore) -> MeetingTranscriber {
+    private func makeTranscriber(for id: UUID, tracks: [MeetingTrack], file: MeetingStore.SegmentFile, audioStart: Int, in store: MeetingStore) -> MeetingTranscriber {
         MeetingTranscriber(
             meetingID: id,
             tracks: tracks,
             store: store,
             file: file,
+            audioStart: audioStart,
             onProgress: { [weak self] progress in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.show(progress, of: id) } }
             }
@@ -3060,8 +3326,9 @@ final class MeetingCoordinator {
         case let .callAudioSilent(heardBefore, since):
             // A meeting in the room has no call, so its silent call track is
             // no problem.
-            guard session.record.callAppBundleID != nil else { return }
-            session.callAudioProblem = heardBefore ? .stopped(since: since) : .neverHeard
+            guard session.followsCall else { return }
+            let recorded = since + session.startElapsed
+            session.callAudioProblem = heardBefore ? .stopped(since: recorded) : .neverHeard
             onNotice?(heardBefore ? .callAudioStopped : .callAudioNeverHeard)
         case .callAudioReturned:
             session.callAudioProblem = nil
@@ -3099,7 +3366,7 @@ final class MeetingCoordinator {
         liveCheck = Task { [weak self, weak session] in
             while !Task.isCancelled {
                 guard let self, let session else { return }
-                if session.elapsed(at: self.environment.now()) >= Self.recordingLimit {
+                if session.recordingElapsed(at: self.environment.now()) >= session.recordingLimit {
                     Task { await self.stop(.timeLimit) }
                     return
                 }

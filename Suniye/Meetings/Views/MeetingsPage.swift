@@ -600,7 +600,7 @@ struct MeetingRow: View {
                     }
                 }
                 Spacer(minLength: 12)
-                if let duration = record.duration {
+                if let duration = record.meetingLength {
                     Text(numbers: MeetingDurationText.text(duration))
                         .font(AppTypography.body)
                         .foregroundStyle(MainWindowPalette.tertiaryText)

@@ -7,6 +7,13 @@ enum MeetingAudioFormat {
     static let sampleRate = 16_000
     static let headerSize = 44
     static let bytesPerSample = 2
+    /// The most samples that the 32-bit size fields of the header can count:
+    /// about 37 hours.
+    static let headerSamples = (Int(UInt32.max) - 36) / bytesPerSample
+    /// The most samples that a recording puts in a file: a minute less than
+    /// `headerSamples`, so the live check stops the recording before the
+    /// file is full.
+    static let maximumSamples = headerSamples - 60 * sampleRate
 
     /// Whole samples after the header of a file `fileLength` bytes long.
     static func sampleCount(fileLength: Int) -> Int {
@@ -52,11 +59,14 @@ enum MeetingAudioFormat {
 
 enum MeetingAudioFileError: LocalizedError, Equatable {
     case notAWaveFile(String)
+    case full
 
     var errorDescription: String? {
         switch self {
         case let .notAWaveFile(name):
             return "\(name) is not a meeting audio file."
+        case .full:
+            return "The meeting audio file is full."
         }
     }
 }
@@ -82,13 +92,27 @@ final class MeetingAudioFileWriter {
         try handle.seekToEnd()
     }
 
+    /// Writes after the samples that the file at `url` holds.
+    init(appendingTo url: URL) throws {
+        handle = try FileHandle(forWritingTo: url)
+        let length = Int(try handle.seekToEnd())
+        guard length >= MeetingAudioFormat.headerSize else {
+            throw MeetingAudioFileError.notAWaveFile(url.lastPathComponent)
+        }
+        samplesWritten = MeetingAudioFormat.sampleCount(fileLength: length)
+        // A torn last sample goes, so the new samples stay aligned.
+        try handle.truncate(atOffset: UInt64(MeetingAudioFormat.headerSize + samplesWritten * MeetingAudioFormat.bytesPerSample))
+    }
+
     deinit {
         try? handle.close()
     }
 
-    /// `samples` are 16 kHz floats.
+    /// `samples` are 16 kHz floats. A write past
+    /// `MeetingAudioFormat.headerSamples` throws `full` and writes nothing.
     func append(_ samples: [Float]) throws {
         guard !samples.isEmpty else { return }
+        guard samplesWritten + samples.count <= MeetingAudioFormat.headerSamples else { throw MeetingAudioFileError.full }
         var data = Data(count: samples.count * MeetingAudioFormat.bytesPerSample)
         data.withUnsafeMutableBytes { raw in
             let out = raw.bindMemory(to: Int16.self)
@@ -137,6 +161,17 @@ final class MeetingAudioFileWriter {
         try handle.truncate(atOffset: UInt64(kept))
         try handle.seek(toOffset: 0)
         try handle.write(contentsOf: header(dataBytes: count * MeetingAudioFormat.bytesPerSample))
+    }
+
+    /// Adds silence until the file holds `count` samples; a longer file stays
+    /// as it is.
+    static func extend(at url: URL, toSamples count: Int) throws {
+        let writer = try MeetingAudioFileWriter(appendingTo: url)
+        let block = MeetingAudioFormat.sampleRate
+        while writer.samplesWritten < count {
+            try writer.append([Float](repeating: 0, count: min(block, count - writer.samplesWritten)))
+        }
+        try writer.close()
     }
 
     /// Rewrites the size fields from the real file length. Run on a file that

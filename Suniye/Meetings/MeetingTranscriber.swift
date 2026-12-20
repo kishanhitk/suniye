@@ -115,6 +115,11 @@ actor MeetingTranscriber {
     nonisolated let tracks: [MeetingTrack]
     private let store: MeetingStore
     private let file: MeetingStore.SegmentFile
+    /// The audio position of the first sample in the audio files.
+    private let audioStart: Int
+    /// The lines before this audio position are final: the final phase
+    /// decodes after it and filters only the lines after it.
+    private var boundary = 0
     private var engine: TranscriptionServiceProtocol?
     private var mayDecode: @Sendable () async -> Bool = { false }
     private let retryDelay = Duration.seconds(1)
@@ -151,12 +156,14 @@ actor MeetingTranscriber {
         tracks: [MeetingTrack],
         store: MeetingStore,
         file: MeetingStore.SegmentFile = .transcript,
+        audioStart: Int = 0,
         onProgress: @escaping @Sendable (MeetingTranscriptProgress) -> Void
     ) {
         self.meetingID = meetingID
         self.tracks = tracks
         self.store = store
         self.file = file
+        self.audioStart = audioStart
         self.onProgress = onProgress
         (liveInput, liveInputContinuation) = AsyncStream.makeStream(of: MeetingLiveInput.self)
     }
@@ -362,10 +369,13 @@ actor MeetingTranscriber {
     // MARK: - Final phase
 
     /// Decodes the audio after the last stored segment of each track and
-    /// returns the final transcript, which is also stored.
+    /// returns the final transcript, which is also stored. A pass of the
+    /// transcript keeps the lines before the record's `recordingStart` as
+    /// they are; a draft writes the whole meeting.
     func transcribe() async throws -> [MeetingSegment] {
         let stored = try await store.savedSegments(of: meetingID, in: file)
         let record = await store.record(meetingID)
+        boundary = file == .transcript ? record?.recordingStart ?? 0 : 0
         let callPlayedOnSpeakers = record?.callPlayedOnSpeakers ?? false
         // The files hold no pause; a pause ends the chunk in progress there.
         let pauses = record?.pauses ?? []
@@ -376,13 +386,13 @@ actor MeetingTranscriber {
         for track in tracks {
             let url = store.audioURL(track, for: meetingID)
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
-            let from = stored.filter { $0.track == track }.map(\.audioEnd).max() ?? 0
+            let from = stored.filter { $0.track == track && $0.audioStart >= boundary }.map(\.audioEnd).max() ?? boundary
             resumeAt[track] = from
             segmenters[track] = MeetingSegmenter(track: track, startPosition: from)
-            end = max(end, try MeetingAudioFileReader.sampleCount(at: url))
+            end = max(end, try audioStart + MeetingAudioFileReader.sampleCount(at: url))
         }
         var position = min(resumeAt.values.min() ?? end, end)
-        onProgress(MeetingTranscriptProgress(done: position, total: end))
+        onProgress(MeetingTranscriptProgress(done: position - boundary, total: end - boundary))
         while position < end {
             try requireNotCancelled()
             let nextCut = pauseCuts.filter { $0 > position }.min()
@@ -390,7 +400,7 @@ actor MeetingTranscriber {
             for (track, from) in resumeAt {
                 let lower = max(position, from)
                 guard lower < stepEnd else { continue }
-                let samples = try MeetingAudioFileReader.samples(at: store.audioURL(track, for: meetingID), range: lower ..< stepEnd)
+                let samples = try readSamples(of: track, in: lower ..< stepEnd)
                 let minimum = minimumSamples(of: track, callPlaysOnSpeakers: callPlayedOnSpeakers)
                 if !samples.isEmpty, let chunks = segmenters[track]?.append(samples, at: lower, minimum: minimum) {
                     pending += chunks
@@ -402,7 +412,7 @@ actor MeetingTranscriber {
             decodeIfIdle()
             await waitUntilDecoded()
             position = stepEnd
-            onProgress(MeetingTranscriptProgress(done: position, total: end))
+            onProgress(MeetingTranscriptProgress(done: position - boundary, total: end - boundary))
         }
         flushSegmenters()
         decodeIfIdle()
@@ -482,7 +492,7 @@ actor MeetingTranscriber {
         let interruptsBefore = interrupts
         let started = ContinuousClock.now
         do {
-            let samples = try MeetingAudioFileReader.samples(at: store.audioURL(chunk.track, for: meetingID), range: chunk.start ..< chunk.end)
+            let samples = try readSamples(of: chunk.track, in: chunk.start ..< chunk.end)
             let text = try await decodeText(samples, on: engine)
             guard !cancelled else { return .done }
             stats.decodeSeconds += (ContinuousClock.now - started) / .seconds(1)
@@ -579,12 +589,17 @@ actor MeetingTranscriber {
         waiters.forEach { $0.resume() }
     }
 
+    /// `range` is in audio positions; the files start at `audioStart`.
+    private func readSamples(of track: MeetingTrack, in range: Range<Int>) throws -> [Float] {
+        try MeetingAudioFileReader.samples(at: store.audioURL(track, for: meetingID), range: (range.lowerBound - audioStart) ..< (range.upperBound - audioStart))
+    }
+
     private func finalize() async throws -> [MeetingSegment] {
         guard let record = await store.record(meetingID) else {
             throw MeetingStore.StoreError.unknownMeeting(meetingID)
         }
         let stored = try await store.savedSegments(of: meetingID, in: file)
-        let transcript = MeetingTranscript.filtered(stored, of: record)
+        let transcript = MeetingTranscript.filtered(stored, of: record, from: boundary)
         if transcript.count != stored.count {
             try await store.replaceSegments(transcript, of: meetingID, in: file)
         }

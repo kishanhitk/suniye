@@ -4102,6 +4102,214 @@ final class MeetingFlowTests: XCTestCase {
         return url
     }
 
+    // MARK: - Continue Recording
+
+    func testContinueRecordingAddsNewLinesAfterTheOldOnesAndKeepsTheSummary() async throws {
+        // "You" repeats "Them": on headphones that is a reply, not an echo.
+        useWords([0.3: longSentence, 0.5: longSentence, 0.4: "We add the budget numbers next week."])
+        speechlessLimit = 12
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: tone(2.5, level: 0.5) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "Book the room", base: "", ended: true)
+        await coordinator.stop()
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+        let before = try await coordinator.transcript(of: id)
+        let summary = try await store.savedSummary(of: id)
+        let edited = try XCTUnwrap(summary) + "\n- Book the room by Friday"
+        let requestsBefore = await summaryModel.kinds.filter { $0 != .searchWords }
+
+        clock += 3_600
+        callOnSpeakers = true
+        // Typed just before the start, and not saved yet.
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        _ = coordinator.editSummary(id, markdown: edited, base: try XCTUnwrap(summary), ended: false)
+        let offered = try XCTUnwrap(coordinator.record(id))
+        XCTAssertTrue(coordinator.canOffer(offered))
+        XCTAssertTrue(coordinator.canContinue(offered))
+        try await coordinator.continueRecording(id)
+        let live = try XCTUnwrap(coordinator.live)
+        // 13 s from the meeting start, but 10 s of this recording.
+        record(you: silence(10), them: silence(10))
+        try await Task.sleep(for: .milliseconds(200))
+        let cardAfterSilence = coordinator.callCard
+        // On speakers, a "You" line shows once the call track is heard past it.
+        record(you: tone(2.5, level: 0.4) + silence(9.5), them: silence(12))
+        let shown = await waitUntil { live.lines.count == 3 }
+        let liveLines = live.lines.map(\.text)
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let after = try await coordinator.transcript(of: id)
+        let record = try XCTUnwrap(coordinator.record(id))
+        let summaryAfter = try await store.savedSummary(of: id)
+        let requestsAfter = await summaryModel.kinds.filter { $0 != .searchWords }
+        let source = await coordinator.summarySource(of: id)
+        let notice = source?.changes(notes: coordinator.notesDrafts.texts[id] ?? "", transcript: after).message
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(before.map(\.text), [longSentence, longSentence])
+        XCTAssertEqual(live.id, id, "the recording continues the same meeting")
+        XCTAssertNil(cardAfterSilence, "the time with no speech counts from the continuation")
+        XCTAssertTrue(shown)
+        XCTAssertEqual(liveLines, [longSentence, longSentence, "We add the budget numbers next week."], "the live transcript shows the earlier lines, then the new one")
+        XCTAssertTrue(finished)
+        XCTAssertEqual(after.map(\.id).prefix(2), before.map(\.id)[...], "the earlier lines stay, also the reply that repeats the call")
+        XCTAssertEqual(after.map(\.text), [longSentence, longSentence, "We add the budget numbers next week."])
+        XCTAssertGreaterThanOrEqual(after[2].audioStart, record.recordingStart)
+        XCTAssertEqual(record.recordingStart, 3 * rate)
+        XCTAssertEqual(summaryAfter, edited, "the start saves the summary edit, and the summary stays")
+        XCTAssertEqual(requestsAfter, requestsBefore, "no summary runs by itself")
+        XCTAssertEqual(notice, "The transcript changed after this summary.")
+        XCTAssertEqual(try XCTUnwrap(record.meetingLength), 25, accuracy: 0.01, "the hour between the two recordings does not count")
+    }
+
+    func testContinueRecordingAppendsToTheKeptAudioAndKeepsTheEarlierLines() async throws {
+        useWords([0.3: longSentence, 0.5: "Them speaks here.", 0.4: "Thursday at three works for us."])
+        callOnSpeakers = true
+        let first = makeCoordinator()
+        first.updateSettings { $0.audioRetention = .sevenDays }
+        first.speechModelChanged(.parakeetV3)
+        try await first.startMeeting(source: .manual)
+        let id = try XCTUnwrap(first.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: tone(2.5, level: 0.5) + silence(0.5))
+        await first.stop()
+        let summarized = await waitUntil { first.record(id)?.status == .done }
+        let lines = try await first.transcript(of: id)
+        let youLine = try XCTUnwrap(lines.first { $0.track == .you })
+        let themLine = try XCTUnwrap(lines.first { $0.track == .them })
+        try await first.editTranscript(id, texts: [youLine.id: "We ship on Friday.", themLine.id: ""], deleteEmpty: true)
+        // A call end in the "You" tone, whose cut did not reach the files.
+        let cut = 36_000
+        _ = try await store.update(id) { $0.transcriptEnd = cut }
+        let youKept = try MeetingAudioFileReader.samples(at: store.audioURL(.you, for: id), range: 0 ..< cut)
+
+        callOnSpeakers = false
+        you = PushSource()
+        them = PushSource()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.speechModelChanged(.parakeetV3)
+        clock += 600
+        try await coordinator.continueRecording(id)
+        let youAtStart = try MeetingAudioFileReader.samples(at: store.audioURL(.you, for: id))
+        let themLength = try MeetingAudioFileReader.sampleCount(at: store.audioURL(.them, for: id))
+        // On headphones, "You" saying what "Them" says is a reply.
+        record(you: tone(2.5, level: 0.4) + silence(0.5), them: tone(2.5, level: 0.4) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let after = try await coordinator.transcript(of: id)
+        let record = try XCTUnwrap(coordinator.record(id))
+        let youAfter = try MeetingAudioFileReader.samples(at: store.audioURL(.you, for: id))
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(Array(youAtStart.prefix(cut)), youKept, "the earlier audio stays as it was")
+        XCTAssertEqual(youAtStart.count, 3 * rate, "the files reach the old end")
+        XCTAssertTrue(youAtStart.dropFirst(cut).allSatisfy { $0 == 0 }, "the talk after the call end goes")
+        XCTAssertEqual(themLength, 3 * rate)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(after.map(\.text), ["We ship on Friday.", "Thursday at three works for us.", "Thursday at three works for us."])
+        XCTAssertEqual(Set(after.suffix(2).map(\.track)), [.you, .them])
+        XCTAssertEqual(record.audioStart, 0)
+        XCTAssertEqual(record.recordingStart, 3 * rate)
+        XCTAssertEqual(youAfter.count, 6 * rate, "the new audio follows the earlier audio in the same file")
+        XCTAssertEqual(Array(youAfter.prefix(cut)), youKept)
+        XCTAssertTrue(coordinator.canTranscribeAgain(record))
+    }
+
+    func testAContinuationThatCannotStartLeavesTheMeetingAsItWas() async throws {
+        useWords([0.3: longSentence, 0.5: "Them speaks here."])
+        let first = makeCoordinator()
+        first.updateSettings { $0.audioRetention = .sevenDays }
+        first.speechModelChanged(.parakeetV3)
+        try await first.startMeeting(source: .manual)
+        let id = try XCTUnwrap(first.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: tone(2.5, level: 0.5) + silence(0.5))
+        await first.stop()
+        let summarized = await waitUntil { first.record(id)?.status == .done }
+        // A call track that ends early: the start makes it as long as the other.
+        try MeetingAudioFileWriter.truncate(at: store.audioURL(.them, for: id), toSamples: 2 * rate)
+        let recordBefore = try XCTUnwrap(first.record(id))
+        let linesBefore = try await first.transcript(of: id)
+        let audioBefore = try MeetingAudioFileReader.samples(at: store.audioURL(.them, for: id))
+
+        clock += 600
+        you.failsToStart = true
+        them.failsToStart = true
+        var failed = false
+        do {
+            try await first.continueRecording(id)
+        } catch {
+            failed = true
+        }
+        let recordAfter = try XCTUnwrap(first.record(id))
+        let savedAfter = await store.record(id)
+        let linesAfter = try await first.transcript(of: id)
+        let audioAfter = try MeetingAudioFileReader.samples(at: store.audioURL(.them, for: id))
+
+        XCTAssertTrue(summarized)
+        XCTAssertTrue(failed)
+        XCTAssertEqual(you.startCount, 2, "the start failed at the recorder, after the audio was readied")
+        XCTAssertNil(first.live)
+        XCTAssertEqual(recordAfter, recordBefore)
+        XCTAssertEqual(savedAfter, recordBefore, "the record on disk goes back")
+        XCTAssertEqual(linesAfter, linesBefore)
+        XCTAssertEqual(audioAfter, audioBefore, "the audio goes back to its length")
+        XCTAssertTrue(first.canContinue(recordAfter))
+    }
+
+    func testQuitDuringAContinuationKeepsTheEarlierPart() async throws {
+        useWords([0.3: longSentence, 0.4: "We add the budget numbers next week."])
+        let first = makeCoordinator()
+        first.speechModelChanged(.parakeetV3)
+        try await first.startMeeting(source: .manual)
+        let id = try XCTUnwrap(first.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        // Stopped while paused: the pause runs to the end.
+        await first.pause()
+        clock += 300
+        await first.stop()
+        let summarized = await waitUntil { first.record(id)?.status == .done }
+        let firstLines = try await first.transcript(of: id)
+        let line = try XCTUnwrap(firstLines.first)
+        try await first.editTranscript(id, texts: [line.id: "We ship on Friday."], deleteEmpty: true)
+        let summaryBefore = try await store.savedSummary(of: id)
+
+        clock += 3_600
+        try await first.continueRecording(id)
+        record(you: tone(2.5, level: 0.4) + silence(0.5), them: silence(3))
+        let pushed = await waitUntil { (try? MeetingAudioFileReader.sampleCount(at: self.store.audioURL(.you, for: id))) == 3 * rate }
+        await first.stopForQuit()
+
+        you = PushSource()
+        them = PushSource()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.speechModelChanged(.parakeetV3)
+        let recovered = try XCTUnwrap(coordinator.record(id))
+        coordinator.finishTranscript(id)
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let after = try await coordinator.transcript(of: id)
+        let record = try XCTUnwrap(coordinator.record(id))
+        let summaryAfter = try await store.savedSummary(of: id)
+        let newLine = try XCTUnwrap(after.last)
+        let newLineTime = MeetingTimeline(pauses: record.pauses).wallSeconds(forSample: newLine.audioStart)
+
+        XCTAssertTrue(summarized)
+        XCTAssertTrue(pushed)
+        XCTAssertEqual(recovered.status, .notTranscribed)
+        XCTAssertEqual(recovered.audioStart, 3 * rate, "the continuation found no audio and started new files")
+        XCTAssertTrue(finished)
+        XCTAssertEqual(after.map(\.text), ["We ship on Friday.", "We add the budget numbers next week."], "Finish Transcript keeps the edited earlier line")
+        XCTAssertEqual(summaryAfter, summaryBefore)
+        XCTAssertEqual(newLineTime, 3_903, accuracy: 0.5, "the new line shows after the pause and the hour between the recordings")
+        XCTAssertEqual(try XCTUnwrap(record.meetingLength), 306, accuracy: 0.5, "the length keeps the pause and leaves out the hour between")
+        XCTAssertFalse(coordinator.hasPlayableAudio(record), "the new files do not cover the earlier part")
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.
@@ -4310,6 +4518,8 @@ private final class FakeHost: MeetingHost {
     func meetingCouldNotStart(_ error: Error) {
         startErrors.append(error.localizedDescription)
     }
+
+    func endMeetingTextEditing() {}
 }
 
 /// Hears speech in audio that peaks at 0.25 or more.

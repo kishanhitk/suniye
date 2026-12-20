@@ -69,6 +69,18 @@ final class MeetingActions {
         }
     }
 
+    /// Continue Recording: the meeting records again, and its page opens.
+    func continueRecording(_ record: MeetingRecord, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                try await meetings.continueRecording(record.id)
+                meetings.openMeetingID = record.id
+            } catch {
+                failure = MeetingActionFailure(title: "Couldn’t start the recording", message: error.localizedDescription)
+            }
+        }
+    }
+
     /// A Coming up row: the event's page, or its recording.
     func open(_ event: MeetingEvent, meetings: MeetingCoordinator) {
         Task {
@@ -396,11 +408,15 @@ struct MeetingMenuItems: View {
             Divider()
         }
         if !isLive {
+            if meetings.canOffer(record) {
+                Button("Continue Recording") { actions.continueRecording(record, meetings: meetings) }
+                    .disabled(!meetings.canContinue(record))
+            }
             Button("Export as Markdown…") { actions.export(record, meetings: meetings) }
             if record.status == .done {
                 Button("Follow-up Email…") { actions.followUpEmail(record, summary: summary, meetings: meetings) }
             }
-            if meetings.audioOnMac.contains(record.id), record.status.hasFinalTranscript {
+            if meetings.hasPlayableAudio(record) {
                 Button("Transcribe Again…") { actions.askTranscribeAgain(record, meetings: meetings) }
                     .disabled(!meetings.canTranscribeAgain(record))
             }
@@ -439,7 +455,7 @@ struct MeetingMenuItems: View {
 
 /// "Tue, 17 Nov · 41 min"
 private func seriesItemTitle(_ record: MeetingRecord) -> String {
-    return [MeetingDayText.withWeekday(record.startedAt), record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
+    return [MeetingDayText.withWeekday(record.startedAt), record.meetingLength.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
 }
 
 /// The words of Mute Microphone, on the pill and the meeting page.
