@@ -2005,6 +2005,39 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(afterTyping?.components(separatedBy: "\n").last, "- [ ] Send the deck to Marta")
     }
 
+    func testNumberedActionItemsGetCheckboxesAndKeepTheirNumbers() async throws {
+        await hostedSummaryModel.answerSummary(with: """
+        Release plan
+        ## Action items
+        1. Send the deck to Marta.
+        2) Book the room.
+        """)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let groups = await coordinator.actionItemGroups()
+        let deck = try XCTUnwrap(groups.first?.items.first)
+        let checked = await coordinator.setActionItem(id, key: deck.key, done: true, from: .list)
+        let saved = await coordinator.summary(of: id)
+        let savedSource = await coordinator.summarySource(of: id)
+        let source = try XCTUnwrap(savedSource)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(groups.first?.items.map(\.text), ["Send the deck to Marta.", "Book the room."])
+        XCTAssertTrue(checked)
+        XCTAssertEqual(saved, """
+        ## Action items
+        1. [x] Send the deck to Marta.
+        2) [ ] Book the room.
+        """)
+        XCTAssertTrue(source.isWritten("1. [x] Send the deck to Marta."), "a checked line is still the model's")
+    }
+
     func testAFailedSummarySaveKeepsTheTextAndAnUnreadableSummaryIsNotReplaced() async throws {
         await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.\n\n## Action items\n- Send the deck\n- Book the room")
         let coordinator = makeCoordinator()

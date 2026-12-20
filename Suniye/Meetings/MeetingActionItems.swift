@@ -171,8 +171,8 @@ private struct MarkdownOutline {
             var text = line.drop { $0 == " " || $0 == "\t" }
             if fence == nil {
                 // A fence can open inside a list item: `- ```text`.
-                while let marker = text.first, "-*+".contains(marker), text.dropFirst().first == " " {
-                    text = text.dropFirst().drop { $0 == " " }
+                while let length = TaskLine.markerLength(text) {
+                    text = text.dropFirst(length).drop { $0 == " " }
                 }
             }
             let run = text.prefix { $0 == text.first }
@@ -267,8 +267,8 @@ private struct MarkdownOutline {
     }
 }
 
-/// A list line, `- `, `* ` or `+ ` after an indent, as a task. Writing it
-/// back changes only the task marker.
+/// A list line, `- `, `* `, `+ `, `1. ` or `1) ` after an indent, as a task.
+/// Writing it back changes only the task marker.
 private struct TaskLine {
     /// The indent, the list marker and the spaces after it.
     let prefix: Substring
@@ -302,16 +302,31 @@ private struct TaskLine {
         self.rest = rest
     }
 
+    /// The length of the list marker that starts `text`: `-`, `*` or `+`, or
+    /// 1 to 9 digits and `.` or `)`. Nil when no space follows it.
+    static func markerLength(_ text: Substring) -> Int? {
+        let digits = text.prefix { ("0" ... "9").contains($0) }
+        let length: Int
+        if let first = text.first, "-*+".contains(first) {
+            length = 1
+        } else if (1 ... 9).contains(digits.count), let mark = text.dropFirst(digits.count).first, mark == "." || mark == ")" {
+            length = digits.count + 1
+        } else {
+            return nil
+        }
+        return text.dropFirst(length).first == " " ? length : nil
+    }
+
     /// The prefix and the text after it; nil for a line that is not a list
     /// item, also for a thematic break such as `* * *`.
     private static func listItem(_ line: String) -> (Substring, Substring)? {
         let body = line.drop { $0 == " " || $0 == "\t" }
-        guard let marker = body.first, "-*+".contains(marker), body.dropFirst().first == " " else { return nil }
+        guard let length = markerLength(body) else { return nil }
         let marks = body.filter { !$0.isWhitespace }
-        if marks.count >= 3, marks.allSatisfy({ $0 == marker }) {
+        if length == 1, marks.count >= 3, marks.allSatisfy({ $0 == body.first }) {
             return nil
         }
-        let start = body.dropFirst().drop { $0 == " " }.startIndex
+        let start = body.dropFirst(length).drop { $0 == " " }.startIndex
         return (line[..<start], line[start...])
     }
 }

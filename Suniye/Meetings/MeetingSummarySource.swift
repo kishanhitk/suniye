@@ -53,15 +53,7 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
     static func line(_ markdown: some StringProtocol) -> String? {
         let text = markdown.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty, !text.hasPrefix("#") else { return nil }
-        if let item = MeetingActionItems.itemText(text) {
-            return item
-        }
-        let digits = text.prefix { $0.isNumber }
-        let rest = text.dropFirst(digits.count)
-        if !digits.isEmpty, rest.hasPrefix(". ") || rest.hasPrefix(") ") {
-            return String(rest.dropFirst(2)).trimmingCharacters(in: .whitespaces)
-        }
-        return text
+        return MeetingActionItems.itemText(text) ?? text
     }
 }
 

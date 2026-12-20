@@ -336,7 +336,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - When a model writes the summary, each list item under an **Action items**, **Next steps** or **Next** heading (case ignored) gets a checkbox. The section runs until the next heading of the same or a higher level. General and 1:1 have **Action items**, Stand-up has **Next**, Interview has **Next steps**. A template of yours gets checkboxes when it uses one of these names.
 - A line that you type as `- [ ] text` is an action item in any section.
 - Without such a section, a model adds no checkboxes. The model leaves out an empty section.
-- `summary.md` holds the state as GFM tasks: `- [ ] text` is open, `- [x] text` is done. Copy, Export and the command line give the same text.
+- `summary.md` holds the state as GFM tasks: `- [ ] text` is open, `- [x] text` is done. A numbered item keeps its number: `1. [ ] text`. Copy, Export and the command line give the same text.
 - A check is no edit of the summary: Regenerate does not ask "Replace your edited summary?" because of it, and a line that the model wrote stays lighter.
 - Regenerate keeps the checks. An item of the new summary is done when an item with the same text was done before. The comparison ignores case, diacritics, extra spaces and a final period. A reworded item comes back open.
 - Lines with the same text in one summary are one item. A check sets all of them, and a line that you change to the text of an item takes its state.
