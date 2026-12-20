@@ -172,6 +172,23 @@ actor MeetingIndex {
         unusable.insert(id)
     }
 
+    /// Merges the full-text index after a delete: its old segments still
+    /// hold the deleted terms, and `secure_delete` zeros the pages that the
+    /// merge frees. A failure keeps `pending` for the next purge.
+    func purge() {
+        guard open() != nil else { return }
+        do {
+            guard try count("SELECT pending FROM index_state", text: nil) == 1 else { return }
+            try execute("BEGIN IMMEDIATE")
+            try execute("INSERT INTO lines_fts (lines_fts) VALUES ('optimize')")
+            try execute("UPDATE index_state SET pending = 0")
+            try execute("COMMIT")
+        } catch {
+            try? execute("ROLLBACK")
+            fail("purge", error)
+        }
+    }
+
     func remove(_ id: UUID) {
         guard open() != nil else {
             unusable.insert(id)
@@ -335,6 +352,8 @@ actor MeetingIndex {
     CREATE TRIGGER IF NOT EXISTS lines_delete AFTER DELETE ON lines BEGIN
         INSERT INTO lines_fts (lines_fts, rowid, terms) VALUES ('delete', old.id, old.terms);
     END;
+    CREATE TABLE IF NOT EXISTS index_state (id INTEGER PRIMARY KEY CHECK (id = 1), pending INTEGER NOT NULL, cleaned INTEGER NOT NULL);
+    INSERT OR IGNORE INTO index_state VALUES (1, 0, 0);
     """
 
     /// The database, opened and given its tables on first use; nil when it
@@ -351,6 +370,9 @@ actor MeetingIndex {
         }
         database = opened
         do {
+            // The system default can be FAST, which leaves deleted text in
+            // free pages.
+            try execute("PRAGMA secure_delete = ON")
             try execute(Self.schema)
             if try count("SELECT COUNT(*) FROM pragma_table_info('lines') WHERE name = 'speaker'", text: nil) == 0 {
                 try execute("ALTER TABLE lines ADD COLUMN speaker TEXT")
@@ -359,8 +381,26 @@ actor MeetingIndex {
             fail("schema", error)
             sqlite3_close(opened)
             database = nil
+            return nil
         }
+        cleanOnce()
         return database
+    }
+
+    /// A file written before `secure_delete` can hold deleted text in free
+    /// pages and in old full-text segments. A failure, often too little free
+    /// disk for VACUUM, tries again at the next open.
+    private func cleanOnce() {
+        do {
+            guard try count("SELECT cleaned FROM index_state", text: nil) == 0 else { return }
+            try execute("INSERT INTO lines_fts (lines_fts) VALUES ('optimize')")
+            try execute("VACUUM")
+            try execute("UPDATE index_state SET cleaned = 1, pending = 0")
+        } catch {
+            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }
+            let free = (try? fileURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage).flatMap { $0 }
+            AppLogger.shared.log(.error, "meeting index not cleaned error=\(error) index_bytes=\(size.map(String.init) ?? "unknown") free_bytes=\(free.map(String.init) ?? "unknown")")
+        }
     }
 
     /// A term as an FTS5 string, which matches the term as it is.
@@ -388,12 +428,18 @@ actor MeetingIndex {
     }
 
     private func delete(_ id: UUID) throws {
-        for sql in ["DELETE FROM lines WHERE meeting = ?", "DELETE FROM meetings WHERE id = ?"] {
-            let statement = try prepare(sql)
-            defer { sqlite3_finalize(statement) }
-            bind(statement, 1, id.uuidString)
-            guard sqlite3_step(statement) == SQLITE_DONE else { throw IndexError(database) }
+        try run("DELETE FROM lines WHERE meeting = ?", id)
+        if sqlite3_changes(database) > 0 {
+            try execute("UPDATE index_state SET pending = 1")
         }
+        try run("DELETE FROM meetings WHERE id = ?", id)
+    }
+
+    private func run(_ sql: String, _ id: UUID) throws {
+        let statement = try prepare(sql)
+        defer { sqlite3_finalize(statement) }
+        bind(statement, 1, id.uuidString)
+        guard sqlite3_step(statement) == SQLITE_DONE else { throw IndexError(database) }
     }
 
     /// The rows of `sql`, which selects meeting, position, segment, track,
