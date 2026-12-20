@@ -146,11 +146,24 @@ enum MeetingAskOutput: Sendable {
     case library(MeetingLibraryResult)
 }
 
-/// One Ask of Ask your meetings: the question, the finished meetings when
-/// the user asked, and the engine.
+/// The finished meetings that one library Ask reads. Each scope has its
+/// own field, and its Ask, answer and failure show only in its list.
+enum MeetingLibraryScope: Hashable, Sendable {
+    case all
+
+    var analytics: MeetingAskScope {
+        switch self {
+        case .all: .allMeetings
+        }
+    }
+}
+
+/// One Ask of Ask your meetings: the question, its scope, the scope's
+/// finished meetings when the user asked, and the engine.
 struct MeetingLibrarySubmission: Identifiable, Sendable {
     let id = UUID()
     let request: MeetingAskRequest
+    let scope: MeetingLibraryScope
     let meetings: [MeetingLibraryMeeting]
     let engine: MeetingSummaryEngine
     let index: MeetingIndex
@@ -181,8 +194,9 @@ enum MeetingAskWork: Sendable {
     }
 }
 
-/// The answer of Ask your meetings, which the Meetings page shows until
-/// Close, a new Ask, a quit, or a change of a meeting that it read.
+/// The answer of Ask your meetings, which the list of its scope shows
+/// until Close, a new Ask, a quit, a change of a meeting that it read, or a
+/// change of the scope's finished meetings.
 struct MeetingLibraryAnswer {
     enum Content {
         /// No meeting has a final transcript: no model ran.
@@ -192,6 +206,9 @@ struct MeetingLibraryAnswer {
     }
 
     let request: MeetingAskRequest
+    let scope: MeetingLibraryScope
+    /// The scope's finished meetings when the user asked.
+    let meetings: Set<UUID>
     let content: Content
     let read: Set<UUID>
     /// The lines that the model read, as "Speaker: text" by ID: the

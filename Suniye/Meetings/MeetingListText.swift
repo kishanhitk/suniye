@@ -5,6 +5,15 @@ enum MeetingListScope: Hashable {
     case all
     case openActionItems
     case trash
+
+    /// The meetings that an Ask of this list reads; nil when the list has
+    /// no Ask.
+    var askScope: MeetingLibraryScope? {
+        switch self {
+        case .all: .all
+        case .openActionItems, .trash: nil
+        }
+    }
 }
 
 /// A meeting's day in a short label: "Today", "Yesterday" or "17 Nov".

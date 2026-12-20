@@ -338,7 +338,9 @@ final class MeetingCoordinator {
     static let changedInputSeconds: Duration = .seconds(5)
 
     /// Every loaded record, also those in the Trash. Newest first.
-    private var records: [MeetingRecord] = []
+    private var records: [MeetingRecord] = [] {
+        didSet { libraryMeetingsChanged() }
+    }
 
     /// Newest first, without the meetings in the Trash.
     var meetings: [MeetingRecord] {
@@ -355,6 +357,7 @@ final class MeetingCoordinator {
                 onLiveChange?(live)
                 updateCallDetection()
                 blockPlayback()
+                libraryMeetingsChanged()
             }
         }
     }
@@ -574,9 +577,20 @@ final class MeetingCoordinator {
     /// of Ask your meetings that the user clicked.
     private(set) var pendingReveal: MeetingAnswer.Cite?
 
-    /// The meetings that Ask your meetings reads.
+    /// The finished meetings, which the search index holds.
     var libraryMeetings: [MeetingRecord] {
         meetings.filter { $0.status.hasFinalTranscript && $0.id != live?.id }
+    }
+
+    /// The finished meetings that an Ask in `scope` reads.
+    func libraryMeetings(in scope: MeetingLibraryScope) -> [MeetingRecord] {
+        switch scope {
+        case .all: libraryMeetings
+        }
+    }
+
+    private func libraryMeetingsChanged() {
+        asks.libraryMeetingsChanged { scope in Set(libraryMeetings(in: scope).map(\.id)) }
     }
 
     /// Asks about the meeting that records, from the lines that its live
@@ -601,17 +615,22 @@ final class MeetingCoordinator {
         return endedAt
     }
 
-    /// Asks across the meetings with a final transcript, after the index
-    /// writes that wait now, and the list shows all meetings, where the
-    /// answer shows. False when no model can answer.
-    func askLibrary(_ request: MeetingAskRequest) -> Bool {
-        guard asks.askLibrary(request, meetings: libraryMeetings, index: index, after: indexWrite) else { return false }
+    /// Asks across the finished meetings of `scope`, after the index writes
+    /// that wait now. False when no model can answer.
+    func askLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope) -> Bool {
+        asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), index: index, after: indexWrite)
+    }
+
+    /// Ask All Meetings of a meeting page: the list shows all meetings,
+    /// where the answer shows.
+    func askAllMeetings(_ request: MeetingAskRequest) -> Bool {
+        guard askLibrary(request, in: .all) else { return false }
         listScope = .all
         return true
     }
 
     /// Asks the failed question of Ask your meetings again, on the current
-    /// meetings. After a failed search, the index first writes again the
+    /// meetings of its scope. After a failed search, the index first writes again the
     /// meetings whose last write or read failed.
     func tryAgainLibrary() async {
         guard let failure = asks.libraryFailure else { return }
@@ -624,12 +643,17 @@ final class MeetingCoordinator {
                 }
             }
         }
-        _ = asks.askLibrary(failure.submission.request, meetings: libraryMeetings, index: index, after: indexWrite, on: failure.submission.engine)
+        askAgain(failure.submission, on: failure.submission.engine)
     }
 
     func askLibraryOnThisMac() {
         guard let failure = asks.libraryFailure, let engine = asks.onThisMacEngine else { return }
-        _ = asks.askLibrary(failure.submission.request, meetings: libraryMeetings, index: index, after: indexWrite, on: engine)
+        askAgain(failure.submission, on: engine)
+    }
+
+    private func askAgain(_ submission: MeetingLibrarySubmission, on engine: MeetingSummaryEngine) {
+        let scope = submission.scope
+        _ = asks.askLibrary(submission.request, in: scope, meetings: libraryMeetings(in: scope), index: index, after: indexWrite, on: engine)
     }
 
     /// Opens the cited meeting at its line.

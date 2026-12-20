@@ -436,7 +436,7 @@ struct MeetingPage: View {
                 askAgain: { request in ask(request, about: record) },
                 addedToNotes: { tab = .notes },
                 askAllMeetings: meetings.asks.canAskLibrary ? { question in
-                    if meetings.askLibrary(.question(question)) {
+                    if meetings.askAllMeetings(.question(question)) {
                         meetings.openMeetingID = nil
                     }
                 } : nil

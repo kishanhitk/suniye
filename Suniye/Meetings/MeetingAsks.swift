@@ -24,9 +24,8 @@ final class MeetingAsks {
     private(set) var libraryWorking: MeetingLibrarySubmission?
     private(set) var libraryAnswer: MeetingLibraryAnswer?
     private(set) var libraryFailure: MeetingLibraryFailure?
-    /// The question of an Ask of Ask your meetings that stopped with no
-    /// answer and no failure, until the field takes it back.
-    private(set) var libraryQuestionBack: String?
+    /// The Ask field of each scope.
+    private var libraryComposers: [MeetingLibraryScope: MeetingLibraryComposer] = [:]
     /// The question of each meeting's Ask that stopped with no answer and no
     /// failure, until the meeting's field takes it back.
     private(set) var questionsBack: [UUID: String] = [:]
@@ -149,9 +148,12 @@ final class MeetingAsks {
         stopWorking()
     }
 
-    func takeLibraryQuestionBack() -> String? {
-        defer { libraryQuestionBack = nil }
-        return libraryQuestionBack
+    func libraryDraft(in scope: MeetingLibraryScope) -> String {
+        libraryComposers[scope]?.draft ?? ""
+    }
+
+    func setLibraryDraft(_ text: String, in scope: MeetingLibraryScope) {
+        libraryComposers[scope, default: MeetingLibraryComposer()].edit(text)
     }
 
     func takeQuestionBack(_ id: UUID) -> String? {
@@ -160,24 +162,24 @@ final class MeetingAsks {
 
     // MARK: - Ask your meetings
 
-    /// Asks across `meetings`, the finished meetings, once index write
-    /// `indexWrite` has ended; on `engine`, else on the model of the
+    /// Asks across `meetings`, the finished meetings of `scope`, once index
+    /// write `indexWrite` has ended; on `engine`, else on the model of the
     /// setting. With no meeting, the page says so and no model runs; else
     /// false when no model can answer.
     func askLibrary(
         _ request: MeetingAskRequest,
+        in scope: MeetingLibraryScope,
         meetings: [MeetingRecord],
         index: MeetingIndex,
         after indexWrite: Int,
         on engine: MeetingSummaryEngine? = nil
     ) -> Bool {
         guard !meetings.isEmpty else {
-            if libraryWorking != nil {
-                cancel()
+            if working != nil || libraryWorking != nil {
+                modelWork.cancelAsk()
             }
-            libraryQuestionBack = nil
-            libraryFailure = nil
-            libraryAnswer = MeetingLibraryAnswer(request: request, content: .noMeetings, read: [])
+            replaceLibraryAsk(in: scope)
+            libraryAnswer = MeetingLibraryAnswer(request: request, scope: scope, meetings: [], content: .noMeetings, read: [])
             return true
         }
         let chosen: MeetingSummaryEngine
@@ -190,6 +192,7 @@ final class MeetingAsks {
         }
         submitLibrary(MeetingLibrarySubmission(
             request: request,
+            scope: scope,
             meetings: meetings.map(MeetingLibraryMeeting.init),
             engine: chosen,
             index: index,
@@ -227,6 +230,22 @@ final class MeetingAsks {
         }
     }
 
+    /// `meetings` gives the finished meetings of a scope now. The Ask and the
+    /// answer of a scope whose meetings are no longer those that the user
+    /// asked about end, and the question goes back to the field.
+    func libraryMeetingsChanged(_ meetings: (MeetingLibraryScope) -> Set<UUID>) {
+        if let libraryWorking, meetings(libraryWorking.scope) != Set(libraryWorking.meetings.map(\.id)) {
+            AppLogger.shared.log(.info, "meeting library ask stopped: the meetings of its scope changed")
+            cancel()
+        }
+        if let libraryAnswer, meetings(libraryAnswer.scope) != libraryAnswer.meetings {
+            self.libraryAnswer = nil
+            if case let .question(question) = libraryAnswer.request {
+                libraryComposers[libraryAnswer.scope, default: MeetingLibraryComposer()].giveBack(question)
+            }
+        }
+    }
+
     /// False, and the Ask stops, when one of the meetings that it selected
     /// changed after it was submitted.
     private func librarySelected(_ submission: MeetingLibrarySubmission, read: Set<UUID>) -> Bool {
@@ -241,14 +260,25 @@ final class MeetingAsks {
     }
 
     private func submitLibrary(_ submission: MeetingLibrarySubmission) {
-        stopWorking()
-        libraryAnswer = nil
-        libraryFailure = nil
+        replaceLibraryAsk(in: submission.scope)
         changedDuringLibraryAsk = []
         libraryCandidates = []
-        libraryQuestionBack = nil
         libraryWorking = submission
         modelWork.submit(.library(submission))
+    }
+
+    /// A new library Ask in `scope` stops the Ask that works and ends the
+    /// last library answer and failure. The new question takes the place
+    /// of the question of the same scope: a working Ask of the scope, or
+    /// one that waits for its field.
+    private func replaceLibraryAsk(in scope: MeetingLibraryScope) {
+        if libraryWorking?.scope == scope {
+            libraryWorking = nil
+        }
+        stopWorking()
+        libraryComposers[scope]?.dropReturned()
+        libraryAnswer = nil
+        libraryFailure = nil
     }
 
     private func finished(_ submission: MeetingLibrarySubmission, with result: Result<MeetingAskOutput, MeetingAnswerError>) {
@@ -257,7 +287,14 @@ final class MeetingAsks {
         switch result {
         case let .success(.library(result)):
             let answer = result.result.answer
-            libraryAnswer = MeetingLibraryAnswer(request: submission.request, content: .answer(answer), read: result.read, lines: result.lines)
+            libraryAnswer = MeetingLibraryAnswer(
+                request: submission.request,
+                scope: submission.scope,
+                meetings: Set(submission.meetings.map(\.id)),
+                content: .answer(answer),
+                read: result.read,
+                lines: result.lines
+            )
             outcome = answer.sentences.isEmpty ? .notSaid : .answered
         case .success:
             return
@@ -269,7 +306,7 @@ final class MeetingAsks {
         analytics.track(.meetingAsked(
             provider: submission.engine,
             kind: MeetingAskKind(submission.request),
-            scope: .allMeetings,
+            scope: submission.scope.analytics,
             outcome: outcome,
             reason: result.failure,
             durationMs: Int((ContinuousClock.now - submission.started) / .milliseconds(1))
@@ -378,8 +415,8 @@ final class MeetingAsks {
         if let working, case let .question(question) = working.request {
             questionsBack[working.meetingID] = question
         }
-        if case let .question(question)? = libraryWorking?.request {
-            libraryQuestionBack = question
+        if let libraryWorking, case let .question(question) = libraryWorking.request {
+            libraryComposers[libraryWorking.scope, default: MeetingLibraryComposer()].giveBack(question)
         }
         working = nil
         libraryWorking = nil
@@ -442,5 +479,35 @@ private extension Result<MeetingAskOutput, MeetingAnswerError> {
     var failure: MeetingSummaryFailure? {
         guard case let .failure(.failed(failure)) = self else { return nil }
         return failure
+    }
+}
+
+/// The Ask field of one library scope: its text, and the question of an
+/// Ask of the scope that stopped with no answer and no failure while the
+/// field had text. The field takes that question once it is empty.
+struct MeetingLibraryComposer {
+    private(set) var draft = ""
+    private var returned: String?
+
+    mutating func edit(_ text: String) {
+        draft = text
+        if draft.isEmpty, let returned {
+            draft = returned
+            self.returned = nil
+        }
+    }
+
+    /// A new Ask of the scope takes the place of the question.
+    mutating func dropReturned() {
+        returned = nil
+    }
+
+    /// A newer question takes the place of one that the field did not take.
+    mutating func giveBack(_ question: String) {
+        if draft.isEmpty {
+            draft = question
+        } else {
+            returned = question
+        }
     }
 }

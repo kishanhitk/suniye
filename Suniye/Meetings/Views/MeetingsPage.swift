@@ -42,8 +42,9 @@ struct MeetingsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             page
-            if meetings.listScope == .all {
-                MeetingLibraryAsk(meetings: meetings, appState: appState)
+            if let scope = meetings.listScope.askScope {
+                MeetingLibraryAsk(meetings: meetings, appState: appState, scope: scope, placeholder: "Ask your meetings")
+                    .id(scope)
                     .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
                     .padding(.bottom, AppMetrics.detailPaddingBottom)
             }

@@ -414,7 +414,9 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - "today", "yesterday", "this week", "last week", "this month" and "last month" in a question set a time. The search leaves those words out. Between two lines with the same score, the line of a meeting in that time comes first. Other meetings are not left out.
 - **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
 - With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say." When Suniye cannot read its search index, the Ask fails with "Couldn’t search your meetings." and **Try Again**.
-- The answer goes when a meeting that it read goes to the Trash, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
+- The answer goes when the transcript or speaker names of a meeting that it read change. An Ask that reads such a meeting stops and gives the question back to the field.
+- The answer and the Ask also go when the finished meetings change: a meeting finishes its transcript, goes to the Trash or comes back from it. The question goes back to the field.
+- The field keeps its text when you leave the page. A question that comes back while the field has text waits until the field is empty. A new Ask in the field takes the place of the question that came back.
 
 ### While recording
 

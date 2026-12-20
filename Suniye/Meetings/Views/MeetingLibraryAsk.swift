@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Ask your meetings, at the bottom of the Meetings page: the answer, the
-/// Ask at work or its failure, above the field.
+/// The Ask of a list, at the bottom of its page: the answer, the Ask at work
+/// or its failure of `scope`, above the field of `scope`.
 struct MeetingLibraryAsk: View {
     let meetings: MeetingCoordinator
     let appState: AppState
-    @State private var question = ""
+    let scope: MeetingLibraryScope
+    let placeholder: String
     @FocusState private var focused: Bool
     @State private var showsModelPanel = false
 
@@ -15,17 +16,21 @@ struct MeetingLibraryAsk: View {
             apple: appState.appleMagicFormatAvailability,
             localModel: appState.localGemmaMagicFormatAvailability
         )
+        // The body reads the draft, so the field shows a question that comes
+        // back while the page shows.
+        let _ = meetings.asks.libraryDraft(in: scope)
+        let question = Binding(get: { meetings.asks.libraryDraft(in: scope) }, set: { meetings.asks.setLibraryDraft($0, in: scope) })
         VStack(spacing: 10) {
             panel(availability)
             MeetingAskComposer(
-                placeholder: "Ask your meetings",
-                text: $question,
+                placeholder: placeholder,
+                text: question,
                 focus: $focused,
-                hasModel: (availability != .needsDownload && availability != .unavailable) || meetings.libraryMeetings.isEmpty,
+                hasModel: (availability != .needsDownload && availability != .unavailable) || meetings.libraryMeetings(in: scope).isEmpty,
                 canAsk: true,
                 ask: { text in
                     if ask(.question(text)) {
-                        question = ""
+                        question.wrappedValue = ""
                     }
                 },
                 showNeedsModel: { showsModelPanel = true }
@@ -36,17 +41,10 @@ struct MeetingLibraryAsk: View {
                 showsModelPanel = false
             }
         }
-        // An Ask that stops with no answer and no failure (Cancel, or a
-        // change of a meeting that it reads) gives its question back, unless
-        // the user types the next one.
-        .onChange(of: meetings.asks.libraryQuestionBack, initial: true) { _, back in
-            guard back != nil, let asked = meetings.asks.takeLibraryQuestionBack(), question.isEmpty else { return }
-            question = asked
-        }
     }
 
     private func ask(_ request: MeetingAskRequest) -> Bool {
-        let asked = meetings.askLibrary(request)
+        let asked = meetings.askLibrary(request, in: scope)
         showsModelPanel = !asked
         return asked
     }
@@ -54,7 +52,7 @@ struct MeetingLibraryAsk: View {
     @ViewBuilder
     private func panel(_ availability: MeetingSummaryAvailability) -> some View {
         let asks = meetings.asks
-        if let working = asks.libraryWorking {
+        if let working = asks.libraryWorking, working.scope == scope {
             MeetingAskCard(title: working.request.title) {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -71,7 +69,7 @@ struct MeetingLibraryAsk: View {
             }
         } else if showsModelPanel, availability == .needsDownload || availability == .unavailable {
             MeetingAskModelCard(availability: availability, appState: appState) { showsModelPanel = false }
-        } else if let failure = asks.libraryFailure {
+        } else if let failure = asks.libraryFailure, failure.submission.scope == scope {
             MeetingAskCard(title: failure.submission.request.title, close: asks.closeLibrary) {
                 MeetingAskFailureContent(
                     error: failure.error,
@@ -82,7 +80,7 @@ struct MeetingLibraryAsk: View {
                     askOnThisMac: meetings.askLibraryOnThisMac
                 )
             }
-        } else if let answer = asks.libraryAnswer {
+        } else if let answer = asks.libraryAnswer, answer.scope == scope {
             MeetingAskCard(title: answer.request.title, close: asks.closeLibrary) {
                 switch answer.content {
                 case .noMeetings:
