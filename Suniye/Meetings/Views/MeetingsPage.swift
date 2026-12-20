@@ -151,7 +151,8 @@ struct MeetingsPage: View {
                     query: query,
                     checkedHere: checkedHere,
                     saving: savingChecks.mapValues(\.done),
-                    toggle: toggle
+                    toggle: toggle,
+                    addToReminders: { row in actions.addToReminders(row.meetingID, key: row.item.key, meetings: meetings) }
                 )
             case .trash:
                 MeetingTrashList(meetings: meetings, actions: actions)

@@ -51,6 +51,7 @@ final class MeetingFlowTests: XCTestCase {
     private var callOnSpeakers = false
     private var microphone: FakeMicrophoneUsers!
     private var calendar: FakeCalendar!
+    private var reminders: FakeReminders!
     private var openedLinks: [URL] = []
     private var analytics: SpyAnalytics!
     private var uptime: TimeInterval = 1000
@@ -74,6 +75,7 @@ final class MeetingFlowTests: XCTestCase {
         clock = Date(timeIntervalSince1970: 1_800_000_000)
         microphone = FakeMicrophoneUsers()
         calendar = FakeCalendar()
+        reminders = FakeReminders()
         analytics = SpyAnalytics()
     }
 
@@ -91,6 +93,7 @@ final class MeetingFlowTests: XCTestCase {
             callPlaysOnSpeakers: { [unowned self] in callOnSpeakers },
             makeMicrophoneUsers: { [unowned self] in microphone },
             makeCalendar: { [unowned self] in calendar },
+            makeReminders: { [unowned self] in reminders },
             openCallLink: { [unowned self] in openedLinks.append($0) },
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
@@ -2225,6 +2228,125 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(failed, "a summary that cannot be read is not replaced")
         XCTAssertNil(coordinator.record(id)?.summaryFailure)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) && isFolder.boolValue)
+    }
+
+    func testAnActionItemAddedToRemindersFollowsTheReminder() async throws {
+        let meeting = try await transcribedMeeting()
+        let id = meeting.id
+        try await store.saveSummary("## Action items\n- [ ] Send the deck to Arjun.\n- [ ] Book the room", for: id)
+        let file = root.appendingPathComponent("meetings/\(id.uuidString)/summary.md")
+        let coordinator = makeCoordinator()
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        let deck = "send the deck to arjun"
+        let isLinked = { coordinator.reminderSync.isLinked(id, key: deck) }
+        let summary = { await self.store.summary(of: id) ?? "" }
+
+        // Two quick clicks on one item.
+        async let firstClick = coordinator.reminderSync.add(id, key: deck)
+        async let secondClick = coordinator.reminderSync.add(id, key: deck)
+        let clicks = await [firstClick, secondClick]
+
+        XCTAssertEqual(clicks.filter { if case .added = $0 { true } else { false } }.count, 2)
+        XCTAssertEqual(reminders.access, .granted)
+        XCTAssertEqual(reminders.ids.count, 1, "one reminder for both clicks")
+        let reminderID = try XCTUnwrap(reminders.ids.first)
+        let added = try XCTUnwrap(reminders.reminders[reminderID])
+        XCTAssertEqual(added.title, "Send the deck to Arjun.")
+        XCTAssertTrue(added.notes.hasPrefix("From “Release sync”, "), added.notes)
+        XCTAssertFalse(added.isDone)
+        XCTAssertEqual(notices, [.addedToReminders])
+        XCTAssertTrue(isLinked())
+
+        // Completed on the phone.
+        reminders.complete(reminderID, true)
+        let checked = await waitUntil { await summary().contains("- [x] Send the deck to Arjun.") }
+        let bookTheRoom = await summary()
+        XCTAssertTrue(checked)
+        XCTAssertTrue(bookTheRoom.contains("- [ ] Book the room"), "the other item stays open")
+
+        // Unchecked in Suniye.
+        let unchecked = await coordinator.setActionItem(id, key: deck, done: false, from: .list)
+        let reopened = await waitUntil { self.reminders.reminders[reminderID]?.isDone == false }
+        XCTAssertTrue(unchecked)
+        XCTAssertTrue(reopened)
+
+        // Reminders cannot be read: the link stays, and the item does not change.
+        reminders.failsReads = true
+        let readsBefore = reminders.reads
+        reminders.complete(reminderID, true)
+        let read = await waitUntil { self.reminders.reads > readsBefore }
+        let afterFailedRead = await summary()
+        XCTAssertTrue(read)
+        XCTAssertTrue(isLinked())
+        XCTAssertTrue(afterFailedRead.contains("- [ ] Send the deck to Arjun."))
+
+        // The reads work again: the next sync checks the item.
+        reminders.failsReads = false
+        reminders.change()
+        let checkedAgain = await waitUntil { await summary().contains("- [x] Send the deck to Arjun.") }
+        XCTAssertTrue(checkedAgain)
+
+        // A summary that cannot be read skips the sync, and the link stays.
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) == nil }
+        // The sync run that the saved check requested ends.
+        try await Task.sleep(for: .milliseconds(100))
+        let saved = await summary()
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let readsWithFolder = reminders.reads
+        reminders.change()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(reminders.reads, readsWithFolder, "no read without a summary")
+        XCTAssertTrue(isLinked())
+
+        // The next launch reads the link; a reminder that the user deletes
+        // loses its link, and the item keeps its check.
+        try FileManager.default.removeItem(at: file)
+        try saved.write(to: file, atomically: true, encoding: .utf8)
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        XCTAssertTrue(relaunched.reminderSync.isLinked(id, key: deck))
+        reminders.delete(reminderID)
+        let linksFile = root.appendingPathComponent("meetings/\(id.uuidString)/reminders.json")
+        let unlinked = await waitUntil {
+            !relaunched.reminderSync.isLinked(id, key: deck) && !FileManager.default.fileExists(atPath: linksFile.path)
+        }
+        let afterDelete = await summary()
+        XCTAssertTrue(unlinked, "the link goes from memory and from disk")
+        XCTAssertTrue(afterDelete.contains("- [x] Send the deck to Arjun."), "the item keeps its check")
+    }
+
+    func testAMeetingInTheTrashSyncsItsRemindersAfterItsRestore() async throws {
+        let meeting = try await transcribedMeeting()
+        let id = meeting.id
+        try await store.saveSummary("## Action items\n- [ ] Send the deck to Arjun.", for: id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let deck = "send the deck to arjun"
+        let added = await coordinator.reminderSync.add(id, key: deck)
+        let reminderID = try XCTUnwrap(reminders.ids.first)
+        try await coordinator.moveToTrash(id)
+
+        // The app starts again while the meeting is in the Trash, and the
+        // phone completes the reminder.
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        let reads = reminders.reads
+        reminders.complete(reminderID, true)
+        try await Task.sleep(for: .milliseconds(100))
+        let inTrash = await store.summary(of: id)
+
+        guard case .added = added else { return XCTFail("the reminder is not added") }
+        XCTAssertEqual(relaunched.trashed.map(\.id), [id])
+        XCTAssertEqual(reminders.reads, reads, "no sync of a meeting in the Trash")
+        XCTAssertEqual(inTrash, "## Action items\n- [ ] Send the deck to Arjun.")
+
+        try await relaunched.restore(id)
+        let checked = await waitUntil { await self.store.summary(of: id) == "## Action items\n- [x] Send the deck to Arjun." }
+        XCTAssertTrue(checked, "the restore syncs the item with its reminder")
+        XCTAssertTrue(relaunched.reminderSync.isLinked(id, key: deck))
     }
 
     func testATemplatePickedWhileTheMeetingRecordsWritesItsSummary() async throws {

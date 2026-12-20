@@ -354,6 +354,19 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - While a model writes a summary again, the list shows the items of the summary before it, without checkboxes.
 - The list keeps its choice while a meeting page is open.
 
+### Reminders
+
+- An open action item shows **Add to Reminders** at its end while the pointer is on it: on the Summary tab, also while the line holds the caret and in the line's context menu, and in **Open action items**.
+- The first click asks for access to Reminders. Without access, the alert "Suniye can’t use Reminders" opens **System Settings › Privacy & Security › Reminders**.
+- The reminder goes to the default list for new reminders. Its title is the item text, its notes are "From “<meeting title>”, <day>." It has no due date.
+- After the add, the toast "Added to Reminders" has **Open**, which opens the Reminders app. The item shows "In Reminders" at its end.
+- On the Summary tab, the button and the label show only where the line leaves room for them next to its text. The line's context menu always has **Add to Reminders**. Only task lines (`- [ ]`) get it.
+- Checks follow in both directions. A check in Suniye completes the reminder. A completion in Reminders, on any device, checks the item when Suniye next reads Reminders: when Reminders changes, when the app becomes active and at launch. The side that changed since the last sync sets the other side.
+- A reminder that you delete: the item loses "In Reminders" and keeps its check. A reworded item loses its link at the next sync, and its old reminder stays in Reminders.
+- While Suniye cannot read Reminders or the summary, or the summary has text that is not saved yet, nothing changes, and the links stay.
+- A meeting in the Trash does not sync. Move to Trash waits for a Reminders write that runs, and keeps its result. Restore syncs the meeting at once.
+- A meeting that the Trash deletes keeps its reminders in Reminders.
+
 ### Matching lines
 
 - A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
@@ -465,6 +478,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 | `notes.txt` | Your notes, as Markdown |
 | `summary.md` | The summary, with the state of its action items |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
+| `reminders.json` | The action items that have a reminder: the item, the reminder's IDs, and the state at the last sync |
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
 

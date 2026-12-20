@@ -1751,6 +1751,7 @@ final class AppState {
     /// seen before the try is judged. A try that is still waiting has failed when
     /// the user comes back with access still off.
     func applicationDidBecomeActive() {
+        meetings.reminderSync.requestAll()
         refreshAccessibilityPermission()
         if !hasAccessibilityPermission, accessibilityRecovery.failTry() {
             AppLogger.shared.log(.info, "accessibility try failed: app active again without access")
@@ -5021,6 +5022,10 @@ extension AppState: MeetingHost {
                         self.learningToastPresenter.show(message: "Couldn’t restore the meeting", detail: error.localizedDescription, actionTitle: nil, action: nil)
                     }
                 }
+            }
+        case .addedToReminders:
+            learningToastPresenter.show(message: "Added to Reminders", detail: nil, actionTitle: "Open") {
+                MeetingActions.openRemindersApp()
             }
         }
     }

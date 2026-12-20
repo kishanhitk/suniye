@@ -132,6 +132,12 @@ enum MeetingActionItems {
         }
     }
 
+    /// The text of a task line without its markers; nil for a line that is
+    /// not a task line.
+    static func taskText(_ line: String) -> String? {
+        TaskLine(task: line)?.text
+    }
+
     /// The text of a list line without its list and task markers; nil for a
     /// line that is not a list item.
     static func itemText(_ line: String) -> String? {
