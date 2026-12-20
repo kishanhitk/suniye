@@ -778,7 +778,7 @@ enum MeetingSummaryPrompt {
     /// What goes under the sections of the built-in templates. A model put
     /// remarks such as "the menu is hard to find" under every label.
     private static let sectionRules = [
-        "Decisions": "- Under \"Decisions\", put only what the people agreed to do or not to do.",
+        "Decisions": "- Under \"Decisions\", put only what the people agreed to do, or agreed not to do.",
         "Action items": "- Under \"Action items\", put only work that a person said they will do, with who does it and by when.",
         "Open questions": "- Under \"Open questions\", put only a question that someone asked and nobody answered.",
         datesAndNumbers: "- Put a date or a number with the item it belongs to. Under \"\(datesAndNumbers)\", put each one that fits no other line, with what it is about.",
