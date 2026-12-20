@@ -10,9 +10,9 @@ struct MeetingsSettingsPane: View {
     @State private var diskBytes: Int64?
     @State private var templates: [MeetingTemplate] = []
 
-    /// Five sections: calendar, calls, models, templates, files. Each sheet
-    /// and load sits on the row that uses it, because a modifier on a group of
-    /// sections would apply to every section in it.
+    /// Six sections: calendar, calls, models, templates, files, Markdown
+    /// copy. Each sheet and load sits on the row that uses it, because a
+    /// modifier on a group of sections would apply to every section in it.
     var body: some View {
         SettingsForm(title: SettingsPane.meetings.title) {
             SettingsSection {
@@ -131,7 +131,56 @@ struct MeetingsSettingsPane: View {
                     diskBytes = await meetings.store.diskUsage()
                 }
             }
+
+            SettingsSection {
+                ToggleSettingRow(
+                    .markdownCopy,
+                    in: appState,
+                    isOn: Binding(
+                        get: { meetings.settings.markdownCopy },
+                        set: { on in
+                            if on, meetings.settings.markdownCopyFolder == nil {
+                                chooseMarkdownCopyFolder()
+                            } else {
+                                meetings.setMarkdownCopy(on)
+                            }
+                        }
+                    )
+                )
+                if meetings.settings.markdownCopy, let folder = meetings.settings.markdownCopyFolder {
+                    ControlSettingRow(.markdownCopyFolder, in: appState) {
+                        HStack(spacing: 10) {
+                            Text(verbatim: (folder as NSString).abbreviatingWithTildeInPath)
+                                .foregroundStyle(MainWindowPalette.settingsSecondaryText)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Button("Choose…") {
+                                chooseMarkdownCopyFolder()
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                if meetings.settings.markdownCopy, let failure = meetings.markdownCopies.failureText {
+                    SettingsNoticeLine(message: failure, tint: MainWindowPalette.errorText)
+                }
+            }
         }
+    }
+
+    /// Cancel keeps the folder, and the switch, as they were.
+    private func chooseMarkdownCopyFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        if let folder = meetings.settings.markdownCopyFolder {
+            panel.directoryURL = URL(fileURLWithPath: folder, isDirectory: true)
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        meetings.chooseMarkdownCopyFolder(url)
     }
 
     private var meetings: MeetingCoordinator {
