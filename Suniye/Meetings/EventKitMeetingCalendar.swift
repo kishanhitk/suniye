@@ -90,7 +90,7 @@ private final class EventStore: @unchecked Sendable {
         guard let identifier = event.eventIdentifier, let start = event.startDate, let end = event.endDate else { return nil }
         let participants = (event.attendees ?? []).filter { $0.participantType == .person || $0.participantType == .unknown }
         let attendees = participants.map { participant in
-            MeetingAttendee(name: name(of: participant), isMe: participant.isCurrentUser)
+            MeetingAttendee(name: name(of: participant), email: email(of: participant), isMe: participant.isCurrentUser)
         }
         let declined = participants.contains { $0.isCurrentUser && $0.participantStatus == .declined }
         let texts = [event.url?.absoluteString, event.location, event.notes].compactMap { $0 }
@@ -122,6 +122,13 @@ private final class EventStore: @unchecked Sendable {
         }
         let address = participant.url.absoluteString
         return address.hasPrefix("mailto:") ? String(address.dropFirst("mailto:".count)) : address
+    }
+
+    private static func email(of participant: EKParticipant) -> String? {
+        guard participant.url.scheme?.lowercased() == "mailto",
+              let address = URLComponents(url: participant.url, resolvingAgainstBaseURL: false)?.path,
+              MeetingMail.isAddress(address) else { return nil }
+        return address
     }
 }
 

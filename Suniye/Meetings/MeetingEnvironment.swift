@@ -26,8 +26,11 @@ struct MeetingEnvironment {
     var makeMicrophoneUsers: @MainActor () -> MicrophoneUserReading
     var makeCalendar: @MainActor () -> MeetingCalendarReading
     var makeReminders: @MainActor () -> MeetingReminders
-    /// Join: opens the call link in the call app or the browser.
-    var openCallLink: @MainActor (URL) -> Void
+    /// Opens a call link in the call app or the browser, or a `mailto:` in
+    /// the email app; false when no app opened it.
+    var openURL: @MainActor (URL) -> Bool
+    /// Puts plain text on the clipboard.
+    var copyText: @MainActor (String) -> Void
     var now: () -> Date
     /// A clock that does not jump, for call detection.
     var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }

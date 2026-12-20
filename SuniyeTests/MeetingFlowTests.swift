@@ -53,6 +53,9 @@ final class MeetingFlowTests: XCTestCase {
     private var calendar: FakeCalendar!
     private var reminders: FakeReminders!
     private var openedLinks: [URL] = []
+    /// False: no app opens a link.
+    private var opensLinks = true
+    private var copiedTexts: [String] = []
     private var analytics: SpyAnalytics!
     private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
@@ -94,7 +97,11 @@ final class MeetingFlowTests: XCTestCase {
             makeMicrophoneUsers: { [unowned self] in microphone },
             makeCalendar: { [unowned self] in calendar },
             makeReminders: { [unowned self] in reminders },
-            openCallLink: { [unowned self] in openedLinks.append($0) },
+            openURL: { [unowned self] in
+                openedLinks.append($0)
+                return opensLinks
+            },
+            copyText: { [unowned self] in copiedTexts.append($0) },
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
@@ -2553,6 +2560,134 @@ final class MeetingFlowTests: XCTestCase {
         ], "the lines that share its words, in time order")
     }
 
+    func testFollowUpEmailOpensForTheAttendeesOfTheEvent() async throws {
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
+            MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
+            MeetingAttendee(name: "Meera Iyer", email: nil, isMe: false),
+            MeetingAttendee(name: "arjun@example.com", email: "arjun@example.com", isMe: false),
+            MeetingAttendee(name: "Priya", email: "PRIYA@example.com", isMe: false),
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let editor = try await openFollowUpEmail(meeting, pageSummary: nil, in: coordinator)
+
+        XCTAssertEqual(editor.recipients.map(\.label), ["Priya Shah", "arjun@example.com"], "the user, a person with no address and a repeat address get no chip")
+        XCTAssertEqual(editor.subject, "Notes from Release sync")
+        XCTAssertEqual(editor.text, "Hi all,\n\nThanks for your time. Here is what we agreed:\n- Ship on Friday\n\nThanks", "the saved summary")
+
+        editor.addressText = "sana@example, "
+        XCTAssertFalse(editor.open(), "text that is not an address stays, and nothing opens")
+        XCTAssertEqual(editor.addressText, "sana@example")
+        XCTAssertTrue(editor.showsInvalidAddress)
+        XCTAssertTrue(openedLinks.isEmpty)
+        editor.addressText = "sana@example.com"
+        opensLinks = false
+        XCTAssertFalse(editor.open())
+        XCTAssertTrue(editor.openFailed, "the sheet stays open with the message")
+        XCTAssertEqual(
+            openedLinks.last?.absoluteString,
+            "mailto:priya@example.com,arjun@example.com,sana@example.com?subject=Notes%20from%20Release%20sync"
+                + "&body=Hi%20all%2C%0D%0A%0D%0AThanks%20for%20your%20time.%20Here%20is%20what%20we%20agreed%3A%0D%0A-%20Ship%20on%20Friday%0D%0A%0D%0AThanks"
+        )
+        XCTAssertNil(event("meeting_email_opened"))
+
+        opensLinks = true
+        XCTAssertTrue(editor.open())
+        XCTAssertEqual(event("meeting_email_opened"), [:], "no text, no addresses")
+        XCTAssertTrue(copiedTexts.isEmpty, "a short body goes in the URL")
+
+        editor.copy()
+        XCTAssertEqual(copiedTexts.last, "Subject: Notes from Release sync\n\n" + editor.text)
+
+        editor.text = String(repeating: "a", count: MeetingMail.bodyLimit + 1)
+        XCTAssertTrue(editor.isLong, "the sheet says that Open in Mail copies the text")
+        XCTAssertTrue(editor.open())
+        XCTAssertEqual(copiedTexts.last, editor.text)
+        XCTAssertEqual(
+            openedLinks.last?.absoluteString,
+            "mailto:priya@example.com,arjun@example.com,sana@example.com?subject=Notes%20from%20Release%20sync"
+        )
+    }
+
+    func testFollowUpEmailComesFromTheSummarySectionsOnEveryModel() async throws {
+        let saved = "## Decisions\n- Ship on Thursday"
+        let shown = """
+        ## Overview
+        We planned the launch.
+
+        ## Decisions
+        - Ship on Friday
+        - Keep the old pricing
+
+        ## Action items
+        - [ ] Priya sends the test steps
+        - [x] Arjun booked the room
+        - Meera checks the contract
+        """
+        let sections = "Hi all,\n\nThanks for your time. Here is what we agreed:\n- Ship on Friday\n- Keep the old pricing\n\n"
+            + "Next steps:\n- Priya sends the test steps\n- Meera checks the contract\n\nThanks"
+        let meeting = try await summarizedMeeting(saved, attendees: [])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+
+        let hosted = try await openFollowUpEmail(meeting, pageSummary: shown, in: coordinator)
+        XCTAssertEqual(hosted.text, sections, "the page's text, with its edit that is not saved, and no done item")
+        XCTAssertTrue(hosted.recipients.isEmpty)
+        XCTAssertTrue(hosted.open())
+
+        coordinator.updateSettings { $0.summaryModel = .automatic }
+        let local = try await openFollowUpEmail(meeting, pageSummary: shown, in: coordinator)
+        XCTAssertEqual(local.text, sections)
+        let hostedKinds = await hostedSummaryModel.kinds
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(hostedKinds, [], "no model gets the summary for an email")
+        XCTAssertEqual(kinds, [])
+
+        let unread = try await transcribedMeeting()
+        let actions = MeetingActions()
+        actions.followUpEmail(unread, summary: nil, meetings: coordinator)
+        let refused = await waitUntil { actions.failure != nil }
+        XCTAssertTrue(refused)
+        XCTAssertEqual(actions.failure?.title, "Couldn’t read the summary")
+        XCTAssertNil(actions.emailing, "the sheet does not open")
+    }
+
+    /// A finished meeting with this saved summary, linked to an event with
+    /// these people.
+    private func summarizedMeeting(_ summary: String, attendees: [MeetingAttendee]) async throws -> MeetingRecord {
+        let meeting = try await transcribedMeeting()
+        let start = meeting.startedAt
+        try await store.saveSummary(summary, for: meeting.id)
+        return try await store.update(meeting.id) {
+            $0.event = MeetingEvent(
+                id: MeetingEventID(identifier: "release-sync", start: start),
+                seriesID: nil,
+                calendarID: "work",
+                title: "Release sync",
+                end: start.addingTimeInterval(1_800),
+                isAllDay: false,
+                isDeclined: false,
+                attendees: attendees,
+                location: nil,
+                callLink: nil
+            )
+        }
+    }
+
+    /// Follow-up Email… from the page (with the page's summary) or from the
+    /// list (nil): the state of the sheet that opens.
+    private func openFollowUpEmail(_ meeting: MeetingRecord, pageSummary: String?, in coordinator: MeetingCoordinator) async throws -> MeetingFollowUpEmailEditor {
+        let actions = MeetingActions()
+        actions.followUpEmail(meeting, summary: pageSummary, meetings: coordinator)
+        let opened = await waitUntil { actions.emailing != nil }
+        XCTAssertTrue(opened)
+        let email = try XCTUnwrap(actions.emailing)
+        return MeetingFollowUpEmailEditor(meetings: coordinator, record: email.record, summary: email.summary)
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.
@@ -2649,7 +2784,7 @@ final class MeetingFlowTests: XCTestCase {
             end: start.addingTimeInterval(minutes * 60),
             isAllDay: false,
             isDeclined: false,
-            attendees: [MeetingAttendee(name: "Kishan", isMe: true)] + people.map { MeetingAttendee(name: $0, isMe: false) },
+            attendees: [MeetingAttendee(name: "Kishan", email: nil, isMe: true)] + people.map { MeetingAttendee(name: $0, email: nil, isMe: false) },
             location: nil,
             callLink: link.flatMap { MeetingCallLink.find(in: [$0]) }
         )
