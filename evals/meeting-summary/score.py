@@ -4,7 +4,8 @@
     evals/meeting-summary/score.py [--other] main=<output folder> branch=<output folder> ...
 
 For each run (label, model, meeting) it prints:
-- facts: planted facts in the summary, of 6 (see make_meetings.py for the match rule)
+- facts: planted facts in the summary, of 6 (see make_meetings.py for the match
+  rule; a fact with "unless" does not count when one of those patterns matches)
 - other: list items that hold no whole planted fact and share less than 60%
   of the words of each typed note line
 - typed: typed note lines that are a summary line word for word, of 4
@@ -45,7 +46,9 @@ def section_lines(body: str, section: str) -> set[str]:
 
 def has_fact(text: str, fact: dict) -> bool:
     lower = text.lower()
-    return all(any(re.search(pattern, lower) for pattern in group) for group in fact["match"])
+    return all(any(re.search(pattern, lower) for pattern in group) for group in fact["match"]) and not any(
+        re.search(pattern, lower) for pattern in fact.get("unless", [])
+    )
 
 
 def is_note(item: str, note_lines: list[str]) -> bool:

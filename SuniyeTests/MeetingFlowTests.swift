@@ -2931,6 +2931,57 @@ final class MeetingFlowTests: XCTestCase {
         """, "a typed line stays; another item needs a transcript sentence that asks it, also when a remark has the same words")
     }
 
+    func testTheOverviewParagraphDropsItsHeadingWord() async throws {
+        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
+
+        XCTAssertEqual(summary, "## Overview\nThe team agreed that the Summary page ships on Friday.\n\n## Decisions\n- Ship on Friday", "a model told to write no headings keeps the heading word on the line; a later line keeps its first word")
+    }
+
+    func testAParagraphThatStartsWithTheOtherParagraphNameKeepsIt() async throws {
+        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nSummary API changes ship on Friday.")
+
+        XCTAssertEqual(summary, "## Overview\nSummary API changes ship on Friday.\n\n## Decisions\n- Ship on Friday", "the template names the paragraph Overview, so Summary is a word of the paragraph")
+    }
+
+    private func writtenSummary(afterOverview answer: String) async throws -> String? {
+        engine = WordEngine(words: [0.3: longSentence])
+        await summaryModel.answerOverview(with: answer)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(3.5))
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        XCTAssertTrue(finished)
+        return try await coordinator.summary(of: id)
+    }
+
+    func testAPartLabelThatTheModelCopiesIsNoItem() async throws {
+        engine = WordEngine(words: [0.3: longSentence])
+        await summaryModel.answerItems(part: "Dates and numbers: March 14; 1 of 1; 1 of 1 vendors agreed", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(3.5))
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Dates and numbers
+        - March 14
+        - 1 of 1 vendors agreed
+        """, "the request names its only part \"1 of 1\"; an item with more words stays")
+    }
+
     func testAnOpenQuestionCanGoOnIntoTheNextSegmentOfItsTurn() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,
@@ -4056,6 +4107,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     /// One for each answer request, in order.
     private var answers: [String] = []
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
+    private var overviewAnswer = "Title: Release plan\nThe team agreed to ship on Friday."
 
     init(writesWholeSummary: Bool = false) {
         self.writesWholeSummary = writesWholeSummary
@@ -4080,6 +4132,10 @@ private actor GatedSummaryModel: MeetingSummaryModel {
 
     func answerEmail(with reply: String) {
         emailReply = reply
+    }
+
+    func answerOverview(with answer: String) {
+        overviewAnswer = answer
     }
 
     func failSearchWords(with failure: MeetingSummaryFailure) {
@@ -4144,7 +4200,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             }
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
-            return "Title: Release plan\nThe team agreed to ship on Friday."
+            return overviewAnswer
         case .summary, .join:
             return summaryAnswer
         case .searchWords:
