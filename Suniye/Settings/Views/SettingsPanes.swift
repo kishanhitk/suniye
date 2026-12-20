@@ -505,7 +505,7 @@ private struct SettingsWarningRow<Action: View>: View {
 }
 
 /// A section footer that says what went wrong, in the color of how bad it is.
-private struct SettingsNoticeLine: View {
+struct SettingsNoticeLine: View {
     let message: String
     let tint: Color
     var icon = "exclamationmark.triangle.fill"

@@ -41,6 +41,8 @@ struct MeetingEnvironment {
     var speechlessLimit: TimeInterval = 15 * 60
     var makeSpeechDetector: @Sendable () throws -> SpeechDetecting = { try SpeechDetector.bundled() }
     var callCardDurations = MeetingCallCard.Durations()
+    /// A meeting's Markdown copy is saved this long after the last change.
+    var markdownCopyDelay: Duration = .seconds(2)
     var makePlayer: @MainActor (_ audioFiles: [URL]) throws -> MeetingAudioPlayer = { try MeetingTrackPlayers(urls: $0) }
 }
 

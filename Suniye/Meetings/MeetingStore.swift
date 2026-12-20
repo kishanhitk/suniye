@@ -34,12 +34,17 @@ actor MeetingStore {
     }
 
     nonisolated let rootDirectory: URL
+    /// The ID of each meeting whose record, summary, notes or transcript a
+    /// write changed.
+    nonisolated let changes: AsyncStream<UUID>
+    private let changed: AsyncStream<UUID>.Continuation
     private let fileManager = FileManager.default
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
     init(rootDirectory: URL = MeetingStore.defaultRootDirectory()) {
         self.rootDirectory = rootDirectory
+        (changes, changed) = AsyncStream.makeStream(of: UUID.self)
         encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
@@ -74,6 +79,7 @@ actor MeetingStore {
             throw StoreError.unknownMeeting(record.id)
         }
         try encoder.encode(record).write(to: recordURL(record.id), options: .atomic)
+        changed.yield(record.id)
     }
 
     /// Reads, changes and writes the record in one step, so two writers
@@ -89,8 +95,14 @@ actor MeetingStore {
     }
 
     func record(_ id: UUID) -> MeetingRecord? {
-        guard let data = try? Data(contentsOf: recordURL(id)) else { return nil }
-        return try? decoder.decode(MeetingRecord.self, from: data)
+        try? savedRecord(id)
+    }
+
+    /// Nil when the meeting's folder is not on disk; throws when its record
+    /// cannot be read.
+    func savedRecord(_ id: UUID) throws -> MeetingRecord? {
+        guard fileManager.fileExists(atPath: folder(for: id).path) else { return nil }
+        return try decoder.decode(MeetingRecord.self, from: Data(contentsOf: recordURL(id)))
     }
 
     /// Newest first. A folder with an unreadable record is skipped and logged,
@@ -144,6 +156,9 @@ actor MeetingStore {
             data.append(0x0A)
         }
         try data.write(to: segmentsURL(id, file), options: .atomic)
+        if file == .transcript {
+            changed.yield(id)
+        }
     }
 
     /// The draft becomes the transcript.
@@ -155,6 +170,7 @@ actor MeetingStore {
         } else {
             try fileManager.moveItem(at: draft, to: transcript)
         }
+        changed.yield(id)
     }
 
     func deleteDraft(of id: UUID) {
@@ -194,9 +210,15 @@ actor MeetingStore {
 
     /// "" when the meeting has no notes; nil when the file cannot be read.
     func notes(of id: UUID) -> String? {
+        try? savedNotes(of: id)
+    }
+
+    /// "" when the meeting has no notes; throws when the file is there but
+    /// cannot be read.
+    func savedNotes(of id: UUID) throws -> String {
         let url = notesURL(id)
         guard fileManager.fileExists(atPath: url.path) else { return "" }
-        return try? String(contentsOf: url, encoding: .utf8)
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     func saveNotes(_ text: String, for id: UUID) throws {
@@ -204,6 +226,7 @@ actor MeetingStore {
             throw StoreError.unknownMeeting(id)
         }
         try text.write(to: notesURL(id), atomically: true, encoding: .utf8)
+        changed.yield(id)
     }
 
     func summary(of id: UUID) -> String? {
@@ -223,6 +246,22 @@ actor MeetingStore {
             throw StoreError.unknownMeeting(id)
         }
         try text.write(to: summaryURL(id), atomically: true, encoding: .utf8)
+        changed.yield(id)
+    }
+
+    /// The meeting as its page shows it, read in one step; nil for a meeting
+    /// that is not on disk, has no summary yet or is in the Trash. Throws
+    /// when one of its files cannot be read.
+    func copySource(of id: UUID) throws -> MeetingCopySource? {
+        guard let record = try savedRecord(id), record.status == .done, record.trashedAt == nil else { return nil }
+        guard let summary = try savedSummary(of: id) else {
+            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: summaryURL(id).path])
+        }
+        let notes = try savedNotes(of: id)
+        guard let segments = readSegments(of: id) else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: segmentsURL(id, .transcript).path])
+        }
+        return MeetingCopySource(record: record, summary: summary, notes: notes, segments: MeetingTranscript.final(segments, of: record))
     }
 
     /// Nil for a summary that an older build wrote, or that no model wrote.

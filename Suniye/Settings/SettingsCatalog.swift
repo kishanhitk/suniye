@@ -59,6 +59,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case summaryTemplates
     case keepMeetingAudio
     case meetingFiles
+    case markdownCopy
+    case markdownCopyFolder
     case theme
     case launchAtLogin
     case shareAnonymousAnalytics
@@ -142,6 +144,10 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Keep meeting audio"
         case .meetingFiles:
             return "Meeting files"
+        case .markdownCopy:
+            return "Save a copy as Markdown"
+        case .markdownCopyFolder:
+            return "Folder"
         case .theme:
             return "Theme"
         case .launchAtLogin:
@@ -213,12 +219,14 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Shorter frees memory sooner; the next dictation then waits for the model to load again."
         case .vocabulary:
             return "Cohere models and Magic Format spell these words your way."
+        case .markdownCopy:
+            return "After each summary, \(AppIdentity.current.displayName) saves the meeting as a Markdown file in this folder."
         case .commandLineAccess:
             return "Lets coding agents and scripts read your meetings, transcripts, history and prompts, and change settings. An agent sends what it reads to its own service."
         case .inputDevice, .soundFeedback, .pressEnterAfterPasting, .hideFromClipboardHistory,
              .restoreClipboardAfterPaste, .liveTranscriptionPreview, .showMeetingTime,
              .speechModel, .modelLanguages, .modelSpeed, .modelOnDisk, .modelStatus, .revealModelInFinder,
-             .calendar, .neverAskFor, .defaultTemplate, .summaryTemplates, .meetingFiles, .theme,
+             .calendar, .neverAskFor, .defaultTemplate, .summaryTemplates, .meetingFiles, .markdownCopyFolder, .theme,
              .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .version, .updateChannel,
              .checkAutomatically, .reportAProblem, .magicFormat, .magicFormatEngine, .baseInstructions,
              .appSpecificWritingStyle, .keepLearning:
@@ -293,6 +301,10 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return ["history", "recordings", "retention", "auto-delete", "storage", "delete"]
         case .meetingFiles:
             return ["recordings", "storage", "disk", "folder", "finder"]
+        case .markdownCopy:
+            return ["export", "obsidian", "notes", "folder", "sync"]
+        case .markdownCopyFolder:
+            return ["markdown", "export", "obsidian"]
         case .theme:
             return ["appearance", "dark mode", "light mode", "dark", "light", "color scheme", "night"]
         case .launchAtLogin:
@@ -350,7 +362,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .speechModel, .modelLanguages, .modelSpeed, .modelOnDisk, .modelStatus, .revealModelInFinder:
             return .pane(.speechModel)
         case .calendar, .remindBeforeMeetings, .showNextMeetingInMenuBar, .whenACallStarts, .neverAskFor, .transcriptModel, .summaryModel, .defaultTemplate, .summaryTemplates,
-             .keepMeetingAudio, .meetingFiles:
+             .keepMeetingAudio, .meetingFiles, .markdownCopy, .markdownCopyFolder:
             return .pane(.meetings)
         case .theme, .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .commandLineAccess, .version,
              .updateChannel, .checkAutomatically, .reportAProblem:

@@ -407,6 +407,7 @@ final class MeetingCoordinator {
     /// The summary that a page edits or a check changes.
     let summaryDrafts: MeetingSummaryDrafts
     let reminderSync: MeetingReminderSync
+    let markdownCopies: MeetingMarkdownCopies
     @ObservationIgnored let playback: MeetingPlayback
     @ObservationIgnored let templates: MeetingTemplateStore
     @ObservationIgnored let agenda: MeetingAgenda
@@ -480,6 +481,11 @@ final class MeetingCoordinator {
         notesDrafts = MeetingNotesDrafts(store: store, textSaves: textSaves)
         summaryDrafts = MeetingSummaryDrafts(store: store, textSaves: textSaves)
         reminderSync = MeetingReminderSync(store: store, reminders: environment.makeReminders())
+        markdownCopies = MeetingMarkdownCopies(
+            files: MeetingMarkdownCopyFiles(store: store),
+            delay: environment.markdownCopyDelay,
+            deletes: settings.markdownCopyDeletes
+        )
         playback = MeetingPlayback(store: store, makePlayer: environment.makePlayer)
         detector = MeetingCallDetector(reader: environment.makeMicrophoneUsers(), uptime: environment.uptime)
         agenda = MeetingAgenda(reader: environment.makeCalendar(), now: environment.now, settings: settings)
@@ -529,6 +535,19 @@ final class MeetingCoordinator {
             self?.record(id).map(MeetingCoordinator.reminderNotes) ?? ""
         }
         reminderSync.onAdded = { [weak self] in self?.onNotice?(.addedToReminders) }
+        markdownCopies.meetingIDs = { [weak self] in self?.meetings.map(\.id) ?? [] }
+        markdownCopies.title = { [weak self] id in self?.records.first { $0.id == id }?.title }
+        markdownCopies.onDeletesChanged = { [weak self] deletes in
+            guard let self else { return }
+            self.settings.markdownCopyDeletes = deletes
+            settingsStore.save(self.settings)
+        }
+        Task { [weak self, changes = store.changes] in
+            for await id in changes {
+                guard let self else { return }
+                markdownCopies.changed(id)
+            }
+        }
         // The cached list text goes after each write, so no read that ran
         // during it keeps the old notes. Notes make a meeting worth keeping,
         // so its few-words card goes, shown or waiting.
@@ -550,6 +569,9 @@ final class MeetingCoordinator {
     func start() async {
         _ = await store.recoverInterruptedMeetings()
         records = await store.loadAll()
+        if settings.markdownCopy, let folder = settings.markdownCopyFolder {
+            markdownCopies.start(in: URL(fileURLWithPath: folder, isDirectory: true))
+        }
         writeIndex { await $0.checkIndex() }
         audioOnMac = await store.meetingsWithAudio(records.map(\.id))
         for record in meetings where record.status == .summarizing {
@@ -941,6 +963,28 @@ final class MeetingCoordinator {
         } else if settings.remindBeforeMeetings != before.remindBeforeMeetings {
             remind()
         }
+    }
+
+    /// Turns the Markdown copy on in the folder that the user chose before,
+    /// or off. Each turn on saves every summarized meeting.
+    func setMarkdownCopy(_ on: Bool) {
+        guard on, let folder = settings.markdownCopyFolder else {
+            updateSettings { $0.markdownCopy = false }
+            markdownCopies.stop()
+            return
+        }
+        updateSettings { $0.markdownCopy = true }
+        markdownCopies.start(in: URL(fileURLWithPath: folder, isDirectory: true))
+    }
+
+    /// The user chose the folder of the Markdown copies, also the same one
+    /// again: the copy turns on and every summarized meeting is saved there.
+    func chooseMarkdownCopyFolder(_ folder: URL) {
+        updateSettings {
+            $0.markdownCopy = true
+            $0.markdownCopyFolder = folder.path
+        }
+        markdownCopies.start(in: folder)
     }
 
     /// Before a ChatGPT disconnect: the setting goes back to Automatic, a
@@ -2132,6 +2176,9 @@ final class MeetingCoordinator {
             audioOnMac.remove(record.id)
             textSaves.forget(record.id)
             reminderSync.forget(record.id)
+            if settings.markdownCopyFolder != nil {
+                markdownCopies.deleted(record.id, title: record.title)
+            }
             trashDeleteFailures.remove(record.id)
             dropListText(record.id)
         }

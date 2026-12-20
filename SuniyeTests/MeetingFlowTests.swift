@@ -108,6 +108,7 @@ final class MeetingFlowTests: XCTestCase {
             speechlessLimit: speechlessLimit,
             makeSpeechDetector: { LoudSpeechDetector() },
             callCardDurations: cardDurations,
+            markdownCopyDelay: .zero,
             makePlayer: { _ in SilentMeetingAudioPlayer(duration: 3) }
         )
         let coordinator = MeetingCoordinator(
@@ -2653,6 +2654,121 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(refused)
         XCTAssertEqual(actions.failure?.title, "Couldn’t read the summary")
         XCTAssertNil(actions.emailing, "the sheet does not open")
+    }
+
+    func testMarkdownCopyFollowsTheMeetingAndLeavesOtherFiles() async throws {
+        let folder = root.appendingPathComponent("Vault", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Thursday.", attendees: [
+            MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
+            MeetingAttendee(name: "Sam Lee", email: nil, isMe: true),
+        ])
+        _ = try await store.update(meeting.id) { $0.transcriptEnd = 80 * MeetingAudioFormat.sampleRate }
+        try await store.saveNotes("Ask legal.", for: meeting.id)
+        let other = try await transcribedMeeting()
+        try await store.saveSummary("## Decisions\n- Hire.", for: other.id)
+        _ = try await store.update(other.id) { $0.title = "Hiring plan" }
+        let day = copyDay(meeting)
+        let userFile = folder.appendingPathComponent("\(day) Release sync.md")
+        try "My own notes.\n".write(to: userFile, atomically: true, encoding: .utf8)
+        func exists(_ name: String) -> Bool {
+            FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path)
+        }
+        // A copy is complete when its last transcript line is in it.
+        func complete(_ name: String) -> String? {
+            let text = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            return text?.contains("Legal still has to approve the pricing copy first.") == true ? text : nil
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        coordinator.chooseMarkdownCopyFolder(folder)
+        let saved = await waitUntil { complete("\(day) Release sync 2.md") != nil && exists("\(day) Hiring plan.md") }
+        let text = complete("\(day) Release sync 2.md") ?? ""
+
+        try await coordinator.rename(meeting.id, to: "Release sync: pricing")
+        let renamed = await waitUntil { complete("\(day) Release sync- pricing.md") != nil && !exists("\(day) Release sync 2.md") }
+        let renamedText = complete("\(day) Release sync- pricing.md") ?? ""
+
+        // The other meeting's save runs after the save of the moved one.
+        try await coordinator.moveToTrash(meeting.id)
+        try await coordinator.rename(other.id, to: "Hiring")
+        let otherRenamed = await waitUntil { exists("\(day) Hiring.md") }
+        let keptInTrash = exists("\(day) Release sync- pricing.md")
+
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("\(day) Release sync- pricing.md"))
+        try await coordinator.restore(meeting.id)
+        let restored = await waitUntil { complete("\(day) Release sync- pricing.md") != nil }
+
+        try await coordinator.moveToTrash(meeting.id)
+        try await coordinator.deleteFromTrash(XCTUnwrap(coordinator.trashed.first))
+        let deleted = await waitUntil { !exists("\(day) Release sync- pricing.md") }
+
+        XCTAssertTrue(saved, "the user's file keeps its name; the copy takes the next one")
+        XCTAssertTrue(text.hasPrefix("---\nsuniye: \(meeting.id.uuidString)\ntitle: \"Release sync\"\ndate: "))
+        XCTAssertTrue(text.contains("\nduration: 30\nattendees: [\"Priya Shah\"]\n---\n\n# Release sync\n\n## Decisions\n- Ship on Thursday.\n\n## Notes\nAsk legal.\n\n## Transcript\n"), text)
+        XCTAssertTrue(text.contains("We ship the Android release on Thursday."))
+        XCTAssertFalse(text.contains("Let us meet again"), "a line past the end of the call is not in the transcript")
+        XCTAssertTrue(renamed, "a rename writes the new name and deletes the old copy")
+        XCTAssertTrue(renamedText.contains("title: \"Release sync: pricing\"\n"))
+        XCTAssertTrue(otherRenamed)
+        XCTAssertTrue(keptInTrash, "Restore can bring the meeting back, so its copy stays")
+        XCTAssertTrue(restored)
+        XCTAssertTrue(deleted, "a deleted meeting's copy goes")
+        XCTAssertEqual(try String(contentsOf: userFile, encoding: .utf8), "My own notes.\n")
+        XCTAssertNil(coordinator.markdownCopies.failureText)
+    }
+
+    func testMarkdownCopyShowsAFailureAndCatchesUp() async throws {
+        // Newest first: Alpha, Beta, Gamma is the order of a full save.
+        var meetings: [String: MeetingRecord] = [:]
+        for (daysAgo, title) in [(0, "Alpha"), (1, "Beta"), (2, "Gamma")] {
+            let meeting = try await transcribedMeeting(daysAgo: daysAgo)
+            try await store.saveSummary("## Decisions\n- \(title).", for: meeting.id)
+            meetings[title] = try await store.update(meeting.id) { $0.title = title }
+        }
+        let alpha = try XCTUnwrap(meetings["Alpha"])
+        let gamma = try XCTUnwrap(meetings["Gamma"])
+        let folder = root.appendingPathComponent("Drive", isDirectory: true)
+        func exists(_ name: String, of title: String) -> Bool {
+            guard let meeting = meetings[title] else { return false }
+            return FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(copyDay(meeting)) \(name).md").path)
+        }
+        let alphaSummary = store.folder(for: alpha.id).appendingPathComponent("summary.md")
+        try FileManager.default.removeItem(at: alphaSummary)
+        try FileManager.default.createDirectory(at: alphaSummary, withIntermediateDirectories: false)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        // Alpha fails on its summary, then Beta on the folder.
+        coordinator.chooseMarkdownCopyFolder(folder)
+        let folderFailed = await waitUntil { coordinator.markdownCopies.failureText == "Couldn’t save to this folder. Choose it again." }
+        let folderMade = FileManager.default.fileExists(atPath: folder.path)
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try await coordinator.rename(gamma.id, to: "Gamma plan")
+        let caughtUp = await waitUntil {
+            exists("Gamma plan", of: "Gamma") && exists("Beta", of: "Beta")
+                && coordinator.markdownCopies.failureText?.hasPrefix("Couldn’t save “Alpha”: ") == true
+        }
+
+        try FileManager.default.removeItem(at: alphaSummary)
+        try "## Decisions\n- Alpha.".write(to: alphaSummary, atomically: true, encoding: .utf8)
+        coordinator.chooseMarkdownCopyFolder(folder)
+        let repaired = await waitUntil { exists("Alpha", of: "Alpha") && coordinator.markdownCopies.failureText == nil }
+
+        XCTAssertTrue(folderFailed)
+        XCTAssertFalse(folderMade, "Suniye does not make a missing folder")
+        XCTAssertTrue(caughtUp, "the first good save after a failure saves every meeting; Alpha still fails")
+        XCTAssertTrue(repaired, "choosing the same folder saves every meeting again")
+    }
+
+    /// The day that starts the name of a meeting's Markdown copy.
+    private func copyDay(_ record: MeetingRecord) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: record.startedAt)
     }
 
     /// A finished meeting with this saved summary, linked to an event with

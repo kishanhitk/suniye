@@ -101,13 +101,18 @@ struct MeetingListText: Equatable, Sendable {
 enum MeetingDurationText {
     /// "1 min" at least, "38 min", "1 h 52 min", "2 h".
     static func text(_ seconds: TimeInterval) -> String {
-        let minutes = max(1, Int((seconds / 60).rounded()))
+        let minutes = minutes(seconds)
         let hours = minutes / 60
         let rest = minutes % 60
         if hours == 0 {
             return "\(minutes) min"
         }
         return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+
+    /// Whole minutes, at least 1.
+    static func minutes(_ seconds: TimeInterval) -> Int {
+        max(1, Int((seconds / 60).rounded()))
     }
 
     /// "4 hours", "15 minutes", "1 hour, 30 minutes", in English like the

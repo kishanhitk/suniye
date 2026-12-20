@@ -20,6 +20,8 @@ extension SettingsRowID {
             return appState.llmEnabled && appState.usesLocalGemmaMagicFormatSettings
         case .updateChannel, .checkAutomatically:
             return appState.updatesEnabled
+        case .markdownCopyFolder:
+            return appState.meetings.settings.markdownCopy
         default:
             return true
         }
