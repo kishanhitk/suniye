@@ -392,6 +392,12 @@ public enum MeetingActionItemPlace: String, Sendable, CaseIterable {
     case personPage = "person_page"
 }
 
+/// What wrote the follow-up email that the user opened in the email app: a
+/// model, or the summary's sections with no model.
+public enum MeetingEmailDraft: String, Sendable, CaseIterable {
+    case model, sections
+}
+
 /// The card about a call or a recording at the top right of the screen.
 public enum MeetingCallCardKind: String, Sendable, CaseIterable {
     case offer

@@ -111,6 +111,12 @@ enum MeetingActionItems {
         return outline.markdown
     }
 
+    /// The markdown with no task marks: a done task goes with the lines
+    /// indented under it, and an open task stays as a plain list item.
+    static func withOpenTasksOnly(_ markdown: String) -> String {
+        MarkdownOutline(markdown).withOpenTasksOnly
+    }
+
     /// `markdown` with every task line of `key` set to `done`; nil when no
     /// line has the key.
     static func settingKey(_ markdown: String, _ key: String, done: Bool) -> String? {
@@ -249,6 +255,29 @@ private struct MarkdownOutline {
             lines[index] = task.markdown
         }
         return lines
+    }
+
+    var withOpenTasksOnly: String {
+        var kept = lines
+        var removed: Set<Int> = []
+        for (index, task) in tasks where !removed.contains(index) {
+            guard task.isDone else {
+                kept[index] = "\(task.prefix)\(task.rest)"
+                continue
+            }
+            removed.insert(index)
+            let indent = Self.indent(of: lines[index])
+            var next = index + 1
+            while next < lines.count, !lines[next].allSatisfy(\.isWhitespace), Self.indent(of: lines[next]) > indent {
+                removed.insert(next)
+                next += 1
+            }
+        }
+        return kept.indices.filter { !removed.contains($0) }.map { kept[$0] }.joined(separator: "\n")
+    }
+
+    private static func indent(of line: String) -> Int {
+        line.prefix { $0 == " " || $0 == "\t" }.count
     }
 
     /// Sets every task line of `key`; false when no line has it.

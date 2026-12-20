@@ -2,11 +2,12 @@ import Foundation
 import SuniyeAnalytics
 
 /// Runs every meeting request: the summaries of finished meetings, one at a
-/// time, and at most one Ask. The summary and the Ask never use one engine at
-/// the same time; an Ask goes first. On-device work runs only while no
-/// dictation runs: a dictation stops it, and it starts again once the
-/// dictation ends (a summary where it stopped, an Ask from its start). Hosted
-/// work uses nothing that a dictation needs, so it goes on.
+/// time, and one interactive task: an Ask, else a follow-up email draft. A
+/// summary never uses the engine of interactive work, which goes first.
+/// On-device work runs only while no dictation runs: a dictation stops
+/// it, and it starts again once the dictation ends (a summary where it
+/// stopped, an Ask or a draft from its start). Hosted work uses nothing that a
+/// dictation needs, so it goes on.
 @MainActor
 final class MeetingModelWork {
     private var running: (id: UUID, engine: MeetingSummaryEngine)?
@@ -35,9 +36,12 @@ final class MeetingModelWork {
     private var writers: [UUID: (engine: MeetingSummaryEngine, writer: MeetingSummaryWriter)] = [:]
     private var task: Task<Void, Never>?
     private var ask: MeetingAskWork?
-    private var askTask: Task<Void, Never>?
-    /// The engine of the Ask task, until the task exits.
-    private var askEngine: MeetingSummaryEngine?
+    /// The scheduled follow-up email draft, and its caller.
+    private var draft: (work: MeetingEmailDraftWork, caller: CheckedContinuation<String?, any Error>)?
+    private var interactiveTask: Task<Void, Never>?
+    /// What the interactive task runs, and on which engine, until the task
+    /// exits.
+    private var interactive: (kind: InteractiveKind, engine: MeetingSummaryEngine)?
     private var held = false
     /// On-device work ran since the last idle callback.
     private var ranOnDevice = false
@@ -67,7 +71,7 @@ final class MeetingModelWork {
     /// again after it.
     func submit(_ work: MeetingAskWork) {
         ask = work
-        askTask?.cancel()
+        cancelInteractive(.ask)
         if running?.engine == work.engine {
             task?.cancel()
         }
@@ -77,8 +81,62 @@ final class MeetingModelWork {
     /// Ends the scheduled Ask; no result of it shows.
     func cancelAsk() {
         ask = nil
-        askTask?.cancel()
+        cancelInteractive(.ask)
         runNext()
+    }
+
+    /// The model's email, or nil when the model failed. It replaces the
+    /// scheduled draft, and a summary on its engine stops and runs again
+    /// after it. Throws `CancellationError` when the caller's task is
+    /// cancelled or a new draft replaces it.
+    func writeDraft(_ work: MeetingEmailDraftWork) async throws -> String? {
+        let reply: String? = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { caller in
+                guard !Task.isCancelled else {
+                    caller.resume(throwing: CancellationError())
+                    return
+                }
+                draft?.caller.resume(throwing: CancellationError())
+                draft = (work, caller)
+                cancelInteractive(.draft)
+                if running?.engine == work.engine {
+                    task?.cancel()
+                }
+                runNext()
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancelDraft(work.id)
+            }
+        }
+        try Task.checkCancellation()
+        return reply
+    }
+
+    private func cancelDraft(_ id: UUID) {
+        guard let draft, draft.work.id == id else { return }
+        self.draft = nil
+        cancelInteractive(.draft)
+        draft.caller.resume(throwing: CancellationError())
+        runNext()
+    }
+
+    /// The engine that writes the follow-up email of meeting `id`; nil when
+    /// the email comes from the summary's sections.
+    func draftEngine(for id: UUID) -> MeetingSummaryEngine? {
+        guard case let .ready(engine) = availability(choice(id)), MeetingFollowUpEmail.modelEngines.contains(engine) else { return nil }
+        return engine
+    }
+
+    private enum InteractiveKind {
+        case ask
+        case draft
+    }
+
+    private func cancelInteractive(_ kind: InteractiveKind) {
+        if interactive?.kind == kind {
+            interactiveTask?.cancel()
+        }
     }
 
     /// For a meeting that goes to the Trash: takes it out of the queue,
@@ -98,8 +156,8 @@ final class MeetingModelWork {
             if running?.engine.isOnDevice == true {
                 task?.cancel()
             }
-            if askEngine?.isOnDevice == true {
-                askTask?.cancel()
+            if interactive?.engine.isOnDevice == true {
+                interactiveTask?.cancel()
             }
         } else {
             runNext()
@@ -115,7 +173,7 @@ final class MeetingModelWork {
         }
         if let ask, ask.engine == engine {
             self.ask = nil
-            askTask?.cancel()
+            cancelInteractive(.ask)
             onAskFinished?(ask, .failure(.failed(failure)))
             runNext()
         }
@@ -127,31 +185,46 @@ final class MeetingModelWork {
         runNext()
     }
 
-    /// Starts the scheduled Ask once the summary on its engine has stopped,
-    /// then the first meeting whose model can run now and is not the Ask's.
-    /// A meeting that waits for the local model or for the end of a
-    /// dictation does not block a hosted one behind it. With nothing left
-    /// to run on the Mac, the idle callback runs once.
+    /// Starts the scheduled Ask, else the scheduled draft, once the summary
+    /// on its engine has stopped; then the first meeting whose model can run
+    /// now and is not the engine of interactive work. A meeting that waits
+    /// for the local model or for the end of a dictation does not block a
+    /// hosted one behind it. With nothing left to run on the Mac, the idle
+    /// callback runs once.
     private func runNext() {
-        startAsk()
+        startInteractive()
         startSummary()
-        if ranOnDevice, !held, task == nil, askTask == nil {
+        if ranOnDevice, !held, task == nil, interactiveTask == nil {
             ranOnDevice = false
             onModelIdle?()
         }
     }
 
-    private func startAsk() {
-        guard let ask, askTask == nil, !(held && ask.engine.isOnDevice), running?.engine != ask.engine else { return }
-        askEngine = ask.engine
+    private func startInteractive() {
+        guard interactiveTask == nil else { return }
+        if let ask {
+            if canStart(on: ask.engine) {
+                startAsk(ask)
+            }
+        } else if let work = draft?.work, canStart(on: work.engine) {
+            startDraft(work)
+        }
+    }
+
+    private func canStart(on engine: MeetingSummaryEngine) -> Bool {
+        !(held && engine.isOnDevice) && running?.engine != engine
+    }
+
+    private func startAsk(_ ask: MeetingAskWork) {
+        interactive = (.ask, ask.engine)
         guard let model = makeModel(ask.engine) else {
-            askTask = Task { [weak self] in
+            interactiveTask = Task { [weak self] in
                 self?.finishAsk(ask, with: .failure(.failed(.notReady)))
             }
             return
         }
         ranOnDevice = ranOnDevice || ask.engine.isOnDevice
-        askTask = Task { [weak self] in
+        interactiveTask = Task { [weak self] in
             let result: Result<MeetingAskOutput, MeetingAnswerError>?
             do {
                 result = .success(try await Self.run(ask, on: model) { submission, read in
@@ -189,8 +262,8 @@ final class MeetingModelWork {
     /// cancelled (`result` is nil after a cancel); a cancelled Ask that is
     /// still scheduled runs again.
     private func finishAsk(_ submission: MeetingAskWork, with result: Result<MeetingAskOutput, MeetingAnswerError>?) {
-        askTask = nil
-        askEngine = nil
+        interactiveTask = nil
+        interactive = nil
         if let result, !Task.isCancelled, ask?.id == submission.id {
             ask = nil
             onAskFinished?(submission, result)
@@ -198,12 +271,60 @@ final class MeetingModelWork {
         runNext()
     }
 
+    private func startDraft(_ work: MeetingEmailDraftWork) {
+        interactive = (.draft, work.engine)
+        guard let model = makeModel(work.engine) else {
+            interactiveTask = Task { [weak self] in
+                self?.finishDraft(work, with: .failure(MeetingSummaryError.failed(.notReady)))
+            }
+            return
+        }
+        ranOnDevice = ranOnDevice || work.engine.isOnDevice
+        interactiveTask = Task { [weak self] in
+            let result: Result<String, any Error>?
+            do {
+                result = .success(try await MeetingFollowUpEmail.modelDraft(summary: work.summary, on: model))
+            } catch {
+                result = Task.isCancelled ? nil : .failure(error)
+            }
+            self?.finishDraft(work, with: result)
+        }
+    }
+
+    /// Gives the draft to its caller unless it was replaced or its task was
+    /// cancelled (`result` is nil after a cancel); a cancelled draft that is
+    /// still scheduled runs again.
+    private func finishDraft(_ work: MeetingEmailDraftWork, with result: Result<String, any Error>?) {
+        interactiveTask = nil
+        interactive = nil
+        if let result, !Task.isCancelled, let draft, draft.work.id == work.id {
+            self.draft = nil
+            if case let .failure(error) = result {
+                AppLogger.shared.log(.error, "meeting email draft failed engine=\(work.engine.rawValue) error=\(Self.kind(of: error))")
+            }
+            draft.caller.resume(returning: try? result.get())
+        }
+        runNext()
+    }
+
+    /// Only the kind: app.log goes into diagnostic reports.
+    private static func kind(of error: any Error) -> String {
+        switch error {
+        case let MeetingSummaryError.failed(failure):
+            return failure.rawValue
+        case let draftError as MeetingFollowUpEmail.DraftError:
+            return "\(draftError)"
+        default:
+            return "other"
+        }
+    }
+
     private func startSummary() {
         guard task == nil else { return }
         for id in queue {
             guard case let .ready(engine) = availability(choice(id)),
                   !(held && engine.isOnDevice),
-                  engine != ask?.engine, engine != askEngine,
+                  engine != ask?.engine, engine != draft?.work.engine, engine != interactive?.engine,
                   let writer = writer(for: id, engine: engine) else { continue }
             running = (id, engine)
             ranOnDevice = ranOnDevice || engine.isOnDevice

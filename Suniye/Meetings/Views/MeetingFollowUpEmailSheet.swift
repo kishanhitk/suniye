@@ -38,6 +38,7 @@ struct MeetingFollowUpEmailSheet: View {
                 } label: {
                     Label("Copy", systemImage: "doc.on.doc")
                 }
+                .disabled(editor.isWriting)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -47,9 +48,9 @@ struct MeetingFollowUpEmailSheet: View {
                     }
                 }
                 .keyboardShortcut(typesAddress && !editor.addressText.isEmpty ? nil : .defaultAction)
-                .disabled(editor.showsInvalidAddress)
+                .disabled(editor.isWriting || editor.showsInvalidAddress)
             }
-            if editor.isLong {
+            if editor.isLong, !editor.isWriting {
                 Text("This email is long. Open in Mail copies the text for you to paste into the message.")
                     .font(AppTypography.body)
                     .foregroundStyle(MainWindowPalette.secondaryText)
@@ -62,6 +63,9 @@ struct MeetingFollowUpEmailSheet: View {
         }
         .padding(20)
         .frame(width: 560)
+        .task {
+            await editor.write()
+        }
         .onChange(of: editor.meetingIsGone) { _, gone in
             if gone {
                 dismiss()
@@ -103,18 +107,30 @@ struct MeetingFollowUpEmailSheet: View {
     }
 
     private var emailBody: some View {
-        TextEditor(text: $editor.text)
-            .scrollContentBackground(.hidden)
-            .padding(8)
-            .frame(height: 300)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color(nsColor: .textBackgroundColor))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color(nsColor: .separatorColor))
-            )
+        ZStack {
+            TextEditor(text: $editor.text)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .disabled(editor.isWriting)
+                .opacity(editor.isWriting ? 0 : 1)
+            if editor.isWriting {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Writing the email…")
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                }
+            }
+        }
+        .frame(height: 300)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color(nsColor: .textBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor))
+        )
     }
 }
 

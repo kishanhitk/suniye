@@ -27,7 +27,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
             instructions: request.instructions,
             prompt: request.input,
             maxTokens: request.maxOutputTokens,
-            sampling: request.kind == .answer || request.kind == .searchWords ? .greedy : .greedyWithoutRepeats,
+            sampling: Self.sampling(of: request.kind),
             startupTimeoutSeconds: LocalGemmaDefaults.startupTimeoutSeconds,
             idleTimeoutSeconds: LocalGemmaDefaults.idleTimeoutSeconds,
             timeoutSeconds: MagicFormatGenerationBudget.timeoutSeconds(
@@ -41,5 +41,16 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
             throw LLMPostProcessorError.emptyOutput
         }
         return text
+    }
+
+    /// The repeat penalty also counts the prompt's tokens, so a reply that
+    /// copies text from the prompt loses the spaces between words.
+    private static func sampling(of kind: MeetingSummaryRequest.Kind) -> LocalGemmaSampling {
+        switch kind {
+        case .answer, .searchWords, .followUpEmail:
+            return .greedy
+        case .summary, .part, .join, .userNotes, .overview:
+            return .greedyWithoutRepeats
+        }
     }
 }
