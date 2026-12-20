@@ -175,7 +175,7 @@ extension ControlRouter {
                 time: MeetingTranscript.clock(Double(start) / 1000),
                 startMs: start,
                 endMs: milliseconds(timeline.wallSeconds(forSample: segment.audioEnd)),
-                speaker: record.speakerLabels?.label(segment.track),
+                speaker: record.speakerLabels?.label(segment),
                 text: segment.text
             )
         }

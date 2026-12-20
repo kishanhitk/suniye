@@ -60,6 +60,9 @@ struct MeetingsPage: View {
     @State private var choosingImport = false
     @State private var dropIsTargeted = false
 
+    /// VTT and SRT can be dynamic types, which still match their files.
+    private static let importTypes: [UTType] = [.audio] + MeetingTranscriptFile.extensions.sorted().compactMap { UTType(filenameExtension: $0) }
+
     var body: some View {
         VStack(spacing: 0) {
             page
@@ -197,7 +200,7 @@ struct MeetingsPage: View {
             }
         }
         .meetingActionDialogs(actions, meetings: meetings)
-        .fileImporter(isPresented: $choosingImport, allowedContentTypes: [.audio]) { result in
+        .fileImporter(isPresented: $choosingImport, allowedContentTypes: Self.importTypes) { result in
             if case let .success(url) = result {
                 meetings.importFile(url)
             }
@@ -509,9 +512,9 @@ private struct MeetingImportRow: View {
 private struct MeetingImportDropZone: View {
     var body: some View {
         VStack(spacing: 6) {
-            Text("Drop an audio file")
+            Text("Drop an audio or transcript file")
                 .font(AppTypography.bodyMedium)
-            Text("MP3, M4A, WAV, AIFF.")
+            Text("Audio: MP3, M4A, WAV, AIFF. Transcripts: VTT, SRT, TXT, Markdown.")
                 .font(AppTypography.caption)
                 .foregroundStyle(MainWindowPalette.secondaryText)
         }

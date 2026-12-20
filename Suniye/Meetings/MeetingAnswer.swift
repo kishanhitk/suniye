@@ -9,7 +9,7 @@ struct MeetingAskLine: Equatable, Sendable {
     let audioStart: Int
     /// The time that the page shows for the line.
     let seconds: Int
-    /// Nil when the meeting had no call track.
+    /// Nil when the transcript does not say who speaks.
     let speaker: String?
     let text: String
 
@@ -46,7 +46,7 @@ extension MeetingAskInput {
                     track: segment.track,
                     audioStart: segment.audioStart,
                     seconds: Int(timeline.wallSeconds(forSample: segment.audioStart).rounded(.down)),
-                    speaker: labels?.label(segment.track),
+                    speaker: labels?.label(segment),
                     text: segment.text
                 )
             },

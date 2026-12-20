@@ -118,7 +118,7 @@ struct MeetingAskPanel: View {
     /// the line is not in the transcript any more.
     private func source(of cite: MeetingAnswer.Cite) -> String? {
         guard let segment = cite.segment(in: segments) else { return nil }
-        return (record.speakerLabels.map { "\($0.label(segment.track)): " } ?? "") + segment.text
+        return (record.speakerLabels.map { "\($0.label(segment)): " } ?? "") + segment.text
     }
 
     private func notice(_ message: String, action: String, perform: @escaping () -> Void) -> some View {
