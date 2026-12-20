@@ -914,10 +914,10 @@ enum MeetingSummaryItems {
         return joined
     }
 
-    /// The transcript sentence that the text match finds for `item` holds a
+    /// A transcript sentence that the text match finds for `item` holds a
     /// question mark.
     static func isAsked(_ item: String, by matcher: MeetingLineMatcher) -> Bool {
-        matcher.best(for: item)?.text.contains(where: questionMarks.contains) ?? false
+        matcher.best(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) }
     }
 
     /// A text match over each sentence of the turns of `segments`: a segment
