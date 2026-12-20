@@ -226,6 +226,8 @@ extension MeetingSummaryFailure {
             return "The model stopped with an error."
         case .transcriptUnreadable:
             return MeetingStore.StoreError.unreadableTranscript.localizedDescription
+        case .notesUnreadable:
+            return "Suniye can’t read the notes."
         }
     }
 }
@@ -245,7 +247,7 @@ enum MeetingSummaryFailureAction: Equatable {
     static func actions(for failure: MeetingSummaryFailure?, hosted: Bool, canRunOnThisMac: Bool) -> [MeetingSummaryFailureAction] {
         var actions: [MeetingSummaryFailureAction]
         switch failure {
-        case .transcriptUnreadable:
+        case .transcriptUnreadable, .notesUnreadable:
             return [.tryAgain]
         case .keyRejected, .notSetUp, .signInEnded, .planNotAllowed:
             actions = [.meetingSettings]

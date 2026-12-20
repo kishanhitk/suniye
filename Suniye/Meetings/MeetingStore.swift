@@ -216,17 +216,13 @@ actor MeetingStore {
         return MeetingTranscript.ordered(segments)
     }
 
-    /// "" when the meeting has no notes; nil when the file cannot be read.
-    func notes(of id: UUID) -> String? {
-        try? savedNotes(of: id)
-    }
-
-    /// "" when the meeting has no notes; throws when the file is there but
-    /// cannot be read.
+    /// "" when the meeting has no notes; throws when the file cannot be read.
     func savedNotes(of id: UUID) throws -> String {
-        let url = notesURL(id)
-        guard fileManager.fileExists(atPath: url.path) else { return "" }
-        return try String(contentsOf: url, encoding: .utf8)
+        do {
+            return try String(contentsOf: notesURL(id), encoding: .utf8)
+        } catch CocoaError.fileReadNoSuchFile {
+            return ""
+        }
     }
 
     func saveNotes(_ text: String, for id: UUID) throws {
@@ -237,16 +233,14 @@ actor MeetingStore {
         changed.yield(id)
     }
 
-    func summary(of id: UUID) -> String? {
-        try? savedSummary(of: id)
-    }
-
-    /// Nil when the meeting has no summary; throws when the file is there
-    /// but cannot be read.
+    /// Nil when the meeting has no summary; throws when the file cannot be
+    /// read.
     func savedSummary(of id: UUID) throws -> String? {
-        let url = summaryURL(id)
-        guard fileManager.fileExists(atPath: url.path) else { return nil }
-        return try String(contentsOf: url, encoding: .utf8)
+        do {
+            return try String(contentsOf: summaryURL(id), encoding: .utf8)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
     }
 
     func saveSummary(_ text: String, for id: UUID) throws {

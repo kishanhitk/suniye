@@ -26,6 +26,8 @@ final class MeetingSummaryDrafts {
         var text: String?
         /// The text on disk, as the last read or save left it.
         var committed: String?
+        /// The last read failed; a later read or a new summary clears it.
+        var unreadable = false
         var holds = 0
         /// Goes up each time the state of a key changes, so a failed check
         /// goes back only while it is the newest change of its key.
@@ -57,6 +59,10 @@ final class MeetingSummaryDrafts {
     /// The text that a page shows; nil until it is read.
     func text(_ id: UUID) -> String? {
         drafts[id]?.text
+    }
+
+    func isUnreadable(_ id: UUID) -> Bool {
+        drafts[id]?.unreadable == true
     }
 
     /// The page opens: the draft stays until `close`, and the summary is
@@ -124,6 +130,7 @@ final class MeetingSummaryDrafts {
         }
         draft.text = markdown
         draft.committed = markdown
+        draft.unreadable = false
         drafts[id] = draft
     }
 
@@ -241,10 +248,20 @@ final class MeetingSummaryDrafts {
             return
         }
         let task = Task { [weak self, store] in
-            let loaded = await store.summary(of: id)
+            let loaded: String?
+            let unreadable: Bool
+            do {
+                loaded = try await store.savedSummary(of: id)
+                unreadable = false
+            } catch {
+                AppLogger.shared.log(.error, "meeting summary not read id=\(id.uuidString) error=\(error.localizedDescription)")
+                loaded = nil
+                unreadable = true
+            }
             guard let self, drafts[id] != nil, drafts[id]?.text == nil else { return }
             drafts[id]?.text = loaded
             drafts[id]?.committed = loaded
+            drafts[id]?.unreadable = unreadable
         }
         loads[id] = task
         await task.value

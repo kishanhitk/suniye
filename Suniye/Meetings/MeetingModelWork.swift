@@ -353,9 +353,15 @@ final class MeetingModelWork {
         var written: String?
         do {
             let segments = try await store.savedSegments(of: id)
+            let notes: String
+            do {
+                notes = try await store.savedNotes(of: id)
+            } catch {
+                throw MeetingSummaryError.failed(.notesUnreadable)
+            }
             let input = MeetingSummaryInput(
                 segments: segments,
-                notes: await store.notes(of: id) ?? "",
+                notes: notes,
                 template: await templates.template(for: record),
                 speakerLabels: record.speakerLabels
             )

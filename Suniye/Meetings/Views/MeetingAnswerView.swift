@@ -11,7 +11,7 @@ struct MeetingAskPanel: View {
     /// The transcript as the page shows it, the live lines while the meeting
     /// records; empty until the final transcript, so no time is a link.
     let segments: [MeetingSegment]
-    /// Nil until the notes are read; "" when they cannot be read.
+    /// Nil until the notes are read, and when they cannot be read.
     let notes: String?
     let availability: MeetingSummaryAvailability
     /// The page shows why no model can answer.

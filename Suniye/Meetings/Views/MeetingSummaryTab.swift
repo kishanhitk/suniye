@@ -81,23 +81,33 @@ struct MeetingSummaryTab: View {
         )
     }
 
+    /// Names only the files that a failure leaves to read: a meeting with no
+    /// speech has no transcript file.
+    private var savedFiles: String? {
+        switch record.summaryFailure {
+        case .transcriptUnreadable: "Your notes are saved."
+        case .notesUnreadable: nil
+        default: "Your transcript and notes are saved."
+        }
+    }
+
     @ViewBuilder
     private var state: some View {
         switch record.status {
         case .finishing:
             MeetingTranscriptProgressView(progress: meetings.transcriptPasses[record.id]?.progress, isWaiting: meetings.transcriptPasses[record.id]?.waiting ?? false)
         case .done:
-            EmptyView()
+            if meetings.summaryDrafts.isUnreadable(record.id) {
+                Text("Couldn’t read the summary.")
+                    .foregroundStyle(MainWindowPalette.secondaryText)
+            }
         case .summarizing:
             summarizing
         case .summaryFailed:
             EmptyStateCard(
                 icon: "exclamationmark.triangle",
                 title: MeetingStatus.summaryFailedTitle,
-                detail: [
-                    record.summaryFailure?.cause(hosted: record.summaryRanOnService),
-                    record.summaryFailure == .transcriptUnreadable ? "Your notes are saved." : "Your transcript and notes are saved.",
-                ]
+                detail: [record.summaryFailure?.cause(hosted: record.summaryRanOnService), savedFiles]
                     .compactMap { $0 }.joined(separator: " ")
             ) {
                 failureActions
