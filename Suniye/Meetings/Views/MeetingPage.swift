@@ -109,7 +109,11 @@ struct MeetingPage: View {
                 }
                 content(record)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if showsComposer(record) || meetings.asks.hasAsk(for: id) {
+                if let unavailable = record.askUnavailableText {
+                    Text(unavailable)
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if showsComposer(record) || meetings.asks.hasAsk(for: id) {
                     ask(record)
                 }
             }
@@ -378,7 +382,13 @@ struct MeetingPage: View {
                     .foregroundStyle(MainWindowPalette.secondaryText)
             }
         case .transcript:
-            if record.status == .finishing {
+            if let deleted = record.transcriptDeletedText {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(deleted)
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                    Button("Meeting Settings…") { appState.openMainWindow(at: .row(.keepTranscripts)) }
+                }
+            } else if record.status == .finishing {
                 MeetingTranscriptProgressView(progress: meetings.transcriptPasses[id]?.progress, isWaiting: meetings.transcriptPasses[id]?.waiting ?? false)
             } else if let transcriptReadFailure {
                 Text(transcriptReadFailure)
@@ -410,6 +420,7 @@ struct MeetingPage: View {
     private struct TranscriptKey: Equatable {
         let status: MeetingStatus
         let transcribingAgain: Bool
+        let deleted: Bool
     }
 
     /// The model of the meeting's summary, which answers its questions, as
@@ -495,9 +506,12 @@ struct MeetingPage: View {
     }
 
     /// What the page's transcript depends on: the status brings the final
-    /// transcript, and the end of Transcribe Again a new one.
+    /// transcript, the end of Transcribe Again a new one, and Keep
+    /// transcripts none.
     private var transcriptKey: TranscriptKey? {
-        meetings.record(id).map { TranscriptKey(status: $0.status, transcribingAgain: meetings.transcriptPasses[id]?.kind == .again) }
+        meetings.record(id).map {
+            TranscriptKey(status: $0.status, transcribingAgain: meetings.transcriptPasses[id]?.kind == .again, deleted: $0.transcriptDeletedAt != nil)
+        }
     }
 
     @discardableResult
@@ -514,10 +528,12 @@ struct MeetingPage: View {
     }
 
     /// Nil notes are not read yet, and a summary that an older build wrote
-    /// has no source: neither shows a change.
+    /// has no source: neither shows a change. A deleted transcript is no
+    /// change of the transcript.
     private var summaryChanges: MeetingSummaryChanges {
         guard let summarySource, let notes, let record = meetings.record(id), hasFinalInput(record) else { return [] }
-        return summarySource.changes(notes: notes, transcript: segments)
+        let changes = summarySource.changes(notes: notes, transcript: segments)
+        return record.hasTranscript ? changes : changes.subtracting(.transcript)
     }
 
     private func acknowledgeSummaryChanges() {

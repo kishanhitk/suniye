@@ -12,6 +12,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
 - The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A Markdown copy in a synced folder holds the attendee names of the linked event. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
+- Transcripts stay until you delete them, or for the period that **Keep transcripts** says (see [Meeting transcripts](#meeting-transcripts)).
 - Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, whether a model or the summary's sections wrote a follow-up email that you opened in the email app, and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
 
 ## Tracks
@@ -50,7 +51,8 @@ Suniye does not tell the other people in a call that you record it. Some places 
 - A card for each import shows "Preparing interview.m4a…", then "interview.m4a: waiting for another transcript…" while another transcript is written or a meeting records, then "Transcribing interview.m4a…" with the minutes done.
 - **Cancel** on the card ends the import, at each step. The meeting joins the list only when its transcript is done, so a Cancel or a failure removes nothing from your meetings.
 - When the transcript is done, the meeting is on the list with the file name as its title until the summary gives one. Its date is the file's creation date, else its modification date. It has one track, so its transcript has no speaker names.
-- **Keep meeting audio** applies to the converted track from the meeting's date: with **7 Days**, a file from last month keeps no audio.
+- **Keep meeting audio** applies to the converted track from the meeting's date: with **7 Days**, a file from last month keeps no audio. The audio is a copy of a file that you still have.
+- **Keep transcripts** counts from the day of the import, not from the file's date: the transcript is new.
 - A file that cannot be imported shows a toast "Couldn’t import “interview.m4a”" with the cause: "Suniye can’t read audio from this file.", "The file has no audio.", "The file is longer than 4 hours.", "Your Mac doesn’t have enough free space." (Suniye needs twice the size of the 16 kHz track), or the error of the transcript model.
 - An import that a quit stopped is gone at the next launch.
 
@@ -250,8 +252,9 @@ Measured on an M5 on 8 Dec 2026 (GPU rows: 11 Dec 2026) with the same meeting by
 
 - **Until the Transcript Is Ready** (default): the audio goes when the transcript is final.
 - **7 Days** or **30 Days**: the audio goes that long after the end of the meeting.
+- **Keep transcripts** deletes the audio with the transcript, also before this time.
 
-Suniye checks at launch and after each transcript, with no timer. A change of the setting applies at the next check, so a wrong click deletes nothing at once. A meeting with no finished transcript keeps its audio for **Finish Transcript**, and the meeting whose audio plays keeps it until the next check. A meeting in the Trash keeps its audio as this setting says. **Empty Trash** and **Delete Immediately** delete the audio at once.
+Suniye checks at launch, after each transcript and after each import, with no timer. A change of the setting applies at the next check, so a wrong click deletes nothing at once. A meeting with no finished transcript keeps its audio for **Finish Transcript**, and the meeting whose audio plays keeps it until the next check. A meeting in the Trash keeps its audio as this setting says. **Empty Trash** and **Delete Immediately** delete the audio at once.
 
 ### Play
 
@@ -264,6 +267,17 @@ While the audio is on the Mac and the transcript is finished, the Transcript tab
 - Playback only sends sound to the output and opens no input, so call detection does not see it.
 
 While the audio is on the Mac, **Transcribe Again…** in the meeting's ··· menu writes the transcript again with the current **Transcript model**. Suniye asks first. The current transcript stays until the new one is complete: a failure or a quit keeps it. The notes and the summary stay; **Regenerate** writes the summary again. A new transcript replaces your edits to the transcript; the question says so.
+
+## Meeting transcripts
+
+**Settings → Meetings → Keep transcripts**: **Until You Delete Them** (default), **7 Days**, **30 Days**, **90 Days**, **180 Days** or **1 Year** after the first transcript was written: after the recording, **Finish Transcript** or the import. **Transcribe Again** does not start the time again.
+
+- Past that time, Suniye deletes the transcript, the audio and the last Ask answer of the meeting. The summary and the notes stay. The audio goes also when **Keep meeting audio** keeps it longer, because the audio could write the transcript again.
+- It applies to meetings with a finished transcript and summary run: summarized, or with too little speech. A meeting that waits for its summary keeps its transcript, also while the summary model is not downloaded. A meeting whose summary failed keeps its transcript for **Try Again**, unless an earlier summary is on disk and can be read. A meeting in the Trash keeps its transcript; the Trash deletes the whole meeting after 30 days.
+- Suniye checks at launch, after each transcript and after each import, with no timer. A meeting whose page is open, whose audio plays, whose transcript or summary is written keeps its transcript until the next check.
+- A choice that deletes transcripts now asks first: "Delete 14 transcripts?", "Transcripts written more than 30 days ago are deleted. The summaries and notes stay. The audio of these meetings is deleted too." **Delete Transcripts** deletes them at once; **Cancel** keeps the setting. A choice that deletes none saves with no question. `suniye settings set keep-transcripts` asks nothing and applies at the next check.
+- A meeting whose transcript was deleted shows "The transcript was deleted on January 12, 2027." on the Transcript tab, with **Meeting Settings…**, and "The transcript was deleted, so Ask can’t answer about this meeting." in place of the Ask field. Regenerate is off, and no summary line has matching lines. **Ask your meetings** and search skip its transcript. Copy, Export as Markdown and the Markdown copy have no transcript part.
+- A summary that failed after a good one (a failed Regenerate) shows the good summary again when the transcript goes.
 
 ## Summary
 
@@ -603,14 +617,14 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 | File | Content |
 |---|---|
 | `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event, the follow-up link of a planned record (`followUpOf`) |
-| `segments.jsonl` | Transcript lines |
+| `segments.jsonl` | Transcript lines, until **Keep transcripts** deletes them |
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
 | `summary.md` | The summary, with the state of its action items |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
 | `reminders.json` | The action items that have a reminder: the item, the reminder's IDs, and the state at the last sync |
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
-| `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
+| `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says, or until **Keep transcripts** deletes the transcript |
 
 `folders.json` in `~/Library/Application Support/Suniye/meetings/` (`meetings-preview` for Suniye Preview) holds the folders, in the order they were made: the name, the meeting IDs, and the series that each folder adds or does not ask about. When Suniye cannot read it, no folders show, and a change fails: "The saved folders could not be read, so Suniye did not write over them." An ID of a meeting that was deleted goes at the next change of the folders.
 

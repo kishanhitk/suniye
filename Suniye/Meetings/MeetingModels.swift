@@ -224,6 +224,11 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     var followUpOf: UUID?
     /// An imported transcript whose file names who speaks.
     var namedSpeakers = false
+    /// When the first transcript was written: after the recording, Finish
+    /// Transcript or an import. Transcribe Again does not change it.
+    var transcriptWrittenAt: Date?
+    /// When Keep transcripts deleted the transcript and the audio.
+    var transcriptDeletedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -284,6 +289,8 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         trashedAt = try container.decodeIfPresent(Date.self, forKey: .trashedAt)
         followUpOf = try container.decodeIfPresent(UUID.self, forKey: .followUpOf)
         namedSpeakers = try container.decodeIfPresent(Bool.self, forKey: .namedSpeakers) ?? false
+        transcriptWrittenAt = try container.decodeIfPresent(Date.self, forKey: .transcriptWrittenAt)
+        transcriptDeletedAt = try container.decodeIfPresent(Date.self, forKey: .transcriptDeletedAt)
     }
 
     var duration: TimeInterval? {
@@ -302,6 +309,30 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         }
         guard hasCallTrack else { return nil }
         return .call(them: event?.otherPerson.map(MeetingSpeakerLabels.firstName) ?? MeetingTrack.them.speakerLabel)
+    }
+
+    /// A final transcript that Keep transcripts did not delete.
+    var hasTranscript: Bool {
+        status.hasFinalTranscript && transcriptDeletedAt == nil
+    }
+
+    /// A summary needs the transcript, so none is written after it goes.
+    var canRegenerate: Bool {
+        status.canRegenerate && transcriptDeletedAt == nil
+    }
+
+    /// The time that Keep transcripts counts from, so a transcript that an
+    /// import or Finish Transcript just wrote for an old meeting stays.
+    var transcriptStart: Date {
+        transcriptWrittenAt ?? endedAt ?? startedAt
+    }
+
+    var transcriptDeletedText: String? {
+        transcriptDeletedAt.map { "The transcript was deleted on \($0.formatted(date: .long, time: .omitted))." }
+    }
+
+    var askUnavailableText: String? {
+        transcriptDeletedAt == nil ? nil : "The transcript was deleted, so Ask can’t answer about this meeting."
     }
 
     /// The title before a summary or an event names the meeting: "Zoom call",
