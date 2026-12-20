@@ -28,7 +28,7 @@
 | `suniye version` | Versions of the tool, the app and the protocol |
 | `suniye open [page]` | Opens `dashboard`, `meetings`, `vocabulary`, `style`, `settings` or `settings/<pane>` |
 | `suniye meetings list [--since 7d] [--limit N] [--all]` | Meetings, newest first. A meeting in the Trash is not listed |
-| `suniye meetings show <id> [--part summary\|notes\|transcript\|all] [--from 10:00] [--to 25:00]` | The text that the meeting page shows; `all` is the Markdown export. `--from` and `--to` need `--part transcript`; times are on the page's clock |
+| `suniye meetings show <id> [--part summary\|notes\|transcript\|all] [--from 10:00] [--to 25:00]` | The text that the meeting page shows; `all` is the Markdown export. `--from` and `--to` need `--part transcript`; times are on the page's clock. A summary or notes file that cannot be read gives `unreadable` |
 | `suniye meetings search <text>` | Meetings whose title, summary, notes or transcript has the text |
 | `suniye meetings export <id> --out <file> [--force]` | Writes the Markdown export |
 | `suniye meetings rename <id> <title>` | Sets the title |

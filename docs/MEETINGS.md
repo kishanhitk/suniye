@@ -556,6 +556,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - The Notes tab puts the caret in the notes when it opens, also while the meeting records. The notes can be edited at all times. An empty Notes tab shows the empty editor.
 - The editor is MarkdownEngine `0.15.0` from the fork `kishanhitk/swift-markdown-engine` (commit `c80c69c`). The fork adds one change: a closed editor removes its view observers, so it does not stay in memory.
 - Copy, Export as Markdown, Search and Regenerate use the edited text.
+- When Suniye cannot read the summary or the notes, **Export as Markdown** shows the cause and writes no file, and `suniye meetings show` gives `unreadable`.
 - The meetings list and Search read the summary and the notes as plain text: no list numbers, no bold, italic, code or link marks. Search leaves out the headings of the summary and finds the headings of the notes. Each line shows as it does in the editor.
 - A quit, a tab change or leaving the meeting page saves the text that you typed.
 
