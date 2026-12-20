@@ -520,7 +520,7 @@ final class MeetingCoordinator {
         summaryDrafts.write = { [weak self] id, markdown, isEdit in
             await self?.saveSummary(id, markdown: markdown, isEdit: isEdit) ?? false
         }
-        reminderSync.summary = { [weak self] id in await self?.reminderSummary(id) }
+        reminderSync.summary = { [weak self] id, saveFirst in await self?.reminderSummary(id, saveFirst: saveFirst) }
         reminderSync.setItem = { [weak self] id, key, done in
             guard let self else { return false }
             return await summaryDrafts.setItem(id, key: key, done: done) != .refused
@@ -813,10 +813,19 @@ final class MeetingCoordinator {
         return formatter
     }()
 
-    /// The summary of a meeting whose items can change now: the text that
-    /// its page shows, else the saved summary; nil when it cannot be read.
-    private func reminderSummary(_ id: UUID) async -> String? {
+    /// A sync that the reservation skipped runs now.
+    private func releaseSummary(_ id: UUID) {
+        summaryDrafts.unreserve(id)
+        reminderSync.request(id)
+    }
+
+    private func reminderSummary(_ id: UUID, saveFirst: Bool) async -> String? {
         guard canCheckActionItems(of: id) else { return nil }
+        if saveFirst {
+            guard await summaryDrafts.flush(id), canCheckActionItems(of: id) else { return nil }
+        } else if summaryDrafts.isUnsaved(id) {
+            return nil
+        }
         if let text = summaryDrafts.text(id) {
             return text
         }
@@ -827,7 +836,7 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting summary not read for reminders id=\(id.uuidString) error=\(error.localizedDescription)")
             return nil
         }
-        guard canCheckActionItems(of: id) else { return nil }
+        guard canCheckActionItems(of: id), !summaryDrafts.isUnsaved(id) else { return nil }
         return summaryDrafts.text(id) ?? saved
     }
 
@@ -1876,7 +1885,7 @@ final class MeetingCoordinator {
     private func summarizeAgain(_ id: UUID, templateID: String?, onThisMac: Bool, unlessEdited: Bool) async -> Bool {
         // A second request while one runs adds nothing.
         guard record(id)?.status.canRegenerate == true, summaryDrafts.reserve(id) else { return true }
-        defer { summaryDrafts.unreserve(id) }
+        defer { releaseSummary(id) }
         let saved = await summaryDrafts.flush(id)
         if unlessEdited, !saved || record(id)?.summaryEditedAt != nil {
             return false
@@ -1938,7 +1947,7 @@ final class MeetingCoordinator {
     /// reserved: no Regenerate, summary edit or second move starts.
     func moveToTrash(_ id: UUID) async throws {
         guard let current = record(id), canMoveToTrash(current), summaryDrafts.reserve(id) else { return }
-        defer { summaryDrafts.unreserve(id) }
+        defer { releaseSummary(id) }
         if let unsaved = await textSaves.finishAll(id) {
             throw MeetingTrashError.unsaved(unsaved.part, unsaved.error)
         }

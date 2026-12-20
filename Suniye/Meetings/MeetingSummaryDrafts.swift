@@ -88,6 +88,11 @@ final class MeetingSummaryDrafts {
         }
     }
 
+    /// The meeting's draft holds text that is not on disk.
+    func isUnsaved(_ id: UUID) -> Bool {
+        drafts[id]?.isDirty == true
+    }
+
     func isReserved(_ id: UUID) -> Bool {
         reserved.contains(id)
     }

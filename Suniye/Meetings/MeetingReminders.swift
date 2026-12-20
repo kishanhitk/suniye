@@ -91,10 +91,10 @@ final class MeetingReminderSync {
     /// The clicks that wait for an add, by meeting and item.
     private var waiters: [UUID: [String: [CheckedContinuation<MeetingReminderAddResult, Never>]]] = [:]
 
-    /// The summary of a meeting whose items can change now, with the text
-    /// that its page shows and has not saved yet; nil when a model is about
-    /// to write it or it cannot be read.
-    @ObservationIgnored var summary: (UUID) async -> String? = { _ in nil }
+    /// The saved summary of a meeting whose items can change now; nil when
+    /// a model is about to write it, it cannot be read, or the page has text
+    /// that is not saved. `saveFirst` saves that text first.
+    @ObservationIgnored var summary: (_ id: UUID, _ saveFirst: Bool) async -> String? = { _, _ in nil }
     /// Sets an item in the summary and saves it; false when it is not saved.
     @ObservationIgnored var setItem: (_ id: UUID, _ key: String, _ done: Bool) async -> Bool = { _, _, _ in false }
     @ObservationIgnored var reminderNotes: (UUID) -> String = { _ in "" }
@@ -223,12 +223,8 @@ final class MeetingReminderSync {
             answerAll(id, with: .noAccess)
             return
         }
-        guard await summary(id) != nil else {
-            answerAll(id, with: .notAdded)
-            return
-        }
         await addWaiting(of: id)
-        guard !Task.isCancelled, let current = links[id] else { return }
+        guard !Task.isCancelled, let current = links[id], await summary(id, false) != nil else { return }
         let reads: [MeetingReminderID: MeetingReminderRead]
         do {
             reads = try await reminders.states(of: current.map(\.reminder))
@@ -239,7 +235,7 @@ final class MeetingReminderSync {
         var kept: [MeetingReminderLink] = []
         for (index, link) in current.enumerated() {
             guard !Task.isCancelled else { return }
-            guard let text = await summary(id) else {
+            guard let text = await summary(id, false) else {
                 kept += current[index...]
                 break
             }
@@ -286,7 +282,7 @@ final class MeetingReminderSync {
             let result: MeetingReminderAddResult
             if isLinked(id, key: key) {
                 result = .added
-            } else if let text = await summary(id), let item = MeetingActionItems.uniqueItems(in: text).first(where: { $0.key == key }) {
+            } else if let text = await summary(id, true), let item = MeetingActionItems.uniqueItems(in: text).first(where: { $0.key == key }) {
                 do {
                     let reminder = try await reminders.add(title: item.text, notes: reminderNotes(id))
                     guard !Task.isCancelled else { return }

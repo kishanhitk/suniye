@@ -363,8 +363,8 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - On the Summary tab, the button and the label show only where the line leaves room for them next to its text. The line's context menu always has **Add to Reminders**. Only task lines (`- [ ]`) get it.
 - Checks follow in both directions. A check in Suniye completes the reminder. A completion in Reminders, on any device, checks the item when Suniye next reads Reminders: when Reminders changes, when the app becomes active and at launch. The side that changed since the last sync sets the other side.
 - A reminder that you delete: the item loses "In Reminders" and keeps its check. A reworded item loses its link at the next sync, and its old reminder stays in Reminders.
-- While Suniye cannot read Reminders, or cannot read the summary, nothing changes, and the links stay.
-- A deleted meeting keeps its reminders in Reminders.
+- While Suniye cannot read Reminders or the summary, or the summary has text that is not saved yet, nothing changes, and the links stay.
+- A meeting that the Trash deletes keeps its reminders in Reminders.
 
 ### Matching lines
 
