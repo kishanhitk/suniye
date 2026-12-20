@@ -343,7 +343,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - Text in a fenced code block is never an item.
 - From the click on Regenerate until the new summary is written, the checkboxes of the meeting are off.
 - When the summary cannot be read, Regenerate does not replace it: the page shows "Couldn’t write the summary".
-- When a save of the summary fails, the page keeps your text until a save works, also after you leave the page. Regenerate then asks "Replace your edited summary?". A check from the list that fails to save goes back.
+- When a save of the summary fails, the page keeps your text until a save works, also after you leave the page. Suniye saves it again when you leave the page and when you quit. Regenerate then asks "Replace your edited summary?". A check from the list that fails to save goes back.
 
 ### Open action items
 

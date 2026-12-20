@@ -2038,6 +2038,39 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(source.isWritten("1. [x] Send the deck to Marta."), "a checked line is still the model's")
     }
 
+    func testAPageCloseSavesASummaryWhoseSaveFailed() async throws {
+        await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let opened = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        // A folder in the place of summary.md: no write of it works.
+        let file = root.appendingPathComponent("meetings/\(id.uuidString)/summary.md")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let typed = opened.replacingOccurrences(of: "Ship on Friday.", with: "Ship on Monday.")
+        _ = coordinator.editSummary(id, markdown: typed, base: opened, ended: true)
+        await coordinator.textSaves.finish(id)
+        let unsavedAfterTheFailure = coordinator.summaryDrafts.hasUnsavedText
+
+        try FileManager.default.removeItem(at: file)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
+        let saved = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertTrue(unsavedAfterTheFailure, "a quit saves the text first")
+        XCTAssertEqual(saved, typed)
+        XCTAssertFalse(coordinator.summaryDrafts.hasUnsavedText)
+    }
+
     func testAFailedSummarySaveKeepsTheTextAndAnUnreadableSummaryIsNotReplaced() async throws {
         await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.\n\n## Action items\n- Send the deck\n- Book the room")
         let coordinator = makeCoordinator()

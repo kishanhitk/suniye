@@ -64,11 +64,26 @@ final class MeetingSummaryDrafts {
         Task { await load(id) }
     }
 
-    /// The page goes away: its waiting saves start, and the draft goes once
-    /// nothing holds it and its text is on disk.
+    /// The page goes away: its waiting saves start, text that a failed save
+    /// left gets one more save, and the draft goes once nothing holds it and
+    /// its text is on disk.
     func close(_ id: UUID) {
         textSaves.saveNow(id)
+        saveUnsaved(id)
         release(id)
+    }
+
+    /// A draft holds text that is not on disk.
+    var hasUnsavedText: Bool {
+        drafts.values.contains(where: \.isDirty)
+    }
+
+    /// The app quits: each draft with text that is not on disk gets one
+    /// save.
+    func saveAllUnsaved() {
+        for id in drafts.keys {
+            saveUnsaved(id)
+        }
     }
 
     func isReserved(_ id: UUID) -> Bool {
@@ -87,11 +102,7 @@ final class MeetingSummaryDrafts {
 
     /// Saves the text that is not on disk yet; false when it is still not.
     func flush(_ id: UUID) async -> Bool {
-        if drafts[id]?.isDirty == true {
-            textSaves.save(.summary, of: id) { [weak self] in
-                await self?.writeDraft(id)
-            }
-        }
+        saveUnsaved(id)
         await textSaves.finish(id)
         return drafts[id]?.isDirty != true
     }
@@ -195,6 +206,15 @@ final class MeetingSummaryDrafts {
         }
         draft.text = text
         drafts[id] = draft
+    }
+
+    /// Starts a save of the draft when its text is not on disk and no save
+    /// of the summary waits or runs.
+    private func saveUnsaved(_ id: UUID) {
+        guard drafts[id]?.isDirty == true, !textSaves.hasWork(.summary, of: id) else { return }
+        textSaves.save(.summary, of: id) { [weak self] in
+            await self?.writeDraft(id)
+        }
     }
 
     private func writeDraft(_ id: UUID) async {
