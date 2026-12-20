@@ -378,7 +378,13 @@ final class MeetingCoordinator {
         }
     }
     /// The meeting whose page is on screen, so a notice does not repeat it.
-    var pageOnScreen: UUID?
+    var pageOnScreen: UUID? {
+        didSet {
+            if oldValue != nil, pageOnScreen == nil {
+                purgeIndexWhenFree()
+            }
+        }
+    }
     private(set) var settings: MeetingSettings
     @ObservationIgnored private(set) var callCard: MeetingCallCard? {
         didSet {
@@ -401,6 +407,9 @@ final class MeetingCoordinator {
     /// index ends with the newest transcript of each meeting.
     @ObservationIgnored private var indexWrites: Task<Void, Never>?
     @ObservationIgnored private var indexWrite = 0
+    /// The Keep transcripts loops that run: a launch and the end of a
+    /// transcript can overlap.
+    @ObservationIgnored private var transcriptLoops = 0
     @ObservationIgnored let store: MeetingStore
     @ObservationIgnored let folderStore: MeetingFolderStore
     /// The number of the last folder write that `folders` holds.
@@ -935,7 +944,22 @@ final class MeetingCoordinator {
                 await write(self)
             }
             await index.ended(number)
+            if let self, number == self.indexWrite, !self.purgeHeld {
+                await index.purge()
+            }
         }
+    }
+
+    /// One purge rewrites the whole full-text index, so none runs while a
+    /// page is open, where each pause in an edit saves, or while Keep
+    /// transcripts deletes many meetings.
+    private var purgeHeld: Bool {
+        pageOnScreen != nil || transcriptLoops > 0
+    }
+
+    private func purgeIndexWhenFree() {
+        guard !purgeHeld else { return }
+        writeIndex { _ in }
     }
 
     private func writeIndexNow(of id: UUID) async {
@@ -2937,6 +2961,11 @@ final class MeetingCoordinator {
     /// checked again after each wait; a page that opens after the last check
     /// shows the deleted state.
     private func deleteExpiredTranscripts() async {
+        transcriptLoops += 1
+        defer {
+            transcriptLoops -= 1
+            purgeIndexWhenFree()
+        }
         for id in records.map(\.id) where transcriptDeletable(id) {
             audioOnMac.remove(id)
             guard await store.deleteAudio(of: id) else {

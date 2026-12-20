@@ -632,4 +632,8 @@ An import works in `meetings/.imports/<meeting id>/` until its transcript is don
 
 `meetings-index.sqlite` in `~/Library/Application Support/Suniye/meetings/` (`meetings-preview` for Suniye Preview), next to the meeting folders, holds the transcript lines of the finished meetings, and their words, for **Ask your meetings**. Suniye checks it against the meetings at each launch.
 
+- When a transcript is deleted or changed, Suniye removes its text from the index file. SQLite overwrites the deleted rows with zeros (`secure_delete`). The full-text index is merged after the index writes, while no meeting page is open and Keep transcripts is not deleting. A merge that fails runs again after the next index write and at the next launch.
+- An index file from an earlier version is cleaned once at launch: a merge, then VACUUM. VACUUM needs free disk of up to twice the file. When it fails, Suniye logs the index size and the free space and tries again at the next launch.
+- During each write, SQLite keeps the original pages in a journal file next to the index and deletes that file at the end. Like every deleted file, its disk space follows macOS rules for freed space.
+
 **Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.
