@@ -6,7 +6,7 @@ enum MeetingCallCard: Equatable {
     /// Asks to record the call, and names the calendar event that the
     /// recording would link to. During another recording, a yes stops that
     /// one first. It closes by itself after a while.
-    case offer(MeetingCallApp, event: MeetingEvent?)
+    case offer(MeetingCallApp, event: MeetingEvent?, confirmed: Bool)
     /// A recording that started by itself. Cancel deletes it until
     /// `cancelEndsAt`.
     case startedAutomatically(MeetingCallApp, cancelEndsAt: Date)
@@ -117,6 +117,9 @@ enum MeetingStartError: LocalizedError, Equatable {
     /// The meeting changed while Continue Recording waited, so it can no
     /// longer take a recording.
     case notContinuable
+    /// The call that a rejoin follows released the microphone, or a sleep
+    /// forgot its meeting, before the recording started.
+    case callEnded
 
     var errorDescription: String? {
         switch self {
@@ -130,6 +133,8 @@ enum MeetingStartError: LocalizedError, Equatable {
             return reason
         case .notContinuable:
             return "Suniye can’t add to this meeting now."
+        case .callEnded:
+            return "The call ended."
         }
     }
 }
@@ -376,6 +381,9 @@ final class MeetingCoordinator {
     /// lines can be empty for a real meeting (the model did not load, or
     /// another transcript ran).
     static let fewWordLimit = 20
+    /// A call of the app whose end stopped a recording continues that
+    /// meeting when it starts this long after the end, or less.
+    static let rejoinWindow: TimeInterval = 120
     static let changedInputSeconds: Duration = .seconds(5)
 
     /// Every loaded record, also those in the Trash. Newest first.
@@ -526,6 +534,10 @@ final class MeetingCoordinator {
     /// The planned record that a recording takes while it starts: its page
     /// may close meanwhile, and must not delete it.
     @ObservationIgnored private var startingPlanID: UUID?
+    /// The last recording that stopped because its call ended, with the app
+    /// that the call-ended card named. A recording that starts and a sleep
+    /// forget it.
+    @ObservationIgnored private var callEndedMeeting: (id: UUID, app: MeetingCallApp)?
     /// The meeting that Continue Recording readies: its text cannot be
     /// edited, and it cannot move to the Trash or be transcribed again.
     private(set) var continuingID: UUID?
@@ -1649,7 +1661,7 @@ final class MeetingCoordinator {
     /// Records new audio into the finished meeting `id`. The earlier
     /// transcript stays as it is, and the new lines follow it.
     func continueRecording(_ id: UUID) async throws {
-        try await continueMeeting(id, source: .manual)
+        try await continueMeeting(id, source: .manual, callApp: nil)
     }
 
     /// The start saves the typed text and stops the summary work, as Move to
@@ -1657,7 +1669,7 @@ final class MeetingCoordinator {
     /// the recording starts, the meeting's summary is reserved and its text
     /// cannot be edited. A failure leaves the meeting as the summary work
     /// left it, less talk after the call end and an Ask answer that read it.
-    private func continueMeeting(_ id: UUID, source: MeetingSource) async throws {
+    private func continueMeeting(_ id: UUID, source: MeetingSource, callApp: MeetingCallApp?) async throws {
         guard live == nil, !isStarting else { throw MeetingStartError.alreadyRecording }
         guard let current = record(id), canContinue(current) else { throw MeetingStartError.notContinuable }
         isStarting = true
@@ -1679,14 +1691,14 @@ final class MeetingCoordinator {
             guard let settled = record(id), canOffer(settled), transcriptPasses[id] == nil else {
                 throw MeetingStartError.notContinuable
             }
-            try await startContinuation(of: settled, source: source)
+            try await startContinuation(of: settled, source: source, callApp: callApp)
         } catch {
             requeueSummary(id)
             throw error
         }
     }
 
-    private func startContinuation(of settled: MeetingRecord, source: MeetingSource) async throws {
+    private func startContinuation(of settled: MeetingRecord, source: MeetingSource, callApp: MeetingCallApp?) async throws {
         let id = settled.id
         let earlier = try await store.savedSegments(of: id)
         let oldTimeline = MeetingTimeline(pauses: settled.pauses)
@@ -1721,15 +1733,17 @@ final class MeetingCoordinator {
         var record = self.record(id) ?? started
         record.takeRecordingState(of: started)
         do {
-            try await beginSession(record: record, plan: nil, source: source, recorder: recorder, callApp: nil, service: nil, continuation: continuation)
+            try await beginSession(record: record, plan: nil, source: source, recorder: recorder, callApp: callApp, service: nil, continuation: continuation)
         } catch {
+            var failure = error
             do {
                 _ = try await store.update(id) { $0.takeRecordingState(of: settled) }
             } catch {
                 AppLogger.shared.log(.error, "meeting continuation not undone id=\(id.uuidString) error=\(error.localizedDescription)")
+                failure = error
             }
             await store.restoreAudio(of: id, to: audio.lengths)
-            throw error
+            throw failure
         }
         // A rename during the start is in memory and on disk, not in `record`.
         if var current = self.record(id) {
@@ -1820,15 +1834,19 @@ final class MeetingCoordinator {
         // `live`, so no Play comes in between.
         playback.close()
         do {
+            if continuation != nil, let callApp, !isRejoinable(id, app: callApp) {
+                throw MeetingStartError.callEnded
+            }
             try recorder.start()
         } catch {
             speech.stop()
             await transcriber.cancel()
-            throw MeetingStartError.couldNotStart(error.localizedDescription)
+            throw error as? MeetingStartError ?? MeetingStartError.couldNotStart(error.localizedDescription)
         }
         // No await between the start and `live`: `handle` drops the events of
         // a session that is not live, and the recorder sends some at once.
         live = session
+        callEndedMeeting = nil
         updateMicrophoneSilence()
         audioOnMac.insert(id)
         if case .offer = callCard {
@@ -1896,6 +1914,9 @@ final class MeetingCoordinator {
 
     /// Stops the recording, then writes the transcript and queues the summary.
     func stop(_ reason: MeetingStopReason = .user) async {
+        if reason == .sleep {
+            callEndedMeeting = nil
+        }
         await stop(reason, endingAt: nil)
     }
 
@@ -1911,6 +1932,7 @@ final class MeetingCoordinator {
     /// starts at once.
     private func endRecording(_ reason: MeetingStopReason, endingAt cut: Date?, startsAnother: Bool = false) async -> MeetingSession? {
         guard let session = beginStop(endingAt: cut) else { return nil }
+        callEndedMeeting = reason == .callEnded && !startsAnother ? session.endedCall.map { (session.id, $0) } : nil
         let now = wallSeconds(of: session)
         let end = cut.map { min(now, max(0, $0.timeIntervalSince(session.record.startedAt))) } ?? now
         await session.silenceWrite?.value
@@ -2033,9 +2055,15 @@ final class MeetingCoordinator {
     /// Record on the offer card. During another recording: Stop and Record.
     /// The recording links to the event that the card named, or to none.
     func recordOfferedCall() async {
-        guard case let .offer(app, event) = callCard else { return }
+        guard case let .offer(app, event, confirmed) = callCard else { return }
         answerCallCard(.record)
-        await stopAndStart { await startForCall(app, source: .offer, event: event, findsEvent: false) }
+        await stopAndStart {
+            if let target = rejoinTarget(for: app, confirmed: confirmed, event: event) {
+                await rejoin(target.id, app: app, source: .offer)
+            } else {
+                await startForCall(app, source: .offer, event: event, findsEvent: false)
+            }
+        }
     }
 
     /// Not Now on the offer card. During another recording: Keep Recording.
@@ -2045,7 +2073,7 @@ final class MeetingCoordinator {
     }
 
     func neverAsk(for app: MeetingCallApp) {
-        guard case let .offer(offered, _) = callCard, offered == app else { return }
+        guard case let .offer(offered, _, _) = callCard, offered == app else { return }
         answerCallCard(.never)
         guard !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
         updateSettings { $0.neverAskBundleIDs.append(app.bundleID) }
@@ -2148,11 +2176,12 @@ final class MeetingCoordinator {
         switch event {
         case let .callStarted(app, confirmed):
             guard !isStarting, settings.callStartAction != .doNothing, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
-            if live == nil, settings.callStartAction == .recordAutomatically, confirmed {
-                Task { await startAutomatically(app) }
-            } else {
-                offer(app)
-            }
+            guard live == nil, settings.callStartAction == .recordAutomatically, confirmed else { return offer(app, confirmed: confirmed) }
+            let target = rejoinTarget(for: app, confirmed: confirmed, event: agendaEvent(for: app))
+            // With no calendar, two calls of one app back to back would
+            // become one meeting with no way to split them.
+            guard target == nil || target?.event != nil else { return offer(app, confirmed: confirmed) }
+            Task { await startAutomatically(app, continuing: target?.id) }
         case let .followed(app):
             guard let session = live else { return }
             closeCards { if case .callEnded = $0 { true } else { false } }
@@ -2171,10 +2200,10 @@ final class MeetingCoordinator {
             }
         case let .callWaits(app, confirmed):
             // The call that ended comes back: the recording goes on with it.
-            guard confirmed, let session = live, session.endedCall?.bundleID == app.bundleID, callJoins(session.record, app: app) else { return }
+            guard confirmed, let session = live, session.endedCall?.bundleID == app.bundleID, sharesEvent(session.record, with: agendaEvent(for: app)) else { return }
             detector.followWaitingCall(app)
         case let .callEnded(app):
-            if case let .offer(offered, _) = callCard, offered == app {
+            if case let .offer(offered, _, _) = callCard, offered == app {
                 answerCallCard(.callEnded)
             }
         case let .recordedCallEnded(app, endedAt, silent):
@@ -2193,10 +2222,14 @@ final class MeetingCoordinator {
         }
     }
 
-    /// A recording of a call of `app` that starts now would link to the
-    /// event of `record`, or neither has an event.
-    private func callJoins(_ record: MeetingRecord, app: MeetingCallApp) -> Bool {
-        let event = MeetingAgenda.event(for: environment.now(), callApp: app, in: agenda.upcoming)
+    /// The event that a recording of a call of `app` that starts now links to.
+    private func agendaEvent(for app: MeetingCallApp) -> MeetingEvent? {
+        MeetingAgenda.event(for: environment.now(), callApp: app, in: agenda.upcoming)
+    }
+
+    /// `event`, of a call that starts, is the event of `record`, or neither
+    /// has an event.
+    private func sharesEvent(_ record: MeetingRecord, with event: MeetingEvent?) -> Bool {
         switch (record.event, event) {
         case (nil, nil):
             return true
@@ -2207,20 +2240,53 @@ final class MeetingCoordinator {
         }
     }
 
+    /// The meeting that a recording of a call of `app` continues in place of
+    /// a new one: the meeting that stopped last because its call ended, 120 s
+    /// or less ago, for a confirmed call of the same app and the same event,
+    /// or none on both sides.
+    private func rejoinTarget(for app: MeetingCallApp, confirmed: Bool, event: MeetingEvent?) -> MeetingRecord? {
+        guard confirmed, let ended = callEndedMeeting, ended.app.bundleID == app.bundleID,
+              let record = record(ended.id), let endedAt = record.endedAt,
+              environment.now().timeIntervalSince(endedAt) <= Self.rejoinWindow,
+              sharesEvent(record, with: event), canContinue(record) else { return nil }
+        return record
+    }
+
+    /// The rejoin of `id` can start the recorder: a sleep can forget the
+    /// meeting while the start waits, and the call can let go of the microphone.
+    private func isRejoinable(_ id: UUID, app: MeetingCallApp) -> Bool {
+        callEndedMeeting?.id == id && detector.holdsConfirmedCall(app)
+    }
+
+    /// A call that ends while the start waits stops it with no alert.
+    private func rejoin(_ id: UUID, app: MeetingCallApp, source: MeetingSource) async {
+        do {
+            try await continueMeeting(id, source: source, callApp: app)
+        } catch MeetingStartError.callEnded {
+            AppLogger.shared.log(.info, "meeting rejoin stopped: the call ended id=\(id.uuidString)")
+        } catch {
+            host?.meetingCouldNotStart(error)
+        }
+    }
+
     /// The offer names the event that the recording would link to, not the
     /// one that records now, and takes the place of its reminder.
-    private func offer(_ app: MeetingCallApp) {
+    private func offer(_ app: MeetingCallApp, confirmed: Bool) {
         let recording = live?.record.event?.id
         let event = MeetingAgenda.event(for: environment.now(), callApp: app, in: agenda.upcoming.filter { $0.id != recording })
         if let event {
             closeCards { $0.isReminder(of: event.id) }
         }
-        showCard(.offer(app, event: event), for: environment.callCardDurations.offer)
+        showCard(.offer(app, event: event, confirmed: confirmed), for: environment.callCardDurations.offer)
     }
 
-    /// Calls that start in one read start one recording.
-    private func startAutomatically(_ app: MeetingCallApp) async {
+    /// Calls that start in one read start one recording. A rejoin continues
+    /// `continuing` and shows no card.
+    private func startAutomatically(_ app: MeetingCallApp, continuing target: UUID?) async {
         guard live == nil, !isStarting else { return }
+        if let target {
+            return await rejoin(target, app: app, source: .automatic)
+        }
         await startForCall(app, source: .automatic)
         guard live != nil else { return }
         let window = environment.callCardDurations.cancel

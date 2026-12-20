@@ -214,6 +214,12 @@ struct MeetingCallWatch {
         return [.followed(app)]
     }
 
+    /// `bundleID` holds the microphone in a confirmed call: its delay ended
+    /// and it did not let go since.
+    func holdsConfirmedCall(_ bundleID: String) -> Bool {
+        holders[bundleID].map { $0.isCall && $0.confirmed } ?? false
+    }
+
     /// For a detector that stops reading: the next read starts every timer
     /// again.
     mutating func forgetHolders() {
