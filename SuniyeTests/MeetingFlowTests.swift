@@ -2873,6 +2873,30 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(summary, "## Overview\nThe team agreed that the Summary page ships on Friday.\n\n## Decisions\n- Ship on Friday", "a model told to write no headings keeps the heading word on the line; a later line keeps its first word")
     }
 
+    func testAPartLabelThatTheModelCopiesIsNoItem() async throws {
+        engine = WordEngine(words: [0.3: longSentence])
+        await summaryModel.answerItems(part: "Dates and numbers: March 14; 1 of 1; 1 of 1 vendors agreed", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(3.5))
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Dates and numbers
+        - March 14
+        - 1 of 1 vendors agreed
+        """, "the request names its only part \"1 of 1\"; an item with more words stays")
+    }
+
     func testAnOpenQuestionCanGoOnIntoTheNextSegmentOfItsTurn() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,

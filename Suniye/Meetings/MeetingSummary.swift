@@ -361,11 +361,14 @@ actor MeetingSummaryWriter {
         let lists = sections.filter { $0 != layout.paragraph }
         let questions = layout.lists.first(where: MeetingSummaryLayout.isOpenQuestions)
         let matcher = questions.map { _ in MeetingSummaryItems.questionMatcher(input.segments) }
+        // A model can copy the name of its part from the request as a number.
+        let partLabels = Set(parts.indices.map { MeetingSummaryPrompt.partLabel($0 + 1, of: parts.count) })
         var found = [notes]
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
             let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
             var items = MeetingSummaryItems.parse(try await run(request), sections: layout.lists)
+                .mapValues { items in items.filter { !partLabels.contains($0) } }
             if let questions, let matcher {
                 items[questions] = items[questions]?.filter { MeetingSummaryItems.isAsked($0, by: matcher) }
             }
@@ -643,7 +646,7 @@ enum MeetingSummaryPrompt {
             kind: .part(number: number, count: count),
             instructions: "You take notes on one part of a long meeting.",
             input: """
-            <transcript part="\(number) of \(count)">
+            <transcript part="\(partLabel(number, of: count))">
             \(transcript)
             </transcript>
 
@@ -681,6 +684,11 @@ enum MeetingSummaryPrompt {
         )
     }
 
+    /// The name of a part in its request.
+    static func partLabel(_ number: Int, of count: Int) -> String {
+        "\(number) of \(count)"
+    }
+
     /// The items of one part under the template's list sections.
     static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         let rules = [noteItemRule, labelRule, onlyLinesRule, itemLimitRule]
@@ -696,7 +704,7 @@ enum MeetingSummaryPrompt {
             kind: .part(number: number, count: count),
             instructions: "You take notes on one part of a meeting.",
             input: """
-            <transcript part="\(number) of \(count)">
+            <transcript part="\(partLabel(number, of: count))">
             \(transcript)
             </transcript>
 
