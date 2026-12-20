@@ -331,6 +331,29 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The close button keeps the summary: the notice shows again only after a new change.
 - `summary-source.json` keeps a SHA-256 digest of the notes and of the transcript that the summary is up to date with, not their text.
 
+### Action items
+
+- When a model writes the summary, each list item under an **Action items**, **Next steps** or **Next** heading (case ignored) gets a checkbox. The section runs until the next heading of the same or a higher level. General and 1:1 have **Action items**, Stand-up has **Next**, Interview has **Next steps**. A template of yours gets checkboxes when it uses one of these names.
+- A line that you type as `- [ ] text` is an action item in any section.
+- Without such a section, a model adds no checkboxes. The model leaves out an empty section.
+- `summary.md` holds the state as GFM tasks: `- [ ] text` is open, `- [x] text` is done. A numbered item keeps its number: `1. [ ] text`. Copy, Export and the command line give the same text.
+- A check is no edit of the summary: Regenerate does not ask "Replace your edited summary?" because of it, and a line that the model wrote stays lighter.
+- Regenerate keeps the checks. An item of the new summary is done when an item with the same text was done before. The comparison ignores case, diacritics, extra spaces and a final period. A reworded item comes back open.
+- Lines with the same text in one summary are one item. A check sets all of them, and a line that you change to the text of an item takes its state.
+- Text in a fenced code block is never an item.
+- From the click on Regenerate until the new summary is written, the checkboxes of the meeting are off.
+- When the summary cannot be read, Regenerate does not replace it: the page shows "Couldn’t write the summary".
+- When a save of the summary fails, the page keeps your text until a save works, also after you leave the page. Suniye saves it again when you leave the page and when you quit. Regenerate then asks "Replace your edited summary?". A check from the list that fails to save goes back.
+
+### Open action items
+
+- The button left of the search field on the Meetings page shows what the page lists: **All meetings** or **Open action items**. Its menu shows the number of open items.
+- **Open action items** lists the open items of every meeting, by meeting, newest first, with the meeting's title and day. The search field searches the item text only.
+- A click on a checkbox checks the item in its summary. The row stays, struck through, until you leave the list; a second click opens the item again.
+- A click on a meeting's title or on an item's text opens the meeting on its Summary tab.
+- While a model writes a summary again, the list shows the items of the summary before it, without checkboxes.
+- The list keeps its choice while a meeting page is open.
+
 ### Matching lines
 
 - A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
@@ -410,7 +433,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.
 - A transcript line: click its text to edit it; its time and speaker stay. Return or Esc ends the edit. A line that you empty goes when the edit ends. ⌘Z undoes typing while the page is open.
-- The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list. ⌘F opens the find bar.
+- The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists, `- [ ]` tasks. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list. ⌘F opens the find bar.
 - A link or a web address in the summary or the notes opens in the browser when you click it, also while you edit. A click at its first or last letter puts the caret next to it.
 - While a transcript or a summary is written, the transcript and the summary cannot be edited.
 - The Notes tab puts the caret in the notes when it opens, also while the meeting records. The notes can be edited at all times. An empty Notes tab shows the empty editor.
@@ -429,7 +452,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 | `segments.jsonl` | Transcript lines |
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
-| `summary.md` | The summary |
+| `summary.md` | The summary, with the state of its action items |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |

@@ -1,5 +1,31 @@
 import Foundation
 
+/// What the Meetings page lists.
+enum MeetingListScope: Hashable {
+    case all
+    case openActionItems
+}
+
+/// A meeting's day in a short label: "Today", "Yesterday" or "17 Nov".
+enum MeetingDayText {
+    static func text(_ date: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(date) {
+            return "Today"
+        }
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday"
+        }
+        return date.formatted(.dateTime.day().month(.abbreviated))
+    }
+}
+
+/// The action items of one meeting's saved summary, for Open action items.
+struct MeetingActionItemGroup: Equatable {
+    let meetingID: UUID
+    /// One per key, in the order of the summary.
+    let items: [MeetingActionItem]
+}
+
 /// What the meetings list shows and searches for one meeting.
 struct MeetingListText: Equatable, Sendable {
     /// The summary as plain text, without its headings: they are the

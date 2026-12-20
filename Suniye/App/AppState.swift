@@ -4883,12 +4883,13 @@ extension AppState: MeetingHost {
             window.makeFirstResponder(nil)
         }
         let isRecording = meetings.live != nil
-        guard isRecording || !meetings.textSaves.isIdle else { return .terminateNow }
+        guard isRecording || !meetings.textSaves.isIdle || meetings.summaryDrafts.hasUnsavedText else { return .terminateNow }
         if isRecording, !Self.systemIsQuittingApps() {
             NSApp.activate(ignoringOtherApps: true)
             guard MeetingQuitAlert.make().runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         }
         Task {
+            meetings.summaryDrafts.saveAllUnsaved()
             await meetings.textSaves.finish()
             if isRecording {
                 await meetings.stopForQuit()

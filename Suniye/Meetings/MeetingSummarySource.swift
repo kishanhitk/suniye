@@ -47,20 +47,13 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
         Self.line(markdownLine).map(written.contains) ?? false
     }
 
-    /// The text of one Markdown line without its list marker; nil for a
+    /// The text of one Markdown line without its list marker and task
+    /// marker, so a check leaves a line as the model wrote it; nil for a
     /// heading or an empty line.
     static func line(_ markdown: some StringProtocol) -> String? {
         let text = markdown.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty, !text.hasPrefix("#") else { return nil }
-        for marker in ["- ", "* ", "+ "] where text.hasPrefix(marker) {
-            return String(text.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces)
-        }
-        let digits = text.prefix { $0.isNumber }
-        let rest = text.dropFirst(digits.count)
-        if !digits.isEmpty, rest.hasPrefix(". ") || rest.hasPrefix(") ") {
-            return String(rest.dropFirst(2)).trimmingCharacters(in: .whitespaces)
-        }
-        return text
+        return MeetingActionItems.itemText(text) ?? text
     }
 }
 
