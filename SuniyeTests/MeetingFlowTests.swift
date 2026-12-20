@@ -1262,13 +1262,13 @@ final class MeetingFlowTests: XCTestCase {
         _ = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
 
         try await coordinator.asks.addToNotes(meeting.id)
-        let notes = await coordinator.notes(of: meeting.id)
+        let notes = try await coordinator.notes(of: meeting.id)
         let segments = try await coordinator.transcript(of: meeting.id)
         let added = try XCTUnwrap(coordinator.asks.answers[meeting.id])
-        let typed = added.changes(notes: (notes ?? "") + "\n\nCall Priya.", segments: segments, speakerLabels: meeting.speakerLabels)
+        let typed = added.changes(notes: notes + "\n\nCall Priya.", segments: segments, speakerLabels: meeting.speakerLabels)
 
         XCTAssertEqual(notes, "Agenda\n\nWhen do we ship the Android release?\n\nWe ship the Android release on Thursday (00:45).")
-        XCTAssertNil(added.changes(notes: notes ?? "", segments: segments, speakerLabels: meeting.speakerLabels).answerMessage, "the answer's own text is no change")
+        XCTAssertNil(added.changes(notes: notes, segments: segments, speakerLabels: meeting.speakerLabels).answerMessage, "the answer's own text is no change")
         XCTAssertEqual(typed.answerMessage, "Your notes changed after this answer.")
     }
 
@@ -2112,8 +2112,8 @@ final class MeetingFlowTests: XCTestCase {
         let finished = await waitUntil { coordinator.transcriptPasses[meeting.id] == nil }
         let transcript = try await coordinator.transcript(of: meeting.id)
         let listedAfter = await coordinator.listText(for: meeting.id)
-        let notes = await coordinator.notes(of: meeting.id)
-        let summary = await coordinator.summary(of: meeting.id)
+        let notes = try await coordinator.notes(of: meeting.id)
+        let summary = try await coordinator.summary(of: meeting.id)
         let summaryRequests = await summaryModel.kinds
 
         XCTAssertTrue(asked)
@@ -2160,7 +2160,7 @@ final class MeetingFlowTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
         coordinator.dictationChanged(active: false)
         try await Task.sleep(for: .milliseconds(50))
-        let summary = await coordinator.summary(of: meeting.id)
+        let summary = try await coordinator.summary(of: meeting.id)
         let kinds = await summaryModel.kinds
 
         XCTAssertTrue(asked)
@@ -2185,7 +2185,7 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.dictationChanged(active: false)
         let failed = await waitUntil { coordinator.record(meeting.id)?.status == .summaryFailed }
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
-        let summary = await coordinator.summary(of: meeting.id)
+        let summary = try await coordinator.summary(of: meeting.id)
         let kinds = await summaryModel.kinds
 
         XCTAssertEqual(held, .summarizing, "the summary waits for the dictation")
@@ -2353,7 +2353,7 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let savedSummary = await coordinator.summary(of: id)
+        let savedSummary = try await coordinator.summary(of: id)
         let savedSource = await coordinator.summarySource(of: id)
         let summary = try XCTUnwrap(savedSummary)
         let source = try XCTUnwrap(savedSource)
@@ -2397,7 +2397,7 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id)
+        let summary = try await coordinator.summary(of: id)
         let savedSource = await coordinator.summarySource(of: id)
         let source = try XCTUnwrap(savedSource)
 
@@ -2425,7 +2425,7 @@ final class MeetingFlowTests: XCTestCase {
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let written = await coordinator.summary(of: id)
+        let written = try await coordinator.summary(of: id)
         let groups = await coordinator.actionItemGroups(of: coordinator.recordedMeetings)
 
         XCTAssertTrue(finished)
@@ -2444,7 +2444,7 @@ final class MeetingFlowTests: XCTestCase {
         let marta = try XCTUnwrap(groups.first?.items.first)
         let checked = await coordinator.setActionItem(id, key: marta.key, done: true, from: .list)
         // The page checks Devraj's item in its editor.
-        let listChecked = await coordinator.summary(of: id)
+        let listChecked = try await coordinator.summary(of: id)
         let fromList = try XCTUnwrap(listChecked)
         coordinator.summaryDrafts.open(id)
         _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
@@ -2452,7 +2452,7 @@ final class MeetingFlowTests: XCTestCase {
         let isEdit = coordinator.editSummary(id, markdown: clicked, base: fromList, ended: false)
         coordinator.summaryDrafts.close(id)
         await coordinator.textSaves.finish(id)
-        let savedChecks = await coordinator.summary(of: id)
+        let savedChecks = try await coordinator.summary(of: id)
         let savedSource = await coordinator.summarySource(of: id)
         let afterChecks = try XCTUnwrap(savedChecks)
         let source = try XCTUnwrap(savedSource)
@@ -2477,7 +2477,7 @@ final class MeetingFlowTests: XCTestCase {
         """)
         let regenerated = await coordinator.regenerateUnlessEdited(id)
         let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
-        let after = await coordinator.summary(of: id)
+        let after = try await coordinator.summary(of: id)
 
         XCTAssertTrue(regenerated)
         XCTAssertTrue(rewritten)
@@ -2516,21 +2516,21 @@ final class MeetingFlowTests: XCTestCase {
         let more = typed.replacingOccurrences(of: "at noon.", with: "at noon sharp.")
         _ = coordinator.editSummary(id, markdown: more, base: typed, ended: true)
         await coordinator.textSaves.finish(id)
-        let saved = await coordinator.summary(of: id)
+        let saved = try await coordinator.summary(of: id)
         // A paste that changes the words and checks an open item keeps
         // both. Two pasted lines of one new item with two states are done.
         let current = try XCTUnwrap(coordinator.summaryDrafts.text(id))
         let pasted = "## Overview\nShip on Monday.\n\n## Action items\n- ```text\n  - [ ] Example line\n  ```\n- [x] Send the deck\n- [x] Book the room\n- [ ] Call Femi\n- [x] Call Femi"
         _ = coordinator.editSummary(id, markdown: pasted, base: current, ended: true)
         await coordinator.textSaves.finish(id)
-        let afterPaste = await coordinator.summary(of: id)
+        let afterPaste = try await coordinator.summary(of: id)
         // A line that the user changes to the text of an item takes its
         // state.
         let reconciled = try XCTUnwrap(coordinator.summaryDrafts.text(id))
         let renamed = reconciled.replacingOccurrences(of: "- [x] Book the room", with: "- [ ] Call Femi")
         _ = coordinator.editSummary(id, markdown: renamed, base: reconciled, ended: true)
         await coordinator.textSaves.finish(id)
-        let afterRename = await coordinator.summary(of: id)
+        let afterRename = try await coordinator.summary(of: id)
         // A new line, typed one letter at a time, passes the text of a done
         // item. The editor shows the draft after each letter.
         var shown = try XCTUnwrap(coordinator.summaryDrafts.text(id))
@@ -2542,7 +2542,7 @@ final class MeetingFlowTests: XCTestCase {
         _ = coordinator.editSummary(id, markdown: shown, base: shown, ended: true)
         coordinator.summaryDrafts.close(id)
         await coordinator.textSaves.finish(id)
-        let afterTyping = await coordinator.summary(of: id)
+        let afterTyping = try await coordinator.summary(of: id)
         let listed = await coordinator.actionItemGroups(of: coordinator.recordedMeetings).first?.items.map(\.text)
 
         XCTAssertTrue(finished)
@@ -2573,7 +2573,7 @@ final class MeetingFlowTests: XCTestCase {
         let groups = await coordinator.actionItemGroups(of: coordinator.recordedMeetings)
         let deck = try XCTUnwrap(groups.first?.items.first)
         let checked = await coordinator.setActionItem(id, key: deck.key, done: true, from: .list)
-        let saved = await coordinator.summary(of: id)
+        let saved = try await coordinator.summary(of: id)
         let savedSource = await coordinator.summarySource(of: id)
         let source = try XCTUnwrap(savedSource)
 
@@ -2613,7 +2613,7 @@ final class MeetingFlowTests: XCTestCase {
         try FileManager.default.removeItem(at: file)
         coordinator.summaryDrafts.close(id)
         await coordinator.textSaves.finish(id)
-        let saved = await coordinator.summary(of: id)
+        let saved = try await coordinator.summary(of: id)
 
         XCTAssertTrue(finished)
         XCTAssertTrue(unsavedAfterTheFailure, "a quit saves the text first")
@@ -2661,7 +2661,7 @@ final class MeetingFlowTests: XCTestCase {
         try FileManager.default.removeItem(at: file)
         try opened.write(to: file, atomically: true, encoding: .utf8)
         let retried = await coordinator.setActionItem(id, key: "send the deck", done: true, from: .list)
-        let saved = await coordinator.summary(of: id)
+        let saved = try await coordinator.summary(of: id)
 
         XCTAssertTrue(retried)
         XCTAssertEqual(saved, clicked)
@@ -2807,7 +2807,7 @@ final class MeetingFlowTests: XCTestCase {
         let pickedWhileRecording = coordinator.record(id)?.templateID
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id)
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertEqual(pickedWhileRecording, MeetingTemplate.standUp.id)
         XCTAssertTrue(finished)
@@ -2881,7 +2881,7 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id)
+        let summary = try await coordinator.summary(of: id)
         let matches = await coordinator.matchingLines(of: id)
 
         XCTAssertTrue(finished)
@@ -2917,7 +2917,7 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id)
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertTrue(finished)
         XCTAssertEqual(summary, """
@@ -2948,7 +2948,7 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id)
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertTrue(finished)
         XCTAssertEqual(summary, """
@@ -2978,7 +2978,7 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id)
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertTrue(finished)
         XCTAssertEqual(summary, "## Overview\nThey talked.\n\n## Open questions\n- Can we get the staging keys before the demo?", "with no item from the parts, the model writes the whole summary, and its questions get the same check")
@@ -3630,7 +3630,7 @@ final class MeetingFlowTests: XCTestCase {
     @discardableResult
     private func ask(_ question: String, about id: UUID, in coordinator: MeetingCoordinator) async throws -> Bool {
         let record = try XCTUnwrap(coordinator.record(id))
-        return coordinator.asks.ask(.question(question), about: record, segments: try await coordinator.transcript(of: id), notes: await coordinator.notes(of: id) ?? "")
+        return coordinator.asks.ask(.question(question), about: record, segments: try await coordinator.transcript(of: id), notes: try await coordinator.notes(of: id))
     }
 
     /// An event of the Work calendar that starts `seconds` from now, with the
