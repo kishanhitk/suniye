@@ -111,9 +111,9 @@ final class MeetingAsks {
     /// Asks about a meeting, from the transcript lines and the notes as its
     /// page shows them. With `cutoff`, the Ask reads only the lines that end
     /// by it. The answer replaces the meeting's last answer. False when no
-    /// model can answer.
+    /// model can answer, or when the transcript was deleted.
     func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, cutoff: Int? = nil) -> Bool {
-        guard case let .ready(engine) = availability(choice(record.id)) else { return false }
+        guard record.transcriptDeletedAt == nil, case let .ready(engine) = availability(choice(record.id)) else { return false }
         let submission = MeetingAskSubmission(
             meetingID: record.id,
             request: request,
@@ -401,6 +401,13 @@ final class MeetingAsks {
         unsaved.remove(id)
         answerWrites[id] = nil
         known.insert(id)
+    }
+
+    /// Keep transcripts deletes the meeting's transcript next: its Ask stops,
+    /// and its answer goes from memory and from the disk.
+    func transcriptDeleted(_ id: UUID) {
+        forget(id)
+        write(nil, for: id)
     }
 
     /// The meeting is back from the Trash: its saved answer loads again.

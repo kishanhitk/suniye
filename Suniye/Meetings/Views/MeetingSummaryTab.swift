@@ -25,9 +25,9 @@ struct MeetingSummaryTab: View {
         if record.status == .done, let summary {
             VStack(alignment: .leading, spacing: 12) {
                 if let message = changes.message {
-                    MeetingSummaryChangesNotice(message: message, acknowledge: acknowledgeChanges) {
+                    MeetingSummaryChangesNotice(message: message, acknowledge: acknowledgeChanges, regenerate: record.canRegenerate ? {
                         actions.regenerateSummary(record.id, meetings: meetings)
-                    }
+                    } : nil)
                 }
                 MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks(summary), edited: edited)
             }
@@ -116,7 +116,9 @@ struct MeetingSummaryTab: View {
             EmptyStateCard(
                 icon: "mic.slash",
                 title: MeetingStatus.noSpeechTitle,
-                detail: "The transcript has fewer than \(MeetingSummaryWriter.minimumWords) words."
+                detail: record.transcriptDeletedAt == nil
+                    ? "The transcript has fewer than \(MeetingSummaryWriter.minimumWords) words."
+                    : "The transcript had fewer than \(MeetingSummaryWriter.minimumWords) words."
             ) {
                 Button("Move to Trash") { actions.moveToTrash(record, meetings: meetings) }
                     .disabled(!meetings.canMoveToTrash(record))
@@ -221,7 +223,8 @@ struct MeetingSummaryTab: View {
 struct MeetingSummaryChangesNotice: View {
     let message: String
     let acknowledge: () -> Void
-    let regenerate: () -> Void
+    /// Nil when no summary can be written: the transcript was deleted.
+    let regenerate: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -231,8 +234,10 @@ struct MeetingSummaryChangesNotice: View {
             Text(message)
                 .font(AppTypography.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Regenerate", action: regenerate)
-                .buttonStyle(.link)
+            if let regenerate {
+                Button("Regenerate", action: regenerate)
+                    .buttonStyle(.link)
+            }
             Button(action: acknowledge) {
                 Image(systemName: "xmark")
                     .fontWeight(.semibold)
@@ -268,8 +273,8 @@ struct MeetingRegenerateMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .disabled(!record.status.canRegenerate)
-        .help("Regenerate Summary")
+        .disabled(!record.canRegenerate)
+        .help(record.transcriptDeletedAt == nil ? "Regenerate Summary" : "The transcript was deleted.")
         .accessibilityLabel("Regenerate Summary")
     }
 }

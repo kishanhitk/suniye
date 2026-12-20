@@ -259,6 +259,39 @@ final class CommandLineFlowTests: XCTestCase {
         XCTAssertEqual(all.code, .unreadable)
     }
 
+    func testKeepTranscriptsFromTheCommandLineWaitsForACheckAndThenShowSaysTheTranscriptWasDeleted() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let record = try await seedMeeting(
+            in: app,
+            title: "Sync",
+            startedAt: Date().addingTimeInterval(-40 * 24 * 60 * 60),
+            lines: [(.you, 1, 3, "We ship on Friday.")],
+            summary: "## Overview\nShip Friday."
+        )
+        await app.launch()
+        let socket = try serve(app)
+
+        _ = try await call(.settingsSet, SettingSetParams(key: "keep-transcripts", value: "thirty-days"), as: SettingValueResult.self, socket)
+        let saved = app.appState.meetings.settings.transcriptRetention
+        let kept = try await call(.meetingsShow, MeetingShowParams(id: record.id.uuidString, part: .transcript), as: MeetingShowResult.self, socket)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("hello.srt")
+        try Data("1\n00:00:01,000 --> 00:00:03,000\nHello there.\n".utf8).write(to: file)
+        app.appState.meetings.importFile(file)
+        await waitUntil(timeout: 10) { app.appState.meetings.record(record.id)?.transcriptDeletedAt != nil }
+        let transcript = try await failure(.meetingsShow, MeetingShowParams(id: record.id.uuidString, part: .transcript), socket)
+        let all = try await call(.meetingsShow, MeetingShowParams(id: record.id.uuidString, part: .all), as: MeetingShowResult.self, socket)
+
+        XCTAssertEqual(saved, .thirtyDays)
+        XCTAssertEqual(kept.lines?.map(\.text), ["We ship on Friday."], "a change from the command line deletes nothing until a check: here the check after an import")
+        XCTAssertEqual(transcript.code, .notFound)
+        XCTAssertEqual(transcript.message, "The transcript of this meeting was deleted.")
+        XCTAssertEqual(all.markdown?.contains("Ship Friday."), true)
+        XCTAssertEqual(all.markdown?.contains("## Transcript"), false)
+    }
+
     func testAnUnreadableSummaryOrNotesIsAnErrorAndNotEmptyText() async throws {
         let app = try FlowApp(self, general: accessOn())
         let record = try await seedMeeting(in: app, title: "Sync", startedAt: wall, notes: "Private", summary: "## Decisions\n- Ship on Friday")

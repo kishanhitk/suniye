@@ -77,10 +77,11 @@ extension SettingsRowID {
         case .calendar:
             return appState.meetings.agenda.isBlocked ? "Calendar access is off in System Settings." : nil
         case .meetingFiles:
-            guard let days = appState.meetings.settings.audioRetention.days else {
-                return "Audio is deleted when the transcript is ready."
-            }
-            return "Audio is deleted \(days) days after the meeting."
+            let settings = appState.meetings.settings
+            let audio = settings.audioRetention.days.map { "Audio is deleted \($0) days after the meeting." }
+                ?? "Audio is deleted when the transcript is ready."
+            guard let period = settings.transcriptRetention.period else { return audio }
+            return audio + " Transcripts and their audio are deleted \(period) after the transcript is written."
         default:
             return info
         }

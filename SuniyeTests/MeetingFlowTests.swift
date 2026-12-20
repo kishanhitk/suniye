@@ -2096,6 +2096,189 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testAMeetingPastKeepTranscriptsLosesItsTranscriptAndKeepsTheSummaryAndNotes() async throws {
+        let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 20)
+        try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "We ship the Android release on Thursday."), to: meeting.id)
+        try await store.saveNotes("Ask legal.", for: meeting.id)
+        try await store.saveSummary("## Overview\nShip Thursday.", for: meeting.id)
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:00]."])
+        let before = makeCoordinator()
+        before.updateSettings { $0.audioRetention = .thirtyDays }
+        await before.start()
+        try await ask("When do we ship the Android release?", about: meeting.id, in: before)
+        let answered = await waitUntil { before.asks.answers[meeting.id] != nil }
+        await before.textSaves.finish(meeting.id)
+        let savedAnswer = await store.answer(of: meeting.id)
+
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings {
+            $0.transcriptRetention = .sevenDays
+            $0.audioRetention = .thirtyDays
+        }
+        await coordinator.start()
+        await coordinator.textSaves.finish(meeting.id)
+        let record = try XCTUnwrap(coordinator.record(meeting.id))
+        let requests = await summaryModel.kinds.count
+        let asked = try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?"), in: .all))
+        let libraryAnswered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+        await coordinator.regenerate(meeting.id)
+
+        XCTAssertTrue(answered)
+        XCTAssertNotNil(savedAnswer, "the Ask before read the transcript and saved its answer")
+        XCTAssertEqual(record.transcriptDeletedAt, clock)
+        XCTAssertEqual(record.status, .done)
+        let transcript = try await coordinator.transcript(of: meeting.id)
+        let notes = try await coordinator.notes(of: meeting.id)
+        let summary = try await coordinator.summary(of: meeting.id)
+        let answerAfter = await store.answer(of: meeting.id)
+        XCTAssertEqual(transcript, [])
+        XCTAssertEqual(notes, "Ask legal.")
+        XCTAssertEqual(summary, "## Overview\nShip Thursday.")
+        XCTAssertEqual(store.audioTracks(of: meeting.id), [], "the audio goes with the transcript, though Keep meeting audio says 30 days")
+        XCTAssertFalse(coordinator.audioOnMac.contains(meeting.id))
+        XCTAssertNil(answerAfter)
+        XCTAssertNil(coordinator.asks.answers[meeting.id])
+        XCTAssertEqual(record.askUnavailableText, "The transcript was deleted, so Ask can’t answer about this meeting.")
+        XCTAssertEqual(record.transcriptDeletedText, "The transcript was deleted on \(clock.formatted(date: .long, time: .omitted)).")
+        XCTAssertFalse(asked)
+        XCTAssertTrue(libraryAnswered)
+        guard case .noMeetings = coordinator.asks.libraryAnswer?.content else { return XCTFail("Ask your meetings skips the meeting") }
+        let requestsAfter = await summaryModel.kinds.count
+        XCTAssertEqual(requestsAfter, requests, "no Ask, Ask your meetings or Regenerate reaches a model")
+        XCTAssertEqual(coordinator.record(meeting.id)?.status, .done)
+
+        let cases: [(status: MeetingStatus, keep: MeetingTranscriptRetention, endedDaysAgo: Double, trashed: Bool, kept: Bool)] = [
+            (.done, .untilDeleted, 400, false, true),
+            (.done, .thirtyDays, 29, false, true),
+            (.noSpeech, .sevenDays, 8, false, false),
+            // A failed summary with no summary before it keeps the transcript for Try Again.
+            (.summaryFailed, .oneYear, 366, false, true),
+            (.notTranscribed, .sevenDays, 30, false, true),
+            (.done, .sevenDays, 30, true, true),
+        ]
+        for (status, keep, days, trashed, kept) in cases {
+            let meeting = try await finishedMeeting(status: status, endedDaysAgo: days)
+            try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
+            if status == .summaryFailed {
+                try await store.update(meeting.id) { $0.summaryFailure = .modelError }
+            }
+            if trashed {
+                try await store.update(meeting.id) { $0.trashedAt = self.clock }
+            }
+            let coordinator = makeCoordinator()
+            coordinator.updateSettings { $0.transcriptRetention = keep }
+
+            await coordinator.start()
+
+            let label = "\(status) with \(keep), \(days) days after the meeting\(trashed ? ", in the Trash" : "")"
+            let lines = try await store.savedSegments(of: meeting.id)
+            XCTAssertEqual(lines.map(\.text), kept ? ["Old words."] : [], label)
+        }
+    }
+
+    func testKeepTranscriptsWaitsForAnOpenPageAndCountsAnImportFromTheImport() async throws {
+        let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 10)
+        try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
+        let file = try transcriptFile("old_call_otter_ai.txt", """
+        Ana Ruiz  0:05
+        Hello there.
+        """, created: clock.addingTimeInterval(-400 * 24 * 60 * 60), modified: clock.addingTimeInterval(-400 * 24 * 60 * 60))
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.transcriptRetention = .sevenDays }
+        coordinator.pageOnScreen = meeting.id
+        await coordinator.start()
+        let keptWhileOpen = try await coordinator.transcript(of: meeting.id)
+
+        coordinator.pageOnScreen = nil
+        coordinator.importFile(file)
+        let card = try XCTUnwrap(coordinator.imports.first)
+        let checked = await waitUntil { coordinator.record(meeting.id)?.transcriptDeletedAt != nil }
+        let imported = try XCTUnwrap(coordinator.record(card.id))
+        let importedLines = try await coordinator.transcript(of: card.id)
+
+        XCTAssertEqual(keptWhileOpen.map(\.text), ["Old words."], "the page on screen keeps its transcript until the next check")
+        XCTAssertTrue(checked, "the check after the import deletes the transcript of the page that closed")
+        XCTAssertEqual(imported.status, .noSpeech)
+        XCTAssertEqual(imported.transcriptWrittenAt, clock)
+        XCTAssertNil(imported.transcriptDeletedAt, "7 days count from the import, not from the file 400 days ago")
+        XCTAssertEqual(importedLines.map(\.text), ["Hello there."])
+    }
+
+    func testFinishTranscriptOfAnOldMeetingKeepsTheTranscriptThatItWrites() async throws {
+        let meeting = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 10)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings {
+            $0.transcriptRetention = .sevenDays
+            $0.audioRetention = .thirtyDays
+        }
+        await coordinator.start()
+
+        coordinator.finishTranscript(meeting.id)
+        let finished = await waitUntil { coordinator.record(meeting.id)?.status == .done && coordinator.transcriptPasses[meeting.id] == nil }
+        await coordinator.keepTranscripts(.sevenDays)
+        let record = try XCTUnwrap(coordinator.record(meeting.id))
+        let segments = try await store.savedSegments(of: meeting.id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(record.transcriptWrittenAt, clock)
+        XCTAssertNil(record.transcriptDeletedAt, "7 days count from Finish Transcript, not from the meeting 10 days ago")
+        XCTAssertEqual(segments.map(\.text), [longSentence])
+    }
+
+    func testAShorterKeepTranscriptsDeletesOnlyAfterTheConfirm() async throws {
+        let recent = try await finishedMeeting(status: .done, endedDaysAgo: 10)
+        let old = try await finishedMeeting(status: .done, endedDaysAgo: 40)
+        for meeting in [recent, old] {
+            try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertEqual(coordinator.transcriptsToDelete(with: .thirtyDays), 1)
+        XCTAssertEqual(coordinator.transcriptsToDelete(with: .ninetyDays), 0)
+        XCTAssertEqual(coordinator.transcriptsToDelete(with: .untilDeleted), 0)
+        let afterCounts = try await store.savedSegments(of: old.id)
+        XCTAssertEqual(afterCounts.map(\.text), ["Old words."], "a count deletes nothing")
+
+        await coordinator.keepTranscripts(.thirtyDays)
+
+        let oldLines = try await store.savedSegments(of: old.id)
+        let recentLines = try await store.savedSegments(of: recent.id)
+        XCTAssertEqual(coordinator.settings.transcriptRetention, .thirtyDays)
+        XCTAssertEqual(oldLines, [])
+        XCTAssertNotNil(coordinator.record(old.id)?.transcriptDeletedAt)
+        XCTAssertEqual(recentLines.map(\.text), ["Old words."])
+        XCTAssertEqual(coordinator.transcriptsToDelete(with: .thirtyDays), 0)
+    }
+
+    func testKeepTranscriptsBringsBackTheOldSummaryOfAFailedRegenerate() async throws {
+        let meeting = try await finishedMeeting(status: .summaryFailed, endedDaysAgo: 40)
+        try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
+        try await store.saveSummary("## Overview\nShip Friday.", for: meeting.id)
+        try await store.update(meeting.id) { $0.summaryFailure = .modelError }
+        // A Regenerate that could not read the summary before it records a failure with no kind.
+        let unreadable = try await finishedMeeting(status: .summaryFailed, endedDaysAgo: 40)
+        try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: unreadable.id)
+        try await store.saveSummary("## Overview\nShip Friday.", for: unreadable.id)
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.transcriptRetention = .thirtyDays }
+
+        await coordinator.start()
+
+        let record = try XCTUnwrap(coordinator.record(meeting.id))
+        let summary = try await coordinator.summary(of: meeting.id)
+        let transcript = try await coordinator.transcript(of: meeting.id)
+        let keptTranscript = try await coordinator.transcript(of: unreadable.id)
+        XCTAssertEqual(record.status, .done, "the summary before the failed Regenerate shows again, as Regenerate is off now")
+        XCTAssertNil(record.summaryFailure)
+        XCTAssertEqual(summary, "## Overview\nShip Friday.")
+        XCTAssertEqual(transcript, [])
+        XCTAssertEqual(keptTranscript.map(\.text), ["Old words."], "a summary that could not be read is no summary to keep")
+        XCTAssertEqual(coordinator.record(unreadable.id)?.status, .summaryFailed)
+    }
+
     func testTranscribeAgainReplacesTheTranscriptAndKeepsTheNotesAndTheSummary() async throws {
         let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 1)
         try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)

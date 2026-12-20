@@ -54,6 +54,12 @@ struct ControlSetting {
                 write: { appState, value in appState.meetings.updateSettings { $0.audioRetention = value } }
             ),
             choice(
+                "keep-transcripts", .keepTranscripts,
+                MeetingTranscriptRetention.allCases.map { (name: ControlRouter.kebabCase($0.rawValue), value: $0) },
+                read: { $0.meetings.settings.transcriptRetention },
+                write: { appState, value in appState.meetings.updateSettings { $0.transcriptRetention = value } }
+            ),
+            choice(
                 "when-a-call-starts", .whenACallStarts,
                 MeetingCallStartAction.allCases.map { (name: ControlRouter.kebabCase($0.rawValue), value: $0) },
                 read: { $0.meetings.settings.callStartAction },

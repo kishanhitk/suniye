@@ -233,6 +233,11 @@ actor MeetingStore {
         changed.yield(id)
     }
 
+    /// True when `summary.md` exists, read or not.
+    nonisolated func hasSummary(of id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: summaryURL(id).path)
+    }
+
     /// Nil when the meeting has no summary; throws when the file cannot be
     /// read.
     func savedSummary(of id: UUID) throws -> String? {
@@ -343,6 +348,22 @@ actor MeetingStore {
             }
         }
         return audioTracks(of: id).isEmpty
+    }
+
+    /// The draft goes first: while it is left, the transcript stays, so no
+    /// meeting counts as deleted with lines of it still on disk. True when
+    /// neither file is left.
+    func deleteTranscript(of id: UUID) -> Bool {
+        for file in [SegmentFile.draft, .transcript] {
+            do {
+                try fileManager.removeItem(at: segmentsURL(id, file))
+            } catch CocoaError.fileNoSuchFile {
+            } catch {
+                AppLogger.shared.log(.error, "meeting transcript not deleted id=\(id.uuidString) error=\(error.localizedDescription)")
+                return false
+            }
+        }
+        return true
     }
 
     /// Cuts every track after `end` samples, so no audio after it stays on
@@ -486,7 +507,7 @@ actor MeetingStore {
         folder(for: id).appendingPathComponent("notes.txt")
     }
 
-    private func summaryURL(_ id: UUID) -> URL {
+    private nonisolated func summaryURL(_ id: UUID) -> URL {
         folder(for: id).appendingPathComponent("summary.md")
     }
 

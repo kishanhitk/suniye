@@ -582,8 +582,9 @@ final class MeetingCoordinator {
     }
 
     /// At launch: repair what a quit or a crash left, queue the summaries
-    /// that are not written yet, and delete the audio whose time is over. A
-    /// transcript that a quit or a crash left waits for Finish Transcript.
+    /// that are not written yet, and delete the transcripts and the audio
+    /// whose time is over. A transcript that a quit or a crash left waits for
+    /// Finish Transcript.
     func start() async {
         await deleteImportsOfLastLaunch()
         _ = await store.recoverInterruptedMeetings()
@@ -610,7 +611,7 @@ final class MeetingCoordinator {
             await self?.calendarRefreshed()
         }
         await deleteEmptyPlans()
-        await deleteExpiredAudio()
+        await deleteExpiredText()
         await reminderSync.load((meetings + trashed).map(\.id))
     }
 
@@ -622,7 +623,7 @@ final class MeetingCoordinator {
 
     /// The finished meetings, which the search index holds.
     var libraryMeetings: [MeetingRecord] {
-        meetings.filter { $0.status.hasFinalTranscript && $0.id != live?.id }
+        meetings.filter { $0.hasTranscript && $0.id != live?.id }
     }
 
     /// The finished meetings that an Ask in `scope` reads.
@@ -887,7 +888,7 @@ final class MeetingCoordinator {
 
     /// Opens the cited meeting at its line.
     func openMeeting(at cite: MeetingAnswer.Cite) {
-        guard record(cite.meetingID)?.status.hasFinalTranscript == true else { return }
+        guard record(cite.meetingID)?.hasTranscript == true else { return }
         pendingReveal = cite
         openMeetingID = cite.meetingID
     }
@@ -902,7 +903,7 @@ final class MeetingCoordinator {
     /// At launch: the index gets the finished meetings that it lacks or
     /// holds an older transcript of, and loses the others.
     private func checkIndex() async {
-        for record in meetings where record.status.hasFinalTranscript {
+        for record in meetings where record.hasTranscript {
             await syncIndex(record)
         }
         await index.removeAll(except: Set(libraryMeetings.map(\.id)))
@@ -938,7 +939,7 @@ final class MeetingCoordinator {
     }
 
     private func writeIndexNow(of id: UUID) async {
-        guard let record = record(id), record.status.hasFinalTranscript else {
+        guard let record = record(id), record.hasTranscript else {
             await index.remove(id)
             return
         }
@@ -2122,7 +2123,7 @@ final class MeetingCoordinator {
     /// ended (`deleteEmpty`); until then the line keeps its old text on disk,
     /// so a line that the user empties to retype it does not go.
     func editTranscript(_ id: UUID, texts: [UUID: String], deleteEmpty: Bool) async throws {
-        guard record(id)?.status.hasFinalTranscript == true else { return }
+        guard record(id)?.hasTranscript == true else { return }
         let saved = try await store.savedSegments(of: id)
         guard saved.contains(where: { texts[$0.id] != nil }) else { return }
         let segments = saved.compactMap { segment -> MeetingSegment? in
@@ -2250,7 +2251,7 @@ final class MeetingCoordinator {
     /// edit goes in: the new summary keeps the checks that are on disk.
     private func summarizeAgain(_ id: UUID, templateID: String?, onThisMac: Bool, unlessEdited: Bool) async -> Bool {
         // A second request while one runs adds nothing.
-        guard record(id)?.status.canRegenerate == true, summaryDrafts.reserve(id) else { return true }
+        guard record(id)?.canRegenerate == true, summaryDrafts.reserve(id) else { return true }
         defer { releaseSummary(id) }
         let saved = await summaryDrafts.flush(id)
         if unlessEdited, !saved || record(id)?.summaryEditedAt != nil {
@@ -2652,10 +2653,12 @@ final class MeetingCoordinator {
     /// An import with no track is a transcript file.
     private func publishImport(_ id: UUID, enoughSpeech enough: Bool, seconds: TimeInterval) async throws {
         let templateID = settings.templateID
+        let importedAt = environment.now()
         let record = try await importStore.update(id) {
             $0.status = enough ? .summarizing : .noSpeech
             $0.endedAt = $0.startedAt.addingTimeInterval(seconds)
             $0.templateID = templateID
+            $0.transcriptWrittenAt = importedAt
         }
         try Task.checkCancellation()
         try FileManager.default.moveItem(at: importStore.folder(for: id), to: store.folder(for: id))
@@ -2673,9 +2676,7 @@ final class MeetingCoordinator {
         if enough {
             modelWork.enqueue(id)
         }
-        if hasAudio {
-            await deleteExpiredAudio()
-        }
+        await deleteExpiredText()
     }
 
     /// An import that does not join the list: its files go, and the failure
@@ -2741,10 +2742,11 @@ final class MeetingCoordinator {
         return pass
     }
 
-    /// Every pass ends here, and then the audio whose time is over goes.
+    /// Every pass ends here, and then the transcripts and the audio whose
+    /// time is over go.
     private func endPass(_ id: UUID) async {
         transcriptPasses[id] = nil
-        await deleteExpiredAudio()
+        await deleteExpiredText()
     }
 
     /// The pass of a recording: the live phase from the start, then at Stop
@@ -2822,10 +2824,12 @@ final class MeetingCoordinator {
                 MeetingTranscript.wordCount(of: transcript) < Self.fewWordLimit && MeetingSummaryWriter.isBlank($0)
                     && MeetingSummaryWriter.isBlank(notesDrafts.texts[id] ?? "")
             } ?? false
+            let now = environment.now()
             await update(id) {
                 $0.status = start.status
                 $0.summaryFailure = start.failure
                 $0.transcriptFailure = nil
+                $0.transcriptWrittenAt = now
             }
             indexTranscript(of: id)
             if start.status == .summarizing {
@@ -2889,10 +2893,82 @@ final class MeetingCoordinator {
         }
     }
 
-    /// Deletes the audio whose time is over: at launch and after each
-    /// transcript, never on a timer. A meeting with no final transcript keeps
-    /// its audio for Finish Transcript, and a meeting in a pass or with its
-    /// audio open in the player keeps it until the next check.
+    /// Deletes the transcripts and the audio whose time is over: at launch,
+    /// after each transcript and after an import, never on a timer.
+    private func deleteExpiredText() async {
+        await deleteExpiredTranscripts()
+        await deleteExpiredAudio()
+    }
+
+    /// The count that the Keep transcripts alert shows. A meeting that is in
+    /// use counts too: it goes at a later check.
+    func transcriptsToDelete(with retention: MeetingTranscriptRetention) -> Int {
+        meetings.filter { transcriptExpired($0, retention: retention) }.count
+    }
+
+    /// The choice of the Keep transcripts alert: it deletes at once. The
+    /// audio rule keeps its own check times.
+    func keepTranscripts(_ retention: MeetingTranscriptRetention) async {
+        updateSettings { $0.transcriptRetention = retention }
+        await deleteExpiredTranscripts()
+    }
+
+    /// A meeting in the Trash keeps its transcript: the Trash deletes the
+    /// whole meeting. A meeting with no usable summary keeps it for the
+    /// summary: one that waits for it, one whose only summary failed, and one
+    /// whose summary cannot be read (a failure with no kind).
+    private func transcriptExpired(_ record: MeetingRecord, retention: MeetingTranscriptRetention) -> Bool {
+        guard record.canRegenerate, record.trashedAt == nil, let days = retention.days else { return false }
+        guard record.status != .summaryFailed || (record.summaryFailure != nil && store.hasSummary(of: record.id)) else { return false }
+        return environment.now() >= record.transcriptStart.addingTimeInterval(TimeInterval(days) * 24 * 60 * 60)
+    }
+
+    /// A meeting in a pass, in the player, on screen or in a summary write
+    /// keeps its transcript until the next check.
+    private func transcriptDeletable(_ id: UUID) -> Bool {
+        guard let record = record(id), transcriptExpired(record, retention: settings.transcriptRetention) else { return false }
+        return transcriptPasses[id] == nil && playback.meetingID != id && pageOnScreen != id && !summaryDrafts.isReserved(id)
+    }
+
+    /// The answer goes first, then the audio, then the transcript, and the
+    /// meeting counts as deleted only when the transcript is gone, so a
+    /// failed step never hides lines that are still on disk. A failed step
+    /// stops at that meeting, and the next check tries again. The rule is
+    /// checked again after each wait; a page that opens after the last check
+    /// shows the deleted state.
+    private func deleteExpiredTranscripts() async {
+        for id in records.map(\.id) where transcriptDeletable(id) {
+            audioOnMac.remove(id)
+            guard await store.deleteAudio(of: id) else {
+                audioOnMac.insert(id)
+                continue
+            }
+            guard transcriptDeletable(id) else { continue }
+            asks.transcriptDeleted(id)
+            await textSaves.finish(id)
+            // The reservation keeps Regenerate out while the transcript goes.
+            guard !asks.unsaved.contains(id), transcriptDeletable(id), summaryDrafts.reserve(id) else { continue }
+            defer { releaseSummary(id) }
+            guard await store.deleteTranscript(of: id) else { continue }
+            // The rule lets a failed summary through only when an earlier one
+            // is on disk: it shows again, as Regenerate is off from now on.
+            let now = environment.now()
+            await update(id) {
+                $0.transcriptDeletedAt = now
+                if $0.status == .summaryFailed {
+                    $0.status = .done
+                    $0.summaryFailure = nil
+                }
+            }
+            indexTranscript(of: id)
+            AppLogger.shared.log(.info, "meeting transcript deleted id=\(id.uuidString)")
+        }
+    }
+
+    /// Deletes the audio whose time is over. A meeting with no final
+    /// transcript keeps its audio for Finish Transcript, and a meeting in a
+    /// pass or with its audio open in the player keeps it until the next
+    /// check.
     private func deleteExpiredAudio() async {
         let now = environment.now()
         for record in records where audioOnMac.contains(record.id) && record.status.hasFinalTranscript
