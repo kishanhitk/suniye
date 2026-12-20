@@ -5,11 +5,12 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 ## Privacy
 
 - No audio leaves the Mac.
-- No transcript, notes or summary leaves the Mac while **Summary model** is Automatic and **Command line access** is off, the defaults.
+- No transcript, notes or summary leaves the Mac while **Summary model** is Automatic, **Command line access** is off and **Save a copy as Markdown** is off, the defaults.
+- With **Save a copy as Markdown** on, each summarized meeting is a Markdown file in the folder that you chose: its summary, notes, transcript and the names of its attendees (a name can be an email address). A synced folder (iCloud Drive, Dropbox and others) sends these files to that service. Turning it on saves every summarized meeting at once.
 - A hosted summary model (ChatGPT or an API endpoint) gets your meeting transcripts, notes, titles and dates, and your questions, to write summaries and to answer your questions, also during a recording. Its sheet says this before you agree. Users who agreed to the earlier text are not asked again.
 - With **Command line access** on, a coding agent or a script that runs the `suniye` command can read meeting text, and an agent sends what it reads to its own service. See [CLI.md](CLI.md).
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
-- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
+- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A Markdown copy in a synced folder holds the attendee names of the linked event. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
 - Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, each follow-up email that you opened in the email app (no text and no addresses), and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
 
@@ -469,6 +470,21 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - A body longer than 5 000 characters (`MeetingMail.bodyLimit`) does not go in the `mailto:` link. The sheet says "This email is long. Open in Mail copies the text for you to paste into the message." **Open in Mail** copies the body and opens the email with no body.
 - The sheet keeps no draft. Each **Follow-up Email…** starts from a new one.
 - The sheet closes when its meeting goes to the Trash.
+
+## Markdown copy
+
+- **Settings → Meetings → Save a copy as Markdown**: after each summary, Suniye saves the meeting as a Markdown file in the folder that you chose. Turning it on with no folder opens the folder panel; **Cancel** leaves it off. **Folder** shows the folder and **Choose…** changes it.
+- The file follows the meeting: 2 s after the last saved change of its title, summary, notes, checks, event link or transcript (also Regenerate, Transcribe Again and Restore), Suniye saves it again. A file with the same text is not written again.
+- Suniye saves every summarized meeting when it opens, when you turn the copy on and when you choose a folder, also the same folder.
+- Name: the start day and the title, `2026-12-17 Weekly product sync.md`. The characters `# | ^ : [ ] \ / ? * " < >` become `-`. When a file has the name, the copy is `… 2.md`, then `… 3.md`.
+- The file starts with YAML front matter: `suniye` (the meeting ID), `title`, `date`, `duration` (minutes), `attendees` (the people of the linked event, not you). Then come the title, the summary, `## Notes` and `## Transcript`, as **Export as Markdown** writes them.
+- A file belongs to a meeting when its second line is `suniye: <meeting ID>`. Suniye writes over and deletes only those files. Other files in the folder stay as they are.
+- The copy is one way. Suniye writes over its own files, so an edit that you make to a copy goes at the next change of that meeting. To keep an edit, remove the `suniye:` line: the file is then yours.
+- A renamed meeting gets a file with the new name, and its old file goes.
+- **Move to Trash** keeps the file, because **Restore** can bring the meeting back. **Delete Immediately**, **Empty Trash** and the delete after 30 days delete the meeting's files.
+- A failed save or delete shows under **Folder**: "Couldn’t save to this folder. Choose it again." when the folder is missing or macOS refused access, else "Couldn’t save “Title”: …" or "Couldn’t delete the copy of “Title”: …". Suniye does not make a missing folder. The first good save after a failure saves every meeting again. A failed delete does not stop the meeting delete.
+- Turning it off stops the saves. The files stay. While it is off, Suniye does not change the folder.
+- A delete that failed, or a meeting deleted while the copy is off, waits in `markdownCopyDeletes` of the meeting settings, also after a quit. The next save of every meeting deletes those files.
 
 ## Edit
 
