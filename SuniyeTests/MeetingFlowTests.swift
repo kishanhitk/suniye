@@ -2942,7 +2942,7 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id)
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertTrue(finished)
         XCTAssertEqual(summary, "## Overview\nThe team agreed that the Summary page ships on Friday.\n\n## Decisions\n- Ship on Friday", "a model told to write no headings keeps the heading word on the line; a later line keeps its first word")
@@ -2959,7 +2959,7 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        let summary = await coordinator.summary(of: id)
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertTrue(finished)
         XCTAssertEqual(summary, """
