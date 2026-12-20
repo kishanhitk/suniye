@@ -9,6 +9,8 @@ struct MeetingEventID: Codable, Hashable, Sendable {
 
 struct MeetingAttendee: Codable, Equatable, Sendable {
     let name: String
+    /// Nil when the calendar has no email address for the person.
+    let email: String?
     /// The person who uses this Mac.
     let isMe: Bool
 }

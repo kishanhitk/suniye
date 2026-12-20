@@ -847,6 +847,46 @@ final class MeetingCoordinator {
         try markdown.write(to: url, atomically: true, encoding: .utf8)
     }
 
+    // MARK: - Follow-up email
+
+    /// The summary as saved, once the text that the user typed is saved.
+    /// Throws when the meeting has no summary file.
+    func savedSummary(of id: UUID) async throws -> String {
+        await textSaves.finish(id)
+        guard let summary = try await store.savedSummary(of: id) else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        return summary
+    }
+
+    /// The body of the follow-up email of meeting `id`: the model's email
+    /// when a model of `MeetingFollowUpEmail.modelEngines` writes it and does
+    /// not fail; else the summary's sections. Throws `CancellationError` when
+    /// the caller's task is cancelled or a new draft replaces it.
+    func followUpEmail(_ id: UUID, summary: String) async throws -> (text: String, draft: MeetingEmailDraft) {
+        if let engine = modelWork.draftEngine(for: id),
+           let reply = try await modelWork.writeDraft(MeetingEmailDraftWork(engine: engine, summary: summary)) {
+            return (reply, .model)
+        }
+        return (MeetingFollowUpEmail.sectionsDraft(summary: summary), .sections)
+    }
+
+    func copyText(_ text: String) {
+        environment.copyText(text)
+    }
+
+    /// Opens a new email in the email app; false when no app opened it.
+    func openEmail(to addresses: [String], subject: String, body: String, draft: MeetingEmailDraft) -> Bool {
+        let carried = MeetingMail.carries(body)
+        if !carried {
+            environment.copyText(body)
+        }
+        guard let url = MeetingMail.url(to: addresses, subject: subject, body: carried ? body : nil),
+              environment.openURL(url) else { return false }
+        analytics.track(.meetingEmailOpened(draft: draft))
+        return true
+    }
+
     // MARK: - Settings
 
     func updateSettings(_ change: (inout MeetingSettings) -> Void) {
@@ -999,7 +1039,7 @@ final class MeetingCoordinator {
     func joinReminder() {
         guard case let .reminder(event) = callCard, let link = event.callLink else { return }
         answerCallCard(.notNow)
-        environment.openCallLink(link.url)
+        _ = environment.openURL(link.url)
     }
 
     /// Not Now, or Keep Recording, on the reminder.
@@ -1088,7 +1128,7 @@ final class MeetingCoordinator {
     /// starts the recording at once, before the call connects.
     func startRecording(for event: MeetingEvent, joins: Bool) async {
         if joins, let link = event.callLink {
-            environment.openCallLink(link.url)
+            _ = environment.openURL(link.url)
         }
         do {
             try await startMeeting(source: .manual, event: event)

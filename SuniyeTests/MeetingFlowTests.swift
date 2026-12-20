@@ -52,6 +52,9 @@ final class MeetingFlowTests: XCTestCase {
     private var microphone: FakeMicrophoneUsers!
     private var calendar: FakeCalendar!
     private var openedLinks: [URL] = []
+    /// False: no app opens a link.
+    private var opensLinks = true
+    private var copiedTexts: [String] = []
     private var analytics: SpyAnalytics!
     private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
@@ -91,7 +94,11 @@ final class MeetingFlowTests: XCTestCase {
             callPlaysOnSpeakers: { [unowned self] in callOnSpeakers },
             makeMicrophoneUsers: { [unowned self] in microphone },
             makeCalendar: { [unowned self] in calendar },
-            openCallLink: { [unowned self] in openedLinks.append($0) },
+            openURL: { [unowned self] in
+                openedLinks.append($0)
+                return opensLinks
+            },
+            copyText: { [unowned self] in copiedTexts.append($0) },
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
@@ -2323,6 +2330,223 @@ final class MeetingFlowTests: XCTestCase {
         ], "the lines that share its words, in time order")
     }
 
+    func testFollowUpEmailOpensAModelDraftForTheAttendees() async throws {
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
+            MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
+            MeetingAttendee(name: "Meera Iyer", email: nil, isMe: false),
+            MeetingAttendee(name: "arjun@example.com", email: "arjun@example.com", isMe: false),
+            MeetingAttendee(name: "Priya", email: "PRIYA@example.com", isMe: false),
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let editor = try await openFollowUpEmail(meeting, pageSummary: nil, in: coordinator)
+        await editor.write()
+
+        XCTAssertEqual(editor.recipients.map(\.label), ["Priya Shah", "arjun@example.com"], "the user, a person with no address and a repeat address get no chip")
+        XCTAssertEqual(editor.subject, "Notes from Release sync")
+        XCTAssertEqual(editor.text, "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards")
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.followUpEmail])
+        XCTAssertTrue(inputs.last?.hasSuffix("<summary>\n## Decisions\n- Ship on Friday\n</summary>") == true, "the summary comes last")
+
+        editor.addressText = "sana@example, "
+        XCTAssertFalse(editor.open(), "text that is not an address stays, and nothing opens")
+        XCTAssertEqual(editor.addressText, "sana@example")
+        XCTAssertTrue(editor.showsInvalidAddress)
+        XCTAssertTrue(openedLinks.isEmpty)
+        editor.addressText = "sana@example.com"
+        opensLinks = false
+        XCTAssertFalse(editor.open())
+        XCTAssertTrue(editor.openFailed, "the sheet stays open with the message")
+        XCTAssertEqual(
+            openedLinks.last?.absoluteString,
+            "mailto:priya@example.com,arjun@example.com,sana@example.com?subject=Notes%20from%20Release%20sync"
+                + "&body=Hi%20all%2C%0D%0A%0D%0AThanks%20for%20your%20time.%20We%20ship%20on%20Friday.%0D%0A%0D%0ABest%20regards"
+        )
+        XCTAssertNil(event("meeting_email_opened"))
+
+        opensLinks = true
+        XCTAssertTrue(editor.open())
+        XCTAssertEqual(event("meeting_email_opened")?["kind"], .label("model"))
+        XCTAssertTrue(copiedTexts.isEmpty, "a short body goes in the URL")
+
+        editor.copy()
+        XCTAssertEqual(copiedTexts.last, "Subject: Notes from Release sync\n\n" + editor.text)
+
+        editor.text = String(repeating: "a", count: MeetingMail.bodyLimit + 1)
+        XCTAssertTrue(editor.isLong, "the sheet says that Open in Mail copies the text")
+        XCTAssertTrue(editor.open())
+        XCTAssertEqual(copiedTexts.last, editor.text)
+        XCTAssertEqual(
+            openedLinks.last?.absoluteString,
+            "mailto:priya@example.com,arjun@example.com,sana@example.com?subject=Notes%20from%20Release%20sync"
+        )
+    }
+
+    func testFollowUpEmailFallsBackToTheSummarySections() async throws {
+        let saved = "## Decisions\n- Ship on Thursday"
+        let shown = """
+        ## Overview
+        We planned the launch.
+
+        ## Decisions
+        - Ship on Friday
+        - Keep the old pricing
+
+        ## Action items
+        - [ ] Priya sends the test steps
+        - [x] Arjun booked the room
+        - Meera checks the contract
+        """
+        let sections = "Hi all,\n\nThanks for your time. Here is what we agreed:\n- Ship on Friday\n- Keep the old pricing\n\n"
+            + "Next steps:\n- Priya sends the test steps\n- Meera checks the contract\n\nThanks"
+        let meeting = try await summarizedMeeting(saved, attendees: [])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+
+        let hosted = try await openFollowUpEmail(meeting, pageSummary: shown, in: coordinator)
+        XCTAssertTrue(hosted.isWriting)
+        await hosted.write()
+        let hostedKinds = await hostedSummaryModel.kinds
+        XCTAssertEqual(hostedKinds, [], "a hosted model never gets the summary for an email")
+        XCTAssertEqual(hosted.text, sections, "the page's text, with its edit that is not saved, and no done item")
+        XCTAssertTrue(hosted.recipients.isEmpty)
+        XCTAssertTrue(hosted.open())
+        XCTAssertEqual(event("meeting_email_opened")?["kind"], .label("sections"))
+
+        coordinator.updateSettings { $0.summaryModel = .automatic }
+        await summaryModel.fail(with: .modelError)
+        let failed = try await openFollowUpEmail(meeting, pageSummary: shown, in: coordinator)
+        await failed.write()
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.followUpEmail])
+        XCTAssertEqual(failed.text, sections)
+
+        let unread = try await transcribedMeeting()
+        let actions = MeetingActions()
+        actions.followUpEmail(unread, summary: nil, meetings: coordinator)
+        let refused = await waitUntil { actions.failure != nil }
+        XCTAssertTrue(refused)
+        XCTAssertEqual(actions.failure?.title, "Couldn’t read the summary")
+        XCTAssertNil(actions.emailing, "the sheet does not open")
+    }
+
+    func testFollowUpEmailDraftWaitsForTheSummaryAndADictation() async throws {
+        let summarizing = try await transcribedMeeting(status: .summarizing)
+        let emailed = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [])
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let summarizingStarted = await waitUntil { await self.summaryModel.waiting }
+        XCTAssertTrue(summarizingStarted)
+
+        let editor = try await openFollowUpEmail(emailed, pageSummary: nil, in: coordinator)
+        let writing = Task { await editor.write() }
+        let draftStarted = await waitUntil { await self.summaryModel.kinds.count == 2 }
+        XCTAssertTrue(draftStarted)
+        coordinator.dictationChanged(active: true)
+        let held = await waitUntil { await !self.summaryModel.waiting }
+        await summaryModel.open()
+        try await Task.sleep(for: .milliseconds(50))
+        let kindsWhileHeld = await summaryModel.kinds
+        XCTAssertTrue(editor.isWriting, "the sheet still shows \"Writing the email…\"")
+        coordinator.dictationChanged(active: false)
+        await writing.value
+        let summarized = await waitUntil { coordinator.record(summarizing.id)?.status == .done }
+
+        XCTAssertTrue(held)
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(editor.text, "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards")
+        XCTAssertEqual(kindsWhileHeld, [.part(number: 1, count: 1), .followUpEmail], "nothing runs on the Mac during the dictation")
+        let kinds = await summaryModel.kinds
+        let mostAtOnce = await summaryModel.mostAtOnce
+        XCTAssertEqual(
+            kinds,
+            [.part(number: 1, count: 1), .followUpEmail, .followUpEmail, .part(number: 1, count: 1), .overview],
+            "the draft starts again from its start, then the summary goes on"
+        )
+        XCTAssertEqual(mostAtOnce, 1, "the draft and the summary never use the model at one time")
+        XCTAssertEqual(host.idleCount, 1, "Magic Format warms its prompt once, at the end")
+
+        await summaryModel.close()
+        let cancelled = try await openFollowUpEmail(emailed, pageSummary: nil, in: coordinator)
+        let cancelledWriting = Task { await cancelled.write() }
+        let cancelledStarted = await waitUntil { await self.summaryModel.waiting }
+        XCTAssertTrue(cancelledStarted)
+        cancelledWriting.cancel()
+        let next = try await openFollowUpEmail(emailed, pageSummary: nil, in: coordinator)
+        await summaryModel.answerEmail(with: "Hi all,\n\nThe second draft.\n\nBest regards")
+        await summaryModel.open()
+        await next.write()
+        await cancelledWriting.value
+
+        XCTAssertEqual(next.text, "Hi all,\n\nThe second draft.\n\nBest regards")
+        XCTAssertEqual(cancelled.text, "", "a cancelled sheet shows no draft")
+    }
+
+    func testAnAskGoesBeforeAFollowUpEmailDraftThatWaits() async throws {
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [])
+        await summaryModel.answerQuestions(with: ["We ship on Friday [1 00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let segments = await coordinator.transcript(of: meeting.id)
+
+        coordinator.dictationChanged(active: true)
+        let editor = try await openFollowUpEmail(meeting, pageSummary: nil, in: coordinator)
+        let writing = Task { await editor.write() }
+        XCTAssertTrue(coordinator.asks.ask(.question("When do we ship?"), about: meeting, segments: segments, notes: ""))
+        try await Task.sleep(for: .milliseconds(50))
+        let kindsWhileHeld = await summaryModel.kinds
+        coordinator.dictationChanged(active: false)
+        await writing.value
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertEqual(kindsWhileHeld, [], "nothing runs on the Mac during the dictation")
+        XCTAssertTrue(answered)
+        XCTAssertEqual(editor.text, "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards")
+        let kinds = await summaryModel.kinds
+        let mostAtOnce = await summaryModel.mostAtOnce
+        XCTAssertEqual(kinds, [.searchWords, .answer, .followUpEmail], "the Ask goes first")
+        XCTAssertEqual(mostAtOnce, 1)
+    }
+
+    /// A finished meeting with this saved summary, linked to an event with
+    /// these people.
+    private func summarizedMeeting(_ summary: String, attendees: [MeetingAttendee]) async throws -> MeetingRecord {
+        let meeting = try await transcribedMeeting()
+        let start = meeting.startedAt
+        try await store.saveSummary(summary, for: meeting.id)
+        return try await store.update(meeting.id) {
+            $0.event = MeetingEvent(
+                id: MeetingEventID(identifier: "release-sync", start: start),
+                seriesID: nil,
+                calendarID: "work",
+                title: "Release sync",
+                end: start.addingTimeInterval(1_800),
+                isAllDay: false,
+                isDeclined: false,
+                attendees: attendees,
+                location: nil,
+                callLink: nil
+            )
+        }
+    }
+
+    /// Follow-up Email… from the page (with the page's summary) or from the
+    /// list (nil): the state of the sheet that opens.
+    private func openFollowUpEmail(_ meeting: MeetingRecord, pageSummary: String?, in coordinator: MeetingCoordinator) async throws -> MeetingFollowUpEmailEditor {
+        let actions = MeetingActions()
+        actions.followUpEmail(meeting, summary: pageSummary, meetings: coordinator)
+        let opened = await waitUntil { actions.emailing != nil }
+        XCTAssertTrue(opened)
+        let email = try XCTUnwrap(actions.emailing)
+        return MeetingFollowUpEmailEditor(meetings: coordinator, record: email.record, summary: email.summary)
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.
@@ -2419,7 +2643,7 @@ final class MeetingFlowTests: XCTestCase {
             end: start.addingTimeInterval(minutes * 60),
             isAllDay: false,
             isDeclined: false,
-            attendees: [MeetingAttendee(name: "Kishan", isMe: true)] + people.map { MeetingAttendee(name: $0, isMe: false) },
+            attendees: [MeetingAttendee(name: "Kishan", email: nil, isMe: true)] + people.map { MeetingAttendee(name: $0, email: nil, isMe: false) },
             location: nil,
             callLink: link.flatMap { MeetingCallLink.find(in: [$0]) }
         )
@@ -2615,6 +2839,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var searchWords = "ship, Android, release, Thursday"
     /// One for each answer request, in order.
     private var answers: [String] = []
+    private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
 
     init(writesWholeSummary: Bool = false) {
         self.writesWholeSummary = writesWholeSummary
@@ -2630,6 +2855,10 @@ private actor GatedSummaryModel: MeetingSummaryModel {
 
     func answerQuestions(with answers: [String]) {
         self.answers = answers
+    }
+
+    func answerEmail(with reply: String) {
+        emailReply = reply
     }
 
     func failSearchWords(with failure: MeetingSummaryFailure) {
@@ -2695,6 +2924,8 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             return searchWords
         case .answer:
             return answers.isEmpty ? "" : answers.removeFirst()
+        case .followUpEmail:
+            return emailReply
         }
     }
 }

@@ -281,7 +281,7 @@ struct MeetingPage: View {
             }
 
             Menu {
-                MeetingMenuItems(record: record, meetings: meetings, actions: actions, isLive: live != nil)
+                MeetingMenuItems(record: record, meetings: meetings, actions: actions, isLive: live != nil, summary: summary)
             } label: {
                 MeetingIcon(systemName: "ellipsis.circle")
             }
