@@ -384,6 +384,7 @@ actor MeetingTranscriber {
         var position = min(resumeAt.values.min() ?? end, end)
         onProgress(MeetingTranscriptProgress(done: position, total: end))
         while position < end {
+            try requireNotCancelled()
             let nextCut = pauseCuts.filter { $0 > position }.min()
             let stepEnd = min(position + Self.stepSamples, nextCut ?? .max, end)
             for (track, from) in resumeAt {
@@ -406,6 +407,7 @@ actor MeetingTranscriber {
         flushSegmenters()
         decodeIfIdle()
         await waitUntilDecoded()
+        try requireNotCancelled()
         try requireComplete()
         return try await finalize()
     }
@@ -554,6 +556,10 @@ actor MeetingTranscriber {
 
     private func markHole(at chunk: MeetingAudioChunk) {
         holes[chunk.track] = min(holes[chunk.track] ?? chunk.start, chunk.start)
+    }
+
+    private func requireNotCancelled() throws {
+        if cancelled { throw CancellationError() }
     }
 
     /// A track with a hole has no line from the hole on, so the next
