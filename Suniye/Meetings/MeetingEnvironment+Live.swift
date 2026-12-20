@@ -34,7 +34,11 @@ extension MeetingEnvironment {
             makeMicrophoneUsers: { CoreAudioMicrophoneUsers() },
             makeCalendar: { EventKitMeetingCalendar() },
             makeReminders: { EventKitMeetingReminders() },
-            openCallLink: { NSWorkspace.shared.open($0) },
+            openURL: { NSWorkspace.shared.open($0) },
+            copyText: {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString($0, forType: .string)
+            },
             now: Date.init
         )
     }

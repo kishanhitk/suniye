@@ -21,8 +21,16 @@ final class MeetingActions {
     var editingTemplates = false
     /// The meeting of the Link to Event sheet.
     var linking: MeetingRecord?
+    var emailing: FollowUpEmail?
     /// Add to Reminders found no access.
     var askingRemindersAccess = false
+
+    /// One opening of the follow-up email sheet: each one starts from a new draft.
+    struct FollowUpEmail: Identifiable {
+        let id = UUID()
+        let record: MeetingRecord
+        let summary: String
+    }
 
     /// Regenerate on a summary that the user edited, waiting for its answer.
     struct SummaryReplacement: Equatable {
@@ -162,6 +170,25 @@ final class MeetingActions {
         return "\(transcript) \(replaced) Notes and the summary stay."
     }
 
+    /// `summary` is the text that the page shows; nil reads the saved one.
+    func followUpEmail(_ record: MeetingRecord, summary: String?, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                let text: String
+                if let summary {
+                    text = summary
+                } else {
+                    text = try await meetings.savedSummary(of: record.id)
+                }
+                guard let current = meetings.record(record.id) else { return }
+                emailing = FollowUpEmail(record: current, summary: text)
+            } catch {
+                AppLogger.shared.log(.error, "meeting summary read failed id=\(record.id.uuidString) error=\(error.localizedDescription)")
+                failure = MeetingActionFailure(title: "Couldn’t read the summary", message: error.localizedDescription)
+            }
+        }
+    }
+
     func revealInFinder(_ record: MeetingRecord, meetings: MeetingCoordinator) {
         NSWorkspace.shared.activateFileViewerSelecting([meetings.store.folder(for: record.id)])
     }
@@ -285,6 +312,9 @@ private struct MeetingActionDialogs: ViewModifier {
             .sheet(item: $actions.linking) { record in
                 MeetingLinkSheet(meetings: meetings, record: record)
             }
+            .sheet(item: $actions.emailing) { email in
+                MeetingFollowUpEmailSheet(meetings: meetings, record: email.record, summary: email.summary)
+            }
     }
 }
 
@@ -295,6 +325,8 @@ struct MeetingMenuItems: View {
     let actions: MeetingActions
     let isLive: Bool
     var includesOpen = false
+    /// The summary that the page shows, with edits that are not saved yet.
+    var summary: String?
 
     var body: some View {
         if includesOpen {
@@ -303,6 +335,9 @@ struct MeetingMenuItems: View {
         }
         if !isLive {
             Button("Export as Markdown…") { actions.export(record, meetings: meetings) }
+            if record.status == .done {
+                Button("Follow-up Email…") { actions.followUpEmail(record, summary: summary, meetings: meetings) }
+            }
             if meetings.audioOnMac.contains(record.id), record.status.hasFinalTranscript {
                 Button("Transcribe Again…") { actions.askTranscribeAgain(record, meetings: meetings) }
                     .disabled(!meetings.canTranscribeAgain(record))
