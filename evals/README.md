@@ -384,7 +384,7 @@ evals/meeting-summary/run.sh . apple /tmp/summary-eval/out-branch
 python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 ```
 
-- `run.sh` writes the meetings with `make_meetings.py`, then runs `SuniyeTests/MeetingSummaryEvalTests` in the test host of the checkout. The output has one JSON file for each meeting and model.
+- `run.sh` writes the meetings with `make_meetings.py`, then runs `SuniyeTests/MeetingSummaryEvalTests` in the test host of the checkout. The output has one JSON file for each meeting and model. Its `calls` list holds each request to the model and the raw reply.
 - To measure another commit, make a worktree, copy `SuniyeTests/MeetingSummaryEvalTests.swift` and `SuniyeTests/Support/MeetingEvalModel.swift` into it, run `xcodegen generate --spec project.yml` there, and give the worktree as the first argument.
 - Run one model at a time: the summary time is one of the results.
 - Hosted models are not in the eval: they need a user account.

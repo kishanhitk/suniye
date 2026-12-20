@@ -7,7 +7,8 @@ import XCTest
 /// It writes the summary of each meeting in SUNIYE_SUMMARY_EVAL_DIR with the
 /// General template and the model of SUNIYE_SUMMARY_EVAL_MODEL (`local` or
 /// `apple`), through the app's MeetingSummaryWriter, and writes
-/// `<SUNIYE_SUMMARY_EVAL_OUT>/<meeting>-<model>.json`. The local model reads
+/// `<SUNIYE_SUMMARY_EVAL_OUT>/<meeting>-<model>.json`, with each request and
+/// raw reply of the model. The local model reads
 /// its files from SUNIYE_SUMMARY_EVAL_LLM_DIR and runs on the llama-server of
 /// SUNIYE_LLAMA_SERVER_PATH.
 final class MeetingSummaryEvalTests: XCTestCase {
@@ -24,6 +25,13 @@ final class MeetingSummaryEvalTests: XCTestCase {
         let segments: [Segment]
     }
 
+    private struct Call: Encodable {
+        let kind: String
+        let instructions: String
+        let input: String
+        let reply: String?
+    }
+
     private struct Run: Encodable {
         let meeting: String
         let model: String
@@ -32,6 +40,7 @@ final class MeetingSummaryEvalTests: XCTestCase {
         let title: String?
         let summary: String?
         let error: String?
+        let calls: [Call]
     }
 
     private struct EvalError: Error, CustomStringConvertible {
@@ -57,7 +66,8 @@ final class MeetingSummaryEvalTests: XCTestCase {
             throw EvalError(description: "No meetings in \(directory)")
         }
 
-        let (model, stop) = try MeetingEvalModel.named(modelName)
+        let (appModel, stop) = try MeetingEvalModel.named(modelName)
+        let model = MeetingEvalRecordingModel(model: appModel)
         // Starts the server and loads the model, so no summary time holds the load.
         _ = await model.tokenCount("Warm up.")
         var runs: [Run] = []
@@ -73,17 +83,26 @@ final class MeetingSummaryEvalTests: XCTestCase {
         }
     }
 
-    private static func summarize(_ meeting: Meeting, with model: MeetingSummaryModel, named modelName: String) async -> Run {
+    private static func summarize(_ meeting: Meeting, with model: MeetingEvalRecordingModel, named modelName: String) async -> Run {
+        await model.clear()
         let segments = meeting.segments.map {
             MeetingSegment(id: UUID(), track: $0.track, audioStart: $0.audioStart, audioEnd: $0.audioEnd, text: $0.text)
         }
         let input = MeetingSummaryInput(segments: segments, notes: meeting.notes, template: .general, speakerLabels: MeetingSpeakerLabels(them: MeetingTrack.them.speakerLabel))
         let started = ContinuousClock.now
+        let result: Result<MeetingSummary, Error>
         do {
-            let summary = try await MeetingSummaryWriter(model: model).write(input)
-            return Run(meeting: meeting.name, model: modelName, seconds: (.now - started) / .seconds(1), parts: summary.parts, title: summary.title, summary: summary.body, error: nil)
+            result = .success(try await MeetingSummaryWriter(model: model).write(input))
         } catch {
-            return Run(meeting: meeting.name, model: modelName, seconds: (.now - started) / .seconds(1), parts: nil, title: nil, summary: nil, error: String(describing: error))
+            result = .failure(error)
+        }
+        let seconds = (.now - started) / .seconds(1)
+        let calls = await model.calls.map { Call(kind: String(describing: $0.request.kind), instructions: $0.request.instructions, input: $0.request.input, reply: $0.reply) }
+        switch result {
+        case let .success(summary):
+            return Run(meeting: meeting.name, model: modelName, seconds: seconds, parts: summary.parts, title: summary.title, summary: summary.body, error: nil, calls: calls)
+        case let .failure(error):
+            return Run(meeting: meeting.name, model: modelName, seconds: seconds, parts: nil, title: nil, summary: nil, error: String(describing: error), calls: calls)
         }
     }
 }
