@@ -39,6 +39,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - Meetings page: **Import…** or a dropped audio or transcript file (see [Import](#import)).
 - A call (see [Calls](#calls)).
 - An event of the calendar: **Join and Record** or **Record** (see [Calendar](#calendar)).
+- A finished meeting: **Continue Recording** (see [Continue Recording](#continue-recording)).
 
 Suniye does not tell the other people in a call that you record it. Some places need the consent of every person in a call: you are responsible for telling them.
 
@@ -89,7 +90,7 @@ Suniye finds a call from the apps that hold the microphone:
 **Settings → Meetings → When a call starts**:
 
 - **Ask** (default): a card asks "Record this Zoom call?", or "Record Weekly product sync?" when the call belongs to a calendar event. It closes after 20 s. Its ··· menu has **Never Ask for Zoom** and **Meeting Settings…**.
-- **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording. When the recording took the notes of a calendar event, the event and its notes stay.
+- **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording. When the recording took the notes of a calendar event, the event and its notes stay. A call that continues a meeting (see below) shows no card.
 - **Do Nothing**: no offer and no automatic start. A meeting that records still follows its call: the call-ended card and the no-sound warning work as with the other choices.
 
 **Never ask for** lists the apps that get no offer.
@@ -103,7 +104,18 @@ When a call starts while a meeting records and its call goes on, the card asks "
 
 A recording that starts for a calendar event with a call link (from the reminder, Coming up, the event page or the menu bar) follows only a call of the event's call service, such as Zoom for a Zoom link, or a call in a browser. Another call asks with **Stop and Record**, as above.
 
+When the call that ended comes back while its card shows, the recording follows it and the card closes. The call must be of the same app, a call app or a browser whose window title names a call service, and for the same calendar event, or neither has one. The audio between the end and the return stays in the meeting.
+
 When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for sleep, a full disk, a write error or a quit shows no card for them.
+
+A recording that stopped because its call ended (the countdown, **Stop Now** or **Stop Recording**) continues when the same call comes back:
+
+- The call is of the same app, a call app or a browser whose window title names a call service.
+- It starts 2 minutes or less after the end of the meeting: when Suniye sees the call, or when the offer card shows, the click on **Record**.
+- It is for the same calendar event, or neither has one. Two events back to back stay two meetings.
+- The transcript of the meeting is finished. A summary that runs stops, and one summary covers both parts after the stop.
+
+With **Record Automatically** and the same event, the meeting continues with no card. With no event on either side, the offer card shows, and **Record** continues the meeting: two calls of one app back to back would otherwise become one meeting. With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. A stop with **Stop**, another recording, a sleep and a quit end this.
 
 Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay, and every 5 s otherwise. It opens no audio device.
 
@@ -191,6 +203,22 @@ After the stop, when the final transcript has fewer than 20 words and the meetin
 
 After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
+## Continue Recording
+
+**Continue Recording**, in the ··· menu of a meeting and in the context menu of its row, records new audio into the meeting.
+
+- It shows for a recorded meeting whose transcript is finished and kept, and that is not in the Trash. It is off while a meeting records or starts, while a transcript of the meeting is written, and while **Regenerate** runs for it.
+- The start ends every text edit and saves it, and stops the summary work, as **Move to Trash** does. A failure shows "Couldn’t start the recording" with the cause, and the meeting does not change.
+- The recording records the tracks that the meeting has, and follows a call as **Record Meeting** does.
+- The page shows "Recording continues this meeting." The timer goes on from the recorded time of the meeting. The no-speech card and the 4-hour limit count this recording only. When the files keep earlier audio, the recording also stops a minute before a file reaches 37 hours, the most that a WAV header can count.
+- The Transcript tab and the pill show the earlier lines, then the new ones. Ask while recording reads both.
+- After the stop, the transcript is written for the new audio only. The earlier lines stay as they were, also your edits, and the new lines follow them.
+- A meeting with a summary keeps it, and no summary runs: the Summary tab shows "The transcript changed after this summary." with **Regenerate**. A meeting with no summary gets one, as after a first recording.
+- The meeting length leaves out the time between the end and the continuation. Line times count from the meeting start and include that time.
+- When the audio of every track is on the Mac, the new audio goes at the end of the same files: **Play** and **Transcribe Again** cover the whole meeting. When no audio is left, the new audio goes in new files: the meeting has no player, no times to click and no **Transcribe Again**. When only some files are left: "Some of this meeting’s audio is missing, so Suniye can’t add to it."
+- A meeting that stopped at a call end loses the talk after that end from its files, and an Ask answer that read that talk.
+- After a quit or a crash, **Finish Transcript** writes the new part and keeps the earlier lines.
+
 ## Transcript
 
 - While the meeting records, the meeting page has two tabs: **Notes** (first) and **Transcript**. The Transcript tab shows the lines a few seconds after the speech, with "You" and "Them". It follows new lines while it is scrolled to the end. The lines have no copy, edit, player or time links until the meeting ends.
@@ -258,7 +286,7 @@ Suniye checks at launch, after each transcript and after each import, with no ti
 
 ### Play
 
-While the audio is on the Mac and the transcript is finished, the Transcript tab has a player above the lines: play or pause, a position bar, and the time as the lines show it.
+While the audio is on the Mac, covers the whole meeting and the transcript is finished, the Transcript tab has a player above the lines: play or pause, a position bar, and the time as the lines show it.
 
 - A click on the time of a line plays from there. Space plays and pauses while no text that you can edit has the keyboard.
 - The lines that play get a light band: two lines when two people talk at once, and between lines the line that started last. The transcript scrolls to the band until you scroll; play, a click on a time or a move of the position bar starts it again.
@@ -266,11 +294,11 @@ While the audio is on the Mac and the transcript is finished, the Transcript tab
 - The audio files hold no paused time: the playback goes from the moment of a pause to the moment of the resume, and the time jumps by the length of the pause.
 - Playback only sends sound to the output and opens no input, so call detection does not see it.
 
-While the audio is on the Mac, **Transcribe Again…** in the meeting's ··· menu writes the transcript again with the current **Transcript model**. Suniye asks first. The current transcript stays until the new one is complete: a failure or a quit keeps it. The notes and the summary stay; **Regenerate** writes the summary again. A new transcript replaces your edits to the transcript; the question says so.
+While the audio is on the Mac and covers the whole meeting, **Transcribe Again…** in the meeting's ··· menu writes the transcript again with the current **Transcript model**. Suniye asks first. The current transcript stays until the new one is complete: a failure or a quit keeps it. The notes and the summary stay; **Regenerate** writes the summary again. A new transcript replaces your edits to the transcript; the question says so.
 
 ## Meeting transcripts
 
-**Settings → Meetings → Keep transcripts**: **Until You Delete Them** (default), **7 Days**, **30 Days**, **90 Days**, **180 Days** or **1 Year** after the first transcript was written: after the recording, **Finish Transcript** or the import. **Transcribe Again** does not start the time again.
+**Settings → Meetings → Keep transcripts**: **Until You Delete Them** (default), **7 Days**, **30 Days**, **90 Days**, **180 Days** or **1 Year** after the transcript was last written: after the recording, a continued recording, **Finish Transcript** or the import. **Transcribe Again** does not start the time again.
 
 - Past that time, Suniye deletes the transcript, the audio and the last Ask answer of the meeting. The summary and the notes stay. The audio goes also when **Keep meeting audio** keeps it longer, because the audio could write the transcript again.
 - It applies to meetings with a finished transcript and summary run: summarized, or with too little speech. A meeting that waits for its summary keeps its transcript, also while the summary model is not downloaded. A meeting whose summary failed keeps its transcript for **Try Again**, unless an earlier summary is on disk and can be read. A meeting in the Trash keeps its transcript; the Trash deletes the whole meeting after 30 days.
@@ -616,7 +644,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 
 | File | Content |
 |---|---|
-| `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event, the follow-up link of a planned record (`followUpOf`) |
+| `meeting.json` | Title, times, tracks, pauses (the time between an end and a continuation is a pause with `endedMeeting`), call app, status, the linked event, the follow-up link of a planned record (`followUpOf`), the audio position where the files start (`audioStart`) and where the last recording starts (`recordingStart`) |
 | `segments.jsonl` | Transcript lines, until **Keep transcripts** deletes them |
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
