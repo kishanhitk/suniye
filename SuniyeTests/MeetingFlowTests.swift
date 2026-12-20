@@ -2089,6 +2089,52 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(coordinator.audioOnMac.contains(meeting.id), "the audio stays for another try")
     }
 
+    func testFinishTranscriptStopsWhenItCannotReadTheSavedLines() async throws {
+        let meeting = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 0)
+        try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 3 * MeetingAudioFormat.sampleRate, text: "Old words."), to: meeting.id)
+        let file = store.folder(for: meeting.id).appendingPathComponent("segments.jsonl")
+        let before = try Data(contentsOf: file)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        coordinator.finishTranscript(meeting.id)
+        let finished = await waitUntil { coordinator.transcriptPasses[meeting.id] == nil }
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        let decodes = await engine.calls
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(coordinator.record(meeting.id)?.status, .interrupted)
+        XCTAssertEqual(coordinator.record(meeting.id)?.transcriptFailure, "Suniye can’t read the transcript.")
+        XCTAssertEqual(decodes, 0, "the pass does not decode the saved part again")
+        XCTAssertEqual(try Data(contentsOf: file), before, "the saved lines stay as they are")
+    }
+
+    func testATranscriptThatCannotBeReadAtTheEndFailsInsteadOfHavingNoSpeech() async throws {
+        let meeting = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 0)
+        let file = store.folder(for: meeting.id).appendingPathComponent("segments.jsonl")
+        XCTAssertTrue(FileManager.default.createFile(atPath: file.path, contents: nil))
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+
+        await engine.close()
+        coordinator.finishTranscript(meeting.id)
+        let decoding = await waitUntil { await self.engine.waiting }
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        await engine.open()
+        let finished = await waitUntil { coordinator.transcriptPasses[meeting.id] == nil }
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        let saved = await store.segments(of: meeting.id)
+
+        XCTAssertTrue(decoding)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(coordinator.record(meeting.id)?.status, .interrupted)
+        XCTAssertEqual(coordinator.record(meeting.id)?.transcriptFailure, "Suniye can’t read the transcript.")
+        XCTAssertEqual(saved.map(\.text), [longSentence], "the line of the pass stays saved")
+    }
+
     func testAQuitSavesTheRecordingForFinishTranscriptAtTheNextLaunch() async throws {
         let first = makeCoordinator()
         first.speechModelChanged(.parakeetV3)

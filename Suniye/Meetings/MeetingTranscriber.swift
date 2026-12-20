@@ -364,7 +364,7 @@ actor MeetingTranscriber {
     /// Decodes the audio after the last stored segment of each track and
     /// returns the final transcript, which is also stored.
     func transcribe() async throws -> [MeetingSegment] {
-        let stored = await store.segments(of: meetingID, in: file)
+        let stored = try await store.savedSegments(of: meetingID, in: file)
         let record = await store.record(meetingID)
         let callPlayedOnSpeakers = record?.callPlayedOnSpeakers ?? false
         // The files hold no pause; a pause ends the chunk in progress there.
@@ -583,7 +583,7 @@ actor MeetingTranscriber {
         guard let record = await store.record(meetingID) else {
             throw MeetingStore.StoreError.unknownMeeting(meetingID)
         }
-        let stored = await store.segments(of: meetingID, in: file)
+        let stored = try await store.savedSegments(of: meetingID, in: file)
         let transcript = MeetingTranscript.filtered(stored, of: record)
         if transcript.count != stored.count {
             try await store.replaceSegments(transcript, of: meetingID, in: file)
