@@ -716,6 +716,71 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.libraryDraft(in: .all), "When do we ship the Android release?", "the field gets the question back")
     }
 
+    func testAFolderHoldsItsMeetingsAndAddsTheNextMeetingOfItsSeries() async throws {
+        let synced = try await transcribedMeeting(daysAgo: 7, [(.you, "We ship the Android release on Thursday.")])
+        _ = try await store.update(synced.id) {
+            $0.link(to: self.calendarEvent("Weekly product sync", in: -7 * 86_400 - 3_600, seriesID: "sync"))
+        }
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "We ship the Android release on Thursday at the Monday standup.")])
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, seriesID: "sync")
+        calendar.access = .granted
+        calendar.events = [sync]
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [1 00:15]."])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+
+        let product = try await coordinator.createFolder(named: " Product ", adding: synced.id)
+        var sameName: Error?
+        do {
+            try await coordinator.createFolder(named: "product")
+        } catch {
+            sameName = error
+        }
+        let asked = coordinator.seriesQuestion(in: product)?.seriesID
+        try await coordinator.decideFutureMeetings(of: "sync", in: product, adds: true)
+        let askedAfter = coordinator.seriesQuestion(in: product)
+        await coordinator.startRecording(for: sync, joins: false)
+        let recording = try XCTUnwrap(coordinator.live?.id)
+        let inFolder = coordinator.folder(product)?.meetingIDs
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        try await store.saveNotes("Ship on Thursday.", for: recording)
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(recording)?.status == .done }
+
+        coordinator.listScope = .folder(product)
+        XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release at the Monday standup?"), in: .folder(product)))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+        let inputs = await summaryModel.inputs
+        let answerMeetings = coordinator.asks.libraryAnswer?.meetings
+        await summaryModel.hold(.answer)
+        XCTAssertTrue(coordinator.askLibrary(.question("What did we decide about the release?"), in: .folder(product)))
+        let held = await waitUntil { await self.summaryModel.waiting }
+        try await coordinator.deleteFolder(product)
+        let stopped = await waitUntil { await !self.summaryModel.waiting }
+        await summaryModel.open()
+        let saved = await MeetingFolderStore(meetings: store).folders()
+
+        XCTAssertEqual(sameName as? MeetingFolderError, .nameTaken, "two folders cannot share a name, case ignored")
+        XCTAssertEqual(asked, "sync", "the folder asks about the series of its meeting")
+        XCTAssertNil(askedAfter, "an answered series does not ask again")
+        XCTAssertEqual(inFolder, [synced.id, recording], "a new recording of the series joins the folder")
+        XCTAssertTrue(finished)
+        XCTAssertTrue(answered)
+        XCTAssertEqual(answerMeetings, [synced.id, recording], "the Ask reads only the meetings of the folder")
+        XCTAssertTrue(inputs.contains { $0.contains("We ship the Android release on Thursday.") })
+        XCTAssertFalse(inputs.contains { $0.contains("on Thursday at the Monday standup.") }, "the best line is in a meeting outside the folder")
+        XCTAssertEqual(event("meeting_asked")?["scope"], .label("folder"))
+        XCTAssertTrue(held)
+        XCTAssertTrue(stopped, "Delete Folder stops the folder's Ask at the model")
+        XCTAssertEqual(coordinator.listScope, .all, "a deleted folder's list shows all meetings")
+        XCTAssertNil(coordinator.asks.libraryAnswer, "the folder's answer goes with it")
+        XCTAssertNil(coordinator.asks.libraryWorking)
+        XCTAssertEqual(saved, [], "the delete is saved")
+        XCTAssertEqual(coordinator.meetings.count, 3, "the meetings stay")
+    }
+
     func testPeopleComeFromAttendeesAndAPersonPageAsksOnlyTheirMeetings() async throws {
         let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
         let older = try await linkedMeeting(daysAgo: 2, [(.you, "We ship the Android release on Thursday.")], attendees: [

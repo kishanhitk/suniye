@@ -364,7 +364,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 ### Open action items
 
-- The button left of the search field on the Meetings page shows what the page lists: **All meetings**, **Open action items** or **Trash**. Its menu shows the number of open items.
+- The button left of the search field on the Meetings page shows what the page lists: **All meetings**, **Open action items**, a folder's name, **People** or **Trash**. Its menu shows the number of open items.
 - **Open action items** lists the open items of every meeting, by meeting, newest first, with the meeting's title and day. The search field searches the item text only.
 - A click on a checkbox checks the item in its summary. The row stays, struck through, until you leave the list; a second click opens the item again.
 - A click on a meeting's title or on an item's text opens the meeting on its Summary tab.
@@ -473,6 +473,18 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - The sheet keeps no draft. Each **Follow-up Email…** starts from a new one.
 - The sheet closes when its meeting goes to the Trash.
 
+## Folders
+
+- The menu left of the search field has **Folders**: each folder with the count of its meetings, in the order they were made, then **New Folder…**. A new folder from this menu opens.
+- **Add to Folder** in the ··· menu of a meeting, in the context menu of its row, and in the context menu of a Coming up row whose event has a planned record (notes, or a follow-up link): each folder, with a checkmark on the folders that hold the meeting (a click adds or removes it), then **New Folder…**. From a meeting's menu, **Create** also adds the meeting. A meeting can be in many folders. Folders have no folders.
+- A name has no spaces at its ends and is not empty. Two folders cannot share a name, case ignored: "A folder with this name already exists."
+- A folder's list: its live recording, its events in Coming up (the events whose planned record it holds), its meetings by day, the search ("Search Product") and **Ask about** the folder (⌘J), which asks only its finished meetings.
+- The ··· button right of the search field: **Rename Folder…**, **Delete Folder…** and **Stop Adding** for each series that the folder adds. A deleted folder takes its Ask and answer with it; its meetings stay, and the list shows all meetings.
+- A folder that holds a recorded meeting of a repeating event asks "Add future Weekly product sync meetings to Product?": **Add Future Meetings** or **Not Now**. With more than one such series, the series of the newest meeting asks first, and the next one asks at the next visit of the folder.
+- After **Add Future Meetings**, each meeting that gets a new link to an event of the series joins the folder once: new notes before the event, a new recording of the event, and **Link to Event…**. A recording that takes the notes of its event keeps their folders, also when you took the notes out of one. The older meetings of the series stay as they are.
+- **Not Now** and **Stop Adding** stop the question and the adds for that series. The meetings that were added stay.
+- Unlink Event, Move to Trash and Restore do not change folders. A meeting in the Trash is in no folder list or count; after Restore it is back in its folders.
+
 ## People
 
 - The menu left of the search field has **People**: the 2 people of the most recorded meetings, with their counts, and **All People…**.
@@ -539,6 +551,8 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 | `reminders.json` | The action items that have a reminder: the item, the reminder's IDs, and the state at the last sync |
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
+
+`folders.json` in `~/Library/Application Support/Suniye/meetings/` (`meetings-preview` for Suniye Preview) holds the folders, in the order they were made: the name, the meeting IDs, and the series that each folder adds or does not ask about. When Suniye cannot read it, no folders show, and a change fails: "The saved folders could not be read, so Suniye did not write over them." An ID of a meeting that was deleted goes at the next change of the folders.
 
 `meetings-index.sqlite` in `~/Library/Application Support/Suniye/meetings/` (`meetings-preview` for Suniye Preview), next to the meeting folders, holds the transcript lines of the finished meetings, and their words, for **Ask your meetings**. Suniye checks it against the meetings at each launch.
 

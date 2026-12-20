@@ -24,6 +24,23 @@ final class MeetingActions {
     var emailing: FollowUpEmail?
     /// Add to Reminders found no access.
     var askingRemindersAccess = false
+    var namingFolder: FolderNaming?
+    /// Delete Folder, waiting for its answer.
+    var deletingFolder: MeetingFolder?
+
+    /// The name sheet of New Folder or Rename Folder.
+    enum FolderNaming: Identifiable {
+        /// From a meeting's menu, Create also adds the meeting.
+        case new(adding: UUID?)
+        case rename(MeetingFolder)
+
+        var id: String {
+            switch self {
+            case let .new(adding): "new-\(adding?.uuidString ?? "")"
+            case let .rename(folder): "rename-\(folder.id.uuidString)"
+            }
+        }
+    }
 
     /// One opening of the follow-up email sheet: each one starts from a new draft.
     struct FollowUpEmail: Identifiable {
@@ -189,6 +206,30 @@ final class MeetingActions {
         }
     }
 
+    /// Add to Folder: adds the meeting to the folder, or takes it out.
+    func setFolder(_ folderID: UUID, contains: Bool, for meetingID: UUID, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                try await meetings.setFolder(folderID, contains: contains, for: meetingID)
+            } catch {
+                failure = MeetingActionFailure(title: "Couldn’t change the folder", message: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Add Future Meetings, or Not Now and Stop Adding with `adds` false.
+    /// False when the change is not saved.
+    @discardableResult
+    func answerSeries(_ seriesID: String, adds: Bool, in folderID: UUID, meetings: MeetingCoordinator) async -> Bool {
+        do {
+            try await meetings.decideFutureMeetings(of: seriesID, in: folderID, adds: adds)
+            return true
+        } catch {
+            failure = MeetingActionFailure(title: "Couldn’t change the folder", message: error.localizedDescription)
+            return false
+        }
+    }
+
     func revealInFinder(_ record: MeetingRecord, meetings: MeetingCoordinator) {
         NSWorkspace.shared.activateFileViewerSelecting([meetings.store.folder(for: record.id)])
     }
@@ -315,6 +356,27 @@ private struct MeetingActionDialogs: ViewModifier {
             .sheet(item: $actions.emailing) { email in
                 MeetingFollowUpEmailSheet(meetings: meetings, record: email.record, summary: email.summary)
             }
+            .sheet(item: $actions.namingFolder) { naming in
+                MeetingFolderNameSheet(meetings: meetings, naming: naming)
+            }
+            .alert(
+                actions.deletingFolder.map { "Delete the folder “\($0.name)”?" } ?? "",
+                isPresented: Binding(get: { actions.deletingFolder != nil }, set: { if !$0 { actions.deletingFolder = nil } }),
+                presenting: actions.deletingFolder
+            ) { folder in
+                Button("Delete Folder", role: .destructive) {
+                    Task {
+                        do {
+                            try await meetings.deleteFolder(folder.id)
+                        } catch {
+                            actions.failure = MeetingActionFailure(title: "Couldn’t delete the folder", message: error.localizedDescription)
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The meetings stay in your library.")
+            }
     }
 }
 
@@ -344,6 +406,7 @@ struct MeetingMenuItems: View {
             }
         }
         Button("Show in Finder") { actions.revealInFinder(record, meetings: meetings) }
+        MeetingAddToFolderMenu(meetingID: record.id, meetings: meetings, actions: actions)
         if record.status != .planned, meetings.agenda.isConnected || record.event != nil {
             Divider()
             if meetings.agenda.isConnected {

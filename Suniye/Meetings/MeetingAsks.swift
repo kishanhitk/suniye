@@ -267,6 +267,22 @@ final class MeetingAsks {
         modelWork.submit(.library(submission))
     }
 
+    /// The scope is gone: its Ask stops, and its answer, failure and field
+    /// go.
+    func endLibrary(in scope: MeetingLibraryScope) {
+        if libraryWorking?.scope == scope {
+            modelWork.cancelAsk()
+            libraryWorking = nil
+        }
+        if libraryAnswer?.scope == scope {
+            libraryAnswer = nil
+        }
+        if libraryFailure?.submission.scope == scope {
+            libraryFailure = nil
+        }
+        libraryComposers[scope] = nil
+    }
+
     /// A new library Ask in `scope` stops the Ask that works and ends the
     /// last library answer and failure. The new question takes the place
     /// of the question of the same scope: a working Ask of the scope, or

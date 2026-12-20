@@ -18,7 +18,7 @@ struct MeetingsSection: View {
             }
         } else {
             switch meetings.listScope {
-            case .all, .openActionItems, .trash:
+            case .all, .openActionItems, .trash, .folder:
                 MeetingsPage(meetings: meetings, appState: appState)
             case let .people(tab):
                 MeetingPeopleList(meetings: meetings, tab: tab)
@@ -53,12 +53,15 @@ struct MeetingsPage: View {
     @State private var itemGroups: [MeetingActionItemGroup] = []
     /// The checks of this visit of Open action items.
     @State private var checks = MeetingItemChecks()
+    /// The folder's series question got an answer in this visit: the next
+    /// one waits for the next visit.
+    @State private var answeredSeries = false
 
     var body: some View {
         VStack(spacing: 0) {
             page
             if let scope = meetings.listScope.askScope {
-                MeetingLibraryAsk(meetings: meetings, appState: appState, scope: scope, placeholder: "Ask your meetings")
+                MeetingLibraryAsk(meetings: meetings, appState: appState, scope: scope, placeholder: shownFolder.map { "Ask about \($0.name)" } ?? "Ask your meetings")
                     .id(scope)
                     .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
                     .padding(.bottom, AppMetrics.detailPaddingBottom)
@@ -119,19 +122,26 @@ struct MeetingsPage: View {
             }
 
             calendarBanner
+            seriesBanner
 
-            if let live = meetings.live {
+            if let live = meetings.live, isShown(live.id) {
                 LiveMeetingRow(session: live) {
                     meetings.openMeetingID = live.id
                 }
             }
 
-            if query.isEmpty, meetings.agenda.isConnected, meetings.listScope == .all {
-                MeetingComingUp(meetings: meetings, actions: actions)
+            if query.isEmpty, meetings.agenda.isConnected, listsMeetings {
+                MeetingComingUp(meetings: meetings, actions: actions, events: comingUp)
             }
 
             HStack(alignment: .center, spacing: 16) {
-                MeetingScopeMenu(scope: $meetings.listScope, openActionItems: openActionItemCount, people: meetings.people.mostMet(2))
+                MeetingScopeMenu(
+                    scope: $meetings.listScope,
+                    openActionItems: openActionItemCount,
+                    folders: folderCounts,
+                    people: meetings.people.mostMet(2),
+                    newFolder: { actions.namingFolder = .new(adding: nil) }
+                )
                 if meetings.listScope == .trash {
                     Text("Meetings in the trash are deleted after 30 days.")
                         .font(AppTypography.body)
@@ -145,14 +155,20 @@ struct MeetingsPage: View {
                     TranscriptSearchBar(
                         searchText: $searchText,
                         isSearchFocused: $isSearchFocused,
-                        placeholder: meetings.listScope == .all ? "Search meetings" : "Search action items",
+                        placeholder: searchPlaceholder,
                         resultCount: resultCount
                     )
+                }
+                if let folder = shownFolder {
+                    if !showsSearch {
+                        Spacer()
+                    }
+                    MeetingFolderMenu(folder: folder, meetings: meetings, actions: actions)
                 }
             }
 
             switch meetings.listScope {
-            case .all:
+            case .all, .folder:
                 list
             case .openActionItems:
                 MeetingActionItemsList(
@@ -179,9 +195,10 @@ struct MeetingsPage: View {
         .onChange(of: meetings.listScope) {
             searchText = ""
             checks.reset()
+            answeredSeries = false
         }
         .task(id: ListTextLoad(value: searchText, revision: meetings.listTextRevision)) {
-            guard !query.isEmpty, meetings.listScope == .all else { return }
+            guard !query.isEmpty, listsMeetings else { return }
             for record in listed {
                 texts[record.id] = await meetings.listText(for: record.id)
             }
@@ -216,9 +233,42 @@ struct MeetingsPage: View {
         }
     }
 
+    /// "Add future Weekly product sync meetings to Product?"
+    @ViewBuilder
+    private var seriesBanner: some View {
+        if let folder = shownFolder, !answeredSeries, let event = meetings.seriesQuestion(in: folder.id), let seriesID = event.seriesID {
+            InlineStatusBanner(
+                icon: "folder.badge.plus",
+                tint: .accentColor,
+                title: "Add future \(event.title) meetings to \(folder.name)?",
+                actionTitle: "Add Future Meetings",
+                action: { answer(seriesID, adds: true, in: folder) },
+                secondaryActionTitle: "Not Now",
+                secondaryAction: { answer(seriesID, adds: false, in: folder) }
+            )
+        }
+    }
+
+    /// A saved answer hides the question until the next visit.
+    private func answer(_ seriesID: String, adds: Bool, in folder: MeetingFolder) {
+        Task {
+            if await actions.answerSeries(seriesID, adds: adds, in: folder.id, meetings: meetings), meetings.listScope == .folder(folder.id) {
+                answeredSeries = true
+            }
+        }
+    }
+
     @ViewBuilder
     private var list: some View {
-        if listed.isEmpty, meetings.live == nil {
+        if shownFolder != nil, listed.isEmpty {
+            if !isShown(meetings.live?.id), comingUp.isEmpty {
+                EmptyStateCard(
+                    icon: "folder",
+                    title: "No Meetings in This Folder",
+                    detail: "Add a meeting with Add to Folder in its menu."
+                )
+            }
+        } else if listed.isEmpty, meetings.live == nil {
             EmptyStateCard(
                 icon: "person.2",
                 title: "No Meetings Yet",
@@ -257,11 +307,49 @@ struct MeetingsPage: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Every meeting but the live one, which has its own row above, and the
-    /// notes of an event that Coming up still shows.
+    /// The folder that the list shows.
+    private var shownFolder: MeetingFolder? {
+        if case let .folder(id) = meetings.listScope { meetings.folder(id) } else { nil }
+    }
+
+    /// Each folder with the count of its meetings that are not in the Trash.
+    private var folderCounts: [(folder: MeetingFolder, count: Int)] {
+        let active = Set(meetings.meetings.map(\.id))
+        return meetings.folders.map { folder in (folder, folder.meetingIDs.filter(active.contains).count) }
+    }
+
+    /// All meetings, or a folder.
+    private var listsMeetings: Bool {
+        switch meetings.listScope {
+        case .all, .folder: true
+        case .openActionItems, .trash, .people, .person, .company: false
+        }
+    }
+
+    /// The list shows the meeting: every one, or those of the folder.
+    private func isShown(_ id: UUID?) -> Bool {
+        guard let id else { return false }
+        return shownFolder.map { $0.meetingIDs.contains(id) } ?? true
+    }
+
+    /// Today's and tomorrow's events; in a folder, those whose planned
+    /// record it holds.
+    private var comingUp: [MeetingEvent] {
+        guard shownFolder != nil else { return meetings.agenda.upcoming }
+        return meetings.agenda.upcoming.filter { isShown(meetings.plannedRecord(for: $0)?.id) }
+    }
+
+    private var searchPlaceholder: String {
+        if let shownFolder { return "Search \(shownFolder.name)" }
+        return meetings.listScope == .all ? "Search meetings" : "Search action items"
+    }
+
+    /// Every meeting of the list but the live one, which has its own row
+    /// above, and the notes of an event that Coming up still shows.
     private var listed: [MeetingRecord] {
         let upcoming = meetings.agenda.upcoming
         return meetings.meetings.filter { record in
+            guard isShown(record.id) else { return false }
             guard record.status == .planned else { return record.id != meetings.live?.id }
             return !upcoming.contains { event in record.event?.isSame(as: event) == true }
         }
@@ -285,7 +373,7 @@ struct MeetingsPage: View {
 
     private var showsSearch: Bool {
         switch meetings.listScope {
-        case .all: !listed.isEmpty
+        case .all, .folder: !listed.isEmpty || !query.isEmpty
         case .openActionItems: !MeetingActionItemsList.shown(itemGroups, query: "", checkedHere: checks.checkedHere).isEmpty
         case .trash, .people, .person, .company: false
         }
@@ -295,7 +383,7 @@ struct MeetingsPage: View {
     private var resultCount: String? {
         guard !query.isEmpty else { return nil }
         switch meetings.listScope {
-        case .all:
+        case .all, .folder:
             guard !visible.isEmpty else { return nil }
             return visible.count == 1 ? "1 meeting" : "\(visible.count) meetings"
         case .openActionItems:

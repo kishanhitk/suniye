@@ -11,6 +11,7 @@ enum MeetingListScope: Hashable {
     case person(String)
     /// The page of a company, by its email domain.
     case company(String)
+    case folder(UUID)
 
     /// The meetings that an Ask of this list reads; nil when the list has
     /// no Ask.
@@ -19,6 +20,7 @@ enum MeetingListScope: Hashable {
         case .all: .all
         case let .person(key): .person(key)
         case let .company(domain): .company(domain)
+        case let .folder(id): .folder(id)
         case .openActionItems, .trash, .people: nil
         }
     }

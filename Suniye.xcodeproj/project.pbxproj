@@ -41,6 +41,7 @@
 		10A3508FBDC7CF9D0546092A /* HotkeyConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 751D3D93EFB0A0AAB9A75140 /* HotkeyConfiguration.swift */; };
 		111A7113DDCADF18C0911A43 /* RemoteDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC3C8722A3FA01609B10407 /* RemoteDictation.swift */; };
 		123144FE6A13AC84EC948C66 /* SuniyeAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 441D26A98D07FD48CC2B986E /* SuniyeAnalytics */; };
+		130804018DB640A5897C0A75 /* MeetingFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF4454805F07F18D3608629 /* MeetingFolders.swift */; };
 		130C07628C0D3E28C6C66E9B /* AudioRingBuffer.c in Sources */ = {isa = PBXBuildFile; fileRef = CB8BDFE6C9896219254CC03D /* AudioRingBuffer.c */; };
 		131616EB430B67E7450F10C7 /* MeetingNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 972B942271A977DA27849FDA /* MeetingNotes.swift */; };
 		137D1EF09941D22D862F80A8 /* PermisoPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 778C3F4BA67F5BF8643B0057 /* PermisoPanel.swift */; };
@@ -307,6 +308,7 @@
 		B584DD726D68F4A3174812C2 /* ClipboardSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A1848631703909DD29B490 /* ClipboardSettingsView.swift */; };
 		B59DF3234F7539754C702595 /* LLMPostProcessorError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E22DEAA1714DE9E101D5C0D /* LLMPostProcessorError.swift */; };
 		B7C1DD010C98A8242ACFD483 /* MagicFormatPromptFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22ED369C8A5FE779DD2EBF08 /* MagicFormatPromptFileStore.swift */; };
+		B7E6A460D5F15978BA8274CF /* MeetingFolderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 411429A8C142EE88B342CED0 /* MeetingFolderViews.swift */; };
 		B86B373F19E6EA64A7194D35 /* AudioLevelMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFEF854D6F97F941C6D20EAE /* AudioLevelMeter.swift */; };
 		B9219E22248A11B8810CF20B /* DictationBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C442AA2090A3611AC751D1 /* DictationBar.swift */; };
 		B9A5805B6A8314D69FDBD860 /* UpdateChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A568FA644543A779E6667F2 /* UpdateChannel.swift */; };
@@ -622,6 +624,7 @@
 		3DD3D8E1B7A6DE71A7093683 /* MagicFormatPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagicFormatPage.swift; sourceTree = "<group>"; };
 		3DE01DBEA9A09AFE30EEC3A9 /* MeetingAskEvalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAskEvalTests.swift; sourceTree = "<group>"; };
 		3F8674A3A0D82EEB4EDE4A6A /* Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Commands.swift; sourceTree = "<group>"; };
+		411429A8C142EE88B342CED0 /* MeetingFolderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingFolderViews.swift; sourceTree = "<group>"; };
 		42CE986258CB1D5B10BB9328 /* EmojiSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiSearch.swift; sourceTree = "<group>"; };
 		436F8EBC13268D2B033EA389 /* onnxruntime_error_code.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = onnxruntime_error_code.h; sourceTree = "<group>"; };
 		4469D16533664D68555AF1F5 /* DictationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationController.swift; sourceTree = "<group>"; };
@@ -838,6 +841,7 @@
 		CCA14E636BAFEAB326AAC059 /* MeetingIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingIndex.swift; sourceTree = "<group>"; };
 		CE09DDBA5737351A3653792F /* MainWindowComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowComponents.swift; sourceTree = "<group>"; };
 		CEDC57813BEE4E705EF8FBDB /* CommandLineFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandLineFlowTests.swift; sourceTree = "<group>"; };
+		CEF4454805F07F18D3608629 /* MeetingFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingFolders.swift; sourceTree = "<group>"; };
 		CF110DFD53E4AEE25948DA38 /* DictationStatsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationStatsStore.swift; sourceTree = "<group>"; };
 		CF488EE8048933C7CFF99280 /* NanoInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NanoInstaller.swift; sourceTree = "<group>"; };
 		D0692A951826DDA563E4178E /* OnboardingFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowTests.swift; sourceTree = "<group>"; };
@@ -1533,6 +1537,7 @@
 				71D5ED99F5D7DEA9AA05BCF9 /* MeetingComingUp.swift */,
 				0B557B75344AC1DF575A39F2 /* MeetingEventPage.swift */,
 				748B8983F1B66C482DD69D56 /* MeetingEventViews.swift */,
+				411429A8C142EE88B342CED0 /* MeetingFolderViews.swift */,
 				E46729D78838F710D378C518 /* MeetingFollowUpEmailSheet.swift */,
 				0782AE534C1DD505639DB258 /* MeetingItemChecks.swift */,
 				B83B6933FD337D1D3F61859F /* MeetingLastTimeCard.swift */,
@@ -1747,6 +1752,7 @@
 				32DAC004A8B64999FECBED32 /* MeetingEnvironment.swift */,
 				8A5B1A724E299635D2DB9BB5 /* MeetingEnvironment+Live.swift */,
 				54FBDC0BAD3B10E88391D848 /* MeetingExport.swift */,
+				CEF4454805F07F18D3608629 /* MeetingFolders.swift */,
 				032AC9EDA9F453C70946BAE0 /* MeetingFollowUpEmail.swift */,
 				CCA14E636BAFEAB326AAC059 /* MeetingIndex.swift */,
 				98DEBE81FEEB4E4FB4565AA7 /* MeetingLibraryWriter.swift */,
@@ -2397,6 +2403,8 @@
 				938596C074AC60EE2055C21D /* MeetingEventPage.swift in Sources */,
 				FE846DB27575FB0373198E83 /* MeetingEventViews.swift in Sources */,
 				34137DBBD570E35B1614F8C1 /* MeetingExport.swift in Sources */,
+				B7E6A460D5F15978BA8274CF /* MeetingFolderViews.swift in Sources */,
+				130804018DB640A5897C0A75 /* MeetingFolders.swift in Sources */,
 				42C73F1A2426F50D3DE279BA /* MeetingFollowUpEmail.swift in Sources */,
 				A0AC30663A4327802724A3BB /* MeetingFollowUpEmailSheet.swift in Sources */,
 				030FCFDBBCE5EF2170799D42 /* MeetingIndex.swift in Sources */,

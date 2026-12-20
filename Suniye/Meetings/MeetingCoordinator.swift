@@ -347,6 +347,8 @@ final class MeetingCoordinator {
 
     /// The people and companies of the recorded meetings.
     private(set) var people = MeetingPeople(recorded: [], me: [])
+    /// In the order they were made.
+    private(set) var folders: [MeetingFolder] = []
 
     /// Newest first, without the meetings in the Trash.
     var meetings: [MeetingRecord] {
@@ -415,6 +417,9 @@ final class MeetingCoordinator {
     @ObservationIgnored private var indexWrites: Task<Void, Never>?
     @ObservationIgnored private var indexWrite = 0
     @ObservationIgnored let store: MeetingStore
+    @ObservationIgnored let folderStore: MeetingFolderStore
+    /// The number of the last folder write that `folders` holds.
+    @ObservationIgnored private var folderRevision = 0
     /// The text that the meeting page saves; a quit waits for it.
     @ObservationIgnored let textSaves = MeetingTextSaves()
     /// The notes that a page edits or the command line adds to.
@@ -512,6 +517,7 @@ final class MeetingCoordinator {
             analytics: analytics
         )
         index = MeetingIndex(store: store)
+        folderStore = MeetingFolderStore(meetings: store)
         asks = MeetingAsks(
             modelWork: modelWork,
             store: store,
@@ -588,6 +594,7 @@ final class MeetingCoordinator {
     func start() async {
         _ = await store.recoverInterruptedMeetings()
         records = await store.loadAll()
+        folders = await folderStore.folders()
         if settings.markdownCopy, let folder = settings.markdownCopyFolder {
             markdownCopies.start(in: URL(fileURLWithPath: folder, isDirectory: true))
         }
@@ -626,6 +633,7 @@ final class MeetingCoordinator {
         case .all: libraryMeetings
         case let .person(key): libraryMeetings(among: people.person(key)?.meetingIDs ?? [])
         case let .company(domain): libraryMeetings(among: people.company(domain)?.meetingIDs ?? [])
+        case let .folder(id): libraryMeetings(among: folder(id)?.meetingIDs ?? [])
         }
     }
 
@@ -639,7 +647,7 @@ final class MeetingCoordinator {
     /// The page that a meeting or event page goes back to.
     var listTitle: String {
         switch listScope {
-        case .all, .openActionItems, .trash: "Meetings"
+        case .all, .openActionItems, .trash, .folder: "Meetings"
         case .people: "People"
         case let .person(key): people.person(key)?.name ?? "People"
         case let .company(domain): people.company(domain)?.name ?? "People"
@@ -708,6 +716,122 @@ final class MeetingCoordinator {
     private var countdownEnd: Date? {
         guard case let .callEnded(_, _, endedAt, stopsAt) = callCard, stopsAt != nil else { return nil }
         return endedAt
+    }
+
+    // MARK: - Folders
+
+    func folder(_ id: UUID) -> MeetingFolder? {
+        folders.first { $0.id == id }
+    }
+
+    /// The meetings of the folder that are not in the Trash, newest first.
+    func meetings(in folderID: UUID) -> [MeetingRecord] {
+        let ids = Set(folder(folderID)?.meetingIDs ?? [])
+        return meetings.filter { ids.contains($0.id) }
+    }
+
+    /// Makes a folder, with the meeting of `meetingID` in it when given.
+    @discardableResult
+    func createFolder(named name: String, adding meetingID: UUID? = nil) async throws -> UUID {
+        var folder = MeetingFolder(name: MeetingFolders.trimmed(name))
+        if let meetingID {
+            folder.meetingIDs = [meetingID]
+        }
+        try await changeFolders { [folder] folders in
+            try MeetingFolders.check(folder.name, in: folders)
+            folders.append(folder)
+        }
+        return folder.id
+    }
+
+    func renameFolder(_ id: UUID, to name: String) async throws {
+        let name = MeetingFolders.trimmed(name)
+        try await changeFolders { folders in
+            try MeetingFolders.check(name, in: folders, excluding: id)
+            guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+            folders[index].name = name
+        }
+    }
+
+    /// The meetings stay. The folder's Ask, answer and field go, and a list
+    /// that shows the folder shows all meetings.
+    func deleteFolder(_ id: UUID) async throws {
+        try await changeFolders { $0.removeAll { $0.id == id } }
+    }
+
+    /// Adds the meeting to the folder, or takes it out.
+    func setFolder(_ folderID: UUID, contains: Bool, for meetingID: UUID) async throws {
+        try await changeFolders { folders in
+            guard let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
+            folders[index].set(meetingID, contained: contains)
+        }
+    }
+
+    /// Add Future Meetings with `adds`: each meeting that links to an event
+    /// of the series from now on joins the folder. Not Now and Stop Adding
+    /// without: the folder does not add or ask about the series again. The
+    /// meetings that it added stay.
+    func decideFutureMeetings(of seriesID: String, in folderID: UUID, adds: Bool) async throws {
+        try await changeFolders { folders in
+            guard let index = folders.firstIndex(where: { $0.id == folderID }) else { return }
+            folders[index].decide(seriesID, adds: adds)
+        }
+    }
+
+    /// The event of the folder's newest recorded meeting whose series the
+    /// folder neither adds nor declined: the folder asks about that series.
+    func seriesQuestion(in folderID: UUID) -> MeetingEvent? {
+        guard let folder = folder(folderID) else { return nil }
+        let answered = Set(folder.addsSeries + folder.declinedSeries)
+        return meetings(in: folderID).first { record in
+            record.status != .planned && record.event?.seriesID.map { !answered.contains($0) } == true
+        }?.event
+    }
+
+    /// The title of the newest meeting of the series, also in the Trash.
+    func seriesTitle(_ seriesID: String) -> String? {
+        records.first { $0.event?.seriesID == seriesID }?.event?.title
+    }
+
+    /// A record with a new link to `event` joins each folder that adds the
+    /// event's series. The store decides on the folders it holds, which can
+    /// be newer than `folders`.
+    private func addToSeriesFolders(_ id: UUID, event: MeetingEvent?) async {
+        guard let seriesID = event?.seriesID else { return }
+        do {
+            try await changeFolders { folders in
+                for index in folders.indices where folders[index].addsSeries.contains(seriesID) {
+                    folders[index].set(id, contained: true)
+                }
+            }
+        } catch {
+            AppLogger.shared.log(.error, "meeting not added to the folders of its series id=\(id.uuidString) error=\(error.localizedDescription)")
+        }
+    }
+
+    /// One write of the folders. A folder that the write deletes ends its
+    /// Ask, and a list that shows it shows all meetings.
+    private func changeFolders(_ change: @Sendable (inout [MeetingFolder]) throws -> Void) async throws {
+        let written: (folders: [MeetingFolder], revision: Int)
+        do {
+            written = try await folderStore.change(change)
+        } catch {
+            AppLogger.shared.log(.error, "meeting folders not saved error=\(error.localizedDescription)")
+            throw error
+        }
+        guard written.revision > folderRevision else { return }
+        folderRevision = written.revision
+        let gone = Set(folders.map(\.id)).subtracting(written.folders.map(\.id))
+        for id in gone {
+            asks.endLibrary(in: .folder(id))
+        }
+        if case let .folder(id) = listScope, gone.contains(id) {
+            listScope = .all
+        }
+        if written.folders != folders {
+            folders = written.folders
+            libraryMeetingsChanged()
+        }
     }
 
     /// Asks across the finished meetings of `scope`, after the index writes
@@ -1326,6 +1450,7 @@ final class MeetingCoordinator {
             return other.id
         }
         insertInOrder(record)
+        await addToSeriesFolders(record.id, event: event)
         return record.id
     }
 
@@ -1487,6 +1612,10 @@ final class MeetingCoordinator {
         checkLive(session)
         analytics.track(.meetingStarted(source: source))
         AppLogger.shared.log(.info, "meeting started id=\(record.id.uuidString) source=\(source.rawValue) tracks=\(recorder.tracks.map(\.rawValue).joined(separator: ","))")
+        // A recording that takes a planned record keeps its folders.
+        if plan == nil {
+            await addToSeriesFolders(id, event: event)
+        }
     }
 
     /// Stop and Record: stops the meeting that records, once a new one can
@@ -1952,10 +2081,18 @@ final class MeetingCoordinator {
 
     /// Links the meeting to `event`, or unlinks it with nil.
     func link(_ id: UUID, to event: MeetingEvent?) async {
+        let linked = record(id)?.event
         if let event {
             endReminder(of: event.id)
         }
-        await update(id) { $0.link(to: event) }
+        do {
+            try await saveChange(id) { $0.link(to: event) }
+        } catch {
+            return
+        }
+        if let event, linked?.isSame(as: event) != true {
+            await addToSeriesFolders(id, event: event)
+        }
     }
 
     /// An empty title changes nothing.
