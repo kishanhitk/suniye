@@ -468,6 +468,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - **Subject** is "Notes from" and the meeting title.
 - The body comes from the summary that the page shows, with edits that are not saved yet. From the meetings list, it comes from the saved summary.
 - The local model writes the body when it is the summary model of the meeting. "Writing the email…" shows until it ends. It waits for an Ask, and while you dictate.
+- The model gets the summary without its done tasks and the items under them, and with no task marks.
 - Any other summary model, a model failure, a reply cut at 600 tokens, or a summary that does not fit the model gives the body from the summary's sections at once: "Decisions", then the open items of "Action items", "Next steps" or "Next". A hosted model never gets the summary for an email.
 - **Copy** copies "Subject:", the subject, a blank line and the body. **Open in Mail** opens a new email in the default email app. When no app opens it, the sheet says "Couldn’t open an email app. Copy the email and paste it into a new message."
 - A body longer than 5 000 characters (`MeetingMail.bodyLimit`) does not go in the `mailto:` link. The sheet says "This email is long. Open in Mail copies the text for you to paste into the message." **Open in Mail** copies the body and opens the email with no body.
@@ -476,14 +477,14 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 
 ### Measured emails
 
-20 Dec 2026, with `evals/meeting-summary`, on the summaries of A-45, A-120, B-45 and B-120 ([Measured limits](#measured-limits)). Facts: the action and decision facts that the summary has. Read by hand for lines that add a name, a date, a number or an owner.
+20 Dec 2026, with `evals/meeting-summary`, on the summaries of A-45, A-120, B-45 and B-120 ([Measured limits](#measured-limits)). The local model got them as the app sends them: the saved summary with task marks, through the request. Facts: the action and decision facts that the summary has. Read by hand for lines that add a name, a date, a number or an owner.
 
-| Model | Facts in the email | Lines with a fact that the summary does not have | Emails that copy the request |
-|---|---|---|---|
-| The local model | 6 of 6 | 0 | 0 of 4 |
-| Apple Intelligence | 10 of 10 | 2 | 0 of 4 |
+| Model | Facts in the email | Lines with a fact that the summary does not have | Emails that copy the request | `[` or "to be done by" with no date |
+|---|---|---|---|---|
+| The local model | 6 of 6 | 0 | 0 of 4 | 0 |
+| Apple Intelligence | 7 of 10 | 8 (wrong owners) | 0 of 4 | not measured |
 
-- Apple changed an owner in 2 emails: "Ask Priya for the hiring plan draft" became "Priya will provide the hiring plan draft". So Apple gets the body from the sections.
+- Apple gave tasks to people that the summary does not name as their owners, for example "Book the large room for the offsite – Owner: Marta". So Apple gets the body from the sections. Apple was measured with the earlier request, which had a rule about done tasks, on the summary with no task marks.
 - Hosted models are not measured, so they get the body from the sections.
 
 ## People
