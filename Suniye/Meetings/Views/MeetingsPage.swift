@@ -35,13 +35,24 @@ struct MeetingsPage: View {
     @FocusState private var isSearchFocused: Bool
     @State private var texts: [UUID: MeetingListText] = [:]
     @State private var actions = MeetingActions()
+    @State private var itemGroups: [MeetingActionItemGroup] = []
+    /// The action items that the user checked in this visit of the list.
+    @State private var checkedHere: Set<String> = []
+    /// The state that a row shows from its check until `itemGroups` has the
+    /// saved state, with the check that set it.
+    @State private var savingChecks: [String: PendingCheck] = [:]
+    /// Goes up each time the list changes scope, so a check that ends later
+    /// does not keep its row in the next visit.
+    @State private var scopeVisit = 0
 
     var body: some View {
         VStack(spacing: 0) {
             page
-            MeetingLibraryAsk(meetings: meetings, appState: appState)
-                .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
-                .padding(.bottom, AppMetrics.detailPaddingBottom)
+            if meetings.listScope == .all {
+                MeetingLibraryAsk(meetings: meetings, appState: appState)
+                    .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
+                    .padding(.bottom, AppMetrics.detailPaddingBottom)
+            }
         }
     }
 
@@ -105,24 +116,52 @@ struct MeetingsPage: View {
                 }
             }
 
-            if query.isEmpty, meetings.agenda.isConnected {
+            if query.isEmpty, meetings.agenda.isConnected, meetings.listScope == .all {
                 MeetingComingUp(meetings: meetings, actions: actions)
             }
 
-            if !listed.isEmpty {
-                TranscriptSearchBar(
-                    searchText: $searchText,
-                    isSearchFocused: $isSearchFocused,
-                    placeholder: "Search meetings",
-                    resultCount: resultCount
-                )
+            HStack(alignment: .center, spacing: 16) {
+                MeetingScopeMenu(scope: $meetings.listScope, openActionItems: openActionItemCount)
+                if showsSearch {
+                    TranscriptSearchBar(
+                        searchText: $searchText,
+                        isSearchFocused: $isSearchFocused,
+                        placeholder: meetings.listScope == .all ? "Search meetings" : "Search action items",
+                        resultCount: resultCount
+                    )
+                }
             }
 
-            list
+            switch meetings.listScope {
+            case .all:
+                list
+            case .openActionItems:
+                MeetingActionItemsList(
+                    meetings: meetings,
+                    groups: itemGroups,
+                    query: query,
+                    checkedHere: checkedHere,
+                    saving: savingChecks.mapValues(\.done),
+                    toggle: toggle
+                )
+            }
         }
         .meetingActionDialogs(actions, meetings: meetings)
+        .task(id: ListTextLoad(value: meetings.recordedMeetings.map(\.id), revision: meetings.listTextRevision)) {
+            let groups = await meetings.actionItemGroups()
+            if !Task.isCancelled {
+                itemGroups = groups
+                settleChecks()
+            }
+        }
+        .onChange(of: meetings.listScope) {
+            searchText = ""
+            checkedHere = []
+            savingChecks = [:]
+            scopeVisit += 1
+        }
         .task(id: ListTextLoad(value: searchText, revision: meetings.listTextRevision)) {
-            guard !query.isEmpty else { return }
+            guard !query.isEmpty, meetings.listScope == .all else { return }
             for record in listed {
                 texts[record.id] = await meetings.listText(for: record.id)
             }
@@ -224,10 +263,69 @@ struct MeetingsPage: View {
         meetings.meetings.filter { $0.status == .notTranscribed }
     }
 
-    /// "3 meetings" while a search finds some.
+    private var showsSearch: Bool {
+        switch meetings.listScope {
+        case .all: !listed.isEmpty
+        case .openActionItems: !MeetingActionItemsList.shown(itemGroups, query: "", checkedHere: checkedHere).isEmpty
+        }
+    }
+
+    /// "3 meetings" or "3 action items" while a search finds some.
     private var resultCount: String? {
-        guard !query.isEmpty, !visible.isEmpty else { return nil }
-        return visible.count == 1 ? "1 meeting" : "\(visible.count) meetings"
+        guard !query.isEmpty else { return nil }
+        switch meetings.listScope {
+        case .all:
+            guard !visible.isEmpty else { return nil }
+            return visible.count == 1 ? "1 meeting" : "\(visible.count) meetings"
+        case .openActionItems:
+            let count = MeetingActionItemsList.shown(itemGroups, query: query, checkedHere: checkedHere).reduce(0) { $0 + $1.rows.count }
+            guard count > 0 else { return nil }
+            return count == 1 ? "1 action item" : "\(count) action items"
+        }
+    }
+
+    private var openActionItemCount: Int {
+        itemGroups.reduce(0) { count, group in
+            count + group.items.filter { item in
+                !(savingChecks[MeetingActionItemRow(meetingID: group.meetingID, item: item).id]?.done ?? item.isDone)
+            }.count
+        }
+    }
+
+    /// A saved check stops showing its own state once `itemGroups` has it.
+    private func settleChecks() {
+        let published = Dictionary(itemGroups.flatMap { group in
+            group.items.map { (MeetingActionItemRow(meetingID: group.meetingID, item: $0).id, $0.isDone) }
+        }, uniquingKeysWith: { first, _ in first })
+        savingChecks = savingChecks.filter { id, pending in
+            !pending.isSaved || published[id].map { $0 != pending.done } == true
+        }
+    }
+
+    /// The row shows the new state at once and stays in the list; it goes
+    /// back when the save fails. Only the newest check of a row ends its
+    /// pending state. The saved summary reaches `itemGroups` through the
+    /// list text revision.
+    private func toggle(_ row: MeetingActionItemRow, done: Bool) {
+        let check = UUID()
+        let visit = scopeVisit
+        savingChecks[row.id] = PendingCheck(done: done, check: check)
+        if done {
+            checkedHere.insert(row.id)
+        }
+        Task {
+            let saved = await meetings.setActionItem(row.meetingID, key: row.item.key, done: done, from: .list)
+            guard visit == scopeVisit, savingChecks[row.id]?.check == check else { return }
+            if saved {
+                savingChecks[row.id]?.isSaved = true
+                settleChecks()
+            } else {
+                if done, !row.item.isDone {
+                    checkedHere.remove(row.id)
+                }
+                savingChecks[row.id] = nil
+            }
+        }
     }
 
     private var visible: [MeetingRecord] {
@@ -350,4 +448,11 @@ struct MeetingRow: View {
 private struct ListTextLoad<Value: Equatable>: Equatable {
     let value: Value
     let revision: Int
+}
+
+/// A check of an action item from the list.
+private struct PendingCheck {
+    let done: Bool
+    let check: UUID
+    var isSaved = false
 }

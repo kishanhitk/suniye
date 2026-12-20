@@ -1823,7 +1823,11 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(summary.components(separatedBy: "\n").filter { source.isWritten($0) }, ["The team agreed to ship on Friday.", "- Ship on Friday"])
 
         let edited = summary.replacingOccurrences(of: "- Ship on Friday\n", with: "- Ship on Friday at noon\n")
-        await coordinator.editSummary(id, markdown: edited)
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        _ = coordinator.editSummary(id, markdown: edited, base: summary, ended: true)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
         let sourceAfterEdit = await coordinator.summarySource(of: id)
 
         XCTAssertEqual(sourceAfterEdit, source)
@@ -1850,6 +1854,211 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
         XCTAssertEqual(summary, "## Overview\nShip on Friday.\n\n## Decisions\n- We ship on Friday if QA passes.\n\n## Notes\n- Book the room")
         XCTAssertEqual(source.written, ["Ship on Friday."])
+    }
+
+    func testActionItemsGetCheckboxesAndRegenerateKeepsTheChecks() async throws {
+        await hostedSummaryModel.answerSummary(with: """
+        Release plan
+        ## Overview
+        Ship on Friday.
+
+        ## Action items
+        - Marta sends the contract to legal by Thursday.
+        - Devraj runs the load test.
+        - Femi pings the auditors.
+        """)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let written = await coordinator.summary(of: id)
+        let groups = await coordinator.actionItemGroups()
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(written, """
+        ## Overview
+        Ship on Friday.
+
+        ## Action items
+        - [ ] Marta sends the contract to legal by Thursday.
+        - [ ] Devraj runs the load test.
+        - [ ] Femi pings the auditors.
+        """)
+        XCTAssertEqual(groups.map(\.meetingID), [id])
+        XCTAssertEqual(groups.first?.items.map(\.isDone), [false, false, false])
+
+        let marta = try XCTUnwrap(groups.first?.items.first)
+        let checked = await coordinator.setActionItem(id, key: marta.key, done: true, from: .list)
+        // The page checks Devraj's item in its editor.
+        let listChecked = await coordinator.summary(of: id)
+        let fromList = try XCTUnwrap(listChecked)
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let clicked = fromList.replacingOccurrences(of: "- [ ] Devraj", with: "- [x] Devraj")
+        let isEdit = coordinator.editSummary(id, markdown: clicked, base: fromList, ended: false)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
+        let savedChecks = await coordinator.summary(of: id)
+        let savedSource = await coordinator.summarySource(of: id)
+        let afterChecks = try XCTUnwrap(savedChecks)
+        let source = try XCTUnwrap(savedSource)
+
+        XCTAssertTrue(checked)
+        XCTAssertFalse(isEdit)
+        XCTAssertTrue(afterChecks.contains("- [x] Marta sends the contract to legal by Thursday."))
+        XCTAssertTrue(afterChecks.contains("- [x] Devraj runs the load test."))
+        XCTAssertNil(coordinator.record(id)?.summaryEditedAt, "a check is no edit of the summary")
+        XCTAssertTrue(source.isWritten("- [x] Marta sends the contract to legal by Thursday."), "a checked line is still the model's")
+        XCTAssertEqual(analytics.trackedEvents.filter { $0.name == "meeting_action_item_checked" }.map { $0.props["kind"] }, [.label("list"), .label("summary")])
+
+        await hostedSummaryModel.answerSummary(with: """
+        Release plan
+        ## Overview
+        Ship on Friday.
+
+        ## Action items
+        - Marta sends the contract to legal by Thursday
+        - Devraj runs the load test of the new queue.
+        - Femi pings the auditors.
+        """)
+        let regenerated = await coordinator.regenerateUnlessEdited(id)
+        let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
+        let after = await coordinator.summary(of: id)
+
+        XCTAssertTrue(regenerated)
+        XCTAssertTrue(rewritten)
+        XCTAssertEqual(after, """
+        ## Overview
+        Ship on Friday.
+
+        ## Action items
+        - [x] Marta sends the contract to legal by Thursday
+        - [ ] Devraj runs the load test of the new queue.
+        - [ ] Femi pings the auditors.
+        """, "the same item keeps its check; a reworded item comes back open")
+    }
+
+    func testAListCheckReachesAnOpenSummaryEditor() async throws {
+        await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.\n\n## Action items\n- Send the deck\n- Book the room")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let opened = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+
+        // The user types in the overview; the save waits for a pause.
+        let typed = opened.replacingOccurrences(of: "Ship on Friday.", with: "Ship on Friday at noon.")
+        _ = coordinator.editSummary(id, markdown: typed, base: opened, ended: false)
+        let keys = MeetingActionItems.items(in: typed).map(\.key)
+        let checked = await coordinator.setActionItem(id, key: keys[0], done: true, from: .list)
+        // The editor did not show the check yet: its next letter comes on
+        // the text before it.
+        let more = typed.replacingOccurrences(of: "at noon.", with: "at noon sharp.")
+        _ = coordinator.editSummary(id, markdown: more, base: typed, ended: true)
+        await coordinator.textSaves.finish(id)
+        let saved = await coordinator.summary(of: id)
+        // A paste that changes the words and checks an open item keeps
+        // both. Two pasted lines of one new item with two states are done.
+        let current = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        let pasted = "## Overview\nShip on Monday.\n\n## Action items\n- ```text\n  - [ ] Example line\n  ```\n- [x] Send the deck\n- [x] Book the room\n- [ ] Call Femi\n- [x] Call Femi"
+        _ = coordinator.editSummary(id, markdown: pasted, base: current, ended: true)
+        await coordinator.textSaves.finish(id)
+        let afterPaste = await coordinator.summary(of: id)
+        // A line that the user changes to the text of an item takes its
+        // state.
+        let reconciled = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        let renamed = reconciled.replacingOccurrences(of: "- [x] Book the room", with: "- [ ] Call Femi")
+        _ = coordinator.editSummary(id, markdown: renamed, base: reconciled, ended: true)
+        await coordinator.textSaves.finish(id)
+        let afterRename = await coordinator.summary(of: id)
+        // A new line, typed one letter at a time, passes the text of a done
+        // item. The editor shows the draft after each letter.
+        var shown = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        for typedLine in ["\n- [ ] "] + "Send the deck to Marta".map(String.init) {
+            let next = shown + typedLine
+            _ = coordinator.editSummary(id, markdown: next, base: shown, ended: false)
+            shown = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        }
+        _ = coordinator.editSummary(id, markdown: shown, base: shown, ended: true)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
+        let afterTyping = await coordinator.summary(of: id)
+        let listed = await coordinator.actionItemGroups().first?.items.map(\.text)
+
+        XCTAssertTrue(finished)
+        XCTAssertTrue(checked)
+        XCTAssertEqual(saved, "## Overview\nShip on Friday at noon sharp.\n\n## Action items\n- [x] Send the deck\n- [ ] Book the room")
+        XCTAssertNotNil(coordinator.record(id)?.summaryEditedAt, "the typed words are an edit")
+        XCTAssertEqual(afterPaste, "## Overview\nShip on Monday.\n\n## Action items\n- ```text\n  - [ ] Example line\n  ```\n- [x] Send the deck\n- [x] Book the room\n- [x] Call Femi\n- [x] Call Femi")
+        XCTAssertEqual(afterRename, "## Overview\nShip on Monday.\n\n## Action items\n- ```text\n  - [ ] Example line\n  ```\n- [x] Send the deck\n- [x] Call Femi\n- [x] Call Femi\n- [x] Call Femi")
+        XCTAssertEqual(listed, ["Send the deck", "Call Femi", "Send the deck to Marta"], "a code block holds no item")
+        XCTAssertEqual(afterTyping?.components(separatedBy: "\n").last, "- [ ] Send the deck to Marta")
+    }
+
+    func testAFailedSummarySaveKeepsTheTextAndAnUnreadableSummaryIsNotReplaced() async throws {
+        await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.\n\n## Action items\n- Send the deck\n- Book the room")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let opened = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        // A folder in the place of summary.md: no write and no read of it works.
+        let file = root.appendingPathComponent("meetings/\(id.uuidString)/summary.md")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+
+        let typed = opened.replacingOccurrences(of: "Ship on Friday.", with: "Ship on Monday.")
+        _ = coordinator.editSummary(id, markdown: typed, base: opened, ended: true)
+        let clicked = typed.replacingOccurrences(of: "- [ ] Send the deck", with: "- [x] Send the deck")
+        _ = coordinator.editSummary(id, markdown: clicked, base: typed, ended: true)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
+        let listCheck = await coordinator.setActionItem(id, key: "book the room", done: true, from: .list)
+        let regeneratedWithoutAsking = await coordinator.regenerateUnlessEdited(id)
+        coordinator.summaryDrafts.open(id)
+        let reopened = coordinator.summaryDrafts.text(id)
+        coordinator.summaryDrafts.close(id)
+
+        XCTAssertTrue(finished)
+        XCTAssertFalse(listCheck, "the check is not saved")
+        XCTAssertFalse(regeneratedWithoutAsking, "text that is not on disk is an edit")
+        XCTAssertEqual(reopened, clicked, "the page keeps the text that is not saved, without the failed list check")
+
+        // The disk works again: a list check of the item that the editor
+        // checked saves the draft.
+        try FileManager.default.removeItem(at: file)
+        try opened.write(to: file, atomically: true, encoding: .utf8)
+        let retried = await coordinator.setActionItem(id, key: "send the deck", done: true, from: .list)
+        let saved = await coordinator.summary(of: id)
+
+        XCTAssertTrue(retried)
+        XCTAssertEqual(saved, clicked)
+
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        await coordinator.regenerate(id)
+        let failed = await waitUntil { coordinator.record(id)?.status == .summaryFailed }
+        var isFolder: ObjCBool = false
+
+        XCTAssertTrue(failed, "a summary that cannot be read is not replaced")
+        XCTAssertNil(coordinator.record(id)?.summaryFailure)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) && isFolder.boolValue)
     }
 
     func testATemplatePickedWhileTheMeetingRecordsWritesItsSummary() async throws {

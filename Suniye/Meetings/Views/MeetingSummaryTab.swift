@@ -19,7 +19,7 @@ struct MeetingSummaryTab: View {
     let changes: MeetingSummaryChanges
     let acknowledgeChanges: () -> Void
     var isEditable = false
-    var edited: (_ markdown: String, _ ended: Bool) -> Void = { _, _ in }
+    var edited: MarkdownTextEditor.Edited = { _, _, _ in }
 
     var body: some View {
         if record.status == .done, let summary {
@@ -29,9 +29,7 @@ struct MeetingSummaryTab: View {
                         actions.regenerateSummary(record.id, meetings: meetings)
                     }
                 }
-                MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks) { markdown, ended, _ in
-                    edited(markdown, ended)
-                }
+                MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks, edited: edited)
             }
         } else {
             ScrollView(.vertical) {

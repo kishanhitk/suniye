@@ -354,6 +354,8 @@ final class MeetingCoordinator {
     var openMeetingID: UUID?
     /// The tab that the next meeting page opens on; nil for its default.
     var openMeetingTab: MeetingTab?
+    /// What the Meetings list shows. It stays while a meeting page is open.
+    var listScope: MeetingListScope = .all
     /// The meeting whose page is on screen, so a notice does not repeat it.
     var pageOnScreen: UUID?
     private(set) var settings: MeetingSettings
@@ -383,6 +385,8 @@ final class MeetingCoordinator {
     @ObservationIgnored let textSaves = MeetingTextSaves()
     /// The notes that a page edits or the command line adds to.
     let notesDrafts: MeetingNotesDrafts
+    /// The summary that a page edits or a check changes.
+    let summaryDrafts: MeetingSummaryDrafts
     @ObservationIgnored let playback: MeetingPlayback
     @ObservationIgnored let templates: MeetingTemplateStore
     @ObservationIgnored let agenda: MeetingAgenda
@@ -424,6 +428,7 @@ final class MeetingCoordinator {
     }
     @ObservationIgnored private var loadedModel: ASRModelID?
     @ObservationIgnored private var listTexts: [UUID: MeetingListText] = [:]
+    @ObservationIgnored private var actionItemsRead: [UUID: [MeetingActionItem]] = [:]
     /// Requests that wait for `start()` to load the meetings.
     @ObservationIgnored private var startWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     @ObservationIgnored private var liveCheck: Task<Void, Never>?
@@ -453,6 +458,7 @@ final class MeetingCoordinator {
         let settings = settingsStore.load()
         self.settings = settings
         notesDrafts = MeetingNotesDrafts(store: store, textSaves: textSaves)
+        summaryDrafts = MeetingSummaryDrafts(store: store, textSaves: textSaves)
         playback = MeetingPlayback(store: store, makePlayer: environment.makePlayer)
         detector = MeetingCallDetector(reader: environment.makeMicrophoneUsers(), uptime: environment.uptime)
         agenda = MeetingAgenda(reader: environment.makeCalendar(), now: environment.now, settings: settings)
@@ -473,7 +479,10 @@ final class MeetingCoordinator {
             now: environment.now,
             availability: summaryAvailability
         )
-        modelWork.onFinished = { [weak self] record in
+        modelWork.onFinished = { [weak self] record, summary in
+            if let summary {
+                self?.summaryDrafts.install(record.id, summary)
+            }
             self?.apply(record)
             if record.status == .done {
                 self?.onNotice?(.summaryReady(record.id))
@@ -485,6 +494,10 @@ final class MeetingCoordinator {
         asks.libraryChoice = { [weak self] in self?.settings.summaryModel ?? .automatic }
         asks.onAskedAgain = { [weak self] in await self?.host?.meetingSummaryAskedAgain() }
         detector.onEvent = { [weak self] in self?.handle($0) }
+        summaryDrafts.isWritten = { [weak self] id in self?.record(id)?.status == .done }
+        summaryDrafts.write = { [weak self] id, markdown, isEdit in
+            await self?.saveSummary(id, markdown: markdown, isEdit: isEdit) ?? false
+        }
         // The cached list text goes after each write, so no read that ran
         // during it keeps the old notes. Notes make a meeting worth keeping,
         // so its few-words card goes, shown or waiting.
@@ -695,7 +708,64 @@ final class MeetingCoordinator {
 
     private func dropListText(_ id: UUID) {
         listTexts[id] = nil
+        actionItemsRead[id] = nil
         listTextRevision += 1
+    }
+
+    /// The action items of the saved summary of a meeting, one per key; nil
+    /// when its summary cannot be read, which is not the same as no items.
+    func actionItems(of id: UUID) async -> [MeetingActionItem]? {
+        if let cached = actionItemsRead[id] {
+            return cached
+        }
+        let revision = listTextRevision
+        let summary: String?
+        do {
+            summary = try await store.savedSummary(of: id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting summary not read for action items id=\(id.uuidString) error=\(error.localizedDescription)")
+            return nil
+        }
+        let items = summary.map(MeetingActionItems.uniqueItems) ?? []
+        if revision == listTextRevision {
+            actionItemsRead[id] = items
+        }
+        return items
+    }
+
+    /// The action items of every finished meeting, newest meeting first,
+    /// for Open action items. While a summary is written again, its meeting
+    /// shows the items of the summary before, which no one can check.
+    func actionItemGroups() async -> [MeetingActionItemGroup] {
+        var groups: [MeetingActionItemGroup] = []
+        for record in recordedMeetings.sorted(by: { $0.startedAt > $1.startedAt }) where record.status == .done || record.status == .summarizing {
+            if let items = await actionItems(of: record.id), !items.isEmpty {
+                groups.append(MeetingActionItemGroup(meetingID: record.id, items: items))
+            }
+        }
+        return groups
+    }
+
+    /// The meeting's summary is written and no model is about to write it
+    /// again.
+    func canCheckActionItems(of id: UUID) -> Bool {
+        record(id)?.status == .done && !summaryDrafts.isReserved(id)
+    }
+
+    /// Checks or unchecks one action item, by its key; false when the
+    /// summary cannot change now or the save failed.
+    func setActionItem(_ id: UUID, key: String, done: Bool, from place: MeetingActionItemPlace) async -> Bool {
+        switch await summaryDrafts.setItem(id, key: key, done: done) {
+        case .saved:
+            if done {
+                analytics.track(.meetingActionItemChecked(place: place))
+            }
+            return true
+        case .unchanged:
+            return true
+        case .refused:
+            return false
+        }
     }
 
     /// The transcript as a reader sees it: the shown lines while the meeting
@@ -1655,20 +1725,34 @@ final class MeetingCoordinator {
         analytics.track(.meetingPlayed)
     }
 
-    /// Writes the summary that the user changed, as Markdown.
-    func editSummary(_ id: UUID, markdown: String) async {
-        guard record(id)?.status == .done else { return }
+    /// The user changed the summary on its page; `base` is the editor's text
+    /// before the change. Returns false when the change only checks or
+    /// unchecks items, which is no edit of the text.
+    func editSummary(_ id: UUID, markdown: String, base: String, ended: Bool) -> Bool {
+        guard let checked = summaryDrafts.edit(id, markdown: markdown, base: base, ended: ended) else { return false }
+        let onlyChecks = MeetingActionItems.onlyChecksDiffer(base, markdown)
+        if onlyChecks, !checked.isEmpty {
+            analytics.track(.meetingActionItemChecked(place: .summary))
+        }
+        return !onlyChecks
+    }
+
+    /// Writes the summary that the user changed, as Markdown. A change of
+    /// checks only is no edit: Regenerate does not ask about it.
+    private func saveSummary(_ id: UUID, markdown: String, isEdit: Bool) async -> Bool {
+        guard record(id)?.status == .done else { return false }
         do {
             try await store.saveSummary(markdown, for: id)
         } catch {
             AppLogger.shared.log(.error, "meeting summary edit not saved id=\(id.uuidString) error=\(error.localizedDescription)")
-            return
+            return false
         }
-        if record(id)?.summaryEditedAt == nil {
+        if isEdit, record(id)?.summaryEditedAt == nil {
             let now = environment.now()
             await update(id) { $0.summaryEditedAt = now }
         }
         dropListText(id)
+        return true
     }
 
     /// The transcript lines that share the words of each line of the
@@ -1710,19 +1794,29 @@ final class MeetingCoordinator {
     }
 
     /// Writes the summary again, unless the user edited it, also in text
-    /// that waited for its save: then it writes nothing and returns false,
-    /// and the page asks before the edit is replaced.
+    /// that waited for its save or could not be saved: then it writes
+    /// nothing and returns false, and the page asks before the edit is
+    /// replaced.
     func regenerateUnlessEdited(_ id: UUID, templateID: String? = nil) async -> Bool {
-        await textSaves.finish(id)
-        guard record(id)?.summaryEditedAt == nil else { return false }
-        await regenerate(id, templateID: templateID)
-        return true
+        await summarizeAgain(id, templateID: templateID, onThisMac: false, unlessEdited: true)
     }
 
     /// `onThisMac`: an on-device model writes this one summary, also when
     /// the setting names a hosted model.
     func regenerate(_ id: UUID, templateID: String? = nil, onThisMac: Bool = false) async {
-        guard record(id)?.status.canRegenerate == true else { return }
+        _ = await summarizeAgain(id, templateID: templateID, onThisMac: onThisMac, unlessEdited: false)
+    }
+
+    /// From the start until the status is `.summarizing`, no check and no
+    /// edit goes in: the new summary keeps the checks that are on disk.
+    private func summarizeAgain(_ id: UUID, templateID: String?, onThisMac: Bool, unlessEdited: Bool) async -> Bool {
+        // A second request while one runs adds nothing.
+        guard record(id)?.status.canRegenerate == true, summaryDrafts.reserve(id) else { return true }
+        defer { summaryDrafts.unreserve(id) }
+        let saved = await summaryDrafts.flush(id)
+        if unlessEdited, !saved || record(id)?.summaryEditedAt != nil {
+            return false
+        }
         await host?.meetingSummaryAskedAgain()
         await textSaves.finish(id)
         if let templateID {
@@ -1740,6 +1834,7 @@ final class MeetingCoordinator {
         if enough {
             modelWork.enqueue(id)
         }
+        return true
     }
 
     func delete(_ id: UUID) async throws {
@@ -1750,7 +1845,9 @@ final class MeetingCoordinator {
         await textSaves.finish(id)
         try await store.delete(id)
         asks.forget(id)
+        summaryDrafts.forget(id)
         meetings.removeAll { $0.id == id }
+        dropListText(id)
         indexTranscript(of: id)
         audioOnMac.remove(id)
         closeCards { $0.isFewWords(about: id) }

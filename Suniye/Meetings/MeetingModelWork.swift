@@ -19,8 +19,9 @@ final class MeetingModelWork {
     /// The summary model for one meeting. Until the owner sets it, every
     /// meeting stays on the Mac.
     var choice: (UUID) -> MeetingSummaryModelChoice = { _ in .automatic }
-    /// Gets the record once its summary state is final.
-    var onFinished: ((MeetingRecord) -> Void)?
+    /// Gets the record once its summary state is final, and the summary
+    /// when one was written.
+    var onFinished: ((MeetingRecord, String?) -> Void)?
     /// Gets the result of the scheduled Ask, once, unless the Ask was
     /// replaced or cancelled.
     var onAskFinished: ((MeetingAskWork, Result<MeetingAskOutput, MeetingAnswerError>) -> Void)?
@@ -233,11 +234,19 @@ final class MeetingModelWork {
         let outcome: MeetingOutcome
         var failure: MeetingSummaryFailure?
         var parts: Int?
+        var written: String?
         do {
+            let previous: String?
+            do {
+                previous = try await store.savedSummary(of: id)
+            } catch {
+                throw PreviousSummaryUnreadable(error: error)
+            }
             let summary = try await writer.write(input)
-            let source = MeetingSummarySource(body: summary.body, input: input, transcript: MeetingTranscript.final(segments, of: record))
+            let body = MeetingActionItems.marked(summary.body, keepingChecksOf: previous)
+            let source = MeetingSummarySource(body: body, input: input, transcript: MeetingTranscript.final(segments, of: record))
             try await store.saveSummarySource(source, for: id)
-            try await store.saveSummary(summary.body, for: id)
+            try await store.saveSummary(body, for: id)
             change = {
                 $0.adoptGeneratedTitle(summary.title)
                 $0.status = .done
@@ -246,11 +255,20 @@ final class MeetingModelWork {
             }
             outcome = .done
             parts = summary.parts
+            written = body
         } catch is CancellationError {
             return
         } catch MeetingSummaryError.tooLittleSpeech {
             change = { $0.status = .noSpeech }
             outcome = .noSpeech
+        } catch let unreadable as PreviousSummaryUnreadable {
+            // Its checks would go: the summary stays as it is.
+            AppLogger.shared.log(.error, "meeting summary not written again, the summary cannot be read id=\(id.uuidString) error=\(unreadable.error.localizedDescription)")
+            change = {
+                $0.status = .summaryFailed
+                $0.summaryFailure = nil
+            }
+            outcome = .failed
         } catch {
             // Only the kind: app.log goes into diagnostic reports.
             let kind: MeetingSummaryFailure
@@ -283,7 +301,7 @@ final class MeetingModelWork {
                 change(&$0)
                 $0.summaryEngine = engine
                 $0.summaryOnThisMac = false
-            })
+            }, written)
         } catch {
             AppLogger.shared.log(.error, "meeting summary state not saved id=\(id.uuidString) error=\(error.localizedDescription)")
         }
@@ -300,4 +318,9 @@ final class MeetingModelWork {
         writers[id] = (engine, writer)
         return writer
     }
+}
+
+/// The summary before cannot be read, so a new one would lose its checks.
+private struct PreviousSummaryUnreadable: Error {
+    let error: Error
 }

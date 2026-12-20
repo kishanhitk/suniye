@@ -207,7 +207,15 @@ actor MeetingStore {
     }
 
     func summary(of id: UUID) -> String? {
-        try? String(contentsOf: summaryURL(id), encoding: .utf8)
+        try? savedSummary(of: id)
+    }
+
+    /// Nil when the meeting has no summary; throws when the file is there
+    /// but cannot be read.
+    func savedSummary(of id: UUID) throws -> String? {
+        let url = summaryURL(id)
+        guard fileManager.fileExists(atPath: url.path) else { return nil }
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     func saveSummary(_ text: String, for id: UUID) throws {
