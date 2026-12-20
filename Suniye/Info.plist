@@ -28,6 +28,8 @@
 	<string>Suniye shows your upcoming meetings and names your recordings after them. Your calendar stays on this Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Suniye needs microphone access to capture dictation and meetings.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Suniye adds the action items that you choose to Reminders and checks them when you complete them.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Suniye uses on-device speech recognition to transcribe your dictation.</string>
 	<key>SUAutomaticallyUpdate</key>

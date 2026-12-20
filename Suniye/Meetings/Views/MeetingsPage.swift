@@ -36,14 +36,8 @@ struct MeetingsPage: View {
     @State private var texts: [UUID: MeetingListText] = [:]
     @State private var actions = MeetingActions()
     @State private var itemGroups: [MeetingActionItemGroup] = []
-    /// The action items that the user checked in this visit of the list.
-    @State private var checkedHere: Set<String> = []
-    /// The state that a row shows from its check until `itemGroups` has the
-    /// saved state, with the check that set it.
-    @State private var savingChecks: [String: PendingCheck] = [:]
-    /// Goes up each time the list changes scope, so a check that ends later
-    /// does not keep its row in the next visit.
-    @State private var scopeVisit = 0
+    /// The checks of this visit of Open action items.
+    @State private var checks = MeetingItemChecks()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -149,9 +143,8 @@ struct MeetingsPage: View {
                     meetings: meetings,
                     groups: itemGroups,
                     query: query,
-                    checkedHere: checkedHere,
-                    saving: savingChecks.mapValues(\.done),
-                    toggle: toggle
+                    checks: checks,
+                    addToReminders: { row in actions.addToReminders(row.meetingID, key: row.item.key, meetings: meetings) }
                 )
             case .trash:
                 MeetingTrashList(meetings: meetings, actions: actions)
@@ -162,14 +155,12 @@ struct MeetingsPage: View {
             let groups = await meetings.actionItemGroups()
             if !Task.isCancelled {
                 itemGroups = groups
-                settleChecks()
+                checks.publish(groups.flatMap(\.rows))
             }
         }
         .onChange(of: meetings.listScope) {
             searchText = ""
-            checkedHere = []
-            savingChecks = [:]
-            scopeVisit += 1
+            checks.reset()
         }
         .task(id: ListTextLoad(value: searchText, revision: meetings.listTextRevision)) {
             guard !query.isEmpty, meetings.listScope == .all else { return }
@@ -277,7 +268,7 @@ struct MeetingsPage: View {
     private var showsSearch: Bool {
         switch meetings.listScope {
         case .all: !listed.isEmpty
-        case .openActionItems: !MeetingActionItemsList.shown(itemGroups, query: "", checkedHere: checkedHere).isEmpty
+        case .openActionItems: !MeetingActionItemsList.shown(itemGroups, query: "", checkedHere: checks.checkedHere).isEmpty
         case .trash: false
         }
     }
@@ -290,7 +281,7 @@ struct MeetingsPage: View {
             guard !visible.isEmpty else { return nil }
             return visible.count == 1 ? "1 meeting" : "\(visible.count) meetings"
         case .openActionItems:
-            let count = MeetingActionItemsList.shown(itemGroups, query: query, checkedHere: checkedHere).reduce(0) { $0 + $1.rows.count }
+            let count = MeetingActionItemsList.shown(itemGroups, query: query, checkedHere: checks.checkedHere).reduce(0) { $0 + $1.rows.count }
             guard count > 0 else { return nil }
             return count == 1 ? "1 action item" : "\(count) action items"
         case .trash:
@@ -299,47 +290,7 @@ struct MeetingsPage: View {
     }
 
     private var openActionItemCount: Int {
-        itemGroups.reduce(0) { count, group in
-            count + group.items.filter { item in
-                !(savingChecks[MeetingActionItemRow(meetingID: group.meetingID, item: item).id]?.done ?? item.isDone)
-            }.count
-        }
-    }
-
-    /// A saved check stops showing its own state once `itemGroups` has it.
-    private func settleChecks() {
-        let published = Dictionary(itemGroups.flatMap { group in
-            group.items.map { (MeetingActionItemRow(meetingID: group.meetingID, item: $0).id, $0.isDone) }
-        }, uniquingKeysWith: { first, _ in first })
-        savingChecks = savingChecks.filter { id, pending in
-            !pending.isSaved || published[id].map { $0 != pending.done } == true
-        }
-    }
-
-    /// The row shows the new state at once and stays in the list; it goes
-    /// back when the save fails. Only the newest check of a row ends its
-    /// pending state. The saved summary reaches `itemGroups` through the
-    /// list text revision.
-    private func toggle(_ row: MeetingActionItemRow, done: Bool) {
-        let check = UUID()
-        let visit = scopeVisit
-        savingChecks[row.id] = PendingCheck(done: done, check: check)
-        if done {
-            checkedHere.insert(row.id)
-        }
-        Task {
-            let saved = await meetings.setActionItem(row.meetingID, key: row.item.key, done: done, from: .list)
-            guard visit == scopeVisit, savingChecks[row.id]?.check == check else { return }
-            if saved {
-                savingChecks[row.id]?.isSaved = true
-                settleChecks()
-            } else {
-                if done, !row.item.isDone {
-                    checkedHere.remove(row.id)
-                }
-                savingChecks[row.id] = nil
-            }
-        }
+        itemGroups.flatMap(\.rows).filter { !checks.isDone($0) }.count
     }
 
     private var visible: [MeetingRecord] {
@@ -459,14 +410,7 @@ struct MeetingRow: View {
 
 /// A task id that also changes when the text of any meeting changes, so the
 /// list reads it again.
-private struct ListTextLoad<Value: Equatable>: Equatable {
+struct ListTextLoad<Value: Equatable>: Equatable {
     let value: Value
     let revision: Int
-}
-
-/// A check of an action item from the list.
-private struct PendingCheck {
-    let done: Bool
-    let check: UUID
-    var isSaved = false
 }

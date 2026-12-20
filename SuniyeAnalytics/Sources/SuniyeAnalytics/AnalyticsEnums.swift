@@ -382,6 +382,8 @@ public enum MeetingActionItemPlace: String, Sendable, CaseIterable {
     case summary
     /// Open action items on the Meetings page.
     case list
+    /// The Last time card of an event page.
+    case lastTime = "last_time"
 }
 
 /// What wrote the follow-up email that the user opened in the email app: a

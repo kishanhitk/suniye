@@ -7,6 +7,8 @@ enum MeetingCheckResult {
     case saved
     /// The item already had that state.
     case unchanged
+    /// A newer change set the item while this check saved.
+    case superseded
     /// No check now, no line has the key, or the save failed.
     case refused
 }
@@ -84,6 +86,11 @@ final class MeetingSummaryDrafts {
         for id in drafts.keys {
             saveUnsaved(id)
         }
+    }
+
+    /// The meeting's draft holds text that is not on disk.
+    func isUnsaved(_ id: UUID) -> Bool {
+        drafts[id]?.isDirty == true
     }
 
     func isReserved(_ id: UUID) -> Bool {
@@ -186,8 +193,8 @@ final class MeetingSummaryDrafts {
         if isCommitted(drafts[id]?.committed) {
             return .saved
         }
-        if checks, drafts[id]?.keyChanges[key] == change, let latest = drafts[id]?.text,
-           let reverted = MeetingActionItems.settingKey(latest, key, done: !done) {
+        guard drafts[id]?.keyChanges[key] == change else { return .superseded }
+        if checks, let latest = drafts[id]?.text, let reverted = MeetingActionItems.settingKey(latest, key, done: !done) {
             set(reverted, for: id)
         }
         return .refused

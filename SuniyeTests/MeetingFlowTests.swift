@@ -51,6 +51,7 @@ final class MeetingFlowTests: XCTestCase {
     private var callOnSpeakers = false
     private var microphone: FakeMicrophoneUsers!
     private var calendar: FakeCalendar!
+    private var reminders: FakeReminders!
     private var openedLinks: [URL] = []
     /// False: no app opens a link.
     private var opensLinks = true
@@ -77,6 +78,7 @@ final class MeetingFlowTests: XCTestCase {
         clock = Date(timeIntervalSince1970: 1_800_000_000)
         microphone = FakeMicrophoneUsers()
         calendar = FakeCalendar()
+        reminders = FakeReminders()
         analytics = SpyAnalytics()
     }
 
@@ -94,6 +96,7 @@ final class MeetingFlowTests: XCTestCase {
             callPlaysOnSpeakers: { [unowned self] in callOnSpeakers },
             makeMicrophoneUsers: { [unowned self] in microphone },
             makeCalendar: { [unowned self] in calendar },
+            makeReminders: { [unowned self] in reminders },
             openURL: { [unowned self] in
                 openedLinks.append($0)
                 return opensLinks
@@ -1261,7 +1264,111 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(notes, "- Release date")
     }
 
+    func testTheEventPageShowsTheOpenItemsAndQuestionsOfTheLastMeetingOfItsSeries() async throws {
+        let older = try await transcribedMeeting(daysAgo: 14)
+        let newer = try await transcribedMeeting(daysAgo: 7)
+        for (meeting, daysAgo) in [(older, 14), (newer, 7)] {
+            let past = calendarEvent("Weekly product sync", in: -Double(daysAgo) * 86_400 - 3_600, seriesID: "sync")
+            _ = try await store.update(meeting.id) { $0.link(to: past) }
+        }
+        try await store.saveSummary("## Action items\n- [ ] Send the signup numbers.", for: older.id)
+        try await store.saveSummary(
+            "## Action items\n- [ ] Review the new onboarding copy before Friday.\n- [x] Book the room.\n\n## Open questions\n- Do we keep the free plan after the launch?",
+            for: newer.id
+        )
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, seriesID: "sync")
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        try await coordinator.openEvent(sync)
+        let plan = try XCTUnwrap(coordinator.openMeetingID)
+
+        let cardMeeting = try XCTUnwrap(coordinator.lastTimeMeeting(for: sync, planID: plan))
+        let read = await coordinator.followUpItems(of: cardMeeting.id)
+        let card = try XCTUnwrap(MeetingLastTime(record: cardMeeting, items: try XCTUnwrap(read), checkedHere: []))
+        let checks = MeetingItemChecks()
+        checks.publish(card.rows)
+        let review = try XCTUnwrap(card.rows.first)
+        checks.toggle(review, done: true, from: .lastTime, meetings: coordinator)
+        let tracked = await waitUntil { self.event("meeting_action_item_checked") != nil }
+        let saved = await store.summary(of: newer.id)
+        let reread = await coordinator.followUpItems(of: newer.id)
+        let afterCheck = MeetingLastTime(record: cardMeeting, items: try XCTUnwrap(reread), checkedHere: checks.checkedHere)
+        try await coordinator.moveToTrash(newer.id)
+        let afterTrash = coordinator.lastTimeMeeting(for: sync, planID: plan)
+
+        XCTAssertEqual(cardMeeting.id, newer.id, "the card reads the newest meeting of the series")
+        XCTAssertEqual(card.rows.map(\.item.text), ["Review the new onboarding copy before Friday."], "a done item is not open")
+        XCTAssertEqual(card.questions, ["Do we keep the free plan after the launch?"])
+        XCTAssertTrue(tracked)
+        XCTAssertEqual(saved?.contains("- [x] Review the new onboarding copy before Friday."), true)
+        XCTAssertEqual(afterCheck?.rows.map(\.item.isDone), [true], "the checked row stays, struck through")
+        XCTAssertEqual(event("meeting_action_item_checked")?["kind"], .label("last_time"))
+        XCTAssertEqual(afterTrash?.id, older.id, "a meeting in the Trash gives the card to the one before it")
+    }
+
+    func testAFollowUpLinkChoosesTheMeetingOfTheLastTimeCard() async throws {
+        let vendor = try await transcribedMeeting(daysAgo: 8)
+        try await store.saveSummary("## Action items\n- [ ] Send the contract to legal.", for: vendor.id)
+        let followUp = calendarEvent("Vendor call follow-up", in: 60 * 60, people: ["Lena Ortiz"])
+        calendar.access = .granted
+        calendar.events = [followUp]
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let read = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        try await coordinator.openEvent(followUp)
+        let plan = try XCTUnwrap(coordinator.openMeetingID)
+        let beforeLink = coordinator.lastTimeMeeting(for: followUp, planID: plan)
+        try await coordinator.linkFollowUp(plan, to: vendor.id)
+        let linked = coordinator.lastTimeMeeting(for: followUp, planID: plan)
+        _ = await coordinator.notesDrafts.open(plan)
+        coordinator.notesDrafts.close(plan)
+        await coordinator.unplan(plan)
+        let keptOnClose = coordinator.record(plan)?.followUpOf
+
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        let reread = await waitUntil { relaunched.agenda.upcoming.count == 1 }
+        let afterRelaunch = relaunched.lastTimeMeeting(for: followUp, planID: plan)
+        try await relaunched.moveToTrash(vendor.id)
+        let inTrash = relaunched.lastTimeMeeting(for: followUp, planID: plan)
+        try await relaunched.restore(vendor.id)
+        let restored = relaunched.lastTimeMeeting(for: followUp, planID: plan)
+        try await relaunched.linkFollowUp(plan, to: nil)
+        let removed = relaunched.lastTimeMeeting(for: followUp, planID: plan)
+        let removedOnDisk = await store.record(plan)
+        try await relaunched.linkFollowUp(plan, to: vendor.id)
+        await relaunched.unplan(plan)
+        let keptAgain = await store.record(plan)?.followUpOf
+        calendar.events = []
+        calendar.calendarList = []
+        await relaunched.agenda.refresh()
+        let keptWhileLoading = await store.record(plan)?.followUpOf
+        calendar.calendarList = [MeetingCalendarInfo(id: "work", title: "Work", account: "Google", red: 1, green: 0.6, blue: 0)]
+        await relaunched.agenda.refresh()
+        let expired = await waitUntil { await self.store.record(plan) == nil }
+
+        XCTAssertTrue(read)
+        XCTAssertNil(beforeLink, "an event that does not repeat has no last time")
+        XCTAssertEqual(linked?.id, vendor.id)
+        XCTAssertEqual(keptOnClose, vendor.id, "a linked plan with no notes stays while Coming up shows its event")
+        XCTAssertTrue(reread)
+        XCTAssertEqual(afterRelaunch?.id, vendor.id)
+        XCTAssertNil(inTrash, "a link to a meeting in the Trash counts as no link")
+        XCTAssertEqual(restored?.id, vendor.id)
+        XCTAssertNil(removed)
+        XCTAssertNotNil(removedOnDisk, "Remove Follow-up Link keeps the plan")
+        XCTAssertNil(removedOnDisk?.followUpOf)
+        XCTAssertEqual(keptAgain, vendor.id)
+        XCTAssertEqual(keptWhileLoading, vendor.id, "a read with no calendars is no answer")
+        XCTAssertTrue(expired, "the link goes when its event leaves Coming up")
+    }
+
     func testCancelOnAnAutomaticRecordingOfAPlannedEventKeepsTheEventAndItsNotes() async throws {
+        let earlier = try await transcribedMeeting(daysAgo: 7)
         let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
         calendar.access = .granted
         calendar.events = [sync]
@@ -1270,9 +1377,11 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.updateSettings { $0.calendarConnected = true }
         await coordinator.start()
         let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+        try await coordinator.linkFollowUp(planned, to: earlier.id)
 
         await startAutomatically(coordinator)
         let live = coordinator.live?.id
+        let liveLink = coordinator.live?.record.followUpOf
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         let recorded = await waitUntil { !self.store.audioTracks(of: planned).isEmpty }
         guard case .startedAutomatically(zoom, _) = coordinator.callCard else {
@@ -1281,12 +1390,14 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.cancelAutomaticRecording()
 
         XCTAssertEqual(live, planned, "the recording takes the record of the notes")
+        XCTAssertNil(liveLink, "the recording does not take the follow-up link")
         XCTAssertTrue(recorded, "the recording wrote audio before Cancel")
         XCTAssertNil(coordinator.live)
         XCTAssertEqual(coordinator.record(planned)?.status, .planned, "Cancel removes only the recording")
         XCTAssertEqual(coordinator.record(planned)?.title, "Weekly product sync")
         let saved = await store.loadAll().first { $0.id == planned }
         XCTAssertEqual(saved?.status, .planned)
+        XCTAssertEqual(saved?.followUpOf, earlier.id, "Cancel gives back the plan with its follow-up link")
         XCTAssertEqual(saved?.tracks, [])
         let notes = await store.notes(of: planned)
         XCTAssertEqual(notes, "- Release date")
@@ -2232,6 +2343,125 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(failed, "a summary that cannot be read is not replaced")
         XCTAssertNil(coordinator.record(id)?.summaryFailure)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) && isFolder.boolValue)
+    }
+
+    func testAnActionItemAddedToRemindersFollowsTheReminder() async throws {
+        let meeting = try await transcribedMeeting()
+        let id = meeting.id
+        try await store.saveSummary("## Action items\n- [ ] Send the deck to Arjun.\n- [ ] Book the room", for: id)
+        let file = root.appendingPathComponent("meetings/\(id.uuidString)/summary.md")
+        let coordinator = makeCoordinator()
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        let deck = "send the deck to arjun"
+        let isLinked = { coordinator.reminderSync.isLinked(id, key: deck) }
+        let summary = { await self.store.summary(of: id) ?? "" }
+
+        // Two quick clicks on one item.
+        async let firstClick = coordinator.reminderSync.add(id, key: deck)
+        async let secondClick = coordinator.reminderSync.add(id, key: deck)
+        let clicks = await [firstClick, secondClick]
+
+        XCTAssertEqual(clicks.filter { if case .added = $0 { true } else { false } }.count, 2)
+        XCTAssertEqual(reminders.access, .granted)
+        XCTAssertEqual(reminders.ids.count, 1, "one reminder for both clicks")
+        let reminderID = try XCTUnwrap(reminders.ids.first)
+        let added = try XCTUnwrap(reminders.reminders[reminderID])
+        XCTAssertEqual(added.title, "Send the deck to Arjun.")
+        XCTAssertTrue(added.notes.hasPrefix("From “Release sync”, "), added.notes)
+        XCTAssertFalse(added.isDone)
+        XCTAssertEqual(notices, [.addedToReminders])
+        XCTAssertTrue(isLinked())
+
+        // Completed on the phone.
+        reminders.complete(reminderID, true)
+        let checked = await waitUntil { await summary().contains("- [x] Send the deck to Arjun.") }
+        let bookTheRoom = await summary()
+        XCTAssertTrue(checked)
+        XCTAssertTrue(bookTheRoom.contains("- [ ] Book the room"), "the other item stays open")
+
+        // Unchecked in Suniye.
+        let unchecked = await coordinator.setActionItem(id, key: deck, done: false, from: .list)
+        let reopened = await waitUntil { self.reminders.reminders[reminderID]?.isDone == false }
+        XCTAssertTrue(unchecked)
+        XCTAssertTrue(reopened)
+
+        // Reminders cannot be read: the link stays, and the item does not change.
+        reminders.failsReads = true
+        let readsBefore = reminders.reads
+        reminders.complete(reminderID, true)
+        let read = await waitUntil { self.reminders.reads > readsBefore }
+        let afterFailedRead = await summary()
+        XCTAssertTrue(read)
+        XCTAssertTrue(isLinked())
+        XCTAssertTrue(afterFailedRead.contains("- [ ] Send the deck to Arjun."))
+
+        // The reads work again: the next sync checks the item.
+        reminders.failsReads = false
+        reminders.change()
+        let checkedAgain = await waitUntil { await summary().contains("- [x] Send the deck to Arjun.") }
+        XCTAssertTrue(checkedAgain)
+
+        // A summary that cannot be read skips the sync, and the link stays.
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) == nil }
+        // The sync run that the saved check requested ends.
+        try await Task.sleep(for: .milliseconds(100))
+        let saved = await summary()
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let readsWithFolder = reminders.reads
+        reminders.change()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(reminders.reads, readsWithFolder, "no read without a summary")
+        XCTAssertTrue(isLinked())
+
+        // The next launch reads the link; a reminder that the user deletes
+        // loses its link, and the item keeps its check.
+        try FileManager.default.removeItem(at: file)
+        try saved.write(to: file, atomically: true, encoding: .utf8)
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        XCTAssertTrue(relaunched.reminderSync.isLinked(id, key: deck))
+        reminders.delete(reminderID)
+        let linksFile = root.appendingPathComponent("meetings/\(id.uuidString)/reminders.json")
+        let unlinked = await waitUntil {
+            !relaunched.reminderSync.isLinked(id, key: deck) && !FileManager.default.fileExists(atPath: linksFile.path)
+        }
+        let afterDelete = await summary()
+        XCTAssertTrue(unlinked, "the link goes from memory and from disk")
+        XCTAssertTrue(afterDelete.contains("- [x] Send the deck to Arjun."), "the item keeps its check")
+    }
+
+    func testAMeetingInTheTrashSyncsItsRemindersAfterItsRestore() async throws {
+        let meeting = try await transcribedMeeting()
+        let id = meeting.id
+        try await store.saveSummary("## Action items\n- [ ] Send the deck to Arjun.", for: id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let deck = "send the deck to arjun"
+        let added = await coordinator.reminderSync.add(id, key: deck)
+        let reminderID = try XCTUnwrap(reminders.ids.first)
+        try await coordinator.moveToTrash(id)
+
+        // The app starts again while the meeting is in the Trash, and the
+        // phone completes the reminder.
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        let reads = reminders.reads
+        reminders.complete(reminderID, true)
+        try await Task.sleep(for: .milliseconds(100))
+        let inTrash = await store.summary(of: id)
+
+        guard case .added = added else { return XCTFail("the reminder is not added") }
+        XCTAssertEqual(relaunched.trashed.map(\.id), [id])
+        XCTAssertEqual(reminders.reads, reads, "no sync of a meeting in the Trash")
+        XCTAssertEqual(inTrash, "## Action items\n- [ ] Send the deck to Arjun.")
+
+        try await relaunched.restore(id)
+        let checked = await waitUntil { await self.store.summary(of: id) == "## Action items\n- [x] Send the deck to Arjun." }
+        XCTAssertTrue(checked, "the restore syncs the item with its reminder")
+        XCTAssertTrue(relaunched.reminderSync.isLinked(id, key: deck))
     }
 
     func testATemplatePickedWhileTheMeetingRecordsWritesItsSummary() async throws {

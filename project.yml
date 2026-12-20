@@ -120,6 +120,7 @@ targets:
         NSAudioCaptureUsageDescription: Suniye records the sound of your calls for meeting notes.
         NSSpeechRecognitionUsageDescription: Suniye uses on-device speech recognition to transcribe your dictation.
         NSCalendarsFullAccessUsageDescription: Suniye shows your upcoming meetings and names your recordings after them. Your calendar stays on this Mac.
+        NSRemindersFullAccessUsageDescription: Suniye adds the action items that you choose to Reminders and checks them when you complete them.
         SuniyeIssueReportEndpointURL: https://suniye.app/api/issue-reports
         SuniyeAnalyticsEndpointURL: https://ingest.suniye.kishans.in/api/v1/events
         SuniyeBuildChannel: $(SUNIYE_BUILD_CHANNEL)

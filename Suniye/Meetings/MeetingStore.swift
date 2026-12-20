@@ -257,6 +257,28 @@ actor MeetingStore {
         } catch CocoaError.fileNoSuchFile {}
     }
 
+    /// The action items of the meeting that have a reminder.
+    func reminderLinks(of id: UUID) throws -> [MeetingReminderLink] {
+        do {
+            return try decoder.decode([MeetingReminderLink].self, from: Data(contentsOf: remindersURL(id)))
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+    }
+
+    func saveReminderLinks(_ links: [MeetingReminderLink], for id: UUID) throws {
+        guard fileManager.fileExists(atPath: folder(for: id).path) else {
+            throw StoreError.unknownMeeting(id)
+        }
+        guard !links.isEmpty else {
+            do {
+                try fileManager.removeItem(at: remindersURL(id))
+            } catch CocoaError.fileNoSuchFile {}
+            return
+        }
+        try encoder.encode(links).write(to: remindersURL(id), options: .atomic)
+    }
+
     func diskUsage() -> Int64 {
         guard let files = fileManager.enumerator(at: rootDirectory, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
         var total: Int64 = 0
@@ -435,5 +457,9 @@ actor MeetingStore {
 
     private func answerURL(_ id: UUID) -> URL {
         folder(for: id).appendingPathComponent("answer.json")
+    }
+
+    private func remindersURL(_ id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("reminders.json")
     }
 }

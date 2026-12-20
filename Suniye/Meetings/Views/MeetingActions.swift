@@ -22,6 +22,8 @@ final class MeetingActions {
     /// The meeting of the Link to Event sheet.
     var linking: MeetingRecord?
     var emailing: FollowUpEmail?
+    /// Add to Reminders found no access.
+    var askingRemindersAccess = false
 
     /// One opening of the follow-up email sheet: each one writes a new draft.
     struct FollowUpEmail: Identifiable {
@@ -190,6 +192,32 @@ final class MeetingActions {
     func revealInFinder(_ record: MeetingRecord, meetings: MeetingCoordinator) {
         NSWorkspace.shared.activateFileViewerSelecting([meetings.store.folder(for: record.id)])
     }
+
+    func addToReminders(_ id: UUID, key: String, meetings: MeetingCoordinator) {
+        Task {
+            switch await meetings.reminderSync.add(id, key: key) {
+            case .added, .meetingDeleted:
+                break
+            case .noAccess:
+                askingRemindersAccess = true
+            case .notAdded:
+                failure = MeetingActionFailure(title: "Couldn’t add to Reminders", message: "The summary changed. Try again.")
+            case let .failed(error):
+                failure = MeetingActionFailure(title: "Couldn’t add to Reminders", message: error.localizedDescription)
+            }
+        }
+    }
+
+    /// No documented link opens one reminder.
+    static func openRemindersApp() {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.reminders") else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    static func openRemindersSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") else { return }
+        NSWorkspace.shared.open(url)
+    }
 }
 
 extension View {
@@ -272,6 +300,12 @@ private struct MeetingActionDialogs: ViewModifier {
             } message: { failure in
                 Text(failure.message)
             }
+            .alert("Suniye can’t use Reminders", isPresented: $actions.askingRemindersAccess) {
+                Button("Open System Settings") { MeetingActions.openRemindersSettings() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Turn on Suniye in System Settings › Privacy & Security › Reminders.")
+            }
             .sheet(isPresented: $actions.editingTemplates) {
                 MeetingTemplateEditor(meetings: meetings)
             }
@@ -342,8 +376,7 @@ struct MeetingMenuItems: View {
 
 /// "Tue, 17 Nov · 41 min"
 private func seriesItemTitle(_ record: MeetingRecord) -> String {
-    let day = record.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-    return [day, record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
+    return [MeetingDayText.withWeekday(record.startedAt), record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
 }
 
 /// The words of Mute Microphone, on the pill and the meeting page.

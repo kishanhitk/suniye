@@ -18,6 +18,21 @@ enum MeetingDayText {
         }
         return date.formatted(.dateTime.day().month(.abbreviated))
     }
+
+    /// "Tue, 17 Nov"
+    static func withWeekday(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
+}
+
+/// One action item of one meeting, as a row of a list.
+struct MeetingActionItemRow: Identifiable, Equatable {
+    let meetingID: UUID
+    let item: MeetingActionItem
+
+    var id: String {
+        "\(meetingID.uuidString)/\(item.key)"
+    }
 }
 
 /// The action items of one meeting's saved summary, for Open action items.
@@ -25,6 +40,10 @@ struct MeetingActionItemGroup: Equatable {
     let meetingID: UUID
     /// One per key, in the order of the summary.
     let items: [MeetingActionItem]
+
+    var rows: [MeetingActionItemRow] {
+        items.map { MeetingActionItemRow(meetingID: meetingID, item: $0) }
+    }
 }
 
 /// What the meetings list shows and searches for one meeting.

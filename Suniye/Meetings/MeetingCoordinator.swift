@@ -150,6 +150,7 @@ enum MeetingNotice: Equatable {
     case transcribedAgain(UUID)
     /// Transcribe Again failed, and the transcript did not change.
     case notTranscribedAgain(UUID)
+    case addedToReminders
     case movedToTrash(UUID)
 }
 
@@ -405,6 +406,7 @@ final class MeetingCoordinator {
     let notesDrafts: MeetingNotesDrafts
     /// The summary that a page edits or a check changes.
     let summaryDrafts: MeetingSummaryDrafts
+    let reminderSync: MeetingReminderSync
     @ObservationIgnored let playback: MeetingPlayback
     @ObservationIgnored let templates: MeetingTemplateStore
     @ObservationIgnored let agenda: MeetingAgenda
@@ -446,7 +448,7 @@ final class MeetingCoordinator {
     }
     @ObservationIgnored private var loadedModel: ASRModelID?
     @ObservationIgnored private var listTexts: [UUID: MeetingListText] = [:]
-    @ObservationIgnored private var actionItemsRead: [UUID: [MeetingActionItem]] = [:]
+    @ObservationIgnored private var followUpItemsRead: [UUID: MeetingFollowUpItems] = [:]
     /// Requests that wait for `start()` to load the meetings.
     @ObservationIgnored private var startWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     @ObservationIgnored private var liveCheck: Task<Void, Never>?
@@ -477,6 +479,7 @@ final class MeetingCoordinator {
         self.settings = settings
         notesDrafts = MeetingNotesDrafts(store: store, textSaves: textSaves)
         summaryDrafts = MeetingSummaryDrafts(store: store, textSaves: textSaves)
+        reminderSync = MeetingReminderSync(store: store, reminders: environment.makeReminders())
         playback = MeetingPlayback(store: store, makePlayer: environment.makePlayer)
         detector = MeetingCallDetector(reader: environment.makeMicrophoneUsers(), uptime: environment.uptime)
         agenda = MeetingAgenda(reader: environment.makeCalendar(), now: environment.now, settings: settings)
@@ -503,6 +506,7 @@ final class MeetingCoordinator {
             }
             self?.apply(record)
             if record.status == .done {
+                self?.reminderSync.request(record.id)
                 self?.onNotice?(.summaryReady(record.id))
             }
         }
@@ -516,6 +520,15 @@ final class MeetingCoordinator {
         summaryDrafts.write = { [weak self] id, markdown, isEdit in
             await self?.saveSummary(id, markdown: markdown, isEdit: isEdit) ?? false
         }
+        reminderSync.summary = { [weak self] id, saveFirst in await self?.reminderSummary(id, saveFirst: saveFirst) }
+        reminderSync.setItem = { [weak self] id, key, done in
+            guard let self else { return false }
+            return await summaryDrafts.setItem(id, key: key, done: done) != .refused
+        }
+        reminderSync.reminderNotes = { [weak self] id in
+            self?.record(id).map(MeetingCoordinator.reminderNotes) ?? ""
+        }
+        reminderSync.onAdded = { [weak self] in self?.onNotice?(.addedToReminders) }
         // The cached list text goes after each write, so no read that ran
         // during it keeps the old notes. Notes make a meeting worth keeping,
         // so its few-words card goes, shown or waiting.
@@ -552,6 +565,7 @@ final class MeetingCoordinator {
         }
         await deleteEmptyPlans()
         await deleteExpiredAudio()
+        await reminderSync.load((meetings + trashed).map(\.id))
     }
 
     // MARK: - Ask your meetings
@@ -729,14 +743,15 @@ final class MeetingCoordinator {
 
     private func dropListText(_ id: UUID) {
         listTexts[id] = nil
-        actionItemsRead[id] = nil
+        followUpItemsRead[id] = nil
         listTextRevision += 1
     }
 
-    /// The action items of the saved summary of a meeting, one per key; nil
-    /// when its summary cannot be read, which is not the same as no items.
-    func actionItems(of id: UUID) async -> [MeetingActionItem]? {
-        if let cached = actionItemsRead[id] {
+    /// The action items and open questions of the saved summary of a
+    /// meeting; nil when its summary cannot be read, which is not the same
+    /// as no items.
+    func followUpItems(of id: UUID) async -> MeetingFollowUpItems? {
+        if let cached = followUpItemsRead[id] {
             return cached
         }
         let revision = listTextRevision
@@ -747,9 +762,9 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting summary not read for action items id=\(id.uuidString) error=\(error.localizedDescription)")
             return nil
         }
-        let items = summary.map(MeetingActionItems.uniqueItems) ?? []
+        let items = MeetingFollowUpItems(summary: summary ?? "")
         if revision == listTextRevision {
-            actionItemsRead[id] = items
+            followUpItemsRead[id] = items
         }
         return items
     }
@@ -760,7 +775,7 @@ final class MeetingCoordinator {
     func actionItemGroups() async -> [MeetingActionItemGroup] {
         var groups: [MeetingActionItemGroup] = []
         for record in recordedMeetings.sorted(by: { $0.startedAt > $1.startedAt }) where record.status == .done || record.status == .summarizing {
-            if let items = await actionItems(of: record.id), !items.isEmpty {
+            if let items = await followUpItems(of: record.id)?.items, !items.isEmpty {
                 groups.append(MeetingActionItemGroup(meetingID: record.id, items: items))
             }
         }
@@ -784,9 +799,46 @@ final class MeetingCoordinator {
             return true
         case .unchanged:
             return true
-        case .refused:
+        case .superseded, .refused:
             return false
         }
+    }
+
+    static func reminderNotes(of record: MeetingRecord) -> String {
+        "From “\(record.title)”, \(reminderDay.string(from: record.startedAt))."
+    }
+
+    private static let reminderDay: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "d MMM yyyy"
+        return formatter
+    }()
+
+    /// A sync that the reservation skipped runs now.
+    private func releaseSummary(_ id: UUID) {
+        summaryDrafts.unreserve(id)
+        reminderSync.request(id)
+    }
+
+    private func reminderSummary(_ id: UUID, saveFirst: Bool) async -> String? {
+        guard canCheckActionItems(of: id) else { return nil }
+        if saveFirst {
+            guard await summaryDrafts.flush(id), canCheckActionItems(of: id) else { return nil }
+        } else if summaryDrafts.isUnsaved(id) {
+            return nil
+        }
+        if let text = summaryDrafts.text(id) {
+            return text
+        }
+        let saved: String?
+        do {
+            saved = try await store.savedSummary(of: id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting summary not read for reminders id=\(id.uuidString) error=\(error.localizedDescription)")
+            return nil
+        }
+        guard canCheckActionItems(of: id), !summaryDrafts.isUnsaved(id) else { return nil }
+        return summaryDrafts.text(id) ?? saved
     }
 
     /// The transcript as a reader sees it: the shown lines while the meeting
@@ -992,6 +1044,12 @@ final class MeetingCoordinator {
         }
         remind()
         await emptyExpiredTrash(now: agenda.now)
+        let expired = meetings.filter { record in
+            record.status == .planned && record.followUpOf != nil && !notesDrafts.isHeld(record.id) && !comingUpShows(record)
+        }
+        for record in expired {
+            await unplan(record.id)
+        }
     }
 
     // MARK: - Reminders
@@ -1075,6 +1133,40 @@ final class MeetingCoordinator {
             .sorted { $0.startedAt > $1.startedAt }
     }
 
+    /// The meeting that the Last time card of `event` reads: the meeting
+    /// that its planned record links as follow-up, else the last recorded
+    /// meeting of its series. A link to a meeting in the Trash, or to a
+    /// deleted one, counts as no link.
+    func lastTimeMeeting(for event: MeetingEvent, planID: UUID) -> MeetingRecord? {
+        if let linkedID = record(planID)?.followUpOf, let linked = recordedMeetings.first(where: { $0.id == linkedID }) {
+            return linked
+        }
+        return event.seriesID.flatMap { series($0, before: event.start).first }
+    }
+
+    /// Links the event of the planned record to an earlier meeting as its
+    /// follow-up, or removes the link with nil. Nothing changes when the
+    /// write fails, or when a recording takes the plan.
+    func linkFollowUp(_ planID: UUID, to meetingID: UUID?) async throws {
+        guard isLinkable(planID) else { return }
+        let linked: MeetingRecord
+        do {
+            linked = try await store.update(planID) { record in
+                guard record.status == .planned else { return }
+                record.followUpOf = meetingID
+            }
+        } catch {
+            AppLogger.shared.log(.error, "meeting follow-up link not saved id=\(planID.uuidString) error=\(error.localizedDescription)")
+            throw error
+        }
+        guard isLinkable(planID) else { return }
+        apply(linked)
+    }
+
+    private func isLinkable(_ planID: UUID) -> Bool {
+        startingPlanID != planID && record(planID)?.status == .planned
+    }
+
     /// The meeting that recorded the event, else the event's page: the page
     /// of its planned record, made now when it has none. Throws when that
     /// record cannot be saved.
@@ -1106,16 +1198,23 @@ final class MeetingCoordinator {
         return record.id
     }
 
+    private func comingUpShows(_ plan: MeetingRecord) -> Bool {
+        agenda.upcoming.contains { plan.event?.isSame(as: $0) == true }
+    }
+
     private func insertInOrder(_ record: MeetingRecord) {
         records.insert(record, at: records.firstIndex { $0.startedAt < record.startedAt } ?? records.endIndex)
     }
 
     /// The event page went away: a planned record with no notes goes too,
-    /// unless a page or a starting recording holds it.
+    /// unless a page or a starting recording holds it, or it has a
+    /// follow-up link and Coming up shows its event or the calendar's
+    /// answer is not known yet.
     func unplan(_ id: UUID) async {
         await textSaves.finish(id)
         guard await store.notes(of: id)?.allSatisfy(\.isWhitespace) == true,
-              id != startingPlanID, record(id)?.status == .planned, !notesDrafts.isHeld(id) else { return }
+              id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
+              plan.followUpOf == nil || agenda.knowsUpcoming && !comingUpShows(plan) else { return }
         records.removeAll { $0.id == id }
         do {
             try await store.delete(id)
@@ -1138,9 +1237,10 @@ final class MeetingCoordinator {
     }
 
     /// A page that closed while the app was open, or a quit, can leave a
-    /// planned record with no notes.
+    /// planned record with no notes. One with a follow-up link waits for
+    /// the calendar read.
     private func deleteEmptyPlans() async {
-        for record in meetings where record.status == .planned {
+        for record in meetings where record.status == .planned && record.followUpOf == nil {
             await unplan(record.id)
         }
     }
@@ -1813,6 +1913,7 @@ final class MeetingCoordinator {
             await update(id) { $0.summaryEditedAt = now }
         }
         dropListText(id)
+        reminderSync.request(id)
         return true
     }
 
@@ -1873,7 +1974,7 @@ final class MeetingCoordinator {
     private func summarizeAgain(_ id: UUID, templateID: String?, onThisMac: Bool, unlessEdited: Bool) async -> Bool {
         // A second request while one runs adds nothing.
         guard record(id)?.status.canRegenerate == true, summaryDrafts.reserve(id) else { return true }
-        defer { summaryDrafts.unreserve(id) }
+        defer { releaseSummary(id) }
         let saved = await summaryDrafts.flush(id)
         if unlessEdited, !saved || record(id)?.summaryEditedAt != nil {
             return false
@@ -1935,7 +2036,7 @@ final class MeetingCoordinator {
     /// reserved: no Regenerate, summary edit or second move starts.
     func moveToTrash(_ id: UUID) async throws {
         guard let current = record(id), canMoveToTrash(current), summaryDrafts.reserve(id) else { return }
-        defer { summaryDrafts.unreserve(id) }
+        defer { releaseSummary(id) }
         if let unsaved = await textSaves.finishAll(id) {
             throw MeetingTrashError.unsaved(unsaved.part, unsaved.error)
         }
@@ -1943,6 +2044,7 @@ final class MeetingCoordinator {
             throw MeetingTrashError.unsaved(.summary, MeetingEditError.summaryNotSaved)
         }
         await modelWork.removeAndWait(id)
+        await reminderSync.finishRun(id)
         let unsavedDuringWait = await textSaves.finishAll(id)
         guard unsavedDuringWait == nil, isMovable(id) else {
             if record(id)?.status == .summarizing {
@@ -1990,6 +2092,7 @@ final class MeetingCoordinator {
         }
         apply(restored)
         analytics.track(.meetingRestored)
+        reminderSync.request(id)
         trashDeleteFailures.remove(id)
         asks.unforget(id)
         indexTranscript(of: id)
@@ -2040,6 +2143,7 @@ final class MeetingCoordinator {
             records.removeAll { $0.id == record.id }
             audioOnMac.remove(record.id)
             textSaves.forget(record.id)
+            reminderSync.forget(record.id)
             trashDeleteFailures.remove(record.id)
             dropListText(record.id)
         }

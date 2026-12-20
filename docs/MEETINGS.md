@@ -94,10 +94,26 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 ### Event page
 
 - Title, "Today · 2:30 to 3:00 PM · Zoom · in 4 min", and "With" and every other person.
-- Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch.
+- Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch, unless it has a follow-up link (below).
 - A planned record shows under Coming up while its event shows there. After that, it shows in the meetings list ("Not recorded." when it has no notes line). The `suniye` command does not list planned records.
 - An event that does not repeat keeps its notes when it moves to another time.
-- "Earlier in this series": the last 5 meetings of the same repeating event.
+- "Earlier in this series": the last 5 meetings of the same repeating event, without the meeting of the Last time card.
+
+### Last time
+
+- The event page shows **Last time** and the day of the last meeting, with **Open Meeting**, between the people and the notes.
+- The meeting is the follow-up link of the event, else the last recorded meeting of the same repeating event. A meeting in the Trash does not count.
+- **Open action items**: the open items of its summary, with checkboxes. A check writes that summary. A checked row stays, struck through, until the page closes.
+- **Open questions**: the items of its **Open questions** sections.
+- The card shows only when the meeting's summary is written and has open items or open questions.
+
+### Follow-up link
+
+- The ··· menu of the event page: **Link as Follow-up…**, or **Change Follow-up Link…** and **Remove Follow-up Link**. The sheet lists the recorded meetings before the event, newest first; the search field searches titles.
+- The link also works for an event that does not repeat. It changes only the meeting of the Last time card, not the summary or the Ask.
+- A link to a meeting in the Trash counts again after Restore. A link to a deleted meeting counts as no link.
+- A link on an event with no notes goes when the event leaves Coming up. With notes, it stays with the notes.
+- The recording of the event does not keep the link.
 
 ### Link
 
@@ -354,6 +370,19 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - While a model writes a summary again, the list shows the items of the summary before it, without checkboxes.
 - The list keeps its choice while a meeting page is open.
 
+### Reminders
+
+- An open action item shows **Add to Reminders** at its end while the pointer is on it: on the Summary tab, also while the line holds the caret and in the line's context menu, and in **Open action items**.
+- The first click asks for access to Reminders. Without access, the alert "Suniye can’t use Reminders" opens **System Settings › Privacy & Security › Reminders**.
+- The reminder goes to the default list for new reminders. Its title is the item text, its notes are "From “<meeting title>”, <day>." It has no due date.
+- After the add, the toast "Added to Reminders" has **Open**, which opens the Reminders app. The item shows "In Reminders" at its end.
+- On the Summary tab, the button and the label show only where the line leaves room for them next to its text. The line's context menu always has **Add to Reminders**. Only task lines (`- [ ]`) get it.
+- Checks follow in both directions. A check in Suniye completes the reminder. A completion in Reminders, on any device, checks the item when Suniye next reads Reminders: when Reminders changes, when the app becomes active and at launch. The side that changed since the last sync sets the other side.
+- A reminder that you delete: the item loses "In Reminders" and keeps its check. A reworded item loses its link at the next sync, and its old reminder stays in Reminders.
+- While Suniye cannot read Reminders or the summary, or the summary has text that is not saved yet, nothing changes, and the links stay.
+- A meeting in the Trash does not sync. Move to Trash waits for a Reminders write that runs, and keeps its result. Restore syncs the meeting at once.
+- A meeting that the Trash deletes keeps its reminders in Reminders.
+
 ### Matching lines
 
 - A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
@@ -484,12 +513,13 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 
 | File | Content |
 |---|---|
-| `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event |
+| `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event, the follow-up link of a planned record (`followUpOf`) |
 | `segments.jsonl` | Transcript lines |
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
 | `summary.md` | The summary, with the state of its action items |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
+| `reminders.json` | The action items that have a reminder: the item, the reminder's IDs, and the state at the last sync |
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
 
