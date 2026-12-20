@@ -11,6 +11,7 @@
 # SuniyeTests/MeetingAskEvalTests.swift or SuniyeTests/MeetingLibraryEvalTests.swift);
 # copy it in to measure an older commit, then run xcodegen there.
 # ask and library: SUNIYE_ASK_EVAL_MEETINGS can limit the meetings, for example A-45,B-45.
+# summary: SUNIYE_SUMMARY_EVAL_NAMED=1 reads each meeting as an imported transcript with speaker names.
 # The local model needs SUNIYE_SUMMARY_EVAL_LLM_DIR (a folder with the model
 # files, for example APFS clones made with `cp -c`) and SUNIYE_LLAMA_SERVER_PATH.
 set -euo pipefail
@@ -62,6 +63,7 @@ TEST_RUNNER_SUNIYE_SUMMARY_EVAL_MODEL="$MODEL" \
 TEST_RUNNER_SUNIYE_SUMMARY_EVAL_LLM_DIR="${SUNIYE_SUMMARY_EVAL_LLM_DIR:-}" \
 TEST_RUNNER_SUNIYE_LLAMA_SERVER_PATH="${SUNIYE_LLAMA_SERVER_PATH:-}" \
 TEST_RUNNER_SUNIYE_ASK_EVAL_MEETINGS="$ONLY" \
+TEST_RUNNER_SUNIYE_SUMMARY_EVAL_NAMED="${SUNIYE_SUMMARY_EVAL_NAMED:-}" \
 xcodebuild \
   -project Suniye.xcodeproj \
   -scheme Suniye \

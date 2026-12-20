@@ -10,7 +10,10 @@ import XCTest
 /// `<SUNIYE_SUMMARY_EVAL_OUT>/<meeting>-<model>.json`, with each request and
 /// raw reply of the model. The local model reads
 /// its files from SUNIYE_SUMMARY_EVAL_LLM_DIR and runs on the llama-server of
-/// SUNIYE_LLAMA_SERVER_PATH.
+/// SUNIYE_LLAMA_SERVER_PATH. With SUNIYE_SUMMARY_EVAL_NAMED=1 each meeting
+/// reads as an imported transcript: "You" lines get `namedYou`, "Them" lines
+/// `namedThem`, every line is on the call track, and the prompt takes the
+/// named speaker rule. Write that run to its own output folder.
 final class MeetingSummaryEvalTests: XCTestCase {
     private struct Meeting: Decodable {
         struct Segment: Decodable {
@@ -48,6 +51,9 @@ final class MeetingSummaryEvalTests: XCTestCase {
     }
 
     private static let environment = ProcessInfo.processInfo.environment
+    private static let named = environment["SUNIYE_SUMMARY_EVAL_NAMED"] == "1"
+    private static let namedYou = "Priya Shah"
+    private static let namedThem = "Arjun Rao"
 
     func testWriteSummaries() async throws {
         guard let directory = Self.environment["SUNIYE_SUMMARY_EVAL_DIR"], !directory.isEmpty,
@@ -86,9 +92,12 @@ final class MeetingSummaryEvalTests: XCTestCase {
     private static func summarize(_ meeting: Meeting, with model: MeetingEvalRecordingModel, named modelName: String) async -> Run {
         await model.clear()
         let segments = meeting.segments.map {
-            MeetingSegment(id: UUID(), track: $0.track, audioStart: $0.audioStart, audioEnd: $0.audioEnd, text: $0.text)
+            named
+                ? MeetingSegment(id: UUID(), track: .them, audioStart: $0.audioStart, audioEnd: $0.audioEnd, text: $0.text, speaker: $0.track == .you ? namedYou : namedThem)
+                : MeetingSegment(id: UUID(), track: $0.track, audioStart: $0.audioStart, audioEnd: $0.audioEnd, text: $0.text)
         }
-        let input = MeetingSummaryInput(segments: segments, notes: meeting.notes, template: .general, speakerLabels: MeetingSpeakerLabels(them: MeetingTrack.them.speakerLabel))
+        let speakerLabels: MeetingSpeakerLabels = named ? .named : .call(them: MeetingTrack.them.speakerLabel)
+        let input = MeetingSummaryInput(segments: segments, notes: meeting.notes, template: .general, speakerLabels: speakerLabels)
         let started = ContinuousClock.now
         let result: Result<MeetingSummary, Error>
         do {

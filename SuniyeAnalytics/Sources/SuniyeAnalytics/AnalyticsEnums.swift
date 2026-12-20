@@ -337,6 +337,7 @@ public enum MeetingSummaryFailure: String, Sendable, CaseIterable, Codable {
     case planLimit = "plan_limit"
     /// OpenAI does not let the account use its plan in an app.
     case planNotAllowed = "plan_not_allowed"
+    case transcriptUnreadable = "transcript_unreadable"
 }
 
 /// How one ChatGPT sign-in from Settings ended. `denied`: the user said no
@@ -398,6 +399,11 @@ public enum MeetingActionItemPlace: String, Sendable, CaseIterable {
 /// model, or the summary's sections with no model.
 public enum MeetingEmailDraft: String, Sendable, CaseIterable {
     case model, sections
+}
+
+/// The file of an import that joined the list: audio, or a transcript.
+public enum MeetingImportKind: String, Sendable, CaseIterable {
+    case audio, transcript
 }
 
 /// The card about a call or a recording at the top right of the screen.

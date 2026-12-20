@@ -29,21 +29,18 @@ extension ControlRouter {
         )
         switch params.part {
         case .summary:
-            result.summary = await meetings.summary(of: id) ?? ""
+            result.summary = try await summaryNow(of: id) ?? ""
         case .notes:
-            guard let notes = await notesNow(of: id) else {
-                throw ControlError(.unreadable, "The notes of this meeting cannot be read.")
-            }
-            result.notes = notes
+            result.notes = try await notesNow(of: id)
         case .transcript:
-            let segments = await meetings.transcript(of: id)
+            let segments = try await transcriptNow(of: id)
             result.lines = Self.lines(of: record, segments: segments, fromMs: params.fromMs, toMs: params.toMs)
         case .all:
             result.markdown = MeetingExport.markdown(
                 record: record,
-                summary: await meetings.summary(of: id),
-                notes: await notesNow(of: id) ?? "",
-                segments: await meetings.transcript(of: id)
+                summary: try await summaryNow(of: id),
+                notes: try await notesNow(of: id),
+                segments: try await transcriptNow(of: id)
             )
         }
         return result
@@ -124,12 +121,32 @@ extension ControlRouter {
     }
 
     /// The notes with the text typed on an open page: the draft when there
-    /// is one, else the file. nil when they cannot be read.
-    private func notesNow(of id: UUID) async -> String? {
+    /// is one, else the file.
+    private func notesNow(of id: UUID) async throws -> String {
         if let draft = meetings.notesDrafts.texts[id] {
             return draft
         }
-        return await meetings.notes(of: id)
+        do {
+            return try await meetings.notes(of: id)
+        } catch {
+            throw ControlError(.unreadable, "The notes of this meeting cannot be read.")
+        }
+    }
+
+    private func summaryNow(of id: UUID) async throws -> String? {
+        do {
+            return try await meetings.summary(of: id)
+        } catch {
+            throw ControlError(.unreadable, "The summary of this meeting cannot be read.")
+        }
+    }
+
+    private func transcriptNow(of id: UUID) async throws -> [MeetingSegment] {
+        do {
+            return try await meetings.transcript(of: id)
+        } catch {
+            throw ControlError(.unreadable, "The transcript of this meeting cannot be read.")
+        }
     }
 
     static func item(_ record: MeetingRecord) -> MeetingItem {
@@ -158,7 +175,7 @@ extension ControlRouter {
                 time: MeetingTranscript.clock(Double(start) / 1000),
                 startMs: start,
                 endMs: milliseconds(timeline.wallSeconds(forSample: segment.audioEnd)),
-                speaker: record.speakerLabels?.label(segment.track),
+                speaker: record.speakerLabels?.label(segment),
                 text: segment.text
             )
         }

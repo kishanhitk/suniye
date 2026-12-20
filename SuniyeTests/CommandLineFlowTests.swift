@@ -68,7 +68,7 @@ final class CommandLineFlowTests: XCTestCase {
 
         let all = try await runTool(["meetings", "show", String(record.id.uuidString.prefix(8)), "--part", "all", "--no-launch"], socket: socket)
         XCTAssertEqual(all.status, 0, all.errors)
-        let segments = await app.appState.meetings.transcript(of: record.id)
+        let segments = try await app.appState.meetings.transcript(of: record.id)
         let expected = MeetingExport.markdown(
             record: try XCTUnwrap(app.appState.meetings.record(record.id)),
             summary: "## Overview\nThe release moves to Friday.",
@@ -90,6 +90,47 @@ final class CommandLineFlowTests: XCTestCase {
         let short = try await runTool(["meetings", "show", "abc", "--json", "--no-launch"], socket: socket)
         XCTAssertEqual(short.status, 1)
         XCTAssertTrue(short.output.contains("\"invalid_value\""), short.output)
+    }
+
+    func testTheToolPrintsTheSpeakersOfAnImportedTranscript() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let file = app.root.appendingPathComponent("review.srt")
+        try Data("""
+        1
+        00:00:05,000 --> 00:00:08,000
+        Priya Shah: We ship on Thursday.
+
+        2
+        00:00:08,000 --> 00:00:10,000
+        Yes. The plan: notes go out when x < 5 and y > 2.
+
+        3
+        00:00:12,500 --> 00:00:14,000
+        Dr. Arjun Rao: Fine.
+        """.utf8).write(to: file)
+        await app.launch()
+        let meetings = app.appState.meetings
+        meetings.importFile(file)
+        await waitUntil { meetings.meetings.count == 1 }
+        let id = try XCTUnwrap(meetings.meetings.first?.id)
+        let socket = try serve(app)
+
+        let json = try await runTool(["meetings", "show", "latest", "--part", "transcript", "--json", "--no-launch"], socket: socket)
+        XCTAssertEqual(json.status, 0, json.errors)
+        let shown = try ControlProtocol.makeDecoder().decode(MeetingShowResult.self, from: Data(json.output.utf8))
+        XCTAssertEqual(shown.id, id.uuidString.lowercased())
+        XCTAssertEqual(shown.lines?.map(\.speaker), ["Priya Shah", "Priya Shah", "Dr. Arjun Rao"], "a cue with no name keeps the name of the cue before it")
+        XCTAssertEqual(shown.lines?.map(\.startMs), [5_000, 8_000, 12_500])
+        XCTAssertEqual(shown.lines?.map(\.endMs), [8_000, 10_000, 14_000])
+
+        let plain = try await runTool(["meetings", "show", "latest", "--part", "transcript", "--no-launch"], socket: socket)
+        XCTAssertEqual(plain.status, 0, plain.errors)
+        XCTAssertEqual(plain.output, """
+        [00:05] Priya Shah: We ship on Thursday.
+        [00:08] Priya Shah: Yes. The plan: notes go out when x < 5 and y > 2.
+        [00:12] Dr. Arjun Rao: Fine.
+
+        """)
     }
 
     func testAnIDStartThatFitsTwoMeetingsNamesBoth() async throws {
@@ -202,6 +243,73 @@ final class CommandLineFlowTests: XCTestCase {
         XCTAssertEqual(error.code, .unreadable)
         _ = chmod(notesFile.path, 0o600)
         XCTAssertEqual(try String(contentsOf: notesFile, encoding: .utf8), "Private")
+    }
+
+    func testAnUnreadableTranscriptIsAnErrorAndNotAnEmptyTranscript() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let record = try await seedMeeting(in: app, title: "Sync", startedAt: wall, lines: [(.you, 1, 3, "We ship on Friday.")])
+        await app.launch()
+        let socket = try serve(app)
+        let file = store(app).folder(for: record.id).appendingPathComponent("segments.jsonl")
+        XCTAssertEqual(chmod(file.path, 0o200), 0)
+        addTeardownBlock { _ = chmod(file.path, 0o600) }
+
+        let transcript = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .transcript), socket)
+        let all = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .all), socket)
+
+        XCTAssertEqual(transcript.code, .unreadable)
+        XCTAssertEqual(all.code, .unreadable)
+    }
+
+    func testAnUnreadableSummaryOrNotesIsAnErrorAndNotEmptyText() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let record = try await seedMeeting(in: app, title: "Sync", startedAt: wall, notes: "Private", summary: "## Decisions\n- Ship on Friday")
+        await app.launch()
+        let socket = try serve(app)
+        let folder = store(app).folder(for: record.id)
+        let summaryFile = folder.appendingPathComponent("summary.md")
+        let notesFile = folder.appendingPathComponent("notes.txt")
+        addTeardownBlock {
+            _ = chmod(summaryFile.path, 0o600)
+            _ = chmod(notesFile.path, 0o600)
+        }
+
+        XCTAssertEqual(chmod(summaryFile.path, 0o200), 0)
+        let summary = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .summary), socket)
+        let summaryInAll = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .all), socket)
+        XCTAssertEqual(chmod(summaryFile.path, 0o600), 0)
+        XCTAssertEqual(chmod(notesFile.path, 0o200), 0)
+        let notesInAll = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .all), socket)
+
+        XCTAssertEqual(summary, ControlError(.unreadable, "The summary of this meeting cannot be read."))
+        XCTAssertEqual(summaryInAll, ControlError(.unreadable, "The summary of this meeting cannot be read."))
+        XCTAssertEqual(notesInAll, ControlError(.unreadable, "The notes of this meeting cannot be read."))
+    }
+
+    func testExportOfAnUnreadableSummaryOrNotesFailsAndWritesNoFile() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let record = try await seedMeeting(in: app, title: "Sync", startedAt: wall, notes: "Private", summary: "## Decisions\n- Ship on Friday")
+        await app.launch()
+        let folder = store(app).folder(for: record.id)
+        let exported = app.root.appendingPathComponent("Sync.md")
+        addTeardownBlock {
+            _ = chmod(folder.appendingPathComponent("summary.md").path, 0o600)
+            _ = chmod(folder.appendingPathComponent("notes.txt").path, 0o600)
+        }
+
+        for name in ["summary.md", "notes.txt"] {
+            let file = folder.appendingPathComponent(name)
+            XCTAssertEqual(chmod(file.path, 0o200), 0)
+            do {
+                try await app.appState.meetings.export(record, to: exported)
+                XCTFail("\(name): the export was written")
+            } catch let error as CocoaError {
+                XCTAssertEqual(error.code, .fileReadNoPermission, name)
+                XCTAssertEqual((error.userInfo[NSFilePathErrorKey] as? String).map { URL(fileURLWithPath: $0).lastPathComponent }, name)
+            }
+            XCTAssertEqual(chmod(file.path, 0o600), 0)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: exported.path), name)
+        }
     }
 
     // MARK: - Prompts and settings

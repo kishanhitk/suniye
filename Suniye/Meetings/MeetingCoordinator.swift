@@ -187,24 +187,6 @@ private enum MeetingLiveEnd {
     case abandon
 }
 
-/// The lines of a meeting as `MeetingCoordinator.transcript(of:from:)` reads
-/// them. Times are wall-clock seconds from the meeting start, as the page
-/// shows them.
-struct MeetingTranscriptRead: Equatable, Sendable {
-    enum State: Equatable, Sendable {
-        /// No line that starts before `completeThrough` comes later, so a
-        /// reader can ask again from there.
-        case recording(completeThrough: TimeInterval)
-        /// The final pass can still add lines anywhere: read all again later.
-        case finishing
-        /// The lines do not change any more, except by an edit.
-        case final
-    }
-
-    let lines: [MeetingSegment]
-    let state: State
-}
-
 /// The meeting that records now, as the meeting page and the pill show it.
 @MainActor
 @Observable
@@ -1001,12 +983,15 @@ final class MeetingCoordinator {
             return cached
         }
         let revision = listTextRevision
+        // Search matches no line of a transcript that cannot be read, and
+        // reads it again next time.
+        let lines = try? await transcript(of: id)
         let text = MeetingListText(
             summary: await store.summary(of: id),
             notes: await store.notes(of: id) ?? "",
-            transcript: await transcript(of: id).map(\.text)
+            transcript: lines?.map(\.text) ?? []
         )
-        if revision == listTextRevision {
+        if revision == listTextRevision, lines != nil {
             listTexts[id] = text
         }
         return text
@@ -1117,45 +1102,27 @@ final class MeetingCoordinator {
     /// The transcript as a reader sees it: the shown lines while the meeting
     /// records, else `MeetingTranscript.final(_:of:)`, also while the app
     /// still finishes it.
-    func transcript(of id: UUID) async -> [MeetingSegment] {
+    func transcript(of id: UUID) async throws -> [MeetingSegment] {
         if let live, live.id == id {
             return live.transcript.lines
         }
-        let segments = await store.segments(of: id)
+        let segments = try await store.savedSegments(of: id)
         guard let record = record(id) else { return segments }
         return MeetingTranscript.final(segments, of: record)
     }
 
-    /// The lines that start at `from` or later, in wall-clock seconds from
-    /// the meeting start.
-    func transcript(of id: UUID, from: TimeInterval) async -> MeetingTranscriptRead {
-        let record = record(id)
-        let timeline = MeetingTimeline(pauses: record?.pauses ?? [])
-        let state: MeetingTranscriptRead.State
-        if let live, live.id == id {
-            state = .recording(completeThrough: timeline.wallSeconds(forSample: live.transcript.completeThrough))
-        } else if record?.status.hasFinalTranscript == true, transcriptPasses[id] == nil {
-            state = .final
-        } else {
-            state = .finishing
-        }
-        // The state comes first: the final pass stores its last lines before it
-        // sets the final status, so a `.final` read always gets them.
-        let lines = await transcript(of: id)
-        return MeetingTranscriptRead(lines: lines.filter { timeline.wallSeconds(forSample: $0.audioStart) >= from }, state: state)
-    }
-
-    func summary(of id: UUID) async -> String? {
-        await store.summary(of: id)
+    /// nil when the meeting has no summary.
+    func summary(of id: UUID) async throws -> String? {
+        try await store.savedSummary(of: id)
     }
 
     func summarySource(of id: UUID) async -> MeetingSummarySource? {
         await store.summarySource(of: id)
     }
 
-    /// nil when the notes cannot be read.
-    func notes(of id: UUID) async -> String? {
-        await store.notes(of: id)
+    /// "" when the meeting has no notes.
+    func notes(of id: UUID) async throws -> String {
+        try await store.savedNotes(of: id)
     }
 
     /// Writes the summary, notes and transcript to `url` as Markdown.
@@ -1165,9 +1132,9 @@ final class MeetingCoordinator {
         let record = self.record(record.id) ?? record
         let markdown = MeetingExport.markdown(
             record: record,
-            summary: await summary(of: record.id),
-            notes: await notes(of: record.id) ?? "",
-            segments: await transcript(of: record.id)
+            summary: try await summary(of: record.id),
+            notes: try await notes(of: record.id),
+            segments: try await transcript(of: record.id)
         )
         try markdown.write(to: url, atomically: true, encoding: .utf8)
     }
@@ -2227,8 +2194,7 @@ final class MeetingCoordinator {
     /// for a line with none.
     func matchingLines(of id: UUID) async -> [String: [MeetingSegment]] {
         await textSaves.finish(id)
-        guard let source = await store.summarySource(of: id) else { return [:] }
-        let segments = await transcript(of: id)
+        guard let source = await store.summarySource(of: id), let segments = try? await transcript(of: id) else { return [:] }
         return await Task.detached { MeetingLineMatcher(segments: segments).matches(for: source.written) }.value
     }
 
@@ -2249,8 +2215,8 @@ final class MeetingCoordinator {
     /// they are now, so the page stops showing their changes.
     func acknowledgeSummaryChanges(_ id: UUID) async -> MeetingSummarySource? {
         await textSaves.finish(id)
-        guard let source = await store.summarySource(of: id) else { return nil }
-        let current = source.acknowledging(notes: await store.notes(of: id) ?? "", transcript: await transcript(of: id))
+        guard let source = await store.summarySource(of: id), let lines = try? await transcript(of: id) else { return nil }
+        let current = source.acknowledging(notes: await store.notes(of: id) ?? "", transcript: lines)
         do {
             try await store.saveSummarySource(current, for: id)
         } catch {
@@ -2289,16 +2255,21 @@ final class MeetingCoordinator {
         if let templateID {
             pickDefaultTemplate(templateID)
         }
-        let enough = MeetingSummaryWriter.hasEnoughSpeech(await transcript(of: id), notes: await savedNotes(of: id))
+        let status: MeetingStatus
+        if let lines = try? await transcript(of: id) {
+            status = MeetingSummaryWriter.hasEnoughSpeech(lines, notes: await savedNotes(of: id)) ? .summarizing : .noSpeech
+        } else {
+            status = .summaryFailed
+        }
         await update(id) {
             if let templateID {
                 $0.templateID = templateID
             }
-            $0.status = enough ? .summarizing : .noSpeech
-            $0.summaryFailure = nil
-            $0.summaryOnThisMac = enough && onThisMac
+            $0.status = status
+            $0.summaryFailure = status == .summaryFailed ? .transcriptUnreadable : nil
+            $0.summaryOnThisMac = status == .summarizing && onThisMac
         }
-        if enough {
+        if status == .summarizing {
             modelWork.enqueue(id)
         }
         return true
@@ -2561,15 +2532,20 @@ final class MeetingCoordinator {
 
     // MARK: - Import
 
-    /// Makes a meeting from an audio file. It joins the list only when its
-    /// transcript is done, so a Cancel or a failure removes nothing of the
-    /// user's.
+    /// Makes a meeting from an audio or a transcript file. It joins the list
+    /// only when its transcript is done, so a Cancel or a failure removes
+    /// nothing of the user's.
     func importFile(_ url: URL) {
         guard launched else { return }
         let id = UUID()
         imports.append(MeetingImport(id: id, fileName: url.lastPathComponent, step: .preparing))
+        let transcript = MeetingTranscriptFile.reads(url)
         importTasks[id] = Task { [weak self] in
-            await self?.prepareImport(id, from: url)
+            if transcript {
+                await self?.prepareTranscriptImport(id, from: url)
+            } else {
+                await self?.prepareImport(id, from: url)
+            }
         }
     }
 
@@ -2634,7 +2610,32 @@ final class MeetingCoordinator {
                 imports[index].step = .transcribing(nil)
             }
             let transcript = try await runPass(id, model: model, file: .transcript, in: importStore)
-            try await publishImport(id, transcript: transcript, seconds: seconds)
+            try await publishImport(id, enoughSpeech: MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: ""), seconds: seconds)
+        } catch {
+            await endImport(id, failure: error)
+        }
+    }
+
+    /// Writes the lines of a transcript file to a staging meeting with no
+    /// audio. It does not wait for a transcript pass: it has none.
+    private func prepareTranscriptImport(_ id: UUID, from url: URL) async {
+        do {
+            let source = try await MeetingTranscriptFile.read(url, limit: Self.recordingLimit)
+            try Task.checkCancellation()
+            var record = MeetingRecord(
+                id: id,
+                title: source.title,
+                startedAt: source.startedAt ?? environment.now(),
+                tracks: [],
+                status: .finishing,
+                templateID: settings.templateID
+            )
+            record.namedSpeakers = source.namedSpeakers
+            try await importStore.create(record)
+            try Task.checkCancellation()
+            try await importStore.replaceSegments(source.segments, of: id)
+            try Task.checkCancellation()
+            try await publishImport(id, enoughSpeech: source.enoughSpeech, seconds: source.seconds)
         } catch {
             await endImport(id, failure: error)
         }
@@ -2642,8 +2643,8 @@ final class MeetingCoordinator {
 
     /// The staging record is done while a Cancel can still come; the move
     /// and the list entry are one step, with no await in between.
-    private func publishImport(_ id: UUID, transcript: [MeetingSegment], seconds: TimeInterval) async throws {
-        let enough = MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: "")
+    /// An import with no track is a transcript file.
+    private func publishImport(_ id: UUID, enoughSpeech enough: Bool, seconds: TimeInterval) async throws {
         let templateID = settings.templateID
         let record = try await importStore.update(id) {
             $0.status = enough ? .summarizing : .noSpeech
@@ -2655,14 +2656,20 @@ final class MeetingCoordinator {
         imports.removeAll { $0.id == id }
         importTasks[id] = nil
         insertInOrder(record)
-        audioOnMac.insert(id)
+        let hasAudio = !record.tracks.isEmpty
+        analytics.track(.meetingImported(kind: hasAudio ? .audio : .transcript))
+        if hasAudio {
+            audioOnMac.insert(id)
+        }
         markdownCopies.changed(id)
-        AppLogger.shared.log(.info, "meeting imported id=\(id.uuidString) seconds=\(Int(seconds)) lines=\(transcript.count)")
+        AppLogger.shared.log(.info, "meeting imported id=\(id.uuidString) audio=\(hasAudio) seconds=\(Int(seconds))")
         indexTranscript(of: id)
         if enough {
             modelWork.enqueue(id)
         }
-        await deleteExpiredAudio()
+        if hasAudio {
+            await deleteExpiredAudio()
+        }
     }
 
     /// An import that does not join the list: its files go, and the failure

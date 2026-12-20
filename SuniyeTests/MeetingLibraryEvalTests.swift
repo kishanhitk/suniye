@@ -120,7 +120,8 @@ final class MeetingLibraryEvalTests: XCTestCase {
                     track: segment.track,
                     audioStart: segment.audioStart,
                     seconds: segment.audioStart / MeetingAudioFormat.sampleRate,
-                    text: segment.text
+                    text: segment.text,
+                    speaker: nil
                 )
             }
             await index.replace(record.meeting.id, lines: lines)

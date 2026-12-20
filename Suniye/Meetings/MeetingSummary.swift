@@ -224,6 +224,8 @@ extension MeetingSummaryFailure {
             return "The model wrote nothing."
         case .modelError:
             return "The model stopped with an error."
+        case .transcriptUnreadable:
+            return MeetingStore.StoreError.unreadableTranscript.localizedDescription
         }
     }
 }
@@ -243,6 +245,8 @@ enum MeetingSummaryFailureAction: Equatable {
     static func actions(for failure: MeetingSummaryFailure?, hosted: Bool, canRunOnThisMac: Bool) -> [MeetingSummaryFailureAction] {
         var actions: [MeetingSummaryFailureAction]
         switch failure {
+        case .transcriptUnreadable:
+            return [.tryAgain]
         case .keyRejected, .notSetUp, .signInEnded, .planNotAllowed:
             actions = [.meetingSettings]
         case .planLimit:
@@ -547,8 +551,11 @@ actor MeetingSummaryWriter {
         let fullText = MeetingTranscript.turns(segments, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
         let tokensPerCharacter = Double(try await tokens(in: fullText)) / Double(max(1, fullText.count))
         // A segment costs its text, a speaker label with ": ", and a line break.
-        let labelCost = max(MeetingTrack.allCases.map(\.speakerLabel.count).max() ?? 0, input.speakerLabels?.them.count ?? 0) + 3
-        return Self.pack(segments, room: room) { Double($0.text.count + labelCost) * tokensPerCharacter }
+        let callLabel = max(MeetingTrack.allCases.map(\.speakerLabel.count).max() ?? 0, input.speakerLabels?.them?.count ?? 0)
+        return Self.pack(segments, room: room) { segment in
+            let label = input.speakerLabels == .named ? MeetingSpeakerLabels.named.label(segment).count : callLabel
+            return Double(segment.text.count + label + 3) * tokensPerCharacter
+        }
     }
 
     /// Cuts the lines of the user's notes into pieces of at most `room`
@@ -828,14 +835,18 @@ enum MeetingSummaryPrompt {
     private static let itemLimitRule = "- Write at most 3 items after each label: the ones that matter most."
 
     static func speakerRule(_ speakerLabels: MeetingSpeakerLabels?) -> String {
-        guard let speakerLabels else {
+        switch speakerLabels {
+        case nil:
             return "- The transcript does not say who speaks."
+        case .named:
+            return "- A speaker label says who spoke, when it is known. \"\(MeetingSpeakerLabels.unknownSpeaker)\" means unknown. Do not assume which speaker is the user."
+        case let .call(them):
+            let you = "- \"\(MeetingTrack.you.speakerLabel)\" is the user."
+            guard them != MeetingTrack.them.speakerLabel else {
+                return "\(you) \"\(MeetingTrack.them.speakerLabel)\" is the other people on the call."
+            }
+            return "\(you) \"\(them)\" is the other person on the call."
         }
-        let you = "- \"\(MeetingTrack.you.speakerLabel)\" is the user."
-        guard speakerLabels.them != MeetingTrack.them.speakerLabel else {
-            return "\(you) \"\(MeetingTrack.them.speakerLabel)\" is the other people on the call."
-        }
-        return "\(you) \"\(speakerLabels.them)\" is the other person on the call."
     }
 
     private static func notesBlock(_ notes: String) -> String {

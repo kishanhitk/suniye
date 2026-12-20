@@ -1,7 +1,7 @@
 import AVFoundation
 
-/// An audio file that becomes a meeting, from Import… until its meeting joins
-/// the list.
+/// An audio or transcript file that becomes a meeting, from Import… until
+/// its meeting joins the list.
 struct MeetingImport: Identifiable, Equatable {
     enum Step: Equatable {
         case preparing
@@ -15,6 +15,12 @@ struct MeetingImport: Identifiable, Equatable {
     let id: UUID
     let fileName: String
     var step: Step
+
+    /// The file's creation date, else its modification date.
+    static func startDate(of url: URL) -> Date? {
+        let dates = try? url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        return dates?.creationDate ?? dates?.contentModificationDate
+    }
 }
 
 enum MeetingImportError: LocalizedError, Equatable {
@@ -22,6 +28,7 @@ enum MeetingImportError: LocalizedError, Equatable {
     case noAudio
     case tooLong
     case notEnoughSpace
+    case noTranscript
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +40,8 @@ enum MeetingImportError: LocalizedError, Equatable {
             "The file is longer than 4 hours."
         case .notEnoughSpace:
             "Your Mac doesn’t have enough free space."
+        case .noTranscript:
+            "Suniye couldn’t find a transcript with times in this file."
         }
     }
 }
@@ -59,11 +68,10 @@ enum MeetingAudioImport {
         if let freeBytes, freeBytes < 2 * trackBytes(seconds: seconds) {
             throw MeetingImportError.notEnoughSpace
         }
-        let dates = try? url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         return Source(
             url: url,
             title: url.deletingPathExtension().lastPathComponent,
-            startedAt: dates?.creationDate ?? dates?.contentModificationDate
+            startedAt: MeetingImport.startDate(of: url)
         )
     }
 

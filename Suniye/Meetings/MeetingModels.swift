@@ -22,13 +22,31 @@ enum MeetingTrack: String, Codable, CaseIterable, Comparable, Sendable {
     }
 }
 
-/// Who speaks in a meeting with a call track: "You", and "Them", or the
-/// first name of the other person of a 1:1 calendar meeting.
-struct MeetingSpeakerLabels: Equatable, Sendable {
-    let them: String
+/// Who speaks. In a meeting with a call track: "You", and "Them" or the
+/// first name of the other person of a 1:1 calendar meeting. In an imported
+/// transcript: the name that the file gives each line.
+enum MeetingSpeakerLabels: Equatable, Sendable {
+    case call(them: String)
+    case named
 
-    func label(_ track: MeetingTrack) -> String {
-        track == .you ? MeetingTrack.you.speakerLabel : them
+    static let unknownSpeaker = "Speaker"
+
+    /// The label of the call track; nil for named speakers.
+    var them: String? {
+        if case let .call(them) = self { them } else { nil }
+    }
+
+    func label(track: MeetingTrack, speaker: String?) -> String {
+        switch self {
+        case let .call(them):
+            track == .you ? MeetingTrack.you.speakerLabel : them
+        case .named:
+            speaker ?? Self.unknownSpeaker
+        }
+    }
+
+    func label(_ segment: MeetingSegment) -> String {
+        label(track: segment.track, speaker: segment.speaker)
     }
 
     /// "Priya" for "Priya Shah", "dev.malhotra" for an attendee known only
@@ -48,9 +66,21 @@ struct MeetingSegment: Codable, Equatable, Identifiable, Sendable {
     let audioStart: Int
     let audioEnd: Int
     let text: String
+    /// The name that an imported transcript gives the line; nil for a
+    /// recorded line and for an imported line with no name.
+    let speaker: String?
+
+    init(id: UUID, track: MeetingTrack, audioStart: Int, audioEnd: Int, text: String, speaker: String? = nil) {
+        self.id = id
+        self.track = track
+        self.audioStart = audioStart
+        self.audioEnd = audioEnd
+        self.text = text
+        self.speaker = speaker
+    }
 
     func withText(_ text: String) -> MeetingSegment {
-        MeetingSegment(id: id, track: track, audioStart: audioStart, audioEnd: audioEnd, text: text)
+        MeetingSegment(id: id, track: track, audioStart: audioStart, audioEnd: audioEnd, text: text, speaker: speaker)
     }
 }
 
@@ -192,6 +222,8 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     /// On a planned record: the earlier meeting that the user linked the
     /// event to as its follow-up. The Last time card reads it.
     var followUpOf: UUID?
+    /// An imported transcript whose file names who speaks.
+    var namedSpeakers = false
 
     init(
         id: UUID = UUID(),
@@ -251,6 +283,7 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         event = try container.decodeIfPresent(MeetingEvent.self, forKey: .event)
         trashedAt = try container.decodeIfPresent(Date.self, forKey: .trashedAt)
         followUpOf = try container.decodeIfPresent(UUID.self, forKey: .followUpOf)
+        namedSpeakers = try container.decodeIfPresent(Bool.self, forKey: .namedSpeakers) ?? false
     }
 
     var duration: TimeInterval? {
@@ -261,11 +294,14 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         tracks.contains(.them)
     }
 
-    /// Nil for a meeting without a call track: its transcript does not say
-    /// who speaks.
+    /// Nil for a recording without a call track and for an imported
+    /// transcript without names: its transcript does not say who speaks.
     var speakerLabels: MeetingSpeakerLabels? {
+        if namedSpeakers {
+            return .named
+        }
         guard hasCallTrack else { return nil }
-        return MeetingSpeakerLabels(them: event?.otherPerson.map(MeetingSpeakerLabels.firstName) ?? MeetingTrack.them.speakerLabel)
+        return .call(them: event?.otherPerson.map(MeetingSpeakerLabels.firstName) ?? MeetingTrack.them.speakerLabel)
     }
 
     /// The title before a summary or an event names the meeting: "Zoom call",
