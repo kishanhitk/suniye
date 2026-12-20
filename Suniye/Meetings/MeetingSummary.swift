@@ -1050,8 +1050,11 @@ enum MeetingSummaryText {
             title = cleanTitle(first)
             lines = lines.dropFirst()
         }
-        let paragraph = lines
-            .map(withoutParagraphLabel)
+        var body = Array(lines.drop { $0.isEmpty || $0.hasPrefix("#") })
+        if let first = body.first {
+            body[0] = withoutParagraphLabel(first)
+        }
+        let paragraph = body
             .drop { $0.isEmpty || $0.hasPrefix("#") }
             .prefix { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("- ") && !$0.hasPrefix("* ") }
             .joined(separator: " ")
@@ -1077,10 +1080,18 @@ enum MeetingSummaryText {
         return end.map { String(text[..<$0]) } ?? text
     }
 
-    /// "Overview: The team…" without "Overview:".
+    /// "Overview: The team…" or "Overview The team…" without "Overview", and
+    /// a line of only "Overview" as an empty line. A model told to write no
+    /// headings can keep the heading word.
     private static func withoutParagraphLabel(_ line: String) -> String {
-        for label in MeetingSummaryLayout.paragraphNames where line.lowercased().hasPrefix(label + ":") {
-            return line.dropFirst(label.count + 1).trimmingCharacters(in: .whitespaces)
+        for label in MeetingSummaryLayout.paragraphNames where line.lowercased().hasPrefix(label) {
+            let rest = line.dropFirst(label.count)
+            if rest.isEmpty || rest.hasPrefix(":") {
+                return rest.dropFirst().trimmingCharacters(in: .whitespaces)
+            }
+            if rest.first?.isWhitespace == true, rest.drop(while: \.isWhitespace).first?.isUppercase == true {
+                return rest.trimmingCharacters(in: .whitespaces)
+            }
         }
         return line
     }
