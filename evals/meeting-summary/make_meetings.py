@@ -5,7 +5,8 @@ of the Ask eval, with their questions, to meetings-ask/.
 Two fact sets, each in a 45-minute and a 120-minute meeting: 6 planted facts
 in talk that is mostly filler. Set A says each fact plainly; set B says it in
 passing, inside casual talk. Every meeting has the same notes: 4 typed tasks
-under one heading; each belongs under "Action items". Ask has two more: C-45,
+under one heading; each belongs under "Action items". Each of the 4 has a copy
+"-asked" with the questions of ASKED and one more fact. Ask has two more: C-45,
 held out from the tuning of the answer rules, and S-10, a meeting of 10 lines.
 The output is the same on each run.
 """
@@ -89,6 +90,36 @@ FACTS = {
         {"id": "C6", "kind": "decision", "track": "you",
          "text": "Fine, we cap the free plan at three seats, agreed.",
          "match": [[r"\bthree\b", r"\b3 (?:seats|users)"]]},
+    ],
+}
+
+# Questions that the other side asks in the "-asked" meetings, each a line that
+# ends in "?" at its share of the meeting: one that nobody answers ("open"), two
+# that the next line answers with news ("answered", which belong under no
+# section), and one whose answer is a decision or a task (a fact that must stay
+# in one item under its section).
+ASKED = {
+    "A": [
+        {"id": "A-ask1", "share": 0.17, "kind": "open", "text": "Can we get the staging keys before the demo?", "answer": None,
+         "match": [[r"staging"]]},
+        {"id": "A-ask2", "share": 0.47, "kind": "answered", "text": "Does the new laptop policy cover contractors?", "answer": "No, only employees.",
+         "match": [[r"laptop"]]},
+        {"id": "A-ask3", "share": 0.77, "kind": "answered", "text": "Is the parking garage open on weekends?", "answer": "Yes, it is open on weekends.",
+         "match": [[r"parking", r"garage"]]},
+        {"id": "A7", "share": 0.62, "kind": "decision", "section": "Decisions",
+         "text": "Should we move the vendor call to Tuesday?", "answer": "Yes, let's do Tuesday.",
+         "match": [[r"tuesday"]]},
+    ],
+    "B": [
+        {"id": "B-ask1", "share": 0.17, "kind": "open", "text": "Wait, did anybody actually book the venue for the summer party, or are we winging it again?", "answer": None,
+         "match": [[r"venue", r"summer party"]]},
+        {"id": "B-ask2", "share": 0.47, "kind": "answered", "text": "Oh, is the old printer upstairs still broken, or did someone fix it?", "answer": "It works again, I think, somebody fixed it.",
+         "match": [[r"printer"]]},
+        {"id": "B-ask3", "share": 0.77, "kind": "answered", "text": "Hey, does the guest wifi still need the long password, or is that gone?", "answer": "Yeah, still the long one, sadly.",
+         "match": [[r"wi-?fi"]]},
+        {"id": "B7", "share": 0.62, "kind": "action", "section": "Action items",
+         "text": "Can you send the invoice by Thursday?", "answer": "Sure, I'll send it by Thursday.",
+         "match": [[r"invoice"], [r"thursday"], [r"\byou\b", r"\buser\b", r"\bpriya\b"]]},
     ],
 }
 
@@ -239,21 +270,26 @@ def filler(rng: random.Random) -> str:
     return " ".join(sentences)
 
 
-def meeting(fact_set: str, minutes: int) -> dict:
+def meeting(fact_set: str, minutes: int, asked: list[dict] | None = None) -> dict:
     rng = random.Random(f"{fact_set}-{minutes}")
-    facts = FACTS[fact_set]
+    asked = asked or []
     total = minutes * 60
-    # Each fact at its own share of the meeting.
-    places = [total * share for share in (0.1, 0.25, 0.4, 0.55, 0.7, 0.85)]
+    # Each fact, and each asked question with its answer, at its own share of
+    # the meeting.
+    blocks = [(share, [(fact["track"], fact["text"])]) for share, fact in zip((0.1, 0.25, 0.4, 0.55, 0.7, 0.85), FACTS[fact_set])]
+    blocks += [(ask["share"], [("them", ask["text"])] + ([("you", ask["answer"])] if ask["answer"] else [])) for ask in asked]
+    blocks.sort(key=lambda block: block[0])
+    pending = []
     segments = []
     track = "you"
     clock = 0.0
     planted = 0
-    while clock < total:
-        if planted < len(facts) and clock >= places[planted]:
-            fact = facts[planted]
-            text, track = fact["text"], fact["track"]
+    while clock < total or pending:
+        if not pending and planted < len(blocks) and clock >= total * blocks[planted][0]:
+            pending = list(blocks[planted][1])
             planted += 1
+        if pending:
+            track, text = pending.pop(0)
         else:
             text = filler(rng)
             track = "them" if track == "you" else "you"
@@ -262,18 +298,19 @@ def meeting(fact_set: str, minutes: int) -> dict:
         end = int((clock + seconds) * SAMPLE_RATE)
         segments.append({"track": track, "audioStart": start, "audioEnd": end, "text": text})
         clock += seconds + rng.uniform(0.2, 1.0)
-    assert planted == len(facts)
-    return {
-        "name": f"{fact_set}-{minutes}",
+    assert planted == len(blocks)
+    data = {
+        "name": f"{fact_set}-{minutes}" + ("-asked" if asked else ""),
         "factSet": fact_set,
         "minutes": minutes,
         "notes": NOTES,
         "noteLines": NOTE_LINES,
         "noteHeading": NOTE_HEADING,
         "noteSection": NOTE_SECTION,
-        "facts": facts,
+        "facts": FACTS[fact_set] + [ask for ask in asked if "section" in ask],
         "segments": segments,
     }
+    return (data | {"asked": asked}) if asked else data
 
 
 def short_meeting() -> dict:
@@ -303,6 +340,7 @@ def main() -> None:
             data = meeting(fact_set, minutes)
             if fact_set != "C":
                 write(summary, data)
+                write(summary, meeting(fact_set, minutes, ASKED[fact_set]))
             write(ask, data | {"questions": QUESTIONS[fact_set], "notSaid": NOT_SAID})
     write(ask, short_meeting() | {"questions": QUESTIONS["S"], "notSaid": NOT_SAID})
 
