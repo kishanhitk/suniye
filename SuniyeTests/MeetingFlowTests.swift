@@ -2927,7 +2927,10 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testFollowUpEmailDraftGetsOnlyTheOpenTasksWithNoMarks() async throws {
-        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday\n\n## Action items\n- [x] Book the large room\n- [ ] Send the deck to Arjun", attendees: [])
+        let meeting = try await summarizedMeeting(
+            "## Decisions\n- Ship on Friday\n\n## Action items\n- [x] Book the large room\n- [ ] Priya: send the deck to Arjun\n- [x] Arjun: prepare the demo\n  - [ ] Send the recording\n- [ ] Sam: check the contract",
+            attendees: []
+        )
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -2938,9 +2941,11 @@ final class MeetingFlowTests: XCTestCase {
         let input = try XCTUnwrap(inputs.last)
 
         XCTAssertEqual(kinds.last, .followUpEmail)
-        XCTAssertTrue(input.contains("## Action items\n- Send the deck to Arjun\n"), input)
-        XCTAssertFalse(input.contains("Book the large room"), "a done task never reaches the model")
-        XCTAssertFalse(input.contains("["), "no task mark and no bracket in the rules")
+        XCTAssertTrue(
+            input.contains("<summary>\n## Decisions\n- Ship on Friday\n\n## Action items\n- Priya: send the deck to Arjun\n- Sam: check the contract\n</summary>"),
+            "a done task goes with the items under it, and an open task loses its mark: \(input)"
+        )
+        XCTAssertFalse(input.contains("["), "the rules name no task mark")
     }
 
     func testAnAskGoesBeforeAFollowUpEmailDraftThatWaits() async throws {
