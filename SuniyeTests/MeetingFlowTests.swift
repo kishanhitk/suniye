@@ -2926,6 +2926,23 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(cancelled.text, "", "a cancelled sheet shows no draft")
     }
 
+    func testFollowUpEmailDraftGetsOnlyTheOpenTasksWithNoMarks() async throws {
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday\n\n## Action items\n- [x] Book the large room\n- [ ] Send the deck to Arjun", attendees: [])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let editor = try await openFollowUpEmail(meeting, pageSummary: nil, in: coordinator)
+        await editor.write()
+        let inputs = await summaryModel.inputs
+        let kinds = await summaryModel.kinds
+        let input = try XCTUnwrap(inputs.last)
+
+        XCTAssertEqual(kinds.last, .followUpEmail)
+        XCTAssertTrue(input.contains("## Action items\n- Send the deck to Arjun\n"), input)
+        XCTAssertFalse(input.contains("Book the large room"), "a done task never reaches the model")
+        XCTAssertFalse(input.contains("["), "no task mark and no bracket in the rules")
+    }
+
     func testAnAskGoesBeforeAFollowUpEmailDraftThatWaits() async throws {
         let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [])
         await summaryModel.answerQuestions(with: ["We ship on Friday [1 00:45]."])

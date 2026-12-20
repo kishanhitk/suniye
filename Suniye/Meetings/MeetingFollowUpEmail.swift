@@ -42,6 +42,8 @@ enum MeetingFollowUpEmail {
         }
     }
 
+    /// The summary goes without its done tasks and with no task marks, so
+    /// a done task cannot reach the email and no bracket reaches the model.
     static func request(summary: String) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .followUpEmail,
@@ -51,13 +53,12 @@ enum MeetingFollowUpEmail {
             - Start with a one-line greeting.
             - Then thank them in one sentence, and list what the meeting agreed and who does what next.
             - Keep each task with the words and the owner that the summary gives it.
-            - Leave out tasks that are marked done with [x].
             - End with a one-line closing.
             - Use only what the summary says. Do not add a name, a date, a number or a task that the summary does not have.
             - Write only the email: no subject line and no text before or after it.
 
             <summary>
-            \(summary)
+            \(MeetingActionItems.withOpenTasksOnly(summary))
             </summary>
             """
         )

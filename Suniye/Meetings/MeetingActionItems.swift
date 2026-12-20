@@ -113,6 +113,17 @@ enum MeetingActionItems {
 
     /// `markdown` with every task line of `key` set to `done`; nil when no
     /// line has the key.
+    /// The markdown with no task marks: a done task goes, and an open task
+    /// stays as a plain list item.
+    static func withOpenTasksOnly(_ markdown: String) -> String {
+        let outline = MarkdownOutline(markdown)
+        var lines = outline.lines.map(Optional.some)
+        for (index, task) in outline.tasks {
+            lines[index] = task.isDone ? nil : "\(task.prefix)\(task.rest)"
+        }
+        return lines.compactMap(\.self).joined(separator: "\n")
+    }
+
     static func settingKey(_ markdown: String, _ key: String, done: Bool) -> String? {
         var outline = MarkdownOutline(markdown)
         return outline.set(key, done: done) ? outline.markdown : nil
