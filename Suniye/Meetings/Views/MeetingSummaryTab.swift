@@ -105,7 +105,8 @@ struct MeetingSummaryTab: View {
                 title: MeetingStatus.noSpeechTitle,
                 detail: "The transcript has fewer than \(MeetingSummaryWriter.minimumWords) words."
             ) {
-                Button("Delete Meeting…") { actions.confirmDelete(record) }
+                Button("Move to Trash") { actions.moveToTrash(record, meetings: meetings) }
+                    .disabled(!meetings.canMoveToTrash(record))
             }
         case .interrupted:
             EmptyStateCard(

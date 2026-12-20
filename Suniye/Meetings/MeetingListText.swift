@@ -4,6 +4,7 @@ import Foundation
 enum MeetingListScope: Hashable {
     case all
     case openActionItems
+    case trash
 }
 
 /// A meeting's day in a short label: "Today", "Yesterday" or "17 Nov".

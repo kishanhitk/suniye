@@ -355,6 +355,24 @@ actor MeetingStore {
         try fileManager.removeItem(at: url)
     }
 
+    /// Deletes the meeting only while its record is in the Trash since
+    /// `trashedAt`; false when it is not, also after a Restore, and when the
+    /// record is gone. Throws when the record cannot be read. The time on
+    /// disk can be up to 1 ms earlier than the time in memory: the file
+    /// keeps milliseconds, and a parsed time can be a little less.
+    func deleteFromTrash(_ id: UUID, trashedAt: Date) throws -> Bool {
+        let data: Data
+        do {
+            data = try Data(contentsOf: recordURL(id))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return false
+        }
+        guard let saved = try decoder.decode(MeetingRecord.self, from: data).trashedAt,
+              abs(saved.timeIntervalSince(trashedAt)) < 0.01 else { return false }
+        try delete(id)
+        return true
+    }
+
     /// Repairs the audio headers of every meeting that a quit or crash left
     /// mid-session, and returns them. A meeting that was recording or paused
     /// moves to `.notTranscribed`; one that was finishing moves to

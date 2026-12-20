@@ -187,6 +187,8 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     /// The calendar event of the meeting, as it was when the meeting linked
     /// to it.
     var event: MeetingEvent?
+    /// When the user moved the meeting to the Trash; nil outside the Trash.
+    var trashedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -244,6 +246,7 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         summaryEditedAt = try container.decodeIfPresent(Date.self, forKey: .summaryEditedAt)
         microphoneSilences = try container.decodeIfPresent([MeetingMicrophoneSilence].self, forKey: .microphoneSilences) ?? []
         event = try container.decodeIfPresent(MeetingEvent.self, forKey: .event)
+        trashedAt = try container.decodeIfPresent(Date.self, forKey: .trashedAt)
     }
 
     var duration: TimeInterval? {
