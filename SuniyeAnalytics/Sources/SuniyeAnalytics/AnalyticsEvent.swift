@@ -121,6 +121,9 @@ public enum AnalyticsEvent: Sendable {
     case meetingEmailOpened(draft: MeetingEmailDraft)
     /// The page of a person opened. No name.
     case meetingPersonOpened
+    /// A meeting joined a folder: by the user, or by the series of the
+    /// folder (`auto`). No names.
+    case meetingFolderAdded(auto: Bool)
     /// One Ask that ended with an answer or a failure. No question or
     /// answer text. `reason` is set for a failed Ask.
     case meetingAsked(provider: MeetingSummaryEngine, kind: MeetingAskKind, scope: MeetingAskScope, outcome: MeetingAskOutcome, reason: MeetingSummaryFailure?, durationMs: Int)
@@ -175,6 +178,7 @@ public enum AnalyticsEvent: Sendable {
         case .meetingRestored: return "meeting_restored"
         case .meetingEmailOpened: return "meeting_email_opened"
         case .meetingPersonOpened: return "meeting_person_opened"
+        case .meetingFolderAdded: return "meeting_folder_added"
         case .meetingAsked: return "meeting_asked"
         case .commandLineRequest: return "cli_request"
         case .analyticsHealth: return "analytics_health"
@@ -305,6 +309,8 @@ public enum AnalyticsEvent: Sendable {
             return [:]
         case let .meetingEmailOpened(draft):
             return ["kind": .label(draft)]
+        case let .meetingFolderAdded(auto):
+            return ["auto": .bool(auto)]
         case let .meetingAsked(provider, kind, scope, outcome, reason, durationMs):
             var out: [String: AnalyticsValue] = [
                 "provider": .label(provider),

@@ -363,6 +363,8 @@ public enum MeetingAskScope: String, Sendable, CaseIterable {
     case person
     /// The meetings with the people of one company.
     case company
+    /// The meetings of one folder.
+    case folder
 }
 
 /// How an Ask ended.

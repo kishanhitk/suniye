@@ -529,7 +529,7 @@ struct InlineStatusBanner: View {
     let icon: String
     let tint: Color
     let title: String
-    let detail: String
+    var detail: String?
     var progress: Double?
     /// Trailing button, for banners that can be acted on where they stand.
     var actionTitle: String?
@@ -603,10 +603,12 @@ struct InlineStatusBanner: View {
                 }
             }
 
-            Text(numbers: detail)
-                .font(AppTypography.body)
-                .foregroundStyle(MainWindowPalette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                Text(numbers: detail)
+                    .font(AppTypography.body)
+                    .foregroundStyle(MainWindowPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if let progress {
                 ProgressView(value: progress)

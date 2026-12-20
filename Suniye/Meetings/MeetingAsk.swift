@@ -154,12 +154,14 @@ enum MeetingLibraryScope: Hashable, Sendable {
     case person(String)
     /// The meetings with a person of a company, by its email domain.
     case company(String)
+    case folder(UUID)
 
     var analytics: MeetingAskScope {
         switch self {
         case .all: .allMeetings
         case .person: .person
         case .company: .company
+        case .folder: .folder
         }
     }
 }

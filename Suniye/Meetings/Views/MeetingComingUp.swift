@@ -6,10 +6,11 @@ struct MeetingComingUp: View {
 
     let meetings: MeetingCoordinator
     let actions: MeetingActions
+    /// The events of the list, from `agenda.upcoming`.
+    let events: [MeetingEvent]
     @State private var showsAll = false
 
     var body: some View {
-        let events = meetings.agenda.upcoming
         if !events.isEmpty {
             let shown = showsAll ? events : Array(events.prefix(Self.shortCount))
             VStack(alignment: .leading, spacing: 0) {
@@ -27,6 +28,11 @@ struct MeetingComingUp: View {
                         open: { actions.open(event, meetings: meetings) },
                         record: { actions.record(event, meetings: meetings) }
                     )
+                    .contextMenu {
+                        if let plan = meetings.plannedRecord(for: event) {
+                            MeetingAddToFolderMenu(meetingID: plan.id, meetings: meetings, actions: actions)
+                        }
+                    }
                 }
                 if events.count > Self.shortCount {
                     Button(showsAll ? "Show Less" : "Show All · \(events.count)") { showsAll.toggle() }
