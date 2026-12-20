@@ -25,6 +25,7 @@ struct MeetingEnvironment {
     var callPlaysOnSpeakers: () -> Bool
     var makeMicrophoneUsers: @MainActor () -> MicrophoneUserReading
     var makeCalendar: @MainActor () -> MeetingCalendarReading
+    var makeReminders: @MainActor () -> MeetingReminders
     /// Join: opens the call link in the call app or the browser.
     var openCallLink: @MainActor (URL) -> Void
     var now: () -> Date

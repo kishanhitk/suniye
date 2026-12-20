@@ -7,6 +7,8 @@ enum MeetingCheckResult {
     case saved
     /// The item already had that state.
     case unchanged
+    /// A newer change set the item while this check saved.
+    case superseded
     /// No check now, no line has the key, or the save failed.
     case refused
 }
@@ -186,8 +188,8 @@ final class MeetingSummaryDrafts {
         if isCommitted(drafts[id]?.committed) {
             return .saved
         }
-        if checks, drafts[id]?.keyChanges[key] == change, let latest = drafts[id]?.text,
-           let reverted = MeetingActionItems.settingKey(latest, key, done: !done) {
+        guard drafts[id]?.keyChanges[key] == change else { return .superseded }
+        if checks, let latest = drafts[id]?.text, let reverted = MeetingActionItems.settingKey(latest, key, done: !done) {
             set(reverted, for: id)
         }
         return .refused

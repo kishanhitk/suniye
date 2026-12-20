@@ -29,7 +29,7 @@ struct MeetingSummaryTab: View {
                         actions.regenerateSummary(record.id, meetings: meetings)
                     }
                 }
-                MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks, edited: edited)
+                MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks(summary), edited: edited)
             }
         } else {
             ScrollView(.vertical) {
@@ -43,22 +43,42 @@ struct MeetingSummaryTab: View {
     }
 
     /// A line that the model wrote shows lighter, and gets a button for its
-    /// matching lines when it has some.
-    private var marks: MarkdownLineMarks? {
-        source.map { source in
-            MarkdownLineMarks(
-                isLight: { source.isWritten($0) },
-                popoverTitle: "Matching lines",
-                hasPopover: { !matches($0).isEmpty }
-            ) { line, close in
+    /// matching lines when it has some. An open action item gets Add to
+    /// Reminders, and an item with a reminder shows that.
+    private func marks(_ summary: String) -> MarkdownLineMarks {
+        let states = MeetingActionItems.states(of: MeetingActionItems.items(in: summary))
+        let linked = Set(meetings.reminderSync.links[record.id]?.map(\.key) ?? [])
+        let adding = meetings.reminderSync.addingKeys(of: record.id)
+        let canAdd = meetings.canCheckActionItems(of: record.id)
+        let accessory: (String) -> MarkdownLineAccessory? = { [meetings, actions, record] line in
+            guard let text = MeetingActionItems.taskText(line) else { return nil }
+            let key = MeetingActionItems.key(of: text)
+            guard let done = states[key] else { return nil }
+            if linked.contains(key) {
+                return .label("In Reminders")
+            }
+            guard canAdd, !done, !adding.contains(key) else { return nil }
+            return .button("Add to Reminders") {
+                actions.addToReminders(record.id, key: key, meetings: meetings)
+            }
+        }
+        guard let source else {
+            return MarkdownLineMarks(isLight: { _ in false }, accessory: accessory)
+        }
+        return MarkdownLineMarks(
+            isLight: { source.isWritten($0) },
+            popoverTitle: "Matching lines",
+            hasPopover: { !matches($0).isEmpty },
+            popover: { line, close in
                 AnyView(MeetingMatchingLinesView(
                     lines: matches(line),
                     canPlay: canPlay,
                     play: { close(); play($0) },
                     show: { close(); show($0) }
                 ))
-            }
-        }
+            },
+            accessory: accessory
+        )
     }
 
     @ViewBuilder
