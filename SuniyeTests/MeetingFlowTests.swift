@@ -1,4 +1,5 @@
 import AVFoundation
+import SQLite3
 import SuniyeAnalytics
 import XCTest
 @testable import Suniye
@@ -2529,6 +2530,83 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.record(unreadable.id)?.status, .summaryFailed)
     }
 
+    func testADeletedTranscriptLeavesNoTextInTheIndexFile() async throws {
+        let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 40)
+        for position in 0 ..< 100 {
+            let start = position * 6 * MeetingAudioFormat.sampleRate
+            try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: start, audioEnd: start + 4 * MeetingAudioFormat.sampleRate, text: "Point \(position) of the \(Self.indexMarker) budget review."), to: meeting.id)
+        }
+        _ = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let indexed = await waitUntil { self.indexFileHolds(Self.indexMarker) == true }
+
+        await coordinator.keepTranscripts(.thirtyDays)
+        let wiped = await waitUntil { self.indexFileHolds(Self.indexMarker) == false }
+
+        XCTAssertTrue(indexed)
+        XCTAssertTrue(wiped, "the deleted transcript's words leave the index file")
+    }
+
+    func testAnEditedWordLeavesTheIndexFile() async throws {
+        let meeting = try await transcribedMeeting(releaseLines + [(.you, "We call the project \(Self.indexMarker).")])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        /// Nil when the search fails.
+        func finds(_ word: String) async -> Bool? {
+            try? await coordinator.index.candidates(question: [word], searchWords: [], in: [meeting.id], preferred: []).found.isEmpty == false
+        }
+        let indexed = await waitUntil { await finds(Self.indexMarker) == true }
+        let heldBefore = indexFileHolds(Self.indexMarker)
+        let line = try await store.savedSegments(of: meeting.id).last
+
+        coordinator.pageOnScreen = meeting.id
+        try await coordinator.editTranscript(meeting.id, texts: [try XCTUnwrap(line).id: "We call the project later."], deleteEmpty: true)
+        let rewritten = await waitUntil { await finds(Self.indexMarker) == false }
+        coordinator.pageOnScreen = nil
+        let wiped = await waitUntil { self.indexFileHolds(Self.indexMarker) == false }
+
+        XCTAssertTrue(indexed)
+        XCTAssertEqual(heldBefore, true)
+        XCTAssertTrue(rewritten)
+        XCTAssertTrue(wiped, "the edited word leaves the index file")
+    }
+
+    func testAnIndexFileFromAnEarlierVersionLosesItsDeletedTextAtLaunch() async throws {
+        try FileManager.default.createDirectory(at: store.rootDirectory, withIntermediateDirectories: true)
+        var database: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(indexFile.path, &database), SQLITE_OK)
+        let earlier = """
+        PRAGMA secure_delete = OFF;
+        CREATE TABLE meetings (id TEXT PRIMARY KEY, digest TEXT NOT NULL);
+        CREATE TABLE lines (
+            id INTEGER PRIMARY KEY, meeting TEXT NOT NULL, position INTEGER NOT NULL, segment TEXT NOT NULL,
+            track TEXT NOT NULL, start INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, terms TEXT NOT NULL, speaker TEXT
+        );
+        CREATE INDEX lines_meeting ON lines (meeting, position);
+        CREATE VIRTUAL TABLE lines_fts USING fts5(terms, content='lines', content_rowid='id', tokenize='unicode61 remove_diacritics 0');
+        CREATE TRIGGER lines_insert AFTER INSERT ON lines BEGIN
+            INSERT INTO lines_fts (rowid, terms) VALUES (new.id, new.terms);
+        END;
+        CREATE TRIGGER lines_delete AFTER DELETE ON lines BEGIN
+            INSERT INTO lines_fts (lines_fts, rowid, terms) VALUES ('delete', old.id, old.terms);
+        END;
+        INSERT INTO lines (meeting, position, segment, track, start, seconds, text, terms) VALUES
+            ('gone', 0, 'a', 'you', 0, 0, 'The \(Self.indexMarker) plan.', '\(Self.indexMarker) plan');
+        DELETE FROM lines WHERE meeting = 'gone';
+        """
+        XCTAssertEqual(sqlite3_exec(database, earlier, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(database)
+        let heldBefore = indexFileHolds(Self.indexMarker)
+        let coordinator = makeCoordinator()
+
+        await coordinator.start()
+        let cleaned = await waitUntil { self.indexFileHolds(Self.indexMarker) == false }
+
+        XCTAssertEqual(heldBefore, true)
+        XCTAssertTrue(cleaned, "the first launch cleans the deleted text that an earlier version left")
+    }
+
     func testTranscribeAgainReplacesTheTranscriptAndKeepsTheNotesAndTheSummary() async throws {
         let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 1)
         try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: meeting.id)
@@ -4558,6 +4636,18 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(newLineTime, 3_903, accuracy: 0.5, "the new line shows after the pause and the hour between the recordings")
         XCTAssertEqual(try XCTUnwrap(record.meetingLength), 306, accuracy: 0.5, "the length keeps the pause and leaves out the hour between")
         XCTAssertFalse(coordinator.hasPlayableAudio(record), "the new files do not cover the earlier part")
+    }
+
+    private static let indexMarker = "zanzibarquokka"
+
+    private var indexFile: URL {
+        store.rootDirectory.appendingPathComponent("meetings-index.sqlite")
+    }
+
+    /// Nil when the file cannot be read.
+    private func indexFileHolds(_ word: String) -> Bool? {
+        guard let bytes = try? Data(contentsOf: indexFile) else { return nil }
+        return bytes.range(of: Data(word.utf8)) != nil
     }
 
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
