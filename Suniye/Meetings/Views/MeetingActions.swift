@@ -25,7 +25,7 @@ final class MeetingActions {
     /// Add to Reminders found no access.
     var askingRemindersAccess = false
 
-    /// One opening of the follow-up email sheet: each one starts from a new draft.
+    /// One opening of the follow-up email sheet: each one writes a new draft.
     struct FollowUpEmail: Identifiable {
         let id = UUID()
         let record: MeetingRecord

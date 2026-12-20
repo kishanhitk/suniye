@@ -1,5 +1,13 @@
 import Foundation
 import Observation
+import SuniyeAnalytics
+
+/// The follow-up email draft in the interactive slot of `MeetingModelWork`.
+struct MeetingEmailDraftWork: Sendable {
+    let id = UUID()
+    let engine: MeetingSummaryEngine
+    let summary: String
+}
 
 /// One address of the To field.
 struct MeetingMailRecipient: Equatable, Hashable, Sendable {
@@ -12,8 +20,14 @@ struct MeetingMailRecipient: Equatable, Hashable, Sendable {
     }
 }
 
-/// The follow-up email of a meeting, from the summary's sections.
+/// The follow-up email of a meeting, written by a model from the summary, or
+/// from the summary's sections.
 enum MeetingFollowUpEmail {
+    /// The engines whose email eval passed. Any other engine gets the
+    /// sections draft, with no request.
+    static let modelEngines: Set<MeetingSummaryEngine> = [.localModel]
+    static let outputTokens = 600
+
     static func subject(title: String) -> String {
         "Notes from \(title)"
     }
@@ -28,8 +42,44 @@ enum MeetingFollowUpEmail {
         }
     }
 
+    static func request(summary: String) -> MeetingSummaryRequest {
+        MeetingSummaryRequest(
+            kind: .followUpEmail,
+            instructions: "You write a short follow-up email from the user to the people in a meeting, from the summary of the meeting.",
+            input: """
+            Rules:
+            - Start with a one-line greeting.
+            - Then thank them in one sentence, and list what the meeting agreed and who does what next.
+            - Keep each task with the words and the owner that the summary gives it.
+            - Leave out tasks that are marked done with [x].
+            - End with a one-line closing.
+            - Use only what the summary says. Do not add a name, a date, a number or a task that the summary does not have.
+            - Write only the email: no subject line and no text before or after it.
+
+            <summary>
+            \(summary)
+            </summary>
+            """
+        )
+    }
+
+    enum DraftError: Error {
+        case summaryTooLong
+    }
+
+    /// The model's email. Throws `DraftError`, or `MeetingSummaryError` when
+    /// the model fails.
+    static func modelDraft(summary: String, on model: MeetingSummaryModel) async throws -> String {
+        let request = request(summary: summary)
+        let budget = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: outputTokens)
+        guard try await model.tokens(in: request.text) <= budget else {
+            throw DraftError.summaryTooLong
+        }
+        return try await model.reply(to: request)
+    }
+
     /// The email from the summary's "Decisions" and the open items of its
-    /// action sections.
+    /// action sections, with no model.
     static func sectionsDraft(summary: String) -> String {
         let decisions = MeetingActionItems.sectionItems(named: ["decisions"], in: summary).map(\.text)
         let steps = MeetingActionItems.sectionItems(named: MeetingActionItems.sectionNames, in: summary)
@@ -96,20 +146,27 @@ final class MeetingFollowUpEmailEditor {
     /// Addresses that are not chips yet.
     var addressText = ""
     var subject: String
-    var text: String
+    var text = ""
+    /// Nil while the model writes the body.
+    private(set) var draft: MeetingEmailDraft?
     private(set) var openFailed = false
 
     /// What the last commit left in the field: text that is not an address.
     private var invalidText: String?
     private let meetings: MeetingCoordinator
     private let id: UUID
+    private let summary: String
 
     init(meetings: MeetingCoordinator, record: MeetingRecord, summary: String) {
         self.meetings = meetings
         id = record.id
+        self.summary = summary
         recipients = MeetingFollowUpEmail.recipients(of: record.event, people: meetings.people)
         subject = MeetingFollowUpEmail.subject(title: record.title)
-        text = MeetingFollowUpEmail.sectionsDraft(summary: summary)
+    }
+
+    var isWriting: Bool {
+        draft == nil
     }
 
     /// The meeting went to the Trash or was deleted.
@@ -131,6 +188,13 @@ final class MeetingFollowUpEmailEditor {
     /// Puts the subject, a blank line and the body on the clipboard.
     func copy() {
         meetings.copyText("Subject: \(subject)\n\n\(text)")
+    }
+
+    /// Fills the body. A cancel of the caller's task ends the model step.
+    func write() async {
+        guard let body = try? await meetings.followUpEmail(id, summary: summary) else { return }
+        text = body.text
+        draft = body.draft
     }
 
     /// Makes a chip of each address in the field, once. False when text that
@@ -161,8 +225,8 @@ final class MeetingFollowUpEmailEditor {
     /// Opens the email in the email app; false when no app opened it, or
     /// when the field holds text that is not an address.
     func open() -> Bool {
-        guard commitAddresses() else { return false }
-        openFailed = !meetings.openEmail(to: recipients.map(\.address), subject: subject, body: text)
+        guard let draft, commitAddresses() else { return false }
+        openFailed = !meetings.openEmail(to: recipients.map(\.address), subject: subject, body: text, draft: draft)
         return !openFailed
     }
 }
