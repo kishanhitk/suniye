@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Meetings section of the main window: the list, one meeting's page,
 /// or the page of an event before it records.
@@ -53,6 +54,8 @@ struct MeetingsPage: View {
     @State private var itemGroups: [MeetingActionItemGroup] = []
     /// The checks of this visit of Open action items.
     @State private var checks = MeetingItemChecks()
+    @State private var choosingImport = false
+    @State private var dropIsTargeted = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -71,6 +74,9 @@ struct MeetingsPage: View {
             HStack(alignment: .firstTextBaseline) {
                 DetailPageTitle(title: "Meetings")
                 Spacer()
+                Button("Import…") {
+                    choosingImport = true
+                }
                 if meetings.live == nil {
                     Button {
                         actions.startMeeting(meetings)
@@ -126,6 +132,12 @@ struct MeetingsPage: View {
                 }
             }
 
+            ForEach(meetings.imports) { item in
+                MeetingImportRow(item: item) {
+                    meetings.cancelImport(item.id)
+                }
+            }
+
             if query.isEmpty, meetings.agenda.isConnected, meetings.listScope == .all {
                 MeetingComingUp(meetings: meetings, actions: actions)
             }
@@ -169,6 +181,21 @@ struct MeetingsPage: View {
             }
         }
         .meetingActionDialogs(actions, meetings: meetings)
+        .fileImporter(isPresented: $choosingImport, allowedContentTypes: [.audio]) { result in
+            if case let .success(url) = result {
+                meetings.importFile(url)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first else { return false }
+            meetings.importFile(url)
+            return true
+        } isTargeted: { dropIsTargeted = $0 }
+        .overlay {
+            if dropIsTargeted {
+                MeetingImportDropZone()
+            }
+        }
         .task(id: ListTextLoad(value: meetings.recordedMeetings.map(\.id), revision: meetings.listTextRevision)) {
             let groups = await meetings.actionItemGroups(of: meetings.recordedMeetings)
             if !Task.isCancelled {
@@ -339,6 +366,75 @@ struct MeetingsPage: View {
             return line
         }
         return text.snippet(for: record.status)
+    }
+}
+
+/// An import until its meeting joins the list.
+private struct MeetingImportRow: View {
+    let item: MeetingImport
+    let cancel: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ProgressView()
+                .controlSize(.small)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .font(AppTypography.body)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if case let .transcribing(progress) = item.step {
+                    ProgressView(value: progress?.fraction ?? 0)
+                        .progressViewStyle(.linear)
+                        .frame(width: 280)
+                    if let progress {
+                        Text(numbers: progress.minutesText)
+                            .font(AppTypography.caption)
+                            .foregroundStyle(MainWindowPalette.secondaryText)
+                    }
+                }
+            }
+            Spacer()
+            Button("Cancel", action: cancel)
+                .buttonStyle(.bordered)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .background(
+            RoundedRectangle(cornerRadius: AppMetrics.cardCornerRadius, style: .continuous)
+                .fill(Color.secondary.opacity(0.08))
+        )
+    }
+
+    private var title: String {
+        switch item.step {
+        case .preparing:
+            "Preparing \(item.fileName)…"
+        case .waiting:
+            "\(item.fileName): waiting for another transcript…"
+        case .transcribing:
+            "Transcribing \(item.fileName)…"
+        }
+    }
+}
+
+private struct MeetingImportDropZone: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            Text("Drop an audio file")
+                .font(AppTypography.bodyMedium)
+            Text("MP3, M4A, WAV, AIFF.")
+                .font(AppTypography.caption)
+                .foregroundStyle(MainWindowPalette.secondaryText)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: AppMetrics.cardCornerRadius, style: .continuous)
+                .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6]))
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppMetrics.cardCornerRadius, style: .continuous))
+        )
+        .padding(12)
+        .allowsHitTesting(false)
     }
 }
 

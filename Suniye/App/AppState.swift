@@ -5027,6 +5027,8 @@ extension AppState: MeetingHost {
             learningToastPresenter.show(message: "Added to Reminders", detail: nil, actionTitle: "Open") {
                 MeetingActions.openRemindersApp()
             }
+        case let .notImported(fileName, reason):
+            learningToastPresenter.show(message: "Couldn’t import “\(fileName)”", detail: reason, actionTitle: nil, action: nil)
         }
     }
 
