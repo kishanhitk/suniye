@@ -97,9 +97,10 @@ actor MeetingFolderStore {
         fileURL = meetings.rootDirectory.appendingPathComponent("folders.json")
     }
 
-    /// The saved folders; none when the file cannot be read.
-    func folders() -> [MeetingFolder] {
-        load() ?? []
+    /// The saved folders, none when the file cannot be read, and the number
+    /// of the last write.
+    func folders() -> (folders: [MeetingFolder], revision: Int) {
+        (load() ?? [], revision)
     }
 
     /// Changes the folders with one read and one write in the actor, so two

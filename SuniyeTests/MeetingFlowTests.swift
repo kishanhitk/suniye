@@ -770,7 +770,7 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.deleteFolder(product)
         let stopped = await waitUntil { await !self.summaryModel.waiting }
         await summaryModel.open()
-        let saved = await MeetingFolderStore(meetings: store).folders()
+        let saved = await MeetingFolderStore(meetings: store).folders().folders
 
         XCTAssertEqual(sameName as? MeetingFolderError, .nameTaken, "two folders cannot share a name, case ignored")
         XCTAssertEqual(asked, "sync", "the folder asks about the series of its meeting")

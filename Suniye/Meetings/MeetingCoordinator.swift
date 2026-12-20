@@ -606,7 +606,11 @@ final class MeetingCoordinator {
         await deleteImportsOfLastLaunch()
         _ = await store.recoverInterruptedMeetings()
         records = await store.loadAll()
-        folders = await folderStore.folders()
+        let saved = await folderStore.folders()
+        if saved.revision >= folderRevision {
+            folderRevision = saved.revision
+            folders = saved.folders
+        }
         if settings.markdownCopy, let folder = settings.markdownCopyFolder {
             markdownCopies.start(in: URL(fileURLWithPath: folder, isDirectory: true))
         }
