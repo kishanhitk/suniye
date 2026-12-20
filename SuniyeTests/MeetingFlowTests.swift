@@ -3038,6 +3038,57 @@ final class MeetingFlowTests: XCTestCase {
         """, "a typed line stays; another item needs a transcript sentence that asks it, also when a remark has the same words")
     }
 
+    func testTheOverviewParagraphDropsItsHeadingWord() async throws {
+        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
+
+        XCTAssertEqual(summary, "## Overview\nThe team agreed that the Summary page ships on Friday.\n\n## Decisions\n- Ship on Friday", "a model told to write no headings keeps the heading word on the line; a later line keeps its first word")
+    }
+
+    func testAParagraphThatStartsWithTheOtherParagraphNameKeepsIt() async throws {
+        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nSummary API changes ship on Friday.")
+
+        XCTAssertEqual(summary, "## Overview\nSummary API changes ship on Friday.\n\n## Decisions\n- Ship on Friday", "the template names the paragraph Overview, so Summary is a word of the paragraph")
+    }
+
+    private func writtenSummary(afterOverview answer: String) async throws -> String? {
+        engine = WordEngine(words: [0.3: longSentence])
+        await summaryModel.answerOverview(with: answer)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(3.5))
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        XCTAssertTrue(finished)
+        return try await coordinator.summary(of: id)
+    }
+
+    func testAPartLabelThatTheModelCopiesIsNoItem() async throws {
+        engine = WordEngine(words: [0.3: longSentence])
+        await summaryModel.answerItems(part: "Dates and numbers: March 14; 1 of 1; 1 of 1 vendors agreed", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(3.5))
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Dates and numbers
+        - March 14
+        - 1 of 1 vendors agreed
+        """, "the request names its only part \"1 of 1\"; an item with more words stays")
+    }
+
     func testAnOpenQuestionCanGoOnIntoTheNextSegmentOfItsTurn() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,
@@ -3496,6 +3547,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(track.channelCount, 1)
         XCTAssertTrue(coordinator.audioOnMac.contains(card.id))
         XCTAssertEqual(stagedImports(), [], "the files moved to the meeting")
+        XCTAssertEqual(event("meeting_imported"), ["kind": .label("audio")])
 
         await summaryModel.open()
         let summarized = await waitUntil { coordinator.record(card.id)?.status == .done }
@@ -3619,6 +3671,210 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(finishWaits, true, "Finish Transcript waits for the transcript of the recording")
         XCTAssertTrue(importWaits)
         XCTAssertTrue(allDone)
+    }
+
+    func testAnOtterTranscriptImportsWithItsSpeakersAndTimes() async throws {
+        let created = clock.addingTimeInterval(-2 * 24 * 60 * 60)
+        let file = try transcriptFile("standup_otter_ai.txt", """
+        Malvika Sharan  0:16
+        So, official welcome to Open Life Science from my side.
+        We ship the Android release on Thursday after the review with the whole team.
+
+        Ana Ruiz  0:37
+        Thanks. The design review moved to Monday afternoon, and Priya owns the pricing copy.
+        Transcribed by https://otter.ai
+        """, created: created, modified: clock.addingTimeInterval(-60))
+        let coordinator = makeCoordinator()
+        await summaryModel.close()
+        await coordinator.start()
+
+        coordinator.importFile(file)
+        let card = try XCTUnwrap(coordinator.imports.first)
+        let published = await waitUntil { coordinator.record(card.id) != nil }
+        let record = try XCTUnwrap(coordinator.record(card.id))
+        let segments = try await store.savedSegments(of: card.id)
+
+        XCTAssertTrue(published)
+        XCTAssertEqual(card.step, .preparing)
+        XCTAssertEqual(coordinator.imports, [])
+        XCTAssertEqual(record.title, "standup", "the Otter file name ending goes")
+        XCTAssertEqual(record.startedAt.timeIntervalSince1970, created.timeIntervalSince1970, accuracy: 1, "the creation date, not the modification date")
+        XCTAssertEqual(record.endedAt?.timeIntervalSince(record.startedAt) ?? 0, 39, accuracy: 0.01, "the last line ends 2 s after it starts")
+        XCTAssertEqual(record.tracks, [])
+        XCTAssertEqual(record.status, .summarizing)
+        XCTAssertEqual(record.speakerLabels, .named)
+        XCTAssertEqual(segments.map(\.speaker), ["Malvika Sharan", "Ana Ruiz"])
+        XCTAssertEqual(segments.map { $0.audioStart / rate }, [16, 37])
+        XCTAssertEqual(segments.map { $0.audioEnd / rate }, [37, 39], "a line ends where the next one starts")
+        XCTAssertEqual(segments.last?.text, "Thanks. The design review moved to Monday afternoon, and Priya owns the pricing copy.", "the Otter footer is no line")
+        XCTAssertFalse(coordinator.audioOnMac.contains(card.id), "no audio: no playback and no new transcript")
+        XCTAssertEqual(stagedImports(), [])
+        XCTAssertEqual(event("meeting_imported"), ["kind": .label("transcript")])
+
+        await summaryModel.open()
+        let summarized = await waitUntil { coordinator.record(card.id)?.status == .done }
+        XCTAssertTrue(summarized)
+        let inputs = await summaryModel.inputs.joined(separator: "\n")
+        XCTAssertTrue(inputs.contains("Malvika Sharan: So, official welcome to Open Life Science from my side. We ship the Android release"), "one turn of the joined text lines")
+        XCTAssertTrue(inputs.contains("Ana Ruiz: Thanks."))
+        XCTAssertTrue(inputs.contains("Do not assume which speaker is the user."))
+        XCTAssertFalse(inputs.contains("\"You\" is the user"))
+    }
+
+    func testAnImportedTranscriptKeepsItsSpeakersInAskAnswers() async throws {
+        let recorded = try await transcribedMeeting()
+        func sentence(_ words: Int) -> String {
+            "The" + String(repeating: " launch", count: words - 2) + " checklist."
+        }
+        let long = [sentence(35), sentence(35), sentence(20)].joined(separator: " ")
+        let file = try transcriptFile("review.vtt", """
+        WEBVTT
+
+        1
+        00:00:40.000 --> 00:00:44.000
+        <v Priya Shah>We ship the Android release on Thursday.</v>
+
+        2
+        00:00:44.000 --> 00:00:46.000
+        The Android release notes go out on Friday.
+
+        3
+        00:00:47.000 --> 00:00:52.000 align:start
+        <v.loud Arjun Rao>Thanks, I will tell the <b>team</b>.
+
+        4
+        00:01:00.000 --> 00:01:30.000
+        <v Arjun Rao>\(long)
+        """, created: clock.addingTimeInterval(-2 * 24 * 60 * 60))
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.importFile(file)
+        let card = try XCTUnwrap(coordinator.imports.first)
+        let summarized = await waitUntil { coordinator.record(card.id)?.status == .done }
+        let segments = try await coordinator.transcript(of: card.id)
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(segments.map(\.speaker), ["Priya Shah", nil, "Arjun Rao", "Arjun Rao", "Arjun Rao"])
+        XCTAssertEqual(try XCTUnwrap(segments.dropFirst(2).first).text, "Thanks, I will tell the team.")
+        XCTAssertEqual(segments.suffix(2).map { MeetingTranscript.wordCount(of: [$0]) }, [35, 55], "a line of 90 words is stored as whole sentences of at most 60 words")
+        XCTAssertEqual(segments.suffix(2).map { $0.audioStart / rate }, [60, 60])
+        XCTAssertEqual(MeetingTranscript.turns(segments, timeline: nil, speakerLabels: .named).last, "Arjun Rao: Thanks, I will tell the team. " + long, "a turn joins the pieces")
+
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:40]."])
+        try await ask("When do we ship the Android release?", about: card.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[card.id] != nil }
+        XCTAssertTrue(answered)
+        let saved = try XCTUnwrap(coordinator.asks.answers[card.id])
+        XCTAssertEqual(saved.answer.sentences.first?.cite?.seconds, 40)
+        XCTAssertEqual(saved.answer.sentences.first?.cite?.segment(in: segments)?.speaker, "Priya Shah")
+        let asked = await summaryModel.inputs.last ?? ""
+        XCTAssertTrue(asked.contains("[00:40] Priya Shah: We ship the Android release on Thursday."), asked)
+        XCTAssertTrue(asked.contains("[00:44] Speaker: The Android release notes go out on Friday."), "a line with no name is \"Speaker\"")
+
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [1 00:40]."])
+        XCTAssertTrue(coordinator.askAllMeetings(.question("When do we ship the Android release?")))
+        let libraryAnswered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+        XCTAssertTrue(libraryAnswered)
+        let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+        XCTAssertEqual(answer.read, [card.id, recorded.id])
+        guard case let .answer(text) = answer.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.first?.cite?.meetingID, card.id)
+        let library = await summaryModel.inputs.last ?? ""
+        XCTAssertTrue(library.contains("[1 00:40] Priya Shah: We ship the Android release on Thursday."), "the index keeps the speaker")
+        XCTAssertTrue(library.contains("[1 00:44] Speaker: The Android release notes go out on Friday."), "and no speaker for a line without one")
+        XCTAssertTrue(library.contains("[2 00:45] You: We ship the Android release on Thursday."), "a recorded meeting keeps its labels")
+    }
+
+    func testAMarkdownTranscriptImportsItsTimedLines() async throws {
+        let file = try transcriptFile("sync.md", """
+        # Weekly sync
+
+        ## Transcript
+        - **Priya Shah** [00:30]: Keep __init__ and foo__bar as they are.
+        It holds until March.
+        #1 priority stays.
+        ## Action items
+        [00:10] *Arjun Rao*: I'll send the notes.
+        ```
+        ---
+        """, utf16: true)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        coordinator.importFile(file)
+        let card = try XCTUnwrap(coordinator.imports.first)
+        let published = await waitUntil { coordinator.record(card.id) != nil }
+        let record = try XCTUnwrap(coordinator.record(card.id))
+        let segments = try await store.savedSegments(of: card.id)
+
+        XCTAssertTrue(published)
+        XCTAssertEqual(segments.map(\.speaker), ["Arjun Rao", "Priya Shah"], "the lines in time order, the names without their marks")
+        XCTAssertEqual(segments.map(\.text), ["I'll send the notes.", "Keep __init__ and foo__bar as they are. It holds until March. #1 priority stays."], "a row with no time joins the line before it; a heading, a fence or a rule joins nothing")
+        XCTAssertEqual(segments.map { $0.audioStart / rate }, [10, 30])
+        XCTAssertEqual(segments.map { $0.audioEnd / rate }, [30, 32])
+        XCTAssertEqual(record.endedAt?.timeIntervalSince(record.startedAt) ?? 0, 32, accuracy: 0.01)
+        XCTAssertEqual(record.status, .noSpeech, "fewer than 25 words: no summary")
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [])
+    }
+
+    func testATimedTextFileKeepsItsTimesNamesAndSpeech() async throws {
+        let file = try transcriptFile("call.txt", """
+        [00:05] Priya Shah: Replay [00:30]: listen carefully.
+        Meet at  9:30
+        [00:12] __admin__: That works.
+        """)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        coordinator.importFile(file)
+        let card = try XCTUnwrap(coordinator.imports.first)
+        let published = await waitUntil { coordinator.record(card.id) != nil }
+        let segments = try await store.savedSegments(of: card.id)
+
+        XCTAssertTrue(published)
+        XCTAssertEqual(segments.map(\.speaker), ["Priya Shah", "__admin__"], "a leading time comes first; a text file keeps its marks")
+        XCTAssertEqual(segments.map(\.text), ["Replay [00:30]: listen carefully. Meet at  9:30", "That works."], "a row that looks like an Otter header joins the line before it")
+        XCTAssertEqual(segments.map { $0.audioStart / rate }, [5, 12])
+    }
+
+    func testATranscriptWithoutTimesOrLongerThanTheLimitIsRefused() async throws {
+        let notes = try transcriptFile("notes.txt", "Priya: We ship the Android release on Thursday.\nArjun: Fine.")
+        let long = try transcriptFile("offsite.srt", "1\n00:00:01,000 --> 00:00:04,000\nWelcome.\n\n2\n04:00:00,000 --> 04:00:03,000\nThanks, everyone.")
+        let coordinator = makeCoordinator()
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+
+        coordinator.importFile(notes)
+        coordinator.importFile(long)
+        let refused = await waitUntil { notices.count == 2 }
+
+        XCTAssertTrue(refused)
+        let refusals = notices.compactMap { notice -> String? in
+            guard case let .notImported(fileName, reason) = notice else { return nil }
+            return "\(fileName): \(reason)"
+        }
+        XCTAssertEqual(refusals.sorted(), [
+            "notes.txt: Suniye couldn’t find a transcript with times in this file.",
+            "offsite.srt: The file is longer than 4 hours.",
+        ])
+        XCTAssertTrue(coordinator.imports.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: importsFolder.path), "a refused file writes nothing")
+        XCTAssertEqual(coordinator.meetings, [])
+        XCTAssertNil(event("meeting_imported"))
+    }
+
+    /// UTF-8, or UTF-16 with a byte order mark.
+    private func transcriptFile(_ name: String, _ text: String, utf16: Bool = false, created: Date? = nil, modified: Date? = nil) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let data = utf16 ? Data([0xFF, 0xFE]) + (text.data(using: .utf16LittleEndian) ?? Data()) : Data(text.utf8)
+        try data.write(to: url)
+        if let created {
+            try FileManager.default.setAttributes([.creationDate: created, .modificationDate: modified ?? created], ofItemAtPath: url.path)
+        }
+        return url
     }
 
     private var importsFolder: URL {
@@ -3958,6 +4214,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     /// One for each answer request, in order.
     private var answers: [String] = []
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
+    private var overviewAnswer = "Title: Release plan\nThe team agreed to ship on Friday."
 
     init(writesWholeSummary: Bool = false) {
         self.writesWholeSummary = writesWholeSummary
@@ -3982,6 +4239,10 @@ private actor GatedSummaryModel: MeetingSummaryModel {
 
     func answerEmail(with reply: String) {
         emailReply = reply
+    }
+
+    func answerOverview(with answer: String) {
+        overviewAnswer = answer
     }
 
     func failSearchWords(with failure: MeetingSummaryFailure) {
@@ -4046,7 +4307,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             }
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
-            return "Title: Release plan\nThe team agreed to ship on Friday."
+            return overviewAnswer
         case .summary, .join:
             return summaryAnswer
         case .searchWords:

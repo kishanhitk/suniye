@@ -4,13 +4,14 @@ import SwiftUI
 struct MeetingTranscriptLine: Equatable {
     struct Speaker: Equatable {
         let track: MeetingTrack
-        /// "You", "Them", or the first name of the other person of a 1:1.
+        /// "You", "Them", the first name of the other person of a 1:1, or
+        /// the name that an imported transcript gives the line.
         let label: String
     }
 
     enum Kind: Equatable {
-        /// What a track said. The speaker is nil when the meeting had no call
-        /// track, so no line has a speaker.
+        /// What a track said. The speaker is nil when the transcript does not
+        /// say who speaks, so no line has a speaker.
         case speech(speaker: Speaker?)
         /// The "You" track records silence from here on purpose. The line
         /// cannot be edited and does not play.
@@ -44,7 +45,7 @@ struct MeetingTranscriptLine: Equatable {
             (position: segment.audioStart, line: MeetingTranscriptLine(
                 id: segment.id,
                 time: time(segment.audioStart),
-                kind: .speech(speaker: labels.map { Speaker(track: segment.track, label: $0.label(segment.track)) }),
+                kind: .speech(speaker: labels.map { Speaker(track: segment.track, label: $0.label(segment)) }),
                 text: segment.text
             ))
         }
@@ -228,6 +229,8 @@ struct MeetingTranscriptView: NSViewRepresentable {
         private var canSeek = false
         /// The lines that the user touched since the last full draw.
         private var touched: Set<UUID> = []
+        /// Where the text of each line starts: after the widest speaker.
+        private var column = Coordinator.narrowestColumn
         private var marked: Set<UUID> = []
         private var follow = MeetingTranscriptFollow()
         /// False after the user scrolls, until the playback starts or moves.
@@ -289,12 +292,14 @@ struct MeetingTranscriptView: NSViewRepresentable {
         func render(_ lines: [MeetingTranscriptLine], canSeek: Bool, followsEnd: Bool, into textView: MeetingTranscriptTextView) {
             guard let storage = textView.textStorage else { return }
             let follows = followsEnd && !endHeld && textView.isScrolledToEnd
-            if lines.count > rendered.count, touched.isEmpty, lines.starts(with: rendered) {
-                storage.append(Self.text(for: Array(lines.dropFirst(rendered.count))))
+            let added = Array(lines.dropFirst(rendered.count))
+            if lines.count > rendered.count, touched.isEmpty, lines.starts(with: rendered), Self.column(for: added) <= column {
+                storage.append(Self.text(for: added, column: column))
                 Self.setLinks(canSeek, in: storage)
                 rendered = lines
             } else if lines != rendered {
-                storage.setAttributedString(Self.text(for: lines))
+                column = Self.column(for: lines)
+                storage.setAttributedString(Self.text(for: lines, column: column))
                 Self.setLinks(canSeek, in: storage)
                 rendered = lines
                 touched = []
@@ -352,7 +357,9 @@ struct MeetingTranscriptView: NSViewRepresentable {
                 textView.insertText(line, replacementRange: range)
                 return false
             }
-            textView.typingAttributes = Self.textAttributes
+            var typing = Self.textAttributes(column: column)
+            typing[.paragraphStyle] = storage.attribute(.paragraphStyle, at: editable.location, effectiveRange: nil)
+            textView.typingAttributes = typing
             return true
         }
 
@@ -398,27 +405,63 @@ struct MeetingTranscriptView: NSViewRepresentable {
 
         private static let lineID = NSAttributedString.Key("SuniyeMeetingLineID")
 
-        private static let paragraph: NSParagraphStyle = {
+        private static let speakerStart: CGFloat = 64
+        static let narrowestColumn: CGFloat = 116
+        private static let widestColumn: CGFloat = 264
+        private static let speakerGap: CGFloat = 12
+
+        /// After the widest speaker of `lines`, from 116 to 264 pt.
+        static func column(for lines: [MeetingTranscriptLine]) -> CGFloat {
+            let labels = Set(lines.compactMap { line -> String? in
+                guard case let .speech(speaker?) = line.kind else { return nil }
+                return speaker.label
+            })
+            let widest = labels.map(textStart(after:)).max() ?? 0
+            return min(widestColumn, max(narrowestColumn, widest))
+        }
+
+        private static func textStart(after label: String) -> CGFloat {
+            (speakerStart + NSAttributedString(string: label, attributes: [.font: speakerFont]).size().width + speakerGap).rounded(.up)
+        }
+
+        /// `textStart` is where the first row's text starts: the column, or
+        /// further right after a speaker wider than the column.
+        private static func paragraph(column: CGFloat, textStart: CGFloat? = nil) -> NSParagraphStyle {
             let paragraph = NSMutableParagraphStyle()
-            paragraph.tabStops = [NSTextTab(textAlignment: .left, location: 64), NSTextTab(textAlignment: .left, location: 116)]
-            paragraph.headIndent = 116
+            paragraph.tabStops = [NSTextTab(textAlignment: .left, location: speakerStart), NSTextTab(textAlignment: .left, location: max(column, textStart ?? column))]
+            // A tab in the text needs a stop after the last one, or TextKit 2
+            // lays out nothing after it.
+            paragraph.defaultTabInterval = speakerGap
+            paragraph.headIndent = column
             paragraph.paragraphSpacing = 10
             return paragraph
-        }()
+        }
+
+        private static var speakerFont: NSFont {
+            NSFont.systemFont(ofSize: bodyFont.pointSize, weight: .semibold)
+        }
 
         private static var bodyFont: NSFont {
             NSFont.preferredFont(forTextStyle: .body)
         }
 
-        static var textAttributes: [NSAttributedString.Key: Any] {
-            [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
+        static func textAttributes(column: CGFloat) -> [NSAttributedString.Key: Any] {
+            [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph(column: column)]
         }
 
         /// A line of speech carries its id on its time; a silence line has
         /// none, so no edit, mark or link reaches it.
-        static func text(for lines: [MeetingTranscriptLine]) -> NSAttributedString {
+        static func text(for lines: [MeetingTranscriptLine], column: CGFloat) -> NSAttributedString {
             let output = NSMutableAttributedString()
+            let columnParagraph = paragraph(column: column)
+            var wider: [String: NSParagraphStyle] = [:]
             for line in lines {
+                var paragraph = columnParagraph
+                if case let .speech(speaker?) = line.kind, textStart(after: speaker.label) > column {
+                    paragraph = wider[speaker.label] ?? Self.paragraph(column: column, textStart: textStart(after: speaker.label))
+                    wider[speaker.label] = paragraph
+                }
+                let textAttributes: [NSAttributedString.Key: Any] = [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
                 var time: [NSAttributedString.Key: Any] = [
                     .font: NSFont.monospacedSystemFont(ofSize: bodyFont.pointSize, weight: .regular),
                     .foregroundColor: NSColor.secondaryLabelColor,
@@ -429,14 +472,14 @@ struct MeetingTranscriptView: NSViewRepresentable {
                     time[lineID] = line.id
                     output.append(NSAttributedString(string: line.time + "\t", attributes: time))
                     output.append(NSAttributedString(string: (speaker?.label ?? "") + "\t", attributes: [
-                        .font: NSFont.systemFont(ofSize: bodyFont.pointSize, weight: .semibold),
+                        .font: speakerFont,
                         .foregroundColor: speaker?.track == .you ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
                         .paragraphStyle: paragraph,
                     ]))
                     output.append(NSAttributedString(string: line.text + "\n", attributes: textAttributes))
                 case let .silence(cause):
                     output.append(NSAttributedString(string: line.time + "\t", attributes: time))
-                    output.append(silenceGlyph(cause))
+                    output.append(silenceGlyph(cause, paragraph: paragraph))
                     output.append(NSAttributedString(string: "\t" + line.text + "\n", attributes: [
                         .font: bodyFont,
                         .foregroundColor: NSColor.secondaryLabelColor,
@@ -448,7 +491,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
         }
 
         /// The symbol in the speaker's column of a silence line.
-        private static func silenceGlyph(_ cause: MeetingMicrophoneSilence.Cause) -> NSAttributedString {
+        private static func silenceGlyph(_ cause: MeetingMicrophoneSilence.Cause, paragraph: NSParagraphStyle) -> NSAttributedString {
             let configuration = NSImage.SymbolConfiguration(pointSize: bodyFont.pointSize, weight: .regular)
                 .applying(NSImage.SymbolConfiguration(hierarchicalColor: .secondaryLabelColor))
             guard let image = NSImage(systemSymbolName: cause.symbolName, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else {

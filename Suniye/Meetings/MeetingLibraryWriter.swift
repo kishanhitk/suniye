@@ -186,7 +186,7 @@ struct MeetingLibraryPrompt {
                     track: line.track,
                     audioStart: line.audioStart,
                     seconds: line.seconds,
-                    speaker: meeting.speakerLabels?.label(line.track),
+                    speaker: meeting.speakerLabels?.label(track: line.track, speaker: line.speaker),
                     text: line.text
                 )
             }

@@ -704,7 +704,7 @@ private struct MeetingLiveMeta: View {
     }
 
     private func label(_ track: MeetingTrack) -> String {
-        session.record.speakerLabels?.label(track) ?? track.speakerLabel
+        session.record.speakerLabels?.label(track: track, speaker: nil) ?? track.speakerLabel
     }
 
     /// A failed track shows its cause in place of the meter.

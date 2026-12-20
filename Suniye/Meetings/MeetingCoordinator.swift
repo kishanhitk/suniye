@@ -2538,15 +2538,20 @@ final class MeetingCoordinator {
 
     // MARK: - Import
 
-    /// Makes a meeting from an audio file. It joins the list only when its
-    /// transcript is done, so a Cancel or a failure removes nothing of the
-    /// user's.
+    /// Makes a meeting from an audio or a transcript file. It joins the list
+    /// only when its transcript is done, so a Cancel or a failure removes
+    /// nothing of the user's.
     func importFile(_ url: URL) {
         guard launched else { return }
         let id = UUID()
         imports.append(MeetingImport(id: id, fileName: url.lastPathComponent, step: .preparing))
+        let transcript = MeetingTranscriptFile.reads(url)
         importTasks[id] = Task { [weak self] in
-            await self?.prepareImport(id, from: url)
+            if transcript {
+                await self?.prepareTranscriptImport(id, from: url)
+            } else {
+                await self?.prepareImport(id, from: url)
+            }
         }
     }
 
@@ -2611,7 +2616,32 @@ final class MeetingCoordinator {
                 imports[index].step = .transcribing(nil)
             }
             let transcript = try await runPass(id, model: model, file: .transcript, in: importStore)
-            try await publishImport(id, transcript: transcript, seconds: seconds)
+            try await publishImport(id, enoughSpeech: MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: ""), seconds: seconds)
+        } catch {
+            await endImport(id, failure: error)
+        }
+    }
+
+    /// Writes the lines of a transcript file to a staging meeting with no
+    /// audio. It does not wait for a transcript pass: it has none.
+    private func prepareTranscriptImport(_ id: UUID, from url: URL) async {
+        do {
+            let source = try await MeetingTranscriptFile.read(url, limit: Self.recordingLimit)
+            try Task.checkCancellation()
+            var record = MeetingRecord(
+                id: id,
+                title: source.title,
+                startedAt: source.startedAt ?? environment.now(),
+                tracks: [],
+                status: .finishing,
+                templateID: settings.templateID
+            )
+            record.namedSpeakers = source.namedSpeakers
+            try await importStore.create(record)
+            try Task.checkCancellation()
+            try await importStore.replaceSegments(source.segments, of: id)
+            try Task.checkCancellation()
+            try await publishImport(id, enoughSpeech: source.enoughSpeech, seconds: source.seconds)
         } catch {
             await endImport(id, failure: error)
         }
@@ -2619,8 +2649,8 @@ final class MeetingCoordinator {
 
     /// The staging record is done while a Cancel can still come; the move
     /// and the list entry are one step, with no await in between.
-    private func publishImport(_ id: UUID, transcript: [MeetingSegment], seconds: TimeInterval) async throws {
-        let enough = MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: "")
+    /// An import with no track is a transcript file.
+    private func publishImport(_ id: UUID, enoughSpeech enough: Bool, seconds: TimeInterval) async throws {
         let templateID = settings.templateID
         let record = try await importStore.update(id) {
             $0.status = enough ? .summarizing : .noSpeech
@@ -2632,14 +2662,20 @@ final class MeetingCoordinator {
         imports.removeAll { $0.id == id }
         importTasks[id] = nil
         insertInOrder(record)
-        audioOnMac.insert(id)
+        let hasAudio = !record.tracks.isEmpty
+        analytics.track(.meetingImported(kind: hasAudio ? .audio : .transcript))
+        if hasAudio {
+            audioOnMac.insert(id)
+        }
         markdownCopies.changed(id)
-        AppLogger.shared.log(.info, "meeting imported id=\(id.uuidString) seconds=\(Int(seconds)) lines=\(transcript.count)")
+        AppLogger.shared.log(.info, "meeting imported id=\(id.uuidString) audio=\(hasAudio) seconds=\(Int(seconds))")
         indexTranscript(of: id)
         if enough {
             modelWork.enqueue(id)
         }
-        await deleteExpiredAudio()
+        if hasAudio {
+            await deleteExpiredAudio()
+        }
     }
 
     /// An import that does not join the list: its files go, and the failure

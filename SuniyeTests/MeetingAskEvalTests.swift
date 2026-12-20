@@ -107,7 +107,7 @@ final class MeetingAskEvalTests: XCTestCase {
                 let input = MeetingAskInput(
                     lines: lines,
                     notes: MarkdownPlainText.lines(of: meeting.notes, headings: true),
-                    speakerLabels: MeetingSpeakerLabels(them: MeetingTrack.them.speakerLabel)
+                    speakerLabels: .call(them: MeetingTrack.them.speakerLabel)
                 )
                 var answers: [Answer] = []
                 for question in meeting.questions {

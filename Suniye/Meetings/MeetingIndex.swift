@@ -12,6 +12,8 @@ struct MeetingIndexLine: Hashable, Sendable {
     /// The time that the meeting page shows for the line.
     let seconds: Int
     let text: String
+    /// The name that an imported transcript gives the line.
+    let speaker: String?
 
     /// The final transcript of a meeting as the index holds it, with the
     /// times that the meeting page shows. `segments`: as the store holds
@@ -26,7 +28,8 @@ struct MeetingIndexLine: Hashable, Sendable {
                 track: segment.track,
                 audioStart: segment.audioStart,
                 seconds: Int(timeline.wallSeconds(forSample: segment.audioStart).rounded(.down)),
-                text: segment.text
+                text: segment.text,
+                speaker: segment.speaker
             )
         }
     }
@@ -62,9 +65,11 @@ actor MeetingIndex {
     }
 
     /// The digest that the launch check compares: the lines' segment IDs,
-    /// tracks, times and texts, in order.
+    /// tracks, times, speakers and texts, in order. A line without a speaker
+    /// reads as before speakers were stored, so recorded meetings are not
+    /// indexed again.
     static func digest(_ lines: [MeetingIndexLine]) -> String {
-        MeetingTextDigest.text(lines.map { "\($0.segmentID)\t\($0.track.rawValue)\t\($0.audioStart)\t\($0.seconds)\t\($0.text)" }.joined(separator: "\n"))
+        MeetingTextDigest.text(lines.map { "\($0.segmentID)\t\($0.track.rawValue)\t\($0.audioStart)\t\($0.seconds)\t\($0.speaker.map { "\($0)\t" } ?? "")\($0.text)" }.joined(separator: "\n"))
     }
 
     // MARK: - Launch check
@@ -127,7 +132,7 @@ actor MeetingIndex {
         do {
             try execute("BEGIN IMMEDIATE")
             try delete(id)
-            let insert = try prepare("INSERT INTO lines (meeting, position, segment, track, start, seconds, text, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            let insert = try prepare("INSERT INTO lines (meeting, position, segment, track, start, seconds, text, terms, speaker) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             defer { sqlite3_finalize(insert) }
             for line in lines {
                 sqlite3_reset(insert)
@@ -139,6 +144,12 @@ actor MeetingIndex {
                 sqlite3_bind_int64(insert, 6, Int64(line.seconds))
                 bind(insert, 7, line.text)
                 bind(insert, 8, MeetingTerms.terms(in: line.text, tagger: tagger).sorted().joined(separator: " "))
+                // A reset keeps the bindings of the line before.
+                if let speaker = line.speaker {
+                    bind(insert, 9, speaker)
+                } else {
+                    sqlite3_bind_null(insert, 9)
+                }
                 guard sqlite3_step(insert) == SQLITE_DONE else { throw IndexError(database) }
             }
             let meeting = try prepare("INSERT INTO meetings (id, digest) VALUES (?, ?)")
@@ -240,7 +251,7 @@ actor MeetingIndex {
             guard !searched.isEmpty else { continue }
             let matches = try rows(
                 """
-                SELECT l.meeting, l.position, l.segment, l.track, l.start, l.seconds, l.text, l.terms FROM lines_fts f
+                SELECT l.meeting, l.position, l.segment, l.track, l.start, l.seconds, l.text, l.terms, l.speaker FROM lines_fts f
                 JOIN lines l ON l.id = f.rowid
                 WHERE lines_fts MATCH ? AND l.meeting IN (\(list))
                 """,
@@ -273,7 +284,7 @@ actor MeetingIndex {
         do {
             return try found.map { line in
                 try rows(
-                    "SELECT meeting, position, segment, track, start, seconds, text, terms FROM lines WHERE meeting = ? AND position BETWEEN \(max(0, line.position - before)) AND \(line.position + after) ORDER BY position",
+                    "SELECT meeting, position, segment, track, start, seconds, text, terms, speaker FROM lines WHERE meeting = ? AND position BETWEEN \(max(0, line.position - before)) AND \(line.position + after) ORDER BY position",
                     text: line.meetingID.uuidString
                 ).map(\.line)
             }
@@ -314,7 +325,7 @@ actor MeetingIndex {
     CREATE TABLE IF NOT EXISTS meetings (id TEXT PRIMARY KEY, digest TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS lines (
         id INTEGER PRIMARY KEY, meeting TEXT NOT NULL, position INTEGER NOT NULL, segment TEXT NOT NULL,
-        track TEXT NOT NULL, start INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, terms TEXT NOT NULL
+        track TEXT NOT NULL, start INTEGER NOT NULL, seconds INTEGER NOT NULL, text TEXT NOT NULL, terms TEXT NOT NULL, speaker TEXT
     );
     CREATE INDEX IF NOT EXISTS lines_meeting ON lines (meeting, position);
     CREATE VIRTUAL TABLE IF NOT EXISTS lines_fts USING fts5(terms, content='lines', content_rowid='id', tokenize='unicode61 remove_diacritics 0');
@@ -341,6 +352,9 @@ actor MeetingIndex {
         database = opened
         do {
             try execute(Self.schema)
+            if try count("SELECT COUNT(*) FROM pragma_table_info('lines') WHERE name = 'speaker'", text: nil) == 0 {
+                try execute("ALTER TABLE lines ADD COLUMN speaker TEXT")
+            }
         } catch {
             fail("schema", error)
             sqlite3_close(opened)
@@ -383,7 +397,7 @@ actor MeetingIndex {
     }
 
     /// The rows of `sql`, which selects meeting, position, segment, track,
-    /// start, seconds, text and terms, in that order.
+    /// start, seconds, text, terms and speaker, in that order.
     private func rows(_ sql: String, text: String) throws -> [(line: MeetingIndexLine, terms: Set<String>)] {
         let statement = try prepare(sql)
         defer { sqlite3_finalize(statement) }
@@ -405,7 +419,8 @@ actor MeetingIndex {
                 track: track,
                 audioStart: Int(sqlite3_column_int64(statement, 4)),
                 seconds: Int(sqlite3_column_int64(statement, 5)),
-                text: column(statement, 6)
+                text: column(statement, 6),
+                speaker: sqlite3_column_text(statement, 8).map { String(cString: $0) }
             )
             rows.append((line, Set(column(statement, 7).split(separator: " ").map(String.init))))
         }

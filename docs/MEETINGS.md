@@ -35,7 +35,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 
 - Menu bar: **Record Meeting**.
 - Meetings page: **Record Meeting**.
-- Meetings page: **Import…** or a dropped audio file (see [Import](#import)).
+- Meetings page: **Import…** or a dropped audio or transcript file (see [Import](#import)).
 - A call (see [Calls](#calls)).
 - An event of the calendar: **Join and Record** or **Record** (see [Calendar](#calendar)).
 
@@ -43,8 +43,9 @@ Suniye does not tell the other people in a call that you record it. Some places 
 
 ## Import
 
-- Meetings page: **Import…** opens a panel for one audio file. A file dropped on the Meetings page does the same; of a drop of several files, Suniye imports the first one.
-- Any format that macOS reads: MP3, M4A, WAV, AIFF and others. The file must have at least 8 kHz audio and be 4 hours or shorter.
+- Meetings page: **Import…** opens a panel for one audio or transcript file. A file dropped on the Meetings page does the same; of a drop of several files, Suniye imports the first one.
+- A file with the extension `vtt`, `srt`, `txt`, `md` or `markdown`, or another plain-text file (read as `txt`), is a transcript (see [Transcript files](#transcript-files)). Every other file is audio.
+- Audio: any format that macOS reads: MP3, M4A, WAV, AIFF and others. The file must have at least 8 kHz audio and be 4 hours or shorter.
 - Suniye mixes all channels of the file into one "You" track at 16 kHz, then writes the transcript on the Mac with the transcript model, as after a recording. The file stays as it is; Suniye keeps no copy of it.
 - A card for each import shows "Preparing interview.m4a…", then "interview.m4a: waiting for another transcript…" while another transcript is written or a meeting records, then "Transcribing interview.m4a…" with the minutes done.
 - **Cancel** on the card ends the import, at each step. The meeting joins the list only when its transcript is done, so a Cancel or a failure removes nothing from your meetings.
@@ -52,6 +53,26 @@ Suniye does not tell the other people in a call that you record it. Some places 
 - **Keep meeting audio** applies to the converted track from the meeting's date: with **7 Days**, a file from last month keeps no audio.
 - A file that cannot be imported shows a toast "Couldn’t import “interview.m4a”" with the cause: "Suniye can’t read audio from this file.", "The file has no audio.", "The file is longer than 4 hours.", "Your Mac doesn’t have enough free space." (Suniye needs twice the size of the 16 kHz track), or the error of the transcript model.
 - An import that a quit stopped is gone at the next launch.
+
+### Transcript files
+
+| File | What Suniye reads |
+|---|---|
+| WebVTT (`.vtt`: Zoom, Teams) | Each cue: its start and end, its text, and the speaker from `<v Name>`, else from a "Name: " start. Tags, `NOTE`, `STYLE` and `REGION` blocks are not read. |
+| SubRip (`.srt`, also Otter) | Each cue: its start and end and its text. A "Name: " start names the speaker of the cue and of the cues after it, up to the next name. |
+| Otter text (`.txt`) | "Name  0:16" rows, each with the text rows after it. The "Transcribed by https://otter.ai" row is not read. |
+| Timed text (`.txt`, `.md`, `.markdown`) | "Name [00:05]: text", "[00:05] Name: text" and "[00:05] text" rows. A row with no time joins the line before it. In Markdown, heading and list marks are removed, and the bold and italic marks of the time and the name. A heading, a code fence or a rule with no time is not read. |
+
+- A "Name: " start in a cue names a speaker when the name has 1 to 4 words, at most 40 characters, and no "?". A word may end in "." only as an initial or a title ("Priya S.", "Dr. Priya Shah"); a "." inside a word is allowed ("priya.shah"). "Note: the price holds" reads as the speaker "Note".
+- In timed text, "[00:05] We have three options: ship or wait." reads as the speaker "We have three options".
+- Text must be UTF-8, or UTF-16 with a byte order mark.
+- A line with no end, or with an end before its start, ends where the next line starts, else 2 s after its start. A line of more than 60 words is stored as lines of at most 60 words: whole sentences, and a longer sentence is cut between words. Each stored line has the time of its line. Copy, Export and the summary join them into one turn.
+- The meeting has the file name as its title, without an Otter "_otter_ai" ending, until the summary gives one. Its date is the file's creation date, else its modification date. It lasts until the last line ends.
+- The transcript, Copy, Export, the Markdown copy, Ask and the command line show the speaker names of the file. A line with no name in a file with names shows "Speaker". A file with no names shows no names. A calendar event link does not change the names.
+- The meeting has no audio: no play and no **Transcribe Again…**. Suniye runs no transcript model. The summary runs as after a recording; a file with fewer than 25 words gets no summary.
+- Ask: retrieval, relevance and the citation check read the spoken text only, not the names. "What did Priya say?" can find no lines.
+- A file that cannot be imported shows the toast with "Suniye couldn’t find a transcript with times in this file." (no timed line, text that is not UTF-8 or UTF-16, or a file larger than 32 MB) or "The file is longer than 4 hours." (the last line ends after 4 hours).
+- Not read: Granola CSV and text without times.
 
 ## Calls
 
@@ -152,6 +173,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 ### Speaker names
 
 - In a 1:1 calendar meeting (one other person) with a call track, the first name of the other person replaces "Them": the transcript, Copy, Export, the command line and the summary. Group calls keep "Them".
+- An imported transcript keeps the names of its file (see [Transcript files](#transcript-files)).
 
 ## Stop
 

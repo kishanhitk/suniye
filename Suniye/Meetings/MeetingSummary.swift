@@ -367,11 +367,14 @@ actor MeetingSummaryWriter {
         let lists = sections.filter { $0 != layout.paragraph }
         let questions = layout.lists.first(where: MeetingSummaryLayout.isOpenQuestions)
         let matcher = questions.map { _ in MeetingSummaryItems.questionMatcher(input.segments) }
+        // A model can copy the name of its part from the request as a number.
+        let partLabels = Set(parts.indices.map { MeetingSummaryPrompt.partLabel($0 + 1, of: parts.count) })
         var found = [notes]
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
             let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
             var items = MeetingSummaryItems.parse(try await run(request), sections: layout.lists)
+                .mapValues { items in items.filter { !partLabels.contains($0) } }
             if let questions, let matcher {
                 items[questions] = items[questions]?.filter { MeetingSummaryItems.isAsked($0, by: matcher) }
             }
@@ -453,7 +456,7 @@ actor MeetingSummaryWriter {
             request = MeetingSummaryPrompt.overview(items: shown, sections: sections, template: input.template, paragraph: paragraph)
         }
         guard try await tokens(in: request.text) <= room else { return (nil, "") }
-        return MeetingSummaryText.overview(try await run(request))
+        return MeetingSummaryText.overview(try await run(request), heading: paragraph)
     }
 
     // MARK: - Whole
@@ -550,8 +553,11 @@ actor MeetingSummaryWriter {
         let fullText = MeetingTranscript.turns(segments, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
         let tokensPerCharacter = Double(try await tokens(in: fullText)) / Double(max(1, fullText.count))
         // A segment costs its text, a speaker label with ": ", and a line break.
-        let labelCost = max(MeetingTrack.allCases.map(\.speakerLabel.count).max() ?? 0, input.speakerLabels?.them.count ?? 0) + 3
-        return Self.pack(segments, room: room) { Double($0.text.count + labelCost) * tokensPerCharacter }
+        let callLabel = max(MeetingTrack.allCases.map(\.speakerLabel.count).max() ?? 0, input.speakerLabels?.them?.count ?? 0)
+        return Self.pack(segments, room: room) { segment in
+            let label = input.speakerLabels == .named ? MeetingSpeakerLabels.named.label(segment).count : callLabel
+            return Double(segment.text.count + label + 3) * tokensPerCharacter
+        }
     }
 
     /// Cuts the lines of the user's notes into pieces of at most `room`
@@ -649,7 +655,7 @@ enum MeetingSummaryPrompt {
             kind: .part(number: number, count: count),
             instructions: "You take notes on one part of a long meeting.",
             input: """
-            <transcript part="\(number) of \(count)">
+            <transcript part="\(partLabel(number, of: count))">
             \(transcript)
             </transcript>
 
@@ -687,6 +693,11 @@ enum MeetingSummaryPrompt {
         )
     }
 
+    /// The name of a part in its request.
+    static func partLabel(_ number: Int, of count: Int) -> String {
+        "\(number) of \(count)"
+    }
+
     /// The items of one part under the template's list sections.
     static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         let rules = [noteItemRule, labelRule, onlyLinesRule, itemLimitRule]
@@ -702,7 +713,7 @@ enum MeetingSummaryPrompt {
             kind: .part(number: number, count: count),
             instructions: "You take notes on one part of a meeting.",
             input: """
-            <transcript part="\(number) of \(count)">
+            <transcript part="\(partLabel(number, of: count))">
             \(transcript)
             </transcript>
 
@@ -826,14 +837,18 @@ enum MeetingSummaryPrompt {
     private static let itemLimitRule = "- Write at most 3 items after each label: the ones that matter most."
 
     static func speakerRule(_ speakerLabels: MeetingSpeakerLabels?) -> String {
-        guard let speakerLabels else {
+        switch speakerLabels {
+        case nil:
             return "- The transcript does not say who speaks."
+        case .named:
+            return "- A speaker label says who spoke, when it is known. \"\(MeetingSpeakerLabels.unknownSpeaker)\" means unknown. Do not assume which speaker is the user."
+        case let .call(them):
+            let you = "- \"\(MeetingTrack.you.speakerLabel)\" is the user."
+            guard them != MeetingTrack.them.speakerLabel else {
+                return "\(you) \"\(MeetingTrack.them.speakerLabel)\" is the other people on the call."
+            }
+            return "\(you) \"\(them)\" is the other person on the call."
         }
-        let you = "- \"\(MeetingTrack.you.speakerLabel)\" is the user."
-        guard speakerLabels.them != MeetingTrack.them.speakerLabel else {
-            return "\(you) \"\(MeetingTrack.them.speakerLabel)\" is the other people on the call."
-        }
-        return "\(you) \"\(speakerLabels.them)\" is the other person on the call."
     }
 
     private static func notesBlock(_ notes: String) -> String {
@@ -1046,8 +1061,9 @@ enum MeetingSummaryText {
     }
 
     /// The title line and the first paragraph of an overview answer: a model
-    /// that goes on after the paragraph repeats the notes.
-    static func overview(_ answer: String) -> (title: String?, paragraph: String) {
+    /// that goes on after the paragraph repeats the notes. `heading` is the
+    /// template's name of the paragraph, which the request shows.
+    static func overview(_ answer: String, heading: String?) -> (title: String?, paragraph: String) {
         var lines = answer.components(separatedBy: .newlines)
             .map { $0.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces) }
             .drop { $0.isEmpty }
@@ -1056,8 +1072,11 @@ enum MeetingSummaryText {
             title = cleanTitle(first)
             lines = lines.dropFirst()
         }
-        let paragraph = lines
-            .map(withoutParagraphLabel)
+        var body = Array(lines.drop { $0.isEmpty || $0.hasPrefix("#") })
+        if let first = body.first {
+            body[0] = withoutParagraphLabel(first, heading: heading)
+        }
+        let paragraph = body
             .drop { $0.isEmpty || $0.hasPrefix("#") }
             .prefix { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("- ") && !$0.hasPrefix("* ") }
             .joined(separator: " ")
@@ -1083,10 +1102,19 @@ enum MeetingSummaryText {
         return end.map { String(text[..<$0]) } ?? text
     }
 
-    /// "Overview: The team…" without "Overview:".
-    private static func withoutParagraphLabel(_ line: String) -> String {
-        for label in MeetingSummaryLayout.paragraphNames where line.lowercased().hasPrefix(label + ":") {
-            return line.dropFirst(label.count + 1).trimmingCharacters(in: .whitespaces)
+    /// "Overview: The team…" without "Overview:", and a line of only
+    /// "Overview" as an empty line. A model told to write no headings can keep
+    /// the heading word of the request, so "Overview The team…" also loses it
+    /// when Overview is `heading`; "Summary API changes…" keeps its first word.
+    private static func withoutParagraphLabel(_ line: String, heading: String?) -> String {
+        for label in MeetingSummaryLayout.paragraphNames where line.lowercased().hasPrefix(label) {
+            let rest = line.dropFirst(label.count)
+            if rest.isEmpty || rest.hasPrefix(":") {
+                return rest.dropFirst().trimmingCharacters(in: .whitespaces)
+            }
+            if label == heading?.lowercased(), rest.first?.isWhitespace == true, rest.drop(while: \.isWhitespace).first?.isUppercase == true {
+                return rest.trimmingCharacters(in: .whitespaces)
+            }
         }
         return line
     }
