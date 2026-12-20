@@ -220,6 +220,57 @@ final class CommandLineFlowTests: XCTestCase {
         XCTAssertEqual(all.code, .unreadable)
     }
 
+    func testAnUnreadableSummaryOrNotesIsAnErrorAndNotEmptyText() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let record = try await seedMeeting(in: app, title: "Sync", startedAt: wall, notes: "Private", summary: "## Decisions\n- Ship on Friday")
+        await app.launch()
+        let socket = try serve(app)
+        let folder = store(app).folder(for: record.id)
+        let summaryFile = folder.appendingPathComponent("summary.md")
+        let notesFile = folder.appendingPathComponent("notes.txt")
+        addTeardownBlock {
+            _ = chmod(summaryFile.path, 0o600)
+            _ = chmod(notesFile.path, 0o600)
+        }
+
+        XCTAssertEqual(chmod(summaryFile.path, 0o200), 0)
+        let summary = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .summary), socket)
+        let summaryInAll = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .all), socket)
+        XCTAssertEqual(chmod(summaryFile.path, 0o600), 0)
+        XCTAssertEqual(chmod(notesFile.path, 0o200), 0)
+        let notesInAll = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .all), socket)
+
+        XCTAssertEqual(summary, ControlError(.unreadable, "The summary of this meeting cannot be read."))
+        XCTAssertEqual(summaryInAll, ControlError(.unreadable, "The summary of this meeting cannot be read."))
+        XCTAssertEqual(notesInAll, ControlError(.unreadable, "The notes of this meeting cannot be read."))
+    }
+
+    func testExportOfAnUnreadableSummaryOrNotesFailsAndWritesNoFile() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let record = try await seedMeeting(in: app, title: "Sync", startedAt: wall, notes: "Private", summary: "## Decisions\n- Ship on Friday")
+        await app.launch()
+        let folder = store(app).folder(for: record.id)
+        let exported = app.root.appendingPathComponent("Sync.md")
+        addTeardownBlock {
+            _ = chmod(folder.appendingPathComponent("summary.md").path, 0o600)
+            _ = chmod(folder.appendingPathComponent("notes.txt").path, 0o600)
+        }
+
+        for name in ["summary.md", "notes.txt"] {
+            let file = folder.appendingPathComponent(name)
+            XCTAssertEqual(chmod(file.path, 0o200), 0)
+            do {
+                try await app.appState.meetings.export(record, to: exported)
+                XCTFail("\(name): the export was written")
+            } catch let error as CocoaError {
+                XCTAssertEqual(error.code, .fileReadNoPermission, name)
+                XCTAssertEqual((error.userInfo[NSFilePathErrorKey] as? String).map { URL(fileURLWithPath: $0).lastPathComponent }, name)
+            }
+            XCTAssertEqual(chmod(file.path, 0o600), 0)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: exported.path), name)
+        }
+    }
+
     // MARK: - Prompts and settings
 
     func testAPromptChangeReachesTheNextDictation() async throws {

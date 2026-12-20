@@ -1111,17 +1111,18 @@ final class MeetingCoordinator {
         return MeetingTranscript.final(segments, of: record)
     }
 
-    func summary(of id: UUID) async -> String? {
-        await store.summary(of: id)
+    /// nil when the meeting has no summary.
+    func summary(of id: UUID) async throws -> String? {
+        try await store.savedSummary(of: id)
     }
 
     func summarySource(of id: UUID) async -> MeetingSummarySource? {
         await store.summarySource(of: id)
     }
 
-    /// nil when the notes cannot be read.
-    func notes(of id: UUID) async -> String? {
-        await store.notes(of: id)
+    /// "" when the meeting has no notes.
+    func notes(of id: UUID) async throws -> String {
+        try await store.savedNotes(of: id)
     }
 
     /// Writes the summary, notes and transcript to `url` as Markdown.
@@ -1131,8 +1132,8 @@ final class MeetingCoordinator {
         let record = self.record(record.id) ?? record
         let markdown = MeetingExport.markdown(
             record: record,
-            summary: await summary(of: record.id),
-            notes: await notes(of: record.id) ?? "",
+            summary: try await summary(of: record.id),
+            notes: try await notes(of: record.id),
             segments: try await transcript(of: record.id)
         )
         try markdown.write(to: url, atomically: true, encoding: .utf8)
