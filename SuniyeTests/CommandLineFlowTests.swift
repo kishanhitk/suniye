@@ -176,8 +176,7 @@ final class CommandLineFlowTests: XCTestCase {
         async let second = call(.meetingsNotesAppend, NotesAppendParams(id: "latest", text: "Kishan owns the notes."), as: NotesAppendResult.self, socket)
         _ = try await (first, second)
 
-        let loaded = await store(app).notes(of: record.id)
-        let notes = try XCTUnwrap(loaded)
+        let notes = try await store(app).savedNotes(of: record.id)
         XCTAssertTrue(notes.hasPrefix("Agenda\n\n"), notes)
         XCTAssertTrue(notes.contains("Ship on Friday."), notes)
         XCTAssertTrue(notes.contains("Kishan owns the notes."), notes)
@@ -197,14 +196,14 @@ final class CommandLineFlowTests: XCTestCase {
         _ = try await call(.meetingsNotesAppend, NotesAppendParams(id: "latest", text: "X"), as: NotesAppendResult.self, socket)
 
         XCTAssertEqual(meetings.notesDrafts.texts[record.id], "AB\n\nX", "the page shows the added text")
-        let saved = await store(app).notes(of: record.id)
+        let saved = try await store(app).savedNotes(of: record.id)
         XCTAssertEqual(saved, "AB\n\nX")
 
         // A keystroke that reached the editor before it showed X.
         meetings.notesDrafts.edit(record.id, markdown: "ABC", base: "AB", ended: true)
         meetings.notesDrafts.close(record.id)
         await meetings.textSaves.finish(record.id)
-        let final = await store(app).notes(of: record.id)
+        let final = try await store(app).savedNotes(of: record.id)
         XCTAssertEqual(final, "ABC\n\nX")
     }
 
@@ -223,8 +222,7 @@ final class CommandLineFlowTests: XCTestCase {
         _ = try await append.value
         await meetings.textSaves.finish(record.id)
 
-        let loaded = await store(app).notes(of: record.id)
-        let notes = try XCTUnwrap(loaded)
+        let notes = try await store(app).savedNotes(of: record.id)
         XCTAssertTrue(notes.contains("B"), notes)
         XCTAssertTrue(notes.contains("X"), notes)
     }
@@ -284,6 +282,22 @@ final class CommandLineFlowTests: XCTestCase {
         XCTAssertEqual(summary, ControlError(.unreadable, "The summary of this meeting cannot be read."))
         XCTAssertEqual(summaryInAll, ControlError(.unreadable, "The summary of this meeting cannot be read."))
         XCTAssertEqual(notesInAll, ControlError(.unreadable, "The notes of this meeting cannot be read."))
+    }
+
+    func testAMeetingFolderThatCannotBeSearchedIsUnreadable() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let record = try await seedMeeting(in: app, title: "Sync", startedAt: wall, notes: "Private", summary: "## Decisions\n- Ship on Friday")
+        await app.launch()
+        let socket = try serve(app)
+        let folder = store(app).folder(for: record.id)
+        addTeardownBlock { _ = chmod(folder.path, 0o755) }
+        XCTAssertEqual(chmod(folder.path, 0o600), 0)
+
+        let summary = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .summary), socket)
+        let notes = try await failure(.meetingsShow, MeetingShowParams(id: "latest", part: .notes), socket)
+
+        XCTAssertEqual(summary.code, .unreadable)
+        XCTAssertEqual(notes.code, .unreadable)
     }
 
     func testExportOfAnUnreadableSummaryOrNotesFailsAndWritesNoFile() async throws {

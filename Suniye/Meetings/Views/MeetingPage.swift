@@ -428,7 +428,7 @@ struct MeetingPage: View {
                 appState: appState,
                 record: record,
                 segments: live?.transcript.lines ?? (isFinal ? segments : []),
-                notes: askNotes,
+                notes: notes,
                 availability: availability,
                 showsModelPanel: $showsModelPanel,
                 showsChanges: isFinal,
@@ -490,14 +490,8 @@ struct MeetingPage: View {
     /// The page has read what an Ask reads: while the meeting records, the
     /// notes; after it, also the final transcript.
     private var canAsk: Bool {
-        guard askNotes != nil, let record = meetings.record(id) else { return false }
+        guard notes != nil, let record = meetings.record(id) else { return false }
         return live != nil || hasFinalInput(record)
-    }
-
-    /// The notes that an Ask reads: nil until read, "" when they cannot be
-    /// read.
-    private var askNotes: String? {
-        notes ?? (notesUnreadable ? "" : nil)
     }
 
     /// What the page's transcript depends on: the status brings the final
@@ -508,12 +502,12 @@ struct MeetingPage: View {
 
     @discardableResult
     private func ask(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
-        guard canAsk else { return false }
+        guard canAsk, let notes else { return false }
         let asked: Bool
         if live != nil {
-            asked = meetings.askLive(request, notes: askNotes ?? "")
+            asked = meetings.askLive(request, notes: notes)
         } else {
-            asked = meetings.asks.ask(request, about: record, segments: segments, notes: askNotes ?? "")
+            asked = meetings.asks.ask(request, about: record, segments: segments, notes: notes)
         }
         showsModelPanel = !asked
         return asked

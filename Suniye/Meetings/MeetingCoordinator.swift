@@ -983,15 +983,20 @@ final class MeetingCoordinator {
             return cached
         }
         let revision = listTextRevision
-        // Search matches no line of a transcript that cannot be read, and
-        // reads it again next time.
+        // Search matches no line of a file that cannot be read, and reads it
+        // again next time.
         let lines = try? await transcript(of: id)
-        let text = MeetingListText(
-            summary: await store.summary(of: id),
-            notes: await store.notes(of: id) ?? "",
-            transcript: lines?.map(\.text) ?? []
-        )
-        if revision == listTextRevision, lines != nil {
+        let notes = try? await store.savedNotes(of: id)
+        let summary: String?
+        var readAll = lines != nil && notes != nil
+        do {
+            summary = try await store.savedSummary(of: id)
+        } catch {
+            summary = nil
+            readAll = false
+        }
+        let text = MeetingListText(summary: summary, notes: notes ?? "", transcript: lines?.map(\.text) ?? [])
+        if revision == listTextRevision, readAll {
             listTexts[id] = text
         }
         return text
@@ -1475,7 +1480,7 @@ final class MeetingCoordinator {
     /// answer is not known yet.
     func unplan(_ id: UUID) async {
         await textSaves.finish(id)
-        guard await store.notes(of: id)?.allSatisfy(\.isWhitespace) == true,
+        guard (try? await store.savedNotes(of: id))?.allSatisfy(\.isWhitespace) == true,
               id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
               plan.followUpOf == nil || agenda.knowsUpcoming && !comingUpShows(plan) else { return }
         records.removeAll { $0.id == id }
@@ -2215,8 +2220,9 @@ final class MeetingCoordinator {
     /// they are now, so the page stops showing their changes.
     func acknowledgeSummaryChanges(_ id: UUID) async -> MeetingSummarySource? {
         await textSaves.finish(id)
-        guard let source = await store.summarySource(of: id), let lines = try? await transcript(of: id) else { return nil }
-        let current = source.acknowledging(notes: await store.notes(of: id) ?? "", transcript: lines)
+        guard let source = await store.summarySource(of: id), let lines = try? await transcript(of: id),
+              let notes = try? await store.savedNotes(of: id) else { return nil }
+        let current = source.acknowledging(notes: notes, transcript: lines)
         do {
             try await store.saveSummarySource(current, for: id)
         } catch {
@@ -2255,21 +2261,21 @@ final class MeetingCoordinator {
         if let templateID {
             pickDefaultTemplate(templateID)
         }
-        let status: MeetingStatus
+        let start: SummaryStart
         if let lines = try? await transcript(of: id) {
-            status = MeetingSummaryWriter.hasEnoughSpeech(lines, notes: await savedNotes(of: id)) ? .summarizing : .noSpeech
+            start = await summaryStart(id, transcript: lines)
         } else {
-            status = .summaryFailed
+            start = .failed(.transcriptUnreadable)
         }
         await update(id) {
             if let templateID {
                 $0.templateID = templateID
             }
-            $0.status = status
-            $0.summaryFailure = status == .summaryFailed ? .transcriptUnreadable : nil
-            $0.summaryOnThisMac = status == .summarizing && onThisMac
+            $0.status = start.status
+            $0.summaryFailure = start.failure
+            $0.summaryOnThisMac = start.status == .summarizing && onThisMac
         }
-        if status == .summarizing {
+        if start.status == .summarizing {
             modelWork.enqueue(id)
         }
         return true
@@ -2809,17 +2815,20 @@ final class MeetingCoordinator {
             let transcript = try await pass()
             segments = transcript.count
             outcome = segments == 0 ? .noSpeech : .done
-            let notes = await savedNotes(of: id)
-            let enough = MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: notes)
-            // A draft that could not be saved still counts as notes.
-            fewWords = MeetingTranscript.wordCount(of: transcript) < Self.fewWordLimit && MeetingSummaryWriter.isBlank(notes)
-                && MeetingSummaryWriter.isBlank(notesDrafts.texts[id] ?? "")
+            let start = await summaryStart(id, transcript: transcript)
+            // A draft that could not be saved still counts as notes, and
+            // notes that cannot be read may hold text.
+            fewWords = start.notes.map {
+                MeetingTranscript.wordCount(of: transcript) < Self.fewWordLimit && MeetingSummaryWriter.isBlank($0)
+                    && MeetingSummaryWriter.isBlank(notesDrafts.texts[id] ?? "")
+            } ?? false
             await update(id) {
-                $0.status = enough ? .summarizing : .noSpeech
+                $0.status = start.status
+                $0.summaryFailure = start.failure
                 $0.transcriptFailure = nil
             }
             indexTranscript(of: id)
-            if enough {
+            if start.status == .summarizing {
                 modelWork.enqueue(id)
             }
         } catch {
@@ -3101,10 +3110,45 @@ final class MeetingCoordinator {
         playback.block(live != nil || dictationCaptures)
     }
 
-    /// The notes typed just before a stop count, so they are saved first.
-    private func savedNotes(of id: UUID) async -> String {
+    private enum SummaryStart {
+        case summarize(notes: String)
+        case noSpeech(notes: String)
+        case failed(MeetingSummaryFailure)
+
+        var status: MeetingStatus {
+            switch self {
+            case .summarize: .summarizing
+            case .noSpeech: .noSpeech
+            case .failed: .summaryFailed
+            }
+        }
+
+        var failure: MeetingSummaryFailure? {
+            if case let .failed(failure) = self { failure } else { nil }
+        }
+
+        /// Nil when they cannot be read.
+        var notes: String? {
+            switch self {
+            case let .summarize(notes), let .noSpeech(notes): notes
+            case .failed: nil
+            }
+        }
+    }
+
+    /// `.summarizing` or `.noSpeech` by the speech in `transcript` and the
+    /// notes; `.summaryFailed` when the notes cannot be read. The notes typed
+    /// just before a stop count, so they are saved first.
+    private func summaryStart(_ id: UUID, transcript: [MeetingSegment]) async -> SummaryStart {
         await textSaves.finish(id)
-        return await store.notes(of: id) ?? ""
+        let notes: String
+        do {
+            notes = try await store.savedNotes(of: id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting summary not started, the notes cannot be read id=\(id.uuidString) error=\(error.localizedDescription)")
+            return .failed(.notesUnreadable)
+        }
+        return MeetingSummaryWriter.hasEnoughSpeech(transcript, notes: notes) ? .summarize(notes: notes) : .noSpeech(notes: notes)
     }
 
     private func apply(_ record: MeetingRecord) {

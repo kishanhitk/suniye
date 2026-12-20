@@ -185,7 +185,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 - A full disk.
 - **Quit Suniye** asks first: "Quitting stops the recording. Finish the transcript when you open Suniye again." A logout, restart or shutdown stops and saves with no question.
 
-After the stop, when the final transcript has fewer than 20 words and the meeting has no notes, a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Move to Trash**. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
+After the stop, when the final transcript has fewer than 20 words and the meeting has no notes (notes that Suniye cannot read count as notes), a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Move to Trash**. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
 
 After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
@@ -308,6 +308,8 @@ API endpoint:
 - A local server (Ollama, LM Studio) with a small context can cut a long transcript with no error. Suniye plans a hosted request for a context of 128,000 tokens.
 
 When Suniye cannot read the transcript, a summary or **Regenerate** fails with "Suniye can’t read the transcript. Your notes are saved." and **Try Again**, and the saved summary stays on disk. No model runs.
+
+When Suniye cannot read the notes, a summary, **Regenerate** and the summary after the final transcript of a recording (also after **Finish Transcript**) fail with "Suniye can’t read the notes." and **Try Again**. The saved summary stays on disk, and no model runs.
 
 When a hosted summary fails, the meeting page shows the cause. Suniye does not switch to another model by itself. **Summarize on this Mac** writes that one summary with the Automatic rule and leaves the setting as it is.
 
@@ -579,6 +581,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - The editor is MarkdownEngine `0.15.0` from the fork `kishanhitk/swift-markdown-engine` (commit `c80c69c`). The fork adds one change: a closed editor removes its view observers, so it does not stay in memory.
 - Copy, Export as Markdown, Search and Regenerate use the edited text.
 - When Suniye cannot read the summary or the notes, **Export as Markdown** shows the cause and writes no file, and `suniye meetings show` gives `unreadable`.
+- When Suniye cannot read the summary, the Summary tab shows "Couldn’t read the summary.". When it cannot read the notes, the Notes tab shows "Couldn’t read the notes." and Ask is off. Search does not match lines of a file that Suniye cannot read.
 - The meetings list and Search read the summary and the notes as plain text: no list numbers, no bold, italic, code or link marks. Search leaves out the headings of the summary and finds the headings of the notes. Each line shows as it does in the editor.
 - A quit, a tab change or leaving the meeting page saves the text that you typed.
 

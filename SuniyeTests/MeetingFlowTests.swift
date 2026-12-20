@@ -152,7 +152,7 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertTrue(finished)
         XCTAssertEqual(coordinator.record(id)?.title, "Release plan")
-        let summary = await store.summary(of: id)
+        let summary = try await store.savedSummary(of: id)
         let audioLeft = !store.audioTracks(of: id).isEmpty
         let segments = try await store.savedSegments(of: id)
         XCTAssertEqual(summary, "## Overview\nThe team agreed to ship on Friday.\n\n## Decisions\n- Ship on Friday")
@@ -1444,7 +1444,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(live?.title, "Weekly product sync")
         XCTAssertTrue(finished)
         XCTAssertEqual(coordinator.meetings.filter { $0.id == planned }.count, 1)
-        let notes = await store.notes(of: planned)
+        let notes = try await store.savedNotes(of: planned)
         XCTAssertEqual(notes, "- Release date")
     }
 
@@ -1477,7 +1477,7 @@ final class MeetingFlowTests: XCTestCase {
         let review = try XCTUnwrap(card.rows.first)
         checks.toggle(review, done: true, from: .lastTime, meetings: coordinator)
         let tracked = await waitUntil { self.event("meeting_action_item_checked") != nil }
-        let saved = await store.summary(of: newer.id)
+        let saved = try await store.savedSummary(of: newer.id)
         let reread = await coordinator.followUpItems(of: newer.id)
         let afterCheck = MeetingLastTime(record: cardMeeting, items: try XCTUnwrap(reread), checkedHere: checks.checkedHere)
         try await coordinator.moveToTrash(newer.id)
@@ -1583,7 +1583,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(saved?.status, .planned)
         XCTAssertEqual(saved?.followUpOf, earlier.id, "Cancel gives back the plan with its follow-up link")
         XCTAssertEqual(saved?.tracks, [])
-        let notes = await store.notes(of: planned)
+        let notes = try await store.savedNotes(of: planned)
         XCTAssertEqual(notes, "- Release date")
         XCTAssertEqual(store.audioTracks(of: planned), [])
         let segments = await store.readSegments(of: planned)
@@ -1934,7 +1934,7 @@ final class MeetingFlowTests: XCTestCase {
 
         try FileManager.default.removeItem(at: notesFile)
         try await coordinator.moveToTrash(trashed.id)
-        let notesSaved = await store.notes(of: trashed.id)
+        let notesSaved = try await store.savedNotes(of: trashed.id)
         let unindexed = await waitUntil { await !indexed(trashed.id) }
         let hidden = (
             meetings: coordinator.meetings.map(\.id),
@@ -2224,6 +2224,113 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: exported.path), "no export with no transcript")
         XCTAssertNil(acknowledged)
         XCTAssertEqual(try Data(contentsOf: sourceFile), source, "the summary keeps the transcript it was written from")
+    }
+
+    func testRegenerateFailsWhenItCannotReadTheNotesAndKeepsTheSummary() async throws {
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [])
+        try await store.saveNotes("We ship on Friday.", for: meeting.id)
+        let file = store.folder(for: meeting.id).appendingPathComponent("notes.txt")
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        coordinator.dictationChanged(active: true)
+        let asked = await coordinator.regenerateUnlessEdited(meeting.id, templateID: MeetingTemplate.standUp.id)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        coordinator.dictationChanged(active: false)
+        try await Task.sleep(for: .milliseconds(50))
+        let summary = try await coordinator.summary(of: meeting.id)
+        let kinds = await summaryModel.kinds
+
+        XCTAssertTrue(asked)
+        XCTAssertEqual(coordinator.record(meeting.id)?.status, .summaryFailed)
+        XCTAssertEqual(coordinator.record(meeting.id)?.summaryFailure, .notesUnreadable)
+        XCTAssertEqual(coordinator.record(meeting.id)?.templateID, MeetingTemplate.standUp.id)
+        XCTAssertEqual(summary, "## Decisions\n- Ship on Friday", "the saved summary stays")
+        XCTAssertEqual(kinds, [], "no model runs, also after the file can be read again")
+    }
+
+    func testASummaryRunThatCannotReadTheNotesFailsAndKeepsTheSummary() async throws {
+        let meeting = try await transcribedMeeting()
+        try await store.saveNotes("We ship on Friday.", for: meeting.id)
+        let file = store.folder(for: meeting.id).appendingPathComponent("notes.txt")
+        let folder = store.folder(for: meeting.id)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        await coordinator.regenerate(meeting.id)
+        let summarized = await waitUntil { coordinator.record(meeting.id)?.status == .done }
+        let saved = try Data(contentsOf: folder.appendingPathComponent("summary.md"))
+        let source = try Data(contentsOf: folder.appendingPathComponent("summary-source.json"))
+        let requestsBefore = await summaryModel.kinds.count
+
+        coordinator.dictationChanged(active: true)
+        await coordinator.regenerate(meeting.id)
+        let held = coordinator.record(meeting.id)?.status
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        coordinator.dictationChanged(active: false)
+        let failed = await waitUntil { coordinator.record(meeting.id)?.status == .summaryFailed }
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        let requestsAfter = await summaryModel.kinds.count
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(held, .summarizing, "the summary waits for the dictation")
+        XCTAssertTrue(failed)
+        XCTAssertEqual(coordinator.record(meeting.id)?.summaryFailure, .notesUnreadable)
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("summary.md")), saved, "no summary without the notes replaces it")
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("summary-source.json")), source, "the summary source stays")
+        XCTAssertEqual(requestsAfter, requestsBefore, "no model runs")
+        XCTAssertEqual(event("meeting_summarized")?["outcome"], .label("failed"))
+        XCTAssertEqual(event("meeting_summarized")?["reason"], .label("notes_unreadable"))
+    }
+
+    func testARecordingThatCannotReadItsNotesDoesNotOfferToDeleteIt() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+        try await store.saveNotes("Ask legal.", for: id)
+        let file = store.folder(for: id).appendingPathComponent("notes.txt")
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        clock += 120
+        await coordinator.stop()
+        try await Task.sleep(for: .milliseconds(50))
+        let kinds = await summaryModel.kinds
+
+        XCTAssertEqual(coordinator.record(id)?.status, .summaryFailed, "3 words and notes that cannot be read are not \"no speech\"")
+        XCTAssertEqual(coordinator.record(id)?.summaryFailure, .notesUnreadable)
+        XCTAssertNil(coordinator.record(id)?.transcriptFailure)
+        XCTAssertNil(coordinator.callCard, "no offer to delete a meeting whose notes may hold text")
+        XCTAssertEqual(kinds, [], "no model runs")
+    }
+
+    func testTheSummaryOfAMeetingThatCannotBeReadIsAnErrorOnThePage() async throws {
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [])
+        let file = store.folder(for: meeting.id).appendingPathComponent("summary.md")
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        coordinator.summaryDrafts.open(meeting.id)
+        let failed = await waitUntil { coordinator.summaryDrafts.isUnreadable(meeting.id) }
+        let failedText = coordinator.summaryDrafts.text(meeting.id)
+        coordinator.summaryDrafts.close(meeting.id)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        coordinator.summaryDrafts.open(meeting.id)
+        let read = await waitUntil { coordinator.summaryDrafts.text(meeting.id) != nil }
+        let readText = coordinator.summaryDrafts.text(meeting.id)
+        let unreadableAfterRead = coordinator.summaryDrafts.isUnreadable(meeting.id)
+        coordinator.summaryDrafts.close(meeting.id)
+
+        XCTAssertTrue(failed, "the page shows that the summary cannot be read")
+        XCTAssertNil(failedText)
+        XCTAssertTrue(read, "the next open reads the summary again")
+        XCTAssertEqual(readText, "## Decisions\n- Ship on Friday")
+        XCTAssertFalse(unreadableAfterRead)
     }
 
     func testTranscribeAgainKeepsATranscriptThatCannotBeRead() async throws {
@@ -2688,7 +2795,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         let deck = "send the deck to arjun"
         let isLinked = { coordinator.reminderSync.isLinked(id, key: deck) }
-        let summary = { await self.store.summary(of: id) ?? "" }
+        let summary = { (try? await self.store.savedSummary(of: id)) ?? "" }
 
         // Two quick clicks on one item.
         async let firstClick = coordinator.reminderSync.add(id, key: deck)
@@ -2783,7 +2890,7 @@ final class MeetingFlowTests: XCTestCase {
         let reads = reminders.reads
         reminders.complete(reminderID, true)
         try await Task.sleep(for: .milliseconds(100))
-        let inTrash = await store.summary(of: id)
+        let inTrash = try await store.savedSummary(of: id)
 
         guard case .added = added else { return XCTFail("the reminder is not added") }
         XCTAssertEqual(relaunched.trashed.map(\.id), [id])
@@ -2791,7 +2898,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(inTrash, "## Action items\n- [ ] Send the deck to Arjun.")
 
         try await relaunched.restore(id)
-        let checked = await waitUntil { await self.store.summary(of: id) == "## Action items\n- [x] Send the deck to Arjun." }
+        let checked = await waitUntil { (try? await self.store.savedSummary(of: id)) == "## Action items\n- [x] Send the deck to Arjun." }
         XCTAssertTrue(checked, "the restore syncs the item with its reminder")
         XCTAssertTrue(relaunched.reminderSync.isLinked(id, key: deck))
     }

@@ -118,7 +118,7 @@ final class MeetingNotesDrafts {
         if let draft = texts[id] {
             return draft
         }
-        let load = loads[id] ?? Task { [store] in await store.notes(of: id) }
+        let load = loads[id] ?? Task { [store] in try? await store.savedNotes(of: id) }
         loads[id] = load
         let loaded = await load.value
         loads[id] = nil
