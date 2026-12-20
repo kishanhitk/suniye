@@ -1090,7 +1090,7 @@ final class MeetingFlowTests: XCTestCase {
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
 
-        XCTAssertEqual(failure as? MeetingEditError, .transcriptUnreadable, "the page's save hears that the edit is not saved")
+        XCTAssertEqual(failure as? MeetingStore.StoreError, .unreadableTranscript, "the page's save hears that the edit is not saved")
         XCTAssertEqual(try Data(contentsOf: file), before, "an edit that cannot read the transcript writes nothing")
         XCTAssertNil(coordinator.record(meeting.id)?.transcriptEditedAt)
         let shown = await coordinator.transcript(of: meeting.id)

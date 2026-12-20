@@ -14,11 +14,14 @@ actor MeetingStore {
 
     enum StoreError: LocalizedError, Equatable {
         case unknownMeeting(UUID)
+        case unreadableTranscript
 
         var errorDescription: String? {
             switch self {
             case let .unknownMeeting(id):
                 return "No meeting \(id.uuidString) on disk."
+            case .unreadableTranscript:
+                return "Suniye can’t read the transcript."
             }
         }
     }
@@ -182,6 +185,15 @@ actor MeetingStore {
         readSegments(of: id, in: file) ?? []
     }
 
+    /// In time order; [] when the file does not exist; throws when it cannot
+    /// be read.
+    func savedSegments(of id: UUID, in file: SegmentFile = .transcript) throws -> [MeetingSegment] {
+        guard let segments = readSegments(of: id, in: file) else {
+            throw StoreError.unreadableTranscript
+        }
+        return segments
+    }
+
     /// In time order; [] when the file does not exist, nil when it cannot be
     /// read. A line cut by a crash is skipped.
     func readSegments(of id: UUID, in file: SegmentFile = .transcript) -> [MeetingSegment]? {
@@ -191,6 +203,7 @@ actor MeetingStore {
         } catch CocoaError.fileReadNoSuchFile {
             return []
         } catch {
+            AppLogger.shared.log(.warning, "meeting store could not read segments id=\(id.uuidString) error=\(error.localizedDescription)")
             return nil
         }
         var segments: [MeetingSegment] = []
