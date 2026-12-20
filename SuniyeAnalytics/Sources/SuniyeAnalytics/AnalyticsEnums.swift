@@ -401,6 +401,11 @@ public enum MeetingEmailDraft: String, Sendable, CaseIterable {
     case model, sections
 }
 
+/// The file of an import that joined the list: audio, or a transcript.
+public enum MeetingImportKind: String, Sendable, CaseIterable {
+    case audio, transcript
+}
+
 /// The card about a call or a recording at the top right of the screen.
 public enum MeetingCallCardKind: String, Sendable, CaseIterable {
     case offer

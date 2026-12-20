@@ -70,8 +70,10 @@ enum MeetingTextDigest {
         text(MeetingSummaryInput.plainNotes(markdown))
     }
 
+    /// A line without a speaker reads as before speakers were stored, so
+    /// recorded meetings keep their digests.
     static func transcript(_ segments: [MeetingSegment]) -> String {
-        text(segments.map { "\($0.track.rawValue)\t\($0.text)" }.joined(separator: "\n"))
+        text(segments.map { "\($0.track.rawValue)\t\($0.speaker.map { "\($0)\t" } ?? "")\($0.text)" }.joined(separator: "\n"))
     }
 }
 

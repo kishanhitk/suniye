@@ -92,6 +92,47 @@ final class CommandLineFlowTests: XCTestCase {
         XCTAssertTrue(short.output.contains("\"invalid_value\""), short.output)
     }
 
+    func testTheToolPrintsTheSpeakersOfAnImportedTranscript() async throws {
+        let app = try FlowApp(self, general: accessOn())
+        let file = app.root.appendingPathComponent("review.srt")
+        try Data("""
+        1
+        00:00:05,000 --> 00:00:08,000
+        Priya Shah: We ship on Thursday.
+
+        2
+        00:00:08,000 --> 00:00:10,000
+        Yes. The plan: notes go out when x < 5 and y > 2.
+
+        3
+        00:00:12,500 --> 00:00:14,000
+        Dr. Arjun Rao: Fine.
+        """.utf8).write(to: file)
+        await app.launch()
+        let meetings = app.appState.meetings
+        meetings.importFile(file)
+        await waitUntil { meetings.meetings.count == 1 }
+        let id = try XCTUnwrap(meetings.meetings.first?.id)
+        let socket = try serve(app)
+
+        let json = try await runTool(["meetings", "show", "latest", "--part", "transcript", "--json", "--no-launch"], socket: socket)
+        XCTAssertEqual(json.status, 0, json.errors)
+        let shown = try ControlProtocol.makeDecoder().decode(MeetingShowResult.self, from: Data(json.output.utf8))
+        XCTAssertEqual(shown.id, id.uuidString.lowercased())
+        XCTAssertEqual(shown.lines?.map(\.speaker), ["Priya Shah", "Priya Shah", "Dr. Arjun Rao"], "a cue with no name keeps the name of the cue before it")
+        XCTAssertEqual(shown.lines?.map(\.startMs), [5_000, 8_000, 12_500])
+        XCTAssertEqual(shown.lines?.map(\.endMs), [8_000, 10_000, 14_000])
+
+        let plain = try await runTool(["meetings", "show", "latest", "--part", "transcript", "--no-launch"], socket: socket)
+        XCTAssertEqual(plain.status, 0, plain.errors)
+        XCTAssertEqual(plain.output, """
+        [00:05] Priya Shah: We ship on Thursday.
+        [00:08] Priya Shah: Yes. The plan: notes go out when x < 5 and y > 2.
+        [00:12] Dr. Arjun Rao: Fine.
+
+        """)
+    }
+
     func testAnIDStartThatFitsTwoMeetingsNamesBoth() async throws {
         let app = try FlowApp(self, general: accessOn())
         let first = try XCTUnwrap(UUID(uuidString: "abcd1111-0000-4000-8000-000000000001"))

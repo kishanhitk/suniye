@@ -42,9 +42,9 @@ enum MeetingTranscript {
         return ordered(segments.filter { $0.track == .them || !isEcho($0, call: call) })
     }
 
-    /// One line per turn: segments of one track in a row join into one turn.
-    /// `timeline` adds the wall-clock time of each turn; `speakerLabels`
-    /// adds who speaks, and is nil when the meeting had no call track.
+    /// One line per turn (`runs`). `timeline` adds the wall-clock time of each
+    /// turn; `speakerLabels` adds who speaks, and is nil when the transcript
+    /// does not say who speaks.
     static func turns(
         _ segments: [MeetingSegment],
         timeline: MeetingTimeline?,
@@ -56,24 +56,27 @@ enum MeetingTranscript {
                 line += "[\(clock(timeline.wallSeconds(forSample: turn.audioStart)))] "
             }
             if let speakerLabels {
-                line += "\(speakerLabels.label(turn.track)): "
+                line += "\(speakerLabels.label(turn)): "
             }
             return line + turn.text
         }
     }
 
-    /// The segments in time order, with the segments of one track in a row
-    /// joined into one.
+    /// The segments in time order, with the segments of one track and one
+    /// speaker in a row joined into one.
     static func runs(_ segments: [MeetingSegment]) -> [MeetingSegment] {
-        var runs: [MeetingSegment] = []
+        var runs: [(first: MeetingSegment, audioEnd: Int, texts: [String])] = []
         for segment in ordered(segments) {
-            if let last = runs.last, last.track == segment.track {
-                runs[runs.count - 1] = MeetingSegment(id: last.id, track: last.track, audioStart: last.audioStart, audioEnd: segment.audioEnd, text: last.text + " " + segment.text)
+            if let last = runs.last, last.first.track == segment.track, last.first.speaker == segment.speaker {
+                runs[runs.count - 1].audioEnd = segment.audioEnd
+                runs[runs.count - 1].texts.append(segment.text)
             } else {
-                runs.append(segment)
+                runs.append((segment, segment.audioEnd, [segment.text]))
             }
         }
-        return runs
+        return runs.map { run in
+            MeetingSegment(id: run.first.id, track: run.first.track, audioStart: run.first.audioStart, audioEnd: run.audioEnd, text: run.texts.joined(separator: " "), speaker: run.first.speaker)
+        }
     }
 
     /// "04:05" under an hour, "1:04:05" from an hour on.
