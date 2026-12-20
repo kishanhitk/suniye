@@ -11,12 +11,10 @@ enum MeetingTextPart: Hashable, CaseIterable {
 }
 
 enum MeetingEditError: LocalizedError {
-    case transcriptUnreadable
     case summaryNotSaved
 
     var errorDescription: String? {
         switch self {
-        case .transcriptUnreadable: "Suniye can’t read the transcript."
         case .summaryNotSaved: "Suniye can’t write the summary file."
         }
     }

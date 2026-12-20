@@ -1626,8 +1626,8 @@ final class MeetingCoordinator {
         await session.transcriber.endLive()
         if let callEnd = record(session.id)?.transcriptEnd {
             // A line decoded during the call can hold talk after its end.
-            let lines = await store.segments(of: session.id)
             do {
+                let lines = try await store.savedSegments(of: session.id)
                 try await store.replaceSegments(lines.filter { $0.audioEnd <= callEnd }, of: session.id)
             } catch {
                 AppLogger.shared.log(.error, "meeting lines after the call end not dropped id=\(session.id.uuidString) error=\(error.localizedDescription)")
@@ -1998,10 +1998,7 @@ final class MeetingCoordinator {
     /// so a line that the user empties to retype it does not go.
     func editTranscript(_ id: UUID, texts: [UUID: String], deleteEmpty: Bool) async throws {
         guard record(id)?.status.hasFinalTranscript == true else { return }
-        guard let saved = await store.readSegments(of: id) else {
-            AppLogger.shared.log(.error, "meeting transcript edit not saved id=\(id.uuidString) error=transcript not readable")
-            throw MeetingEditError.transcriptUnreadable
-        }
+        let saved = try await store.savedSegments(of: id)
         guard saved.contains(where: { texts[$0.id] != nil }) else { return }
         let segments = saved.compactMap { segment -> MeetingSegment? in
             guard let text = texts[segment.id] else { return segment }
@@ -2688,14 +2685,13 @@ final class MeetingCoordinator {
     /// nothing keeps the transcript. The notes, the summary and the meeting's
     /// state stay.
     private func writeTranscriptAgain(_ id: UUID, model chosenModel: ASRModelID?) async {
-        // A track whose audio is gone would lose its lines in the new transcript.
-        guard await Set(store.segments(of: id).map(\.track)).isSubset(of: store.audioTracks(of: id)) else {
-            AppLogger.shared.log(.error, "meeting transcript not written again id=\(id.uuidString) error=the audio of a track is gone")
-            onNotice?(.notTranscribedAgain(id))
-            return
-        }
-        await store.deleteDraft(of: id)
         do {
+            let saved = try await store.savedSegments(of: id)
+            // A track whose audio is gone would lose its lines in the new transcript.
+            guard Set(saved.map(\.track)).isSubset(of: store.audioTracks(of: id)) else {
+                throw TranscribeAgainError.trackAudioGone
+            }
+            await store.deleteDraft(of: id)
             let transcript = try await runPass(id, model: chosenModel, file: .draft, in: store)
             guard !transcript.isEmpty else { throw TranscribeAgainError.noLines }
             try await store.keepDraft(of: id)
@@ -2711,10 +2707,16 @@ final class MeetingCoordinator {
     }
 
     private enum TranscribeAgainError: LocalizedError {
+        case trackAudioGone
         case noLines
 
         var errorDescription: String? {
-            "the new transcript has no line"
+            switch self {
+            case .trackAudioGone:
+                return "the audio of a track is gone"
+            case .noLines:
+                return "the new transcript has no line"
+            }
         }
     }
 
