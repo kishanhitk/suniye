@@ -6,11 +6,14 @@ import AVFoundation
 final class MeetingResampler {
     enum ResamplerError: LocalizedError {
         case unsupportedRate(Int)
+        case conversionFailed(rate: Int, reason: String)
 
         var errorDescription: String? {
             switch self {
             case let .unsupportedRate(rate):
                 return "Cannot convert \(rate) Hz audio to 16 kHz."
+            case let .conversionFailed(rate, reason):
+                return "Converting \(rate) Hz audio to 16 kHz failed: \(reason)"
             }
         }
     }
@@ -39,31 +42,31 @@ final class MeetingResampler {
         }
     }
 
-    func process(_ samples: UnsafeBufferPointer<Float>) -> [Float] {
+    func process(_ samples: UnsafeBufferPointer<Float>) throws -> [Float] {
         guard !samples.isEmpty else { return [] }
         guard let converter else { return Array(samples) }
         guard let input = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: AVAudioFrameCount(samples.count)),
               let base = samples.baseAddress else {
-            return []
+            throw ResamplerError.conversionFailed(rate: inputSampleRate, reason: "no input buffer")
         }
         input.frameLength = AVAudioFrameCount(samples.count)
         input.floatChannelData?[0].update(from: base, count: samples.count)
-        return convert(input, with: converter, endOfStream: false)
+        return try convert(input, with: converter, endOfStream: false)
     }
 
     /// Returns the samples the converter still holds. Call once at the end.
-    func flush() -> [Float] {
+    func flush() throws -> [Float] {
         guard let converter else { return [] }
-        return convert(nil, with: converter, endOfStream: true)
+        return try convert(nil, with: converter, endOfStream: true)
     }
 
-    private func convert(_ input: AVAudioPCMBuffer?, with converter: AVAudioConverter, endOfStream: Bool) -> [Float] {
+    private func convert(_ input: AVAudioPCMBuffer?, with converter: AVAudioConverter, endOfStream: Bool) throws -> [Float] {
         let ratio = outputFormat.sampleRate / inputFormat.sampleRate
         let inputFrames = Double(input?.frameLength ?? 0)
         // Room for this block plus what the converter may still hold from earlier blocks.
         let capacity = AVAudioFrameCount((inputFrames * ratio).rounded(.up)) + 1_024
         guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else {
-            return []
+            throw ResamplerError.conversionFailed(rate: inputSampleRate, reason: "no output buffer")
         }
         var pending = input
         var conversionError: NSError?
@@ -77,9 +80,31 @@ final class MeetingResampler {
             return nil
         }
         guard status != .error, conversionError == nil, let channel = output.floatChannelData?[0] else {
-            AppLogger.shared.log(.warning, "meeting resampler conversion failed rate=\(inputSampleRate) error=\(conversionError?.localizedDescription ?? "unknown")")
-            return []
+            throw ResamplerError.conversionFailed(rate: inputSampleRate, reason: conversionError?.localizedDescription ?? "unknown")
         }
         return Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+    }
+}
+
+/// The resampling of a recording: a block that cannot be converted is
+/// dropped, and the first failure of the recording is logged.
+struct MeetingRecordingResample {
+    let track: String
+    private var failureLogged = false
+
+    init(track: String) {
+        self.track = track
+    }
+
+    mutating func samples(_ convert: () throws -> [Float]) -> [Float] {
+        do {
+            return try convert()
+        } catch {
+            if !failureLogged {
+                failureLogged = true
+                AppLogger.shared.log(.error, "meeting \(track) audio dropped error=\(error.localizedDescription)")
+            }
+            return []
+        }
     }
 }

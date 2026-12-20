@@ -50,6 +50,7 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     private var running = false
     private var stream: MicrophoneStream?
     private var resampler: MeetingResampler?
+    private var resample = MeetingRecordingResample(track: "microphone")
     /// The audio of the drain that runs now, handed on as one block when it ends.
     private var drained: [Float] = []
     private var openedAt: TimeInterval = 0
@@ -85,6 +86,7 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
         try queue.sync {
             guard !running else { return }
             reopensWithoutSound = 0
+            resample = MeetingRecordingResample(track: "microphone")
             try openInput()
             running = true
             deviceMonitor.onChange = { [weak self] reason in
@@ -101,8 +103,11 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
             deviceMonitor.stop()
             deviceMonitor.onChange = nil
             stream?.drain()
-            if let tail = resampler?.flush(), !tail.isEmpty {
-                onSamples?(tail)
+            if let resampler {
+                let tail = resample.samples { try resampler.flush() }
+                if !tail.isEmpty {
+                    onSamples?(tail)
+                }
             }
             closeInput()
         }
@@ -215,7 +220,7 @@ extension MeetingMicCapture: MicrophoneStreamDelegate {
             reopensWithoutSound = 0
         }
         noteDigitalSilence(isZero)
-        drained += resampler.process(samples)
+        drained += resample.samples { try resampler.process(samples) }
         return true
     }
 

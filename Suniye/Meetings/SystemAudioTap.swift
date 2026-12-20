@@ -45,6 +45,7 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     private var ioProcID: AudioDeviceIOProcID?
     private var ringDrain: AudioRingDrain?
     private var resampler: MeetingResampler?
+    private var resample = MeetingRecordingResample(track: "system")
     private var channelCount = 1
     private var interleaved = true
 
@@ -60,6 +61,7 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     func start() throws {
         try queue.sync {
             guard tapID == kAudioObjectUnknown else { return }
+            resample = MeetingRecordingResample(track: "system")
             do {
                 try build()
             } catch {
@@ -72,8 +74,11 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     func stop() {
         queue.sync {
             drainRing()
-            if let tail = resampler?.flush(), !tail.isEmpty {
-                onSamples?(tail)
+            if let resampler {
+                let tail = resample.samples { try resampler.flush() }
+                if !tail.isEmpty {
+                    onSamples?(tail)
+                }
             }
             tearDown()
         }
@@ -204,7 +209,7 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
         guard let ringDrain, let resampler else { return }
         var drained: [Float] = []
         ringDrain.read { samples in
-            drained += resampler.process(samples)
+            drained += resample.samples { try resampler.process(samples) }
             return true
         }
         if !drained.isEmpty {
