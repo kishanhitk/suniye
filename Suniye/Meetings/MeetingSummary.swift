@@ -57,6 +57,8 @@ struct MeetingSummaryRequest: Hashable, Sendable {
         case answer
         /// Words that the transcript may use for the words of a question.
         case searchWords
+        /// A follow-up email from the summary.
+        case followUpEmail
     }
 
     let kind: Kind
@@ -75,6 +77,8 @@ struct MeetingSummaryRequest: Hashable, Sendable {
             return MeetingAnswerWriter.answerOutputTokens
         case .searchWords:
             return MeetingAnswerWriter.searchWordsOutputTokens
+        case .followUpEmail:
+            return MeetingFollowUpEmail.outputTokens
         }
     }
 

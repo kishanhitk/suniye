@@ -118,7 +118,7 @@ public enum AnalyticsEvent: Sendable {
     case meetingRestored
     /// Open in Mail of a follow-up email opened the email app. No text and
     /// no addresses.
-    case meetingEmailOpened
+    case meetingEmailOpened(draft: MeetingEmailDraft)
     /// The page of a person opened. No name.
     case meetingPersonOpened
     /// A meeting joined a folder: by the user, or by the series of the
@@ -305,8 +305,10 @@ public enum AnalyticsEvent: Sendable {
             return [:]
         case let .meetingActionItemChecked(place):
             return ["kind": .label(place)]
-        case .meetingMovedToTrash, .meetingRestored, .meetingEmailOpened, .meetingPersonOpened:
+        case .meetingMovedToTrash, .meetingRestored, .meetingPersonOpened:
             return [:]
+        case let .meetingEmailOpened(draft):
+            return ["kind": .label(draft)]
         case let .meetingFolderAdded(auto):
             return ["auto": .bool(auto)]
         case let .meetingAsked(provider, kind, scope, outcome, reason, durationMs):
