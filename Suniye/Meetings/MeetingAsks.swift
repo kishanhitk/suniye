@@ -350,6 +350,11 @@ final class MeetingAsks {
         known.insert(id)
     }
 
+    /// The meeting is back from the Trash: its saved answer loads again.
+    func unforget(_ id: UUID) {
+        known.remove(id)
+    }
+
     private func submit(_ submission: MeetingAskSubmission) {
         clearForAsk(submission.meetingID)
         working = submission

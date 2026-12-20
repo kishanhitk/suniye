@@ -10,13 +10,27 @@ struct MeetingActionFailure: Equatable {
 @MainActor
 @Observable
 final class MeetingActions {
-    var deleting: MeetingRecord?
+    /// Delete Immediately in the Trash, waiting for its answer.
+    var deletingFromTrash: MeetingRecord?
+    /// Empty Trash, waiting for its answer: the meetings that the Trash
+    /// showed at the click.
+    var emptyingTrash: [MeetingRecord]?
     var askingTranscribeAgain: MeetingRecord?
     var replacingSummary: SummaryReplacement?
     var failure: MeetingActionFailure?
     var editingTemplates = false
     /// The meeting of the Link to Event sheet.
     var linking: MeetingRecord?
+    var emailing: FollowUpEmail?
+    /// Add to Reminders found no access.
+    var askingRemindersAccess = false
+
+    /// One opening of the follow-up email sheet: each one starts from a new draft.
+    struct FollowUpEmail: Identifiable {
+        let id = UUID()
+        let record: MeetingRecord
+        let summary: String
+    }
 
     /// Regenerate on a summary that the user edited, waiting for its answer.
     struct SummaryReplacement: Equatable {
@@ -70,8 +84,49 @@ final class MeetingActions {
         }
     }
 
-    func confirmDelete(_ record: MeetingRecord) {
-        deleting = record
+    func moveToTrash(_ record: MeetingRecord, meetings: MeetingCoordinator) {
+        Self.endEditing()
+        Task {
+            do {
+                try await meetings.moveToTrash(record.id)
+            } catch {
+                failure = Self.trashFailure(error)
+            }
+        }
+    }
+
+    /// Ends the edit of every text field, so the typed text has its save
+    /// queued: before a quit or a move to the Trash.
+    static func endEditing() {
+        for window in NSApp.windows {
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    /// What a failed Move to Trash says.
+    static func trashFailure(_ error: Error) -> MeetingActionFailure {
+        guard case let MeetingTrashError.unsaved(part, cause) = error else {
+            let cause = if case let MeetingTrashError.notMoved(cause) = error { cause } else { error }
+            return MeetingActionFailure(title: "Couldn’t move the meeting to the Trash", message: cause.localizedDescription)
+        }
+        let title = switch part {
+        case .title: "Couldn’t save the title"
+        case .notes: "Couldn’t save your notes"
+        case .summary: "Couldn’t save your summary"
+        case .transcript: "Couldn’t save the transcript"
+        case .answer: "Couldn’t save the answer"
+        }
+        return MeetingActionFailure(title: title, message: cause.localizedDescription)
+    }
+
+    func restore(_ record: MeetingRecord, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                try await meetings.restore(record.id)
+            } catch {
+                failure = MeetingActionFailure(title: "Couldn’t restore the meeting", message: error.localizedDescription)
+            }
+        }
     }
 
     static func deleteQuestion(title: String) -> String {
@@ -80,14 +135,9 @@ final class MeetingActions {
 
     static let deleteMessage = "This deletes the summary, notes, transcript and audio. You can’t undo it."
 
-    /// The delete question outside the main window: from a card.
-    static func deleteAlert(title: String) -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = deleteQuestion(title: title)
-        alert.informativeText = deleteMessage
-        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
-        return alert
+    static func emptyTrashMessage(count: Int) -> String {
+        let meetings = count == 1 ? "1 meeting" : "\(count) meetings"
+        return "This deletes \(meetings) with their summaries, notes, transcripts and audio. You can’t undo it."
     }
 
     /// Asks once the typed text is saved, so the question knows about the
@@ -120,8 +170,53 @@ final class MeetingActions {
         return "\(transcript) \(replaced) Notes and the summary stay."
     }
 
+    /// `summary` is the text that the page shows; nil reads the saved one.
+    func followUpEmail(_ record: MeetingRecord, summary: String?, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                let text: String
+                if let summary {
+                    text = summary
+                } else {
+                    text = try await meetings.savedSummary(of: record.id)
+                }
+                guard let current = meetings.record(record.id) else { return }
+                emailing = FollowUpEmail(record: current, summary: text)
+            } catch {
+                AppLogger.shared.log(.error, "meeting summary read failed id=\(record.id.uuidString) error=\(error.localizedDescription)")
+                failure = MeetingActionFailure(title: "Couldn’t read the summary", message: error.localizedDescription)
+            }
+        }
+    }
+
     func revealInFinder(_ record: MeetingRecord, meetings: MeetingCoordinator) {
         NSWorkspace.shared.activateFileViewerSelecting([meetings.store.folder(for: record.id)])
+    }
+
+    func addToReminders(_ id: UUID, key: String, meetings: MeetingCoordinator) {
+        Task {
+            switch await meetings.reminderSync.add(id, key: key) {
+            case .added, .meetingDeleted:
+                break
+            case .noAccess:
+                askingRemindersAccess = true
+            case .notAdded:
+                failure = MeetingActionFailure(title: "Couldn’t add to Reminders", message: "The summary changed. Try again.")
+            case let .failed(error):
+                failure = MeetingActionFailure(title: "Couldn’t add to Reminders", message: error.localizedDescription)
+            }
+        }
+    }
+
+    /// No documented link opens one reminder.
+    static func openRemindersApp() {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.reminders") else { return }
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    static func openRemindersSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") else { return }
+        NSWorkspace.shared.open(url)
     }
 }
 
@@ -138,14 +233,14 @@ private struct MeetingActionDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .confirmationDialog(
-                actions.deleting.map { MeetingActions.deleteQuestion(title: $0.title) } ?? "",
-                isPresented: Binding(get: { actions.deleting != nil }, set: { if !$0 { actions.deleting = nil } }),
-                presenting: actions.deleting
+                actions.deletingFromTrash.map { MeetingActions.deleteQuestion(title: $0.title) } ?? "",
+                isPresented: Binding(get: { actions.deletingFromTrash != nil }, set: { if !$0 { actions.deletingFromTrash = nil } }),
+                presenting: actions.deletingFromTrash
             ) { record in
                 Button("Delete", role: .destructive) {
                     Task {
                         do {
-                            try await meetings.delete(record.id)
+                            try await meetings.deleteFromTrash(record)
                         } catch {
                             AppLogger.shared.log(.error, "meeting delete failed id=\(record.id.uuidString) error=\(error.localizedDescription)")
                             actions.failure = MeetingActionFailure(title: "Couldn’t delete the meeting", message: error.localizedDescription)
@@ -155,6 +250,24 @@ private struct MeetingActionDialogs: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text(MeetingActions.deleteMessage)
+            }
+            .alert(
+                "Empty the Trash?",
+                isPresented: Binding(get: { actions.emptyingTrash != nil }, set: { if !$0 { actions.emptyingTrash = nil } }),
+                presenting: actions.emptyingTrash
+            ) { shown in
+                Button("Empty Trash") {
+                    Task {
+                        do {
+                            try await meetings.emptyTrash(shown)
+                        } catch {
+                            actions.failure = MeetingActionFailure(title: "Couldn’t empty the Trash", message: error.localizedDescription)
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { shown in
+                Text(MeetingActions.emptyTrashMessage(count: shown.count))
             }
             .alert(
                 actions.askingTranscribeAgain.map { "Transcribe “\($0.title)” again?" } ?? "",
@@ -187,11 +300,20 @@ private struct MeetingActionDialogs: ViewModifier {
             } message: { failure in
                 Text(failure.message)
             }
+            .alert("Suniye can’t use Reminders", isPresented: $actions.askingRemindersAccess) {
+                Button("Open System Settings") { MeetingActions.openRemindersSettings() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Turn on Suniye in System Settings › Privacy & Security › Reminders.")
+            }
             .sheet(isPresented: $actions.editingTemplates) {
                 MeetingTemplateEditor(meetings: meetings)
             }
             .sheet(item: $actions.linking) { record in
                 MeetingLinkSheet(meetings: meetings, record: record)
+            }
+            .sheet(item: $actions.emailing) { email in
+                MeetingFollowUpEmailSheet(meetings: meetings, record: email.record, summary: email.summary)
             }
     }
 }
@@ -203,6 +325,8 @@ struct MeetingMenuItems: View {
     let actions: MeetingActions
     let isLive: Bool
     var includesOpen = false
+    /// The summary that the page shows, with edits that are not saved yet.
+    var summary: String?
 
     var body: some View {
         if includesOpen {
@@ -211,6 +335,9 @@ struct MeetingMenuItems: View {
         }
         if !isLive {
             Button("Export as Markdown…") { actions.export(record, meetings: meetings) }
+            if record.status == .done {
+                Button("Follow-up Email…") { actions.followUpEmail(record, summary: summary, meetings: meetings) }
+            }
             if meetings.audioOnMac.contains(record.id), record.status.hasFinalTranscript {
                 Button("Transcribe Again…") { actions.askTranscribeAgain(record, meetings: meetings) }
                     .disabled(!meetings.canTranscribeAgain(record))
@@ -240,17 +367,16 @@ struct MeetingMenuItems: View {
         }
         if !isLive {
             Divider()
-            Button("Delete Meeting…") { actions.confirmDelete(record) }
+            Button("Move to Trash") { actions.moveToTrash(record, meetings: meetings) }
                 .keyboardShortcut(.delete, modifiers: .command)
-                .disabled(meetings.transcriptPasses[record.id] != nil)
+                .disabled(!meetings.canMoveToTrash(record))
         }
     }
 }
 
 /// "Tue, 17 Nov · 41 min"
 private func seriesItemTitle(_ record: MeetingRecord) -> String {
-    let day = record.startedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-    return [day, record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
+    return [MeetingDayText.withWeekday(record.startedAt), record.duration.map(MeetingDurationText.text)].compactMap { $0 }.joined(separator: " · ")
 }
 
 /// The words of Mute Microphone, on the pill and the meeting page.

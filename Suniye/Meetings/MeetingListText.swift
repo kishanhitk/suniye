@@ -1,5 +1,51 @@
 import Foundation
 
+/// What the Meetings page lists.
+enum MeetingListScope: Hashable {
+    case all
+    case openActionItems
+    case trash
+}
+
+/// A meeting's day in a short label: "Today", "Yesterday" or "17 Nov".
+enum MeetingDayText {
+    static func text(_ date: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(date) {
+            return "Today"
+        }
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday"
+        }
+        return date.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// "Tue, 17 Nov"
+    static func withWeekday(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
+}
+
+/// One action item of one meeting, as a row of a list.
+struct MeetingActionItemRow: Identifiable, Equatable {
+    let meetingID: UUID
+    let item: MeetingActionItem
+
+    var id: String {
+        "\(meetingID.uuidString)/\(item.key)"
+    }
+}
+
+/// The action items of one meeting's saved summary, for Open action items.
+struct MeetingActionItemGroup: Equatable {
+    let meetingID: UUID
+    /// One per key, in the order of the summary.
+    let items: [MeetingActionItem]
+
+    var rows: [MeetingActionItemRow] {
+        items.map { MeetingActionItemRow(meetingID: meetingID, item: $0) }
+    }
+}
+
 /// What the meetings list shows and searches for one meeting.
 struct MeetingListText: Equatable, Sendable {
     /// The summary as plain text, without its headings: they are the
@@ -55,13 +101,18 @@ struct MeetingListText: Equatable, Sendable {
 enum MeetingDurationText {
     /// "1 min" at least, "38 min", "1 h 52 min", "2 h".
     static func text(_ seconds: TimeInterval) -> String {
-        let minutes = max(1, Int((seconds / 60).rounded()))
+        let minutes = minutes(seconds)
         let hours = minutes / 60
         let rest = minutes % 60
         if hours == 0 {
             return "\(minutes) min"
         }
         return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+
+    /// Whole minutes, at least 1.
+    static func minutes(_ seconds: TimeInterval) -> Int {
+        max(1, Int((seconds / 60).rounded()))
     }
 
     /// "4 hours", "15 minutes", "1 hour, 30 minutes", in English like the

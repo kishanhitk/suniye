@@ -27,7 +27,6 @@ struct MeetingPage: View {
     @State private var tab: MeetingTab
     @State private var actions = MeetingActions()
     @State private var segments: [MeetingSegment] = []
-    @State private var summary: String?
     /// Nil for a summary that an older build wrote.
     @State private var summarySource: MeetingSummarySource?
     /// The matching transcript lines of each summary line that has some,
@@ -37,8 +36,10 @@ struct MeetingPage: View {
     /// The lines that Show in Transcript marks.
     @State private var reveal: MeetingTranscriptReveal?
     @State private var reveals = 0
-    /// The page holds the notes draft from its first read until it goes away.
+    /// The page holds the notes and summary drafts from its first read
+    /// until it goes away.
     @State private var holdsNotes = false
+    @State private var holdsSummary = false
     @State private var notesUnreadable = false
     /// The parts of the text that the user changed in this visit of the page.
     @State private var editedParts: Set<MeetingEditedText> = []
@@ -119,7 +120,6 @@ struct MeetingPage: View {
             // The user's own edits change the record too, and must not read
             // back older text over what they type.
             .task(id: record.status) {
-                summary = await meetings.summary(of: id)
                 summarySource = await meetings.summarySource(of: id)
             }
             .task(id: transcriptKey) {
@@ -143,6 +143,8 @@ struct MeetingPage: View {
                 }
             }
             .task(id: id) {
+                holdsSummary = true
+                meetings.summaryDrafts.open(id)
                 holdsNotes = true
                 notesUnreadable = await meetings.notesDrafts.open(id) == nil
                 if let record = meetings.record(id) {
@@ -158,6 +160,10 @@ struct MeetingPage: View {
                 if holdsNotes {
                     holdsNotes = false
                     meetings.notesDrafts.close(id)
+                }
+                if holdsSummary {
+                    holdsSummary = false
+                    meetings.summaryDrafts.close(id)
                 }
                 meetings.playback.close(id)
                 if meetings.pageOnScreen == id {
@@ -196,6 +202,10 @@ struct MeetingPage: View {
         meetings.notesDrafts.texts[id]
     }
 
+    private var summary: String? {
+        meetings.summaryDrafts.text(id)
+    }
+
     // MARK: - Header
 
     /// "‹ Meetings" above the title, back to the list.
@@ -231,7 +241,7 @@ struct MeetingPage: View {
                     MeetingTitleField(title: record.title) { title in
                         noteEdit(.title)
                         meetings.textSaves.save(.title, of: id) {
-                            await meetings.rename(id, to: title)
+                            try await meetings.rename(id, to: title)
                         }
                     }
                     .frame(height: MeetingTitleField.height)
@@ -271,7 +281,7 @@ struct MeetingPage: View {
             }
 
             Menu {
-                MeetingMenuItems(record: record, meetings: meetings, actions: actions, isLive: live != nil)
+                MeetingMenuItems(record: record, meetings: meetings, actions: actions, isLive: live != nil, summary: summary)
             } label: {
                 MeetingIcon(systemName: "ellipsis.circle")
             }
@@ -352,9 +362,11 @@ struct MeetingPage: View {
                 show: showLines,
                 changes: summaryChanges,
                 acknowledgeChanges: acknowledgeSummaryChanges,
-                isEditable: canEditText(record) && record.status == .done
-            ) { markdown, ended in
-                editSummary(markdown, ended: ended)
+                isEditable: canEditText(record) && record.status == .done && !meetings.summaryDrafts.isReserved(id)
+            ) { markdown, ended, base in
+                if meetings.editSummary(id, markdown: markdown, base: base, ended: ended) {
+                    noteEdit(.summary)
+                }
             }
         case .notes:
             if let notes {
@@ -562,15 +574,7 @@ struct MeetingPage: View {
             return text.isEmpty && ended ? nil : segment.withText(text)
         }
         meetings.textSaves.edited(.transcript, of: id, ended: ended) { [meetings, id] in
-            await meetings.editTranscript(id, texts: texts, deleteEmpty: ended)
-        }
-    }
-
-    private func editSummary(_ markdown: String, ended: Bool) {
-        noteEdit(.summary)
-        summary = markdown
-        meetings.textSaves.edited(.summary, of: id, ended: ended) { [meetings, id] in
-            await meetings.editSummary(id, markdown: markdown)
+            try await meetings.editTranscript(id, texts: texts, deleteEmpty: ended)
         }
     }
 

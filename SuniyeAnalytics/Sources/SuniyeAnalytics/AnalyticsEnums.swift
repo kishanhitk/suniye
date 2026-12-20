@@ -376,6 +376,16 @@ public enum MeetingEditedText: String, Sendable, CaseIterable {
     case title, transcript, summary
 }
 
+/// Where the user checked an action item.
+public enum MeetingActionItemPlace: String, Sendable, CaseIterable {
+    /// The summary of the meeting page.
+    case summary
+    /// Open action items on the Meetings page.
+    case list
+    /// The Last time card of an event page.
+    case lastTime = "last_time"
+}
+
 /// The card about a call or a recording at the top right of the screen.
 public enum MeetingCallCardKind: String, Sendable, CaseIterable {
     case offer

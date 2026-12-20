@@ -51,7 +51,11 @@ final class MeetingFlowTests: XCTestCase {
     private var callOnSpeakers = false
     private var microphone: FakeMicrophoneUsers!
     private var calendar: FakeCalendar!
+    private var reminders: FakeReminders!
     private var openedLinks: [URL] = []
+    /// False: no app opens a link.
+    private var opensLinks = true
+    private var copiedTexts: [String] = []
     private var analytics: SpyAnalytics!
     private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
@@ -74,6 +78,7 @@ final class MeetingFlowTests: XCTestCase {
         clock = Date(timeIntervalSince1970: 1_800_000_000)
         microphone = FakeMicrophoneUsers()
         calendar = FakeCalendar()
+        reminders = FakeReminders()
         analytics = SpyAnalytics()
     }
 
@@ -91,13 +96,19 @@ final class MeetingFlowTests: XCTestCase {
             callPlaysOnSpeakers: { [unowned self] in callOnSpeakers },
             makeMicrophoneUsers: { [unowned self] in microphone },
             makeCalendar: { [unowned self] in calendar },
-            openCallLink: { [unowned self] in openedLinks.append($0) },
+            makeReminders: { [unowned self] in reminders },
+            openURL: { [unowned self] in
+                openedLinks.append($0)
+                return opensLinks
+            },
+            copyText: { [unowned self] in copiedTexts.append($0) },
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
             speechlessLimit: speechlessLimit,
             makeSpeechDetector: { LoudSpeechDetector() },
             callCardDurations: cardDurations,
+            markdownCopyDelay: .zero,
             makePlayer: { _ in SilentMeetingAudioPlayer(duration: 3) }
         )
         let coordinator = MeetingCoordinator(
@@ -569,10 +580,13 @@ final class MeetingFlowTests: XCTestCase {
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
+        // Ask All Meetings on a page that Open action items opened.
+        coordinator.listScope = .openActionItems
 
         XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?")))
         let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
 
+        XCTAssertEqual(coordinator.listScope, .all, "the list shows the answer")
         XCTAssertTrue(answered)
         let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
         XCTAssertEqual(answer.read, [older.id, release.id], "only the meetings with the words go to the model")
@@ -616,7 +630,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?")))
         _ = await waitUntil { await self.summaryModel.waiting }
         let segments = await coordinator.transcript(of: release.id)
-        await coordinator.editTranscript(release.id, texts: [segments[2].id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try await coordinator.editTranscript(release.id, texts: [segments[2].id: "We ship the Android release on Friday."], deleteEmpty: true)
         await summaryModel.open()
         let ended = await waitUntil { coordinator.asks.libraryWorking == nil }
 
@@ -659,7 +673,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?")))
         _ = await waitUntil { await self.summaryModel.kinds.count == 2 }
         let segments = await coordinator.transcript(of: release.id)
-        await coordinator.editTranscript(release.id, texts: [segments[2].id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try await coordinator.editTranscript(release.id, texts: [segments[2].id: "We ship the Android release on Friday."], deleteEmpty: true)
 
         XCTAssertNil(coordinator.asks.libraryWorking, "the Ask stops at the change")
         let stopped = await waitUntil { await !self.summaryModel.waiting }
@@ -892,7 +906,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(stored?.request, .question("Who owns the pricing page copy?"))
     }
 
-    func testDeletingAMeetingDuringItsAskSavesNoAnswerAndTheSummaryRunsNext() async throws {
+    func testTrashingAMeetingDuringItsAskSavesNoAnswerAndTheSummaryRunsNext() async throws {
         let asked = try await transcribedMeeting()
         let summarizing = try await transcribedMeeting()
         await summaryModel.close()
@@ -902,7 +916,7 @@ final class MeetingFlowTests: XCTestCase {
         try await ask("When do we ship the Android release?", about: asked.id, in: coordinator)
         _ = await waitUntil { await self.summaryModel.waiting }
         await coordinator.regenerate(summarizing.id)
-        try await coordinator.delete(asked.id)
+        try await coordinator.moveToTrash(asked.id)
         await summaryModel.open()
         let summarized = await waitUntil { coordinator.record(summarizing.id)?.status == .done }
 
@@ -945,7 +959,7 @@ final class MeetingFlowTests: XCTestCase {
         let segments = await coordinator.transcript(of: meeting.id)
         let line = try XCTUnwrap(segments.first { $0.text.contains("Android") })
 
-        await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
         let edited = await coordinator.transcript(of: meeting.id)
         let changes = try XCTUnwrap(coordinator.asks.answers[meeting.id]).changes(notes: "", segments: edited, speakerLabels: meeting.speakerLabels)
         _ = coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: edited, notes: "")
@@ -967,9 +981,15 @@ final class MeetingFlowTests: XCTestCase {
         let before = try Data(contentsOf: file)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
-        await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        var failure: Error?
+        do {
+            try await coordinator.editTranscript(meeting.id, texts: [line.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        } catch {
+            failure = error
+        }
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
 
+        XCTAssertEqual(failure as? MeetingEditError, .transcriptUnreadable, "the page's save hears that the edit is not saved")
         XCTAssertEqual(try Data(contentsOf: file), before, "an edit that cannot read the transcript writes nothing")
         XCTAssertNil(coordinator.record(meeting.id)?.transcriptEditedAt)
         let shown = await coordinator.transcript(of: meeting.id)
@@ -988,9 +1008,9 @@ final class MeetingFlowTests: XCTestCase {
         let typed = segments.map { $0.id == android.id ? $0.withText("We ship the Android release on Friday.") : $0 }
 
         _ = coordinator.asks.ask(.question("When do we ship the Android release?"), about: meeting, segments: typed, notes: "")
-        await coordinator.editTranscript(meeting.id, texts: [android.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        try await coordinator.editTranscript(meeting.id, texts: [android.id: "We ship the Android release on Friday."], deleteEmpty: true)
         let afterOwnEdit = coordinator.asks.working?.meetingID
-        await coordinator.editTranscript(meeting.id, texts: [other.id: "Let us start."], deleteEmpty: true)
+        try await coordinator.editTranscript(meeting.id, texts: [other.id: "Let us start."], deleteEmpty: true)
         let afterOtherEdit = coordinator.asks.working
         await summaryModel.open()
         try await Task.sleep(for: .milliseconds(100))
@@ -1245,7 +1265,111 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(notes, "- Release date")
     }
 
+    func testTheEventPageShowsTheOpenItemsAndQuestionsOfTheLastMeetingOfItsSeries() async throws {
+        let older = try await transcribedMeeting(daysAgo: 14)
+        let newer = try await transcribedMeeting(daysAgo: 7)
+        for (meeting, daysAgo) in [(older, 14), (newer, 7)] {
+            let past = calendarEvent("Weekly product sync", in: -Double(daysAgo) * 86_400 - 3_600, seriesID: "sync")
+            _ = try await store.update(meeting.id) { $0.link(to: past) }
+        }
+        try await store.saveSummary("## Action items\n- [ ] Send the signup numbers.", for: older.id)
+        try await store.saveSummary(
+            "## Action items\n- [ ] Review the new onboarding copy before Friday.\n- [x] Book the room.\n\n## Open questions\n- Do we keep the free plan after the launch?",
+            for: newer.id
+        )
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, seriesID: "sync")
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        try await coordinator.openEvent(sync)
+        let plan = try XCTUnwrap(coordinator.openMeetingID)
+
+        let cardMeeting = try XCTUnwrap(coordinator.lastTimeMeeting(for: sync, planID: plan))
+        let read = await coordinator.followUpItems(of: cardMeeting.id)
+        let card = try XCTUnwrap(MeetingLastTime(record: cardMeeting, items: try XCTUnwrap(read), checkedHere: []))
+        let checks = MeetingItemChecks()
+        checks.publish(card.rows)
+        let review = try XCTUnwrap(card.rows.first)
+        checks.toggle(review, done: true, from: .lastTime, meetings: coordinator)
+        let tracked = await waitUntil { self.event("meeting_action_item_checked") != nil }
+        let saved = await store.summary(of: newer.id)
+        let reread = await coordinator.followUpItems(of: newer.id)
+        let afterCheck = MeetingLastTime(record: cardMeeting, items: try XCTUnwrap(reread), checkedHere: checks.checkedHere)
+        try await coordinator.moveToTrash(newer.id)
+        let afterTrash = coordinator.lastTimeMeeting(for: sync, planID: plan)
+
+        XCTAssertEqual(cardMeeting.id, newer.id, "the card reads the newest meeting of the series")
+        XCTAssertEqual(card.rows.map(\.item.text), ["Review the new onboarding copy before Friday."], "a done item is not open")
+        XCTAssertEqual(card.questions, ["Do we keep the free plan after the launch?"])
+        XCTAssertTrue(tracked)
+        XCTAssertEqual(saved?.contains("- [x] Review the new onboarding copy before Friday."), true)
+        XCTAssertEqual(afterCheck?.rows.map(\.item.isDone), [true], "the checked row stays, struck through")
+        XCTAssertEqual(event("meeting_action_item_checked")?["kind"], .label("last_time"))
+        XCTAssertEqual(afterTrash?.id, older.id, "a meeting in the Trash gives the card to the one before it")
+    }
+
+    func testAFollowUpLinkChoosesTheMeetingOfTheLastTimeCard() async throws {
+        let vendor = try await transcribedMeeting(daysAgo: 8)
+        try await store.saveSummary("## Action items\n- [ ] Send the contract to legal.", for: vendor.id)
+        let followUp = calendarEvent("Vendor call follow-up", in: 60 * 60, people: ["Lena Ortiz"])
+        calendar.access = .granted
+        calendar.events = [followUp]
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let read = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        try await coordinator.openEvent(followUp)
+        let plan = try XCTUnwrap(coordinator.openMeetingID)
+        let beforeLink = coordinator.lastTimeMeeting(for: followUp, planID: plan)
+        try await coordinator.linkFollowUp(plan, to: vendor.id)
+        let linked = coordinator.lastTimeMeeting(for: followUp, planID: plan)
+        _ = await coordinator.notesDrafts.open(plan)
+        coordinator.notesDrafts.close(plan)
+        await coordinator.unplan(plan)
+        let keptOnClose = coordinator.record(plan)?.followUpOf
+
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        let reread = await waitUntil { relaunched.agenda.upcoming.count == 1 }
+        let afterRelaunch = relaunched.lastTimeMeeting(for: followUp, planID: plan)
+        try await relaunched.moveToTrash(vendor.id)
+        let inTrash = relaunched.lastTimeMeeting(for: followUp, planID: plan)
+        try await relaunched.restore(vendor.id)
+        let restored = relaunched.lastTimeMeeting(for: followUp, planID: plan)
+        try await relaunched.linkFollowUp(plan, to: nil)
+        let removed = relaunched.lastTimeMeeting(for: followUp, planID: plan)
+        let removedOnDisk = await store.record(plan)
+        try await relaunched.linkFollowUp(plan, to: vendor.id)
+        await relaunched.unplan(plan)
+        let keptAgain = await store.record(plan)?.followUpOf
+        calendar.events = []
+        calendar.calendarList = []
+        await relaunched.agenda.refresh()
+        let keptWhileLoading = await store.record(plan)?.followUpOf
+        calendar.calendarList = [MeetingCalendarInfo(id: "work", title: "Work", account: "Google", red: 1, green: 0.6, blue: 0)]
+        await relaunched.agenda.refresh()
+        let expired = await waitUntil { await self.store.record(plan) == nil }
+
+        XCTAssertTrue(read)
+        XCTAssertNil(beforeLink, "an event that does not repeat has no last time")
+        XCTAssertEqual(linked?.id, vendor.id)
+        XCTAssertEqual(keptOnClose, vendor.id, "a linked plan with no notes stays while Coming up shows its event")
+        XCTAssertTrue(reread)
+        XCTAssertEqual(afterRelaunch?.id, vendor.id)
+        XCTAssertNil(inTrash, "a link to a meeting in the Trash counts as no link")
+        XCTAssertEqual(restored?.id, vendor.id)
+        XCTAssertNil(removed)
+        XCTAssertNotNil(removedOnDisk, "Remove Follow-up Link keeps the plan")
+        XCTAssertNil(removedOnDisk?.followUpOf)
+        XCTAssertEqual(keptAgain, vendor.id)
+        XCTAssertEqual(keptWhileLoading, vendor.id, "a read with no calendars is no answer")
+        XCTAssertTrue(expired, "the link goes when its event leaves Coming up")
+    }
+
     func testCancelOnAnAutomaticRecordingOfAPlannedEventKeepsTheEventAndItsNotes() async throws {
+        let earlier = try await transcribedMeeting(daysAgo: 7)
         let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
         calendar.access = .granted
         calendar.events = [sync]
@@ -1254,9 +1378,11 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.updateSettings { $0.calendarConnected = true }
         await coordinator.start()
         let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+        try await coordinator.linkFollowUp(planned, to: earlier.id)
 
         await startAutomatically(coordinator)
         let live = coordinator.live?.id
+        let liveLink = coordinator.live?.record.followUpOf
         you.push(tone(2.5, level: 0.3) + silence(0.5))
         let recorded = await waitUntil { !self.store.audioTracks(of: planned).isEmpty }
         guard case .startedAutomatically(zoom, _) = coordinator.callCard else {
@@ -1265,12 +1391,14 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.cancelAutomaticRecording()
 
         XCTAssertEqual(live, planned, "the recording takes the record of the notes")
+        XCTAssertNil(liveLink, "the recording does not take the follow-up link")
         XCTAssertTrue(recorded, "the recording wrote audio before Cancel")
         XCTAssertNil(coordinator.live)
         XCTAssertEqual(coordinator.record(planned)?.status, .planned, "Cancel removes only the recording")
         XCTAssertEqual(coordinator.record(planned)?.title, "Weekly product sync")
         let saved = await store.loadAll().first { $0.id == planned }
         XCTAssertEqual(saved?.status, .planned)
+        XCTAssertEqual(saved?.followUpOf, earlier.id, "Cancel gives back the plan with its follow-up link")
         XCTAssertEqual(saved?.tracks, [])
         let notes = await store.notes(of: planned)
         XCTAssertEqual(notes, "- Release date")
@@ -1595,6 +1723,96 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
     }
 
+    func testMoveToTrashHidesTheMeetingEverywhereAndRestoreBringsItBack() async throws {
+        let trashed = try await transcribedMeeting()
+        let kept = try await transcribedMeeting()
+        let segments = await store.segments(of: trashed.id)
+        let submission = MeetingAskSubmission(meetingID: trashed.id, request: .question("When do we ship?"), segments: segments, record: trashed, notes: "", cutoff: nil, engine: .localModel)
+        try await store.saveAnswer(MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: []), date: clock), for: trashed.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let words: Set<String> = ["android", "release"]
+        func indexed(_ id: UUID) async -> Bool {
+            (try? await coordinator.index.candidates(question: words, searchWords: [], in: [id], preferred: []).found.isEmpty == false) ?? false
+        }
+        let indexedAtLaunch = await waitUntil { await indexed(trashed.id) }
+
+        // Notes that the disk refuses keep the meeting where it is.
+        let notesFile = store.folder(for: trashed.id).appendingPathComponent("notes.txt")
+        try FileManager.default.createDirectory(at: notesFile, withIntermediateDirectories: false)
+        coordinator.notesDrafts.edit(trashed.id, markdown: "Ask legal.", base: "", ended: true)
+        var refused: MeetingTrashError?
+        do {
+            try await coordinator.moveToTrash(trashed.id)
+        } catch let error as MeetingTrashError {
+            refused = error
+        }
+        let stayed = coordinator.record(trashed.id) != nil
+
+        try FileManager.default.removeItem(at: notesFile)
+        try await coordinator.moveToTrash(trashed.id)
+        let notesSaved = await store.notes(of: trashed.id)
+        let unindexed = await waitUntil { await !indexed(trashed.id) }
+        let hidden = (
+            meetings: coordinator.meetings.map(\.id),
+            recorded: coordinator.recordedMeetings.map(\.id),
+            library: coordinator.libraryMeetings.map(\.id),
+            trash: coordinator.trashed.map(\.id)
+        )
+
+        try await coordinator.restore(trashed.id)
+        let reindexed = await waitUntil { await indexed(trashed.id) }
+        await coordinator.asks.load(try XCTUnwrap(coordinator.record(trashed.id)))
+
+        XCTAssertTrue(indexedAtLaunch)
+        guard case .unsaved(.notes, _) = refused else { return XCTFail("the notes are not saved, not \(String(describing: refused))") }
+        XCTAssertTrue(stayed)
+        XCTAssertEqual(notesSaved, "Ask legal.", "the move retries the failed save first")
+        XCTAssertTrue(unindexed)
+        XCTAssertEqual(hidden.meetings, [kept.id])
+        XCTAssertEqual(hidden.recorded, [kept.id], "the command line lists recorded meetings")
+        XCTAssertEqual(hidden.library, [kept.id], "Ask your meetings reads the library")
+        XCTAssertEqual(hidden.trash, [trashed.id])
+        XCTAssertEqual(Set(coordinator.meetings.map(\.id)), [trashed.id, kept.id])
+        XCTAssertTrue(coordinator.trashed.isEmpty)
+        XCTAssertTrue(reindexed)
+        XCTAssertNotNil(coordinator.asks.answers[trashed.id], "the saved answer loads again")
+    }
+
+    func testTheTrashDeletesAMeetingThirtyDaysAfterItsMove() async throws {
+        // A time whose milliseconds read back from the file 1 ms less.
+        clock += 0.857
+        let meeting = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let folder = store.folder(for: meeting.id)
+        try await coordinator.moveToTrash(meeting.id)
+        let shownAtTheFirstMove = coordinator.trashed
+
+        // Undo, and a move a day later; Empty Trash answers the first list.
+        try await coordinator.restore(meeting.id)
+        clock += 24 * 3_600
+        try await coordinator.moveToTrash(meeting.id)
+        try await coordinator.emptyTrash(shownAtTheFirstMove)
+        let keptByTheOldList = FileManager.default.fileExists(atPath: folder.path)
+
+        clock += 30 * 24 * 3_600 - 3_600
+        await coordinator.agenda.refresh()
+        let keptAtTheLastHour = FileManager.default.fileExists(atPath: folder.path)
+        let trashedAt = try XCTUnwrap(coordinator.trashed.first?.trashedAt)
+        let daysLeft = MeetingCoordinator.trashDaysLeft(after: trashedAt, now: clock)
+
+        clock += 3_600
+        await coordinator.agenda.refresh()
+
+        XCTAssertTrue(keptByTheOldList, "the meeting went back to the Trash after the list was shown")
+        XCTAssertTrue(keptAtTheLastHour, "29 days and 23 hours after the move, the meeting stays")
+        XCTAssertEqual(daysLeft, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertTrue(coordinator.trashed.isEmpty)
+        XCTAssertEqual(analytics.trackedEvents.map(\.name).filter { $0.hasPrefix("meeting_moved") || $0.hasPrefix("meeting_restored") }, ["meeting_moved_to_trash", "meeting_restored", "meeting_moved_to_trash"])
+    }
+
     func testAFewWordsCardAsksAfterTheTranscriptUnlessTheMeetingHasNotes() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
@@ -1612,12 +1830,13 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
         let asked = await waitUntil { coordinator.callCard != nil }
         let card = coordinator.callCard
-        try await coordinator.deleteMeetingWithFewWords(fewWords)
+        try await coordinator.trashMeetingWithFewWords(fewWords)
 
         XCTAssertNil(cardWithNotes, "notes make a meeting worth keeping")
         XCTAssertTrue(asked)
         XCTAssertEqual(card, .fewWords(meetingID: fewWords, title: "Meeting", recorded: 120), "3 words: \"Them speaks here.\"")
         XCTAssertNil(coordinator.record(fewWords))
+        XCTAssertEqual(coordinator.trashed.map(\.id), [fewWords])
         XCTAssertNil(coordinator.callCard)
         XCTAssertEqual(cardAnswers, ["few_words delete_meeting"])
     }
@@ -1823,7 +2042,11 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(summary.components(separatedBy: "\n").filter { source.isWritten($0) }, ["The team agreed to ship on Friday.", "- Ship on Friday"])
 
         let edited = summary.replacingOccurrences(of: "- Ship on Friday\n", with: "- Ship on Friday at noon\n")
-        await coordinator.editSummary(id, markdown: edited)
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        _ = coordinator.editSummary(id, markdown: edited, base: summary, ended: true)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
         let sourceAfterEdit = await coordinator.summarySource(of: id)
 
         XCTAssertEqual(sourceAfterEdit, source)
@@ -1850,6 +2073,396 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
         XCTAssertEqual(summary, "## Overview\nShip on Friday.\n\n## Decisions\n- We ship on Friday if QA passes.\n\n## Notes\n- Book the room")
         XCTAssertEqual(source.written, ["Ship on Friday."])
+    }
+
+    func testActionItemsGetCheckboxesAndRegenerateKeepsTheChecks() async throws {
+        await hostedSummaryModel.answerSummary(with: """
+        Release plan
+        ## Overview
+        Ship on Friday.
+
+        ## Action items
+        - Marta sends the contract to legal by Thursday.
+        - Devraj runs the load test.
+        - Femi pings the auditors.
+        """)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let written = await coordinator.summary(of: id)
+        let groups = await coordinator.actionItemGroups()
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(written, """
+        ## Overview
+        Ship on Friday.
+
+        ## Action items
+        - [ ] Marta sends the contract to legal by Thursday.
+        - [ ] Devraj runs the load test.
+        - [ ] Femi pings the auditors.
+        """)
+        XCTAssertEqual(groups.map(\.meetingID), [id])
+        XCTAssertEqual(groups.first?.items.map(\.isDone), [false, false, false])
+
+        let marta = try XCTUnwrap(groups.first?.items.first)
+        let checked = await coordinator.setActionItem(id, key: marta.key, done: true, from: .list)
+        // The page checks Devraj's item in its editor.
+        let listChecked = await coordinator.summary(of: id)
+        let fromList = try XCTUnwrap(listChecked)
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let clicked = fromList.replacingOccurrences(of: "- [ ] Devraj", with: "- [x] Devraj")
+        let isEdit = coordinator.editSummary(id, markdown: clicked, base: fromList, ended: false)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
+        let savedChecks = await coordinator.summary(of: id)
+        let savedSource = await coordinator.summarySource(of: id)
+        let afterChecks = try XCTUnwrap(savedChecks)
+        let source = try XCTUnwrap(savedSource)
+
+        XCTAssertTrue(checked)
+        XCTAssertFalse(isEdit)
+        XCTAssertTrue(afterChecks.contains("- [x] Marta sends the contract to legal by Thursday."))
+        XCTAssertTrue(afterChecks.contains("- [x] Devraj runs the load test."))
+        XCTAssertNil(coordinator.record(id)?.summaryEditedAt, "a check is no edit of the summary")
+        XCTAssertTrue(source.isWritten("- [x] Marta sends the contract to legal by Thursday."), "a checked line is still the model's")
+        XCTAssertEqual(analytics.trackedEvents.filter { $0.name == "meeting_action_item_checked" }.map { $0.props["kind"] }, [.label("list"), .label("summary")])
+
+        await hostedSummaryModel.answerSummary(with: """
+        Release plan
+        ## Overview
+        Ship on Friday.
+
+        ## Action items
+        - Marta sends the contract to legal by Thursday
+        - Devraj runs the load test of the new queue.
+        - Femi pings the auditors.
+        """)
+        let regenerated = await coordinator.regenerateUnlessEdited(id)
+        let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
+        let after = await coordinator.summary(of: id)
+
+        XCTAssertTrue(regenerated)
+        XCTAssertTrue(rewritten)
+        XCTAssertEqual(after, """
+        ## Overview
+        Ship on Friday.
+
+        ## Action items
+        - [x] Marta sends the contract to legal by Thursday
+        - [ ] Devraj runs the load test of the new queue.
+        - [ ] Femi pings the auditors.
+        """, "the same item keeps its check; a reworded item comes back open")
+    }
+
+    func testAListCheckReachesAnOpenSummaryEditor() async throws {
+        await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.\n\n## Action items\n- Send the deck\n- Book the room")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let opened = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+
+        // The user types in the overview; the save waits for a pause.
+        let typed = opened.replacingOccurrences(of: "Ship on Friday.", with: "Ship on Friday at noon.")
+        _ = coordinator.editSummary(id, markdown: typed, base: opened, ended: false)
+        let keys = MeetingActionItems.items(in: typed).map(\.key)
+        let checked = await coordinator.setActionItem(id, key: keys[0], done: true, from: .list)
+        // The editor did not show the check yet: its next letter comes on
+        // the text before it.
+        let more = typed.replacingOccurrences(of: "at noon.", with: "at noon sharp.")
+        _ = coordinator.editSummary(id, markdown: more, base: typed, ended: true)
+        await coordinator.textSaves.finish(id)
+        let saved = await coordinator.summary(of: id)
+        // A paste that changes the words and checks an open item keeps
+        // both. Two pasted lines of one new item with two states are done.
+        let current = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        let pasted = "## Overview\nShip on Monday.\n\n## Action items\n- ```text\n  - [ ] Example line\n  ```\n- [x] Send the deck\n- [x] Book the room\n- [ ] Call Femi\n- [x] Call Femi"
+        _ = coordinator.editSummary(id, markdown: pasted, base: current, ended: true)
+        await coordinator.textSaves.finish(id)
+        let afterPaste = await coordinator.summary(of: id)
+        // A line that the user changes to the text of an item takes its
+        // state.
+        let reconciled = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        let renamed = reconciled.replacingOccurrences(of: "- [x] Book the room", with: "- [ ] Call Femi")
+        _ = coordinator.editSummary(id, markdown: renamed, base: reconciled, ended: true)
+        await coordinator.textSaves.finish(id)
+        let afterRename = await coordinator.summary(of: id)
+        // A new line, typed one letter at a time, passes the text of a done
+        // item. The editor shows the draft after each letter.
+        var shown = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        for typedLine in ["\n- [ ] "] + "Send the deck to Marta".map(String.init) {
+            let next = shown + typedLine
+            _ = coordinator.editSummary(id, markdown: next, base: shown, ended: false)
+            shown = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        }
+        _ = coordinator.editSummary(id, markdown: shown, base: shown, ended: true)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
+        let afterTyping = await coordinator.summary(of: id)
+        let listed = await coordinator.actionItemGroups().first?.items.map(\.text)
+
+        XCTAssertTrue(finished)
+        XCTAssertTrue(checked)
+        XCTAssertEqual(saved, "## Overview\nShip on Friday at noon sharp.\n\n## Action items\n- [x] Send the deck\n- [ ] Book the room")
+        XCTAssertNotNil(coordinator.record(id)?.summaryEditedAt, "the typed words are an edit")
+        XCTAssertEqual(afterPaste, "## Overview\nShip on Monday.\n\n## Action items\n- ```text\n  - [ ] Example line\n  ```\n- [x] Send the deck\n- [x] Book the room\n- [x] Call Femi\n- [x] Call Femi")
+        XCTAssertEqual(afterRename, "## Overview\nShip on Monday.\n\n## Action items\n- ```text\n  - [ ] Example line\n  ```\n- [x] Send the deck\n- [x] Call Femi\n- [x] Call Femi\n- [x] Call Femi")
+        XCTAssertEqual(listed, ["Send the deck", "Call Femi", "Send the deck to Marta"], "a code block holds no item")
+        XCTAssertEqual(afterTyping?.components(separatedBy: "\n").last, "- [ ] Send the deck to Marta")
+    }
+
+    func testNumberedActionItemsGetCheckboxesAndKeepTheirNumbers() async throws {
+        await hostedSummaryModel.answerSummary(with: """
+        Release plan
+        ## Action items
+        1. Send the deck to Marta.
+        2) Book the room.
+        """)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let groups = await coordinator.actionItemGroups()
+        let deck = try XCTUnwrap(groups.first?.items.first)
+        let checked = await coordinator.setActionItem(id, key: deck.key, done: true, from: .list)
+        let saved = await coordinator.summary(of: id)
+        let savedSource = await coordinator.summarySource(of: id)
+        let source = try XCTUnwrap(savedSource)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(groups.first?.items.map(\.text), ["Send the deck to Marta.", "Book the room."])
+        XCTAssertTrue(checked)
+        XCTAssertEqual(saved, """
+        ## Action items
+        1. [x] Send the deck to Marta.
+        2) [ ] Book the room.
+        """)
+        XCTAssertTrue(source.isWritten("1. [x] Send the deck to Marta."), "a checked line is still the model's")
+    }
+
+    func testAPageCloseSavesASummaryWhoseSaveFailed() async throws {
+        await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let opened = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        // A folder in the place of summary.md: no write of it works.
+        let file = root.appendingPathComponent("meetings/\(id.uuidString)/summary.md")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let typed = opened.replacingOccurrences(of: "Ship on Friday.", with: "Ship on Monday.")
+        _ = coordinator.editSummary(id, markdown: typed, base: opened, ended: true)
+        await coordinator.textSaves.finish(id)
+        let unsavedAfterTheFailure = coordinator.summaryDrafts.hasUnsavedText
+
+        try FileManager.default.removeItem(at: file)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
+        let saved = await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertTrue(unsavedAfterTheFailure, "a quit saves the text first")
+        XCTAssertEqual(saved, typed)
+        XCTAssertFalse(coordinator.summaryDrafts.hasUnsavedText)
+    }
+
+    func testAFailedSummarySaveKeepsTheTextAndAnUnreadableSummaryIsNotReplaced() async throws {
+        await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.\n\n## Action items\n- Send the deck\n- Book the room")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        coordinator.summaryDrafts.open(id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let opened = try XCTUnwrap(coordinator.summaryDrafts.text(id))
+        // A folder in the place of summary.md: no write and no read of it works.
+        let file = root.appendingPathComponent("meetings/\(id.uuidString)/summary.md")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+
+        let typed = opened.replacingOccurrences(of: "Ship on Friday.", with: "Ship on Monday.")
+        _ = coordinator.editSummary(id, markdown: typed, base: opened, ended: true)
+        let clicked = typed.replacingOccurrences(of: "- [ ] Send the deck", with: "- [x] Send the deck")
+        _ = coordinator.editSummary(id, markdown: clicked, base: typed, ended: true)
+        coordinator.summaryDrafts.close(id)
+        await coordinator.textSaves.finish(id)
+        let listCheck = await coordinator.setActionItem(id, key: "book the room", done: true, from: .list)
+        let regeneratedWithoutAsking = await coordinator.regenerateUnlessEdited(id)
+        coordinator.summaryDrafts.open(id)
+        let reopened = coordinator.summaryDrafts.text(id)
+        coordinator.summaryDrafts.close(id)
+
+        XCTAssertTrue(finished)
+        XCTAssertFalse(listCheck, "the check is not saved")
+        XCTAssertFalse(regeneratedWithoutAsking, "text that is not on disk is an edit")
+        XCTAssertEqual(reopened, clicked, "the page keeps the text that is not saved, without the failed list check")
+
+        // The disk works again: a list check of the item that the editor
+        // checked saves the draft.
+        try FileManager.default.removeItem(at: file)
+        try opened.write(to: file, atomically: true, encoding: .utf8)
+        let retried = await coordinator.setActionItem(id, key: "send the deck", done: true, from: .list)
+        let saved = await coordinator.summary(of: id)
+
+        XCTAssertTrue(retried)
+        XCTAssertEqual(saved, clicked)
+
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        await coordinator.regenerate(id)
+        let failed = await waitUntil { coordinator.record(id)?.status == .summaryFailed }
+        var isFolder: ObjCBool = false
+
+        XCTAssertTrue(failed, "a summary that cannot be read is not replaced")
+        XCTAssertNil(coordinator.record(id)?.summaryFailure)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) && isFolder.boolValue)
+    }
+
+    func testAnActionItemAddedToRemindersFollowsTheReminder() async throws {
+        let meeting = try await transcribedMeeting()
+        let id = meeting.id
+        try await store.saveSummary("## Action items\n- [ ] Send the deck to Arjun.\n- [ ] Book the room", for: id)
+        let file = root.appendingPathComponent("meetings/\(id.uuidString)/summary.md")
+        let coordinator = makeCoordinator()
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        let deck = "send the deck to arjun"
+        let isLinked = { coordinator.reminderSync.isLinked(id, key: deck) }
+        let summary = { await self.store.summary(of: id) ?? "" }
+
+        // Two quick clicks on one item.
+        async let firstClick = coordinator.reminderSync.add(id, key: deck)
+        async let secondClick = coordinator.reminderSync.add(id, key: deck)
+        let clicks = await [firstClick, secondClick]
+
+        XCTAssertEqual(clicks.filter { if case .added = $0 { true } else { false } }.count, 2)
+        XCTAssertEqual(reminders.access, .granted)
+        XCTAssertEqual(reminders.ids.count, 1, "one reminder for both clicks")
+        let reminderID = try XCTUnwrap(reminders.ids.first)
+        let added = try XCTUnwrap(reminders.reminders[reminderID])
+        XCTAssertEqual(added.title, "Send the deck to Arjun.")
+        XCTAssertTrue(added.notes.hasPrefix("From “Release sync”, "), added.notes)
+        XCTAssertFalse(added.isDone)
+        XCTAssertEqual(notices, [.addedToReminders])
+        XCTAssertTrue(isLinked())
+
+        // Completed on the phone.
+        reminders.complete(reminderID, true)
+        let checked = await waitUntil { await summary().contains("- [x] Send the deck to Arjun.") }
+        let bookTheRoom = await summary()
+        XCTAssertTrue(checked)
+        XCTAssertTrue(bookTheRoom.contains("- [ ] Book the room"), "the other item stays open")
+
+        // Unchecked in Suniye.
+        let unchecked = await coordinator.setActionItem(id, key: deck, done: false, from: .list)
+        let reopened = await waitUntil { self.reminders.reminders[reminderID]?.isDone == false }
+        XCTAssertTrue(unchecked)
+        XCTAssertTrue(reopened)
+
+        // Reminders cannot be read: the link stays, and the item does not change.
+        reminders.failsReads = true
+        let readsBefore = reminders.reads
+        reminders.complete(reminderID, true)
+        let read = await waitUntil { self.reminders.reads > readsBefore }
+        let afterFailedRead = await summary()
+        XCTAssertTrue(read)
+        XCTAssertTrue(isLinked())
+        XCTAssertTrue(afterFailedRead.contains("- [ ] Send the deck to Arjun."))
+
+        // The reads work again: the next sync checks the item.
+        reminders.failsReads = false
+        reminders.change()
+        let checkedAgain = await waitUntil { await summary().contains("- [x] Send the deck to Arjun.") }
+        XCTAssertTrue(checkedAgain)
+
+        // A summary that cannot be read skips the sync, and the link stays.
+        _ = await waitUntil { coordinator.summaryDrafts.text(id) == nil }
+        // The sync run that the saved check requested ends.
+        try await Task.sleep(for: .milliseconds(100))
+        let saved = await summary()
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let readsWithFolder = reminders.reads
+        reminders.change()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(reminders.reads, readsWithFolder, "no read without a summary")
+        XCTAssertTrue(isLinked())
+
+        // The next launch reads the link; a reminder that the user deletes
+        // loses its link, and the item keeps its check.
+        try FileManager.default.removeItem(at: file)
+        try saved.write(to: file, atomically: true, encoding: .utf8)
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        XCTAssertTrue(relaunched.reminderSync.isLinked(id, key: deck))
+        reminders.delete(reminderID)
+        let linksFile = root.appendingPathComponent("meetings/\(id.uuidString)/reminders.json")
+        let unlinked = await waitUntil {
+            !relaunched.reminderSync.isLinked(id, key: deck) && !FileManager.default.fileExists(atPath: linksFile.path)
+        }
+        let afterDelete = await summary()
+        XCTAssertTrue(unlinked, "the link goes from memory and from disk")
+        XCTAssertTrue(afterDelete.contains("- [x] Send the deck to Arjun."), "the item keeps its check")
+    }
+
+    func testAMeetingInTheTrashSyncsItsRemindersAfterItsRestore() async throws {
+        let meeting = try await transcribedMeeting()
+        let id = meeting.id
+        try await store.saveSummary("## Action items\n- [ ] Send the deck to Arjun.", for: id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let deck = "send the deck to arjun"
+        let added = await coordinator.reminderSync.add(id, key: deck)
+        let reminderID = try XCTUnwrap(reminders.ids.first)
+        try await coordinator.moveToTrash(id)
+
+        // The app starts again while the meeting is in the Trash, and the
+        // phone completes the reminder.
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        let reads = reminders.reads
+        reminders.complete(reminderID, true)
+        try await Task.sleep(for: .milliseconds(100))
+        let inTrash = await store.summary(of: id)
+
+        guard case .added = added else { return XCTFail("the reminder is not added") }
+        XCTAssertEqual(relaunched.trashed.map(\.id), [id])
+        XCTAssertEqual(reminders.reads, reads, "no sync of a meeting in the Trash")
+        XCTAssertEqual(inTrash, "## Action items\n- [ ] Send the deck to Arjun.")
+
+        try await relaunched.restore(id)
+        let checked = await waitUntil { await self.store.summary(of: id) == "## Action items\n- [x] Send the deck to Arjun." }
+        XCTAssertTrue(checked, "the restore syncs the item with its reminder")
+        XCTAssertTrue(relaunched.reminderSync.isLinked(id, key: deck))
     }
 
     func testATemplatePickedWhileTheMeetingRecordsWritesItsSummary() async throws {
@@ -1898,11 +2511,11 @@ final class MeetingFlowTests: XCTestCase {
         let afterNotesEdit = await notice()
         let lines = await coordinator.transcript(of: id)
         let line = try XCTUnwrap(lines.first)
-        await coordinator.editTranscript(id, texts: [line.id: "Ship it on Monday."], deleteEmpty: true)
+        try await coordinator.editTranscript(id, texts: [line.id: "Ship it on Monday."], deleteEmpty: true)
         let afterTranscriptEdit = await notice()
         let acknowledged = await coordinator.acknowledgeSummaryChanges(id)
         let afterDismiss = await notice()
-        await coordinator.editTranscript(id, texts: [line.id: "Ship it on Tuesday."], deleteEmpty: true)
+        try await coordinator.editTranscript(id, texts: [line.id: "Ship it on Tuesday."], deleteEmpty: true)
         let afterSecondEdit = await notice()
         let regenerated = await coordinator.regenerateUnlessEdited(id)
         let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
@@ -2040,6 +2653,249 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(summary, "## Overview\nThey talked.\n\n## Open questions\n- Can we get the staging keys before the demo?", "with no item from the parts, the model writes the whole summary, and its questions get the same check")
     }
 
+    func testFollowUpEmailOpensForTheAttendeesOfTheEvent() async throws {
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
+            MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
+            MeetingAttendee(name: "Meera Iyer", email: nil, isMe: false),
+            MeetingAttendee(name: "arjun@example.com", email: "arjun@example.com", isMe: false),
+            MeetingAttendee(name: "Priya", email: "PRIYA@example.com", isMe: false),
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let editor = try await openFollowUpEmail(meeting, pageSummary: nil, in: coordinator)
+
+        XCTAssertEqual(editor.recipients.map(\.label), ["Priya Shah", "arjun@example.com"], "the user, a person with no address and a repeat address get no chip")
+        XCTAssertEqual(editor.subject, "Notes from Release sync")
+        XCTAssertEqual(editor.text, "Hi all,\n\nThanks for your time. Here is what we agreed:\n- Ship on Friday\n\nThanks", "the saved summary")
+
+        editor.addressText = "sana@example, "
+        XCTAssertFalse(editor.open(), "text that is not an address stays, and nothing opens")
+        XCTAssertEqual(editor.addressText, "sana@example")
+        XCTAssertTrue(editor.showsInvalidAddress)
+        XCTAssertTrue(openedLinks.isEmpty)
+        editor.addressText = "sana@example.com"
+        opensLinks = false
+        XCTAssertFalse(editor.open())
+        XCTAssertTrue(editor.openFailed, "the sheet stays open with the message")
+        XCTAssertEqual(
+            openedLinks.last?.absoluteString,
+            "mailto:priya@example.com,arjun@example.com,sana@example.com?subject=Notes%20from%20Release%20sync"
+                + "&body=Hi%20all%2C%0D%0A%0D%0AThanks%20for%20your%20time.%20Here%20is%20what%20we%20agreed%3A%0D%0A-%20Ship%20on%20Friday%0D%0A%0D%0AThanks"
+        )
+        XCTAssertNil(event("meeting_email_opened"))
+
+        opensLinks = true
+        XCTAssertTrue(editor.open())
+        XCTAssertEqual(event("meeting_email_opened"), [:], "no text, no addresses")
+        XCTAssertTrue(copiedTexts.isEmpty, "a short body goes in the URL")
+
+        editor.copy()
+        XCTAssertEqual(copiedTexts.last, "Subject: Notes from Release sync\n\n" + editor.text)
+
+        editor.text = String(repeating: "a", count: MeetingMail.bodyLimit + 1)
+        XCTAssertTrue(editor.isLong, "the sheet says that Open in Mail copies the text")
+        XCTAssertTrue(editor.open())
+        XCTAssertEqual(copiedTexts.last, editor.text)
+        XCTAssertEqual(
+            openedLinks.last?.absoluteString,
+            "mailto:priya@example.com,arjun@example.com,sana@example.com?subject=Notes%20from%20Release%20sync"
+        )
+    }
+
+    func testFollowUpEmailComesFromTheSummarySectionsOnEveryModel() async throws {
+        let saved = "## Decisions\n- Ship on Thursday"
+        let shown = """
+        ## Overview
+        We planned the launch.
+
+        ## Decisions
+        - Ship on Friday
+        - Keep the old pricing
+
+        ## Action items
+        - [ ] Priya sends the test steps
+        - [x] Arjun booked the room
+        - Meera checks the contract
+        """
+        let sections = "Hi all,\n\nThanks for your time. Here is what we agreed:\n- Ship on Friday\n- Keep the old pricing\n\n"
+            + "Next steps:\n- Priya sends the test steps\n- Meera checks the contract\n\nThanks"
+        let meeting = try await summarizedMeeting(saved, attendees: [])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+
+        let hosted = try await openFollowUpEmail(meeting, pageSummary: shown, in: coordinator)
+        XCTAssertEqual(hosted.text, sections, "the page's text, with its edit that is not saved, and no done item")
+        XCTAssertTrue(hosted.recipients.isEmpty)
+        XCTAssertTrue(hosted.open())
+
+        coordinator.updateSettings { $0.summaryModel = .automatic }
+        let local = try await openFollowUpEmail(meeting, pageSummary: shown, in: coordinator)
+        XCTAssertEqual(local.text, sections)
+        let hostedKinds = await hostedSummaryModel.kinds
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(hostedKinds, [], "no model gets the summary for an email")
+        XCTAssertEqual(kinds, [])
+
+        let unread = try await transcribedMeeting()
+        let actions = MeetingActions()
+        actions.followUpEmail(unread, summary: nil, meetings: coordinator)
+        let refused = await waitUntil { actions.failure != nil }
+        XCTAssertTrue(refused)
+        XCTAssertEqual(actions.failure?.title, "Couldn’t read the summary")
+        XCTAssertNil(actions.emailing, "the sheet does not open")
+    }
+
+    func testMarkdownCopyFollowsTheMeetingAndLeavesOtherFiles() async throws {
+        let folder = root.appendingPathComponent("Vault", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let meeting = try await summarizedMeeting("## Decisions\n- Ship on Thursday.", attendees: [
+            MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
+            MeetingAttendee(name: "Sam Lee", email: nil, isMe: true),
+        ])
+        _ = try await store.update(meeting.id) { $0.transcriptEnd = 80 * MeetingAudioFormat.sampleRate }
+        try await store.saveNotes("Ask legal.", for: meeting.id)
+        let other = try await transcribedMeeting()
+        try await store.saveSummary("## Decisions\n- Hire.", for: other.id)
+        _ = try await store.update(other.id) { $0.title = "Hiring plan" }
+        let day = copyDay(meeting)
+        let userFile = folder.appendingPathComponent("\(day) Release sync.md")
+        try "My own notes.\n".write(to: userFile, atomically: true, encoding: .utf8)
+        func exists(_ name: String) -> Bool {
+            FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path)
+        }
+        // A copy is complete when its last transcript line is in it.
+        func complete(_ name: String) -> String? {
+            let text = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            return text?.contains("Legal still has to approve the pricing copy first.") == true ? text : nil
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        coordinator.chooseMarkdownCopyFolder(folder)
+        let saved = await waitUntil { complete("\(day) Release sync 2.md") != nil && exists("\(day) Hiring plan.md") }
+        let text = complete("\(day) Release sync 2.md") ?? ""
+
+        try await coordinator.rename(meeting.id, to: "Release sync: pricing")
+        let renamed = await waitUntil { complete("\(day) Release sync- pricing.md") != nil && !exists("\(day) Release sync 2.md") }
+        let renamedText = complete("\(day) Release sync- pricing.md") ?? ""
+
+        // The other meeting's save runs after the save of the moved one.
+        try await coordinator.moveToTrash(meeting.id)
+        try await coordinator.rename(other.id, to: "Hiring")
+        let otherRenamed = await waitUntil { exists("\(day) Hiring.md") }
+        let keptInTrash = exists("\(day) Release sync- pricing.md")
+
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("\(day) Release sync- pricing.md"))
+        try await coordinator.restore(meeting.id)
+        let restored = await waitUntil { complete("\(day) Release sync- pricing.md") != nil }
+
+        try await coordinator.moveToTrash(meeting.id)
+        try await coordinator.deleteFromTrash(XCTUnwrap(coordinator.trashed.first))
+        let deleted = await waitUntil { !exists("\(day) Release sync- pricing.md") }
+
+        XCTAssertTrue(saved, "the user's file keeps its name; the copy takes the next one")
+        XCTAssertTrue(text.hasPrefix("---\nsuniye: \(meeting.id.uuidString)\ntitle: \"Release sync\"\ndate: "))
+        XCTAssertTrue(text.contains("\nduration: 30\nattendees: [\"Priya Shah\"]\n---\n\n# Release sync\n\n## Decisions\n- Ship on Thursday.\n\n## Notes\nAsk legal.\n\n## Transcript\n"), text)
+        XCTAssertTrue(text.contains("We ship the Android release on Thursday."))
+        XCTAssertFalse(text.contains("Let us meet again"), "a line past the end of the call is not in the transcript")
+        XCTAssertTrue(renamed, "a rename writes the new name and deletes the old copy")
+        XCTAssertTrue(renamedText.contains("title: \"Release sync: pricing\"\n"))
+        XCTAssertTrue(otherRenamed)
+        XCTAssertTrue(keptInTrash, "Restore can bring the meeting back, so its copy stays")
+        XCTAssertTrue(restored)
+        XCTAssertTrue(deleted, "a deleted meeting's copy goes")
+        XCTAssertEqual(try String(contentsOf: userFile, encoding: .utf8), "My own notes.\n")
+        XCTAssertNil(coordinator.markdownCopies.failureText)
+    }
+
+    func testMarkdownCopyShowsAFailureAndCatchesUp() async throws {
+        // Newest first: Alpha, Beta, Gamma is the order of a full save.
+        var meetings: [String: MeetingRecord] = [:]
+        for (daysAgo, title) in [(0, "Alpha"), (1, "Beta"), (2, "Gamma")] {
+            let meeting = try await transcribedMeeting(daysAgo: daysAgo)
+            try await store.saveSummary("## Decisions\n- \(title).", for: meeting.id)
+            meetings[title] = try await store.update(meeting.id) { $0.title = title }
+        }
+        let alpha = try XCTUnwrap(meetings["Alpha"])
+        let gamma = try XCTUnwrap(meetings["Gamma"])
+        let folder = root.appendingPathComponent("Drive", isDirectory: true)
+        func exists(_ name: String, of title: String) -> Bool {
+            guard let meeting = meetings[title] else { return false }
+            return FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(copyDay(meeting)) \(name).md").path)
+        }
+        let alphaSummary = store.folder(for: alpha.id).appendingPathComponent("summary.md")
+        try FileManager.default.removeItem(at: alphaSummary)
+        try FileManager.default.createDirectory(at: alphaSummary, withIntermediateDirectories: false)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        // Alpha fails on its summary, then Beta on the folder.
+        coordinator.chooseMarkdownCopyFolder(folder)
+        let folderFailed = await waitUntil { coordinator.markdownCopies.failureText == "Couldn’t save to this folder. Choose it again." }
+        let folderMade = FileManager.default.fileExists(atPath: folder.path)
+
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try await coordinator.rename(gamma.id, to: "Gamma plan")
+        let caughtUp = await waitUntil {
+            exists("Gamma plan", of: "Gamma") && exists("Beta", of: "Beta")
+                && coordinator.markdownCopies.failureText?.hasPrefix("Couldn’t save “Alpha”: ") == true
+        }
+
+        try FileManager.default.removeItem(at: alphaSummary)
+        try "## Decisions\n- Alpha.".write(to: alphaSummary, atomically: true, encoding: .utf8)
+        coordinator.chooseMarkdownCopyFolder(folder)
+        let repaired = await waitUntil { exists("Alpha", of: "Alpha") && coordinator.markdownCopies.failureText == nil }
+
+        XCTAssertTrue(folderFailed)
+        XCTAssertFalse(folderMade, "Suniye does not make a missing folder")
+        XCTAssertTrue(caughtUp, "the first good save after a failure saves every meeting; Alpha still fails")
+        XCTAssertTrue(repaired, "choosing the same folder saves every meeting again")
+    }
+
+    /// The day that starts the name of a meeting's Markdown copy.
+    private func copyDay(_ record: MeetingRecord) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: record.startedAt)
+    }
+
+    /// A finished meeting with this saved summary, linked to an event with
+    /// these people.
+    private func summarizedMeeting(_ summary: String, attendees: [MeetingAttendee]) async throws -> MeetingRecord {
+        let meeting = try await transcribedMeeting()
+        let start = meeting.startedAt
+        try await store.saveSummary(summary, for: meeting.id)
+        return try await store.update(meeting.id) {
+            $0.event = MeetingEvent(
+                id: MeetingEventID(identifier: "release-sync", start: start),
+                seriesID: nil,
+                calendarID: "work",
+                title: "Release sync",
+                end: start.addingTimeInterval(1_800),
+                isAllDay: false,
+                isDeclined: false,
+                attendees: attendees,
+                location: nil,
+                callLink: nil
+            )
+        }
+    }
+
+    /// Follow-up Email… from the page (with the page's summary) or from the
+    /// list (nil): the state of the sheet that opens.
+    private func openFollowUpEmail(_ meeting: MeetingRecord, pageSummary: String?, in coordinator: MeetingCoordinator) async throws -> MeetingFollowUpEmailEditor {
+        let actions = MeetingActions()
+        actions.followUpEmail(meeting, summary: pageSummary, meetings: coordinator)
+        let opened = await waitUntil { actions.emailing != nil }
+        XCTAssertTrue(opened)
+        let email = try XCTUnwrap(actions.emailing)
+        return MeetingFollowUpEmailEditor(meetings: coordinator, record: email.record, summary: email.summary)
+    }
+
     /// A meeting that ended `days` days before the clock, with 3 s of audio:
     /// one sentence at the default level, no words at a level the engine does
     /// not know.
@@ -2136,7 +2992,7 @@ final class MeetingFlowTests: XCTestCase {
             end: start.addingTimeInterval(minutes * 60),
             isAllDay: false,
             isDeclined: false,
-            attendees: [MeetingAttendee(name: "Kishan", isMe: true)] + people.map { MeetingAttendee(name: $0, isMe: false) },
+            attendees: [MeetingAttendee(name: "Kishan", email: nil, isMe: true)] + people.map { MeetingAttendee(name: $0, email: nil, isMe: false) },
             location: nil,
             callLink: link.flatMap { MeetingCallLink.find(in: [$0]) }
         )

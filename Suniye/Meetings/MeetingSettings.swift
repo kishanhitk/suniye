@@ -65,6 +65,12 @@ struct MeetingSettings: Codable, Equatable, Sendable {
     var calendarCardAnswered = false
     /// Events that get no reminder.
     var unremindedEventIDs: [MeetingEventID] = []
+    /// After each summary, a Markdown file of the meeting goes to
+    /// `markdownCopyFolder`.
+    var markdownCopy = false
+    var markdownCopyFolder: String?
+    /// Deleted meetings whose Markdown copies are not deleted yet.
+    var markdownCopyDeletes: [MeetingCopyDelete] = []
 
     init() {}
 
@@ -92,7 +98,15 @@ struct MeetingSettings: Codable, Equatable, Sendable {
         showNextMeetingInMenuBar = try container.decodeIfPresent(Bool.self, forKey: .showNextMeetingInMenuBar) ?? showNextMeetingInMenuBar
         calendarCardAnswered = try container.decodeIfPresent(Bool.self, forKey: .calendarCardAnswered) ?? calendarCardAnswered
         unremindedEventIDs = try container.decodeIfPresent([MeetingEventID].self, forKey: .unremindedEventIDs) ?? unremindedEventIDs
+        markdownCopy = try container.decodeIfPresent(Bool.self, forKey: .markdownCopy) ?? markdownCopy
+        markdownCopyFolder = try container.decodeIfPresent(String.self, forKey: .markdownCopyFolder)
+        markdownCopyDeletes = try container.decodeIfPresent([MeetingCopyDelete].self, forKey: .markdownCopyDeletes) ?? markdownCopyDeletes
     }
+}
+
+struct MeetingCopyDelete: Codable, Equatable, Sendable {
+    let id: UUID
+    let title: String
 }
 
 /// The transcript model cannot write a transcript now.

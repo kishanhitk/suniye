@@ -73,7 +73,7 @@ final class MeetingNotesDrafts {
         let notes = draft != base && draft.hasPrefix(base) ? markdown + draft.dropFirst(base.count) : markdown
         texts[id] = notes
         textSaves.edited(.notes, of: id, ended: ended) { [weak self] in
-            await self?.write(notes, for: id)
+            try await self?.write(notes, for: id)
         }
     }
 
@@ -91,7 +91,8 @@ final class MeetingNotesDrafts {
         texts[id] = notes
         let result = SaveResult()
         textSaves.save(.notes, of: id) { [weak self] in
-            result.saved = await self?.write(notes, for: id) ?? false
+            try await self?.write(notes, for: id)
+            result.saved = self != nil
         }
         await textSaves.finish(id)
         guard result.saved else {
@@ -100,6 +101,11 @@ final class MeetingNotesDrafts {
             let added = notes.dropFirst(before.count)
             if let draft = texts[id], draft.hasSuffix(added) {
                 texts[id] = String(draft.dropLast(added.count))
+            }
+            if let draft = texts[id] {
+                textSaves.retryFailure(.notes, of: id) { [weak self] in
+                    try await self?.write(draft, for: id)
+                }
             }
             throw MeetingNotesError.saveFailed
         }
@@ -126,14 +132,13 @@ final class MeetingNotesDrafts {
         return loaded
     }
 
-    private func write(_ notes: String, for id: UUID) async -> Bool {
+    private func write(_ notes: String, for id: UUID) async throws {
         defer { onWrite?(id, notes) }
         do {
             try await store.saveNotes(notes, for: id)
-            return true
         } catch {
             AppLogger.shared.log(.error, "meeting notes not saved id=\(id.uuidString) error=\(error.localizedDescription)")
-            return false
+            throw error
         }
     }
 

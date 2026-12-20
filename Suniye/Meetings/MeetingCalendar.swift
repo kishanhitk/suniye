@@ -9,6 +9,8 @@ struct MeetingEventID: Codable, Hashable, Sendable {
 
 struct MeetingAttendee: Codable, Equatable, Sendable {
     let name: String
+    /// Nil when the calendar has no email address for the person.
+    let email: String?
     /// The person who uses this Mac.
     let isMe: Bool
 }
@@ -206,6 +208,9 @@ final class MeetingAgenda {
     private(set) var calendars: [MeetingCalendarInfo] = []
     /// The time of the last refresh, for the countdowns.
     private(set) var now: Date
+    /// A read of the calendar ended since launch; until then `upcoming` is
+    /// empty because nothing was read.
+    @ObservationIgnored private(set) var hasRead = false
 
     /// The coordinator's settings, set on each change.
     var settings: MeetingSettings
@@ -216,7 +221,7 @@ final class MeetingAgenda {
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var readsAgain = false
-    @ObservationIgnored private var onRefresh: (() -> Void)?
+    @ObservationIgnored private var onRefresh: (() async -> Void)?
 
     init(reader: MeetingCalendarReading, now: @escaping () -> Date, settings: MeetingSettings) {
         self.reader = reader
@@ -229,6 +234,13 @@ final class MeetingAgenda {
     /// The user connected the calendar and macOS lets Suniye read it.
     var isConnected: Bool {
         settings.calendarConnected && access == .granted
+    }
+
+    /// `upcoming` is the calendar's answer: a read ended since launch, and
+    /// it did not get zero calendars with access on, which EventKit gives
+    /// while its store loads. With access off, the empty list is the answer.
+    var knowsUpcoming: Bool {
+        hasRead && !(isConnected && calendars.isEmpty)
     }
 
     /// The user connected the calendar, but access is off in System Settings.
@@ -244,8 +256,9 @@ final class MeetingAgenda {
     }
 
     /// Reads the calendar now, each `interval`, and when an event or a
-    /// calendar changes. `onRefresh` runs after each read.
-    func start(every interval: Duration, onRefresh: @escaping () -> Void) {
+    /// calendar changes. `onRefresh` runs after each read, and the refresh
+    /// ends after it.
+    func start(every interval: Duration, onRefresh: @escaping () async -> Void) {
         self.onRefresh = onRefresh
         reader.onChange = { [weak self] in
             Task { await self?.refresh() }
@@ -284,9 +297,10 @@ final class MeetingAgenda {
             repeat {
                 readsAgain = false
                 await read()
+                hasRead = true
+                await onRefresh?()
             } while readsAgain
             reading = nil
-            onRefresh?()
         }
         reading = task
         await task.value
@@ -300,17 +314,25 @@ final class MeetingAgenda {
             readEvents = []
             return
         }
-        calendars = await reader.calendars()
+        let list = await reader.calendars()
         let calendar = Calendar.autoupdatingCurrent
         let today = calendar.startOfDay(for: now)
         let end = calendar.date(byAdding: .day, value: 2, to: today) ?? today.addingTimeInterval(2 * 86_400)
         let now = now
-        readEvents = await meetings(from: now, to: end).filter { $0.end > now }
+        let events = await meetings(in: list, from: now, to: end).filter { $0.end > now }
+        // Both change together, so no reader sees the new calendars with
+        // the events of the read before.
+        calendars = list
+        readEvents = events
     }
 
     /// The timed events of the chosen calendars that overlap `start..<end`,
     /// in the order they start; none while the calendar is not connected.
     func meetings(from start: Date, to end: Date) async -> [MeetingEvent] {
+        await meetings(in: calendars, from: start, to: end)
+    }
+
+    private func meetings(in calendars: [MeetingCalendarInfo], from start: Date, to end: Date) async -> [MeetingEvent] {
         guard isConnected else { return [] }
         let hidden = Set(settings.hiddenCalendarIDs)
         let chosen = calendars.map(\.id).filter { !hidden.contains($0) }

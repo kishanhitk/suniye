@@ -263,7 +263,9 @@ func makeTestMeetingCoordinator(engine: TranscriptionServiceProtocol, root: URL,
             callPlaysOnSpeakers: { false },
             makeMicrophoneUsers: { FakeMicrophoneUsers() },
             makeCalendar: { FakeCalendar() },
-            openCallLink: { _ in },
+            makeReminders: { FakeReminders() },
+            openURL: { _ in true },
+            copyText: { _ in },
             now: Date.init
         ),
         summaryAvailability: { _ in .unavailable },
@@ -322,6 +324,71 @@ final class FakeCalendar: MeetingCalendarReading {
     }
 
     /// An event or a calendar changed.
+    func change() {
+        onChange?()
+    }
+}
+
+/// Reminders as EventKit gives them. `complete` and `delete` are changes
+/// that the user makes in Reminders, on the Mac or on another device.
+@MainActor
+final class FakeReminders: MeetingReminders {
+    struct Reminder: Equatable {
+        let title: String
+        let notes: String
+        var isDone: Bool
+    }
+
+    var access = MeetingRemindersAccess.notAsked
+    /// The answer to the macOS prompt.
+    var grants = true
+    var onChange: (() -> Void)?
+    var failsReads = false
+    private(set) var reminders: [String: Reminder] = [:]
+    /// The local IDs, in the order of the adds.
+    private(set) var ids: [String] = []
+    private(set) var reads = 0
+
+    func requestAccess() async -> Bool {
+        if access == .notAsked {
+            access = grants ? .granted : .denied
+        }
+        return access == .granted
+    }
+
+    func add(title: String, notes: String) async throws -> MeetingReminderID {
+        let id = "reminder-\(ids.count + 1)"
+        ids.append(id)
+        reminders[id] = Reminder(title: title, notes: notes, isDone: false)
+        return MeetingReminderID(local: id, external: "external-\(id)")
+    }
+
+    func setCompleted(_ id: MeetingReminderID, _ done: Bool) async throws -> MeetingReminderID {
+        guard reminders[id.local] != nil else { throw CocoaError(.fileNoSuchFile) }
+        reminders[id.local]?.isDone = done
+        return id
+    }
+
+    func states(of ids: [MeetingReminderID]) async throws -> [MeetingReminderID: MeetingReminderRead] {
+        reads += 1
+        if failsReads {
+            throw CocoaError(.fileReadUnknown)
+        }
+        return Dictionary(uniqueKeysWithValues: ids.map { id in
+            (id, MeetingReminderRead(state: reminders[id.local].map { .done($0.isDone) } ?? .gone, resolved: id))
+        })
+    }
+
+    func complete(_ id: String, _ done: Bool) {
+        reminders[id]?.isDone = done
+        change()
+    }
+
+    func delete(_ id: String) {
+        reminders[id] = nil
+        change()
+    }
+
     func change() {
         onChange?()
     }

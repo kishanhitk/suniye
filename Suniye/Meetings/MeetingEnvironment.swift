@@ -25,8 +25,12 @@ struct MeetingEnvironment {
     var callPlaysOnSpeakers: () -> Bool
     var makeMicrophoneUsers: @MainActor () -> MicrophoneUserReading
     var makeCalendar: @MainActor () -> MeetingCalendarReading
-    /// Join: opens the call link in the call app or the browser.
-    var openCallLink: @MainActor (URL) -> Void
+    var makeReminders: @MainActor () -> MeetingReminders
+    /// Opens a call link in the call app or the browser, or a `mailto:` in
+    /// the email app; false when no app opened it.
+    var openURL: @MainActor (URL) -> Bool
+    /// Puts plain text on the clipboard.
+    var copyText: @MainActor (String) -> Void
     var now: () -> Date
     /// A clock that does not jump, for call detection.
     var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
@@ -37,6 +41,8 @@ struct MeetingEnvironment {
     var speechlessLimit: TimeInterval = 15 * 60
     var makeSpeechDetector: @Sendable () throws -> SpeechDetecting = { try SpeechDetector.bundled() }
     var callCardDurations = MeetingCallCard.Durations()
+    /// A meeting's Markdown copy is saved this long after the last change.
+    var markdownCopyDelay: Duration = .seconds(2)
     var makePlayer: @MainActor (_ audioFiles: [URL]) throws -> MeetingAudioPlayer = { try MeetingTrackPlayers(urls: $0) }
 }
 

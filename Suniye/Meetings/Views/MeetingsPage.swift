@@ -35,13 +35,18 @@ struct MeetingsPage: View {
     @FocusState private var isSearchFocused: Bool
     @State private var texts: [UUID: MeetingListText] = [:]
     @State private var actions = MeetingActions()
+    @State private var itemGroups: [MeetingActionItemGroup] = []
+    /// The checks of this visit of Open action items.
+    @State private var checks = MeetingItemChecks()
 
     var body: some View {
         VStack(spacing: 0) {
             page
-            MeetingLibraryAsk(meetings: meetings, appState: appState)
-                .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
-                .padding(.bottom, AppMetrics.detailPaddingBottom)
+            if meetings.listScope == .all {
+                MeetingLibraryAsk(meetings: meetings, appState: appState)
+                    .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
+                    .padding(.bottom, AppMetrics.detailPaddingBottom)
+            }
         }
     }
 
@@ -81,8 +86,8 @@ struct MeetingsPage: View {
                     detail: MeetingDurationText.savedAudio(of: record),
                     actionTitle: "Finish Transcript",
                     action: { meetings.finishTranscript(record.id) },
-                    secondaryActionTitle: "Delete",
-                    secondaryAction: { actions.confirmDelete(record) }
+                    secondaryActionTitle: "Move to Trash",
+                    secondaryAction: { actions.moveToTrash(record, meetings: meetings) }
                 )
             }
 
@@ -105,24 +110,60 @@ struct MeetingsPage: View {
                 }
             }
 
-            if query.isEmpty, meetings.agenda.isConnected {
+            if query.isEmpty, meetings.agenda.isConnected, meetings.listScope == .all {
                 MeetingComingUp(meetings: meetings, actions: actions)
             }
 
-            if !listed.isEmpty {
-                TranscriptSearchBar(
-                    searchText: $searchText,
-                    isSearchFocused: $isSearchFocused,
-                    placeholder: "Search meetings",
-                    resultCount: resultCount
-                )
+            HStack(alignment: .center, spacing: 16) {
+                MeetingScopeMenu(scope: $meetings.listScope, openActionItems: openActionItemCount)
+                if meetings.listScope == .trash {
+                    Text("Meetings in the trash are deleted after 30 days.")
+                        .font(AppTypography.body)
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                    Spacer()
+                    Button("Empty Trash…") {
+                        actions.emptyingTrash = meetings.trashed
+                    }
+                    .disabled(meetings.trashed.isEmpty)
+                } else if showsSearch {
+                    TranscriptSearchBar(
+                        searchText: $searchText,
+                        isSearchFocused: $isSearchFocused,
+                        placeholder: meetings.listScope == .all ? "Search meetings" : "Search action items",
+                        resultCount: resultCount
+                    )
+                }
             }
 
-            list
+            switch meetings.listScope {
+            case .all:
+                list
+            case .openActionItems:
+                MeetingActionItemsList(
+                    meetings: meetings,
+                    groups: itemGroups,
+                    query: query,
+                    checks: checks,
+                    addToReminders: { row in actions.addToReminders(row.meetingID, key: row.item.key, meetings: meetings) }
+                )
+            case .trash:
+                MeetingTrashList(meetings: meetings, actions: actions)
+            }
         }
         .meetingActionDialogs(actions, meetings: meetings)
+        .task(id: ListTextLoad(value: meetings.recordedMeetings.map(\.id), revision: meetings.listTextRevision)) {
+            let groups = await meetings.actionItemGroups()
+            if !Task.isCancelled {
+                itemGroups = groups
+                checks.publish(groups.flatMap(\.rows))
+            }
+        }
+        .onChange(of: meetings.listScope) {
+            searchText = ""
+            checks.reset()
+        }
         .task(id: ListTextLoad(value: searchText, revision: meetings.listTextRevision)) {
-            guard !query.isEmpty else { return }
+            guard !query.isEmpty, meetings.listScope == .all else { return }
             for record in listed {
                 texts[record.id] = await meetings.listText(for: record.id)
             }
@@ -224,10 +265,32 @@ struct MeetingsPage: View {
         meetings.meetings.filter { $0.status == .notTranscribed }
     }
 
-    /// "3 meetings" while a search finds some.
+    private var showsSearch: Bool {
+        switch meetings.listScope {
+        case .all: !listed.isEmpty
+        case .openActionItems: !MeetingActionItemsList.shown(itemGroups, query: "", checkedHere: checks.checkedHere).isEmpty
+        case .trash: false
+        }
+    }
+
+    /// "3 meetings" or "3 action items" while a search finds some.
     private var resultCount: String? {
-        guard !query.isEmpty, !visible.isEmpty else { return nil }
-        return visible.count == 1 ? "1 meeting" : "\(visible.count) meetings"
+        guard !query.isEmpty else { return nil }
+        switch meetings.listScope {
+        case .all:
+            guard !visible.isEmpty else { return nil }
+            return visible.count == 1 ? "1 meeting" : "\(visible.count) meetings"
+        case .openActionItems:
+            let count = MeetingActionItemsList.shown(itemGroups, query: query, checkedHere: checks.checkedHere).reduce(0) { $0 + $1.rows.count }
+            guard count > 0 else { return nil }
+            return count == 1 ? "1 action item" : "\(count) action items"
+        case .trash:
+            return nil
+        }
+    }
+
+    private var openActionItemCount: Int {
+        itemGroups.flatMap(\.rows).filter { !checks.isDone($0) }.count
     }
 
     private var visible: [MeetingRecord] {
@@ -347,7 +410,7 @@ struct MeetingRow: View {
 
 /// A task id that also changes when the text of any meeting changes, so the
 /// list reads it again.
-private struct ListTextLoad<Value: Equatable>: Equatable {
+struct ListTextLoad<Value: Equatable>: Equatable {
     let value: Value
     let revision: Int
 }

@@ -110,6 +110,15 @@ public enum AnalyticsEvent: Sendable {
     case meetingEdited(part: MeetingEditedText)
     /// The first start of a meeting's audio in one visit of its page.
     case meetingPlayed
+    /// The user checked an action item. No text.
+    case meetingActionItemChecked(place: MeetingActionItemPlace)
+    /// A meeting went to the Trash.
+    case meetingMovedToTrash
+    /// A meeting came back from the Trash, also by Undo.
+    case meetingRestored
+    /// Open in Mail of a follow-up email opened the email app. No text and
+    /// no addresses.
+    case meetingEmailOpened
     /// One Ask that ended with an answer or a failure. No question or
     /// answer text. `reason` is set for a failed Ask.
     case meetingAsked(provider: MeetingSummaryEngine, kind: MeetingAskKind, scope: MeetingAskScope, outcome: MeetingAskOutcome, reason: MeetingSummaryFailure?, durationMs: Int)
@@ -159,6 +168,10 @@ public enum AnalyticsEvent: Sendable {
         case .meetingCallCard: return "meeting_call_card"
         case .meetingEdited: return "meeting_edited"
         case .meetingPlayed: return "meeting_played"
+        case .meetingActionItemChecked: return "meeting_action_item_checked"
+        case .meetingMovedToTrash: return "meeting_moved_to_trash"
+        case .meetingRestored: return "meeting_restored"
+        case .meetingEmailOpened: return "meeting_email_opened"
         case .meetingAsked: return "meeting_asked"
         case .commandLineRequest: return "cli_request"
         case .analyticsHealth: return "analytics_health"
@@ -282,6 +295,10 @@ public enum AnalyticsEvent: Sendable {
         case let .meetingEdited(part):
             return ["kind": .label(part)]
         case .meetingPlayed:
+            return [:]
+        case let .meetingActionItemChecked(place):
+            return ["kind": .label(place)]
+        case .meetingMovedToTrash, .meetingRestored, .meetingEmailOpened:
             return [:]
         case let .meetingAsked(provider, kind, scope, outcome, reason, durationMs):
             var out: [String: AnalyticsValue] = [

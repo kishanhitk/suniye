@@ -1751,6 +1751,7 @@ final class AppState {
     /// seen before the try is judged. A try that is still waiting has failed when
     /// the user comes back with access still off.
     func applicationDidBecomeActive() {
+        meetings.reminderSync.requestAll()
         refreshAccessibilityPermission()
         if !hasAccessibilityPermission, accessibilityRecovery.failTry() {
             AppLogger.shared.log(.info, "accessibility try failed: app active again without access")
@@ -4879,16 +4880,15 @@ extension AppState: MeetingHost {
     /// first; a logout, restart or shutdown does not, so it never blocks one.
     /// The text that a meeting page has not saved yet is saved first.
     func terminateReplyForMeeting() -> NSApplication.TerminateReply {
-        for window in NSApp.windows {
-            window.makeFirstResponder(nil)
-        }
+        MeetingActions.endEditing()
         let isRecording = meetings.live != nil
-        guard isRecording || !meetings.textSaves.isIdle else { return .terminateNow }
+        guard isRecording || !meetings.textSaves.isIdle || meetings.summaryDrafts.hasUnsavedText else { return .terminateNow }
         if isRecording, !Self.systemIsQuittingApps() {
             NSApp.activate(ignoringOtherApps: true)
             guard MeetingQuitAlert.make().runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         }
         Task {
+            meetings.summaryDrafts.saveAllUnsaved()
             await meetings.textSaves.finish()
             if isRecording {
                 await meetings.stopForQuit()
@@ -5011,6 +5011,21 @@ extension AppState: MeetingHost {
                 actionTitle: id == pageOnScreen ? nil : "Open"
             ) { [weak self] in
                 self?.openMeeting(id)
+            }
+        case let .movedToTrash(id):
+            learningToastPresenter.show(message: "Moved to Trash", detail: nil, actionTitle: "Undo") { [weak self] in
+                guard let self else { return }
+                Task {
+                    do {
+                        try await self.meetings.restore(id)
+                    } catch {
+                        self.learningToastPresenter.show(message: "Couldn’t restore the meeting", detail: error.localizedDescription, actionTitle: nil, action: nil)
+                    }
+                }
+            }
+        case .addedToReminders:
+            learningToastPresenter.show(message: "Added to Reminders", detail: nil, actionTitle: "Open") {
+                MeetingActions.openRemindersApp()
             }
         }
     }

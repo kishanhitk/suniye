@@ -34,12 +34,17 @@ actor MeetingStore {
     }
 
     nonisolated let rootDirectory: URL
+    /// The ID of each meeting whose record, summary, notes or transcript a
+    /// write changed.
+    nonisolated let changes: AsyncStream<UUID>
+    private let changed: AsyncStream<UUID>.Continuation
     private let fileManager = FileManager.default
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
     init(rootDirectory: URL = MeetingStore.defaultRootDirectory()) {
         self.rootDirectory = rootDirectory
+        (changes, changed) = AsyncStream.makeStream(of: UUID.self)
         encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
@@ -74,6 +79,7 @@ actor MeetingStore {
             throw StoreError.unknownMeeting(record.id)
         }
         try encoder.encode(record).write(to: recordURL(record.id), options: .atomic)
+        changed.yield(record.id)
     }
 
     /// Reads, changes and writes the record in one step, so two writers
@@ -89,8 +95,14 @@ actor MeetingStore {
     }
 
     func record(_ id: UUID) -> MeetingRecord? {
-        guard let data = try? Data(contentsOf: recordURL(id)) else { return nil }
-        return try? decoder.decode(MeetingRecord.self, from: data)
+        try? savedRecord(id)
+    }
+
+    /// Nil when the meeting's folder is not on disk; throws when its record
+    /// cannot be read.
+    func savedRecord(_ id: UUID) throws -> MeetingRecord? {
+        guard fileManager.fileExists(atPath: folder(for: id).path) else { return nil }
+        return try decoder.decode(MeetingRecord.self, from: Data(contentsOf: recordURL(id)))
     }
 
     /// Newest first. A folder with an unreadable record is skipped and logged,
@@ -144,6 +156,9 @@ actor MeetingStore {
             data.append(0x0A)
         }
         try data.write(to: segmentsURL(id, file), options: .atomic)
+        if file == .transcript {
+            changed.yield(id)
+        }
     }
 
     /// The draft becomes the transcript.
@@ -155,6 +170,7 @@ actor MeetingStore {
         } else {
             try fileManager.moveItem(at: draft, to: transcript)
         }
+        changed.yield(id)
     }
 
     func deleteDraft(of id: UUID) {
@@ -194,9 +210,15 @@ actor MeetingStore {
 
     /// "" when the meeting has no notes; nil when the file cannot be read.
     func notes(of id: UUID) -> String? {
+        try? savedNotes(of: id)
+    }
+
+    /// "" when the meeting has no notes; throws when the file is there but
+    /// cannot be read.
+    func savedNotes(of id: UUID) throws -> String {
         let url = notesURL(id)
         guard fileManager.fileExists(atPath: url.path) else { return "" }
-        return try? String(contentsOf: url, encoding: .utf8)
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     func saveNotes(_ text: String, for id: UUID) throws {
@@ -204,10 +226,19 @@ actor MeetingStore {
             throw StoreError.unknownMeeting(id)
         }
         try text.write(to: notesURL(id), atomically: true, encoding: .utf8)
+        changed.yield(id)
     }
 
     func summary(of id: UUID) -> String? {
-        try? String(contentsOf: summaryURL(id), encoding: .utf8)
+        try? savedSummary(of: id)
+    }
+
+    /// Nil when the meeting has no summary; throws when the file is there
+    /// but cannot be read.
+    func savedSummary(of id: UUID) throws -> String? {
+        let url = summaryURL(id)
+        guard fileManager.fileExists(atPath: url.path) else { return nil }
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     func saveSummary(_ text: String, for id: UUID) throws {
@@ -215,6 +246,22 @@ actor MeetingStore {
             throw StoreError.unknownMeeting(id)
         }
         try text.write(to: summaryURL(id), atomically: true, encoding: .utf8)
+        changed.yield(id)
+    }
+
+    /// The meeting as its page shows it, read in one step; nil for a meeting
+    /// that is not on disk, has no summary yet or is in the Trash. Throws
+    /// when one of its files cannot be read.
+    func copySource(of id: UUID) throws -> MeetingCopySource? {
+        guard let record = try savedRecord(id), record.status == .done, record.trashedAt == nil else { return nil }
+        guard let summary = try savedSummary(of: id) else {
+            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: summaryURL(id).path])
+        }
+        let notes = try savedNotes(of: id)
+        guard let segments = readSegments(of: id) else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: segmentsURL(id, .transcript).path])
+        }
+        return MeetingCopySource(record: record, summary: summary, notes: notes, segments: MeetingTranscript.final(segments, of: record))
     }
 
     /// Nil for a summary that an older build wrote, or that no model wrote.
@@ -247,6 +294,28 @@ actor MeetingStore {
         do {
             try fileManager.removeItem(at: answerURL(id))
         } catch CocoaError.fileNoSuchFile {}
+    }
+
+    /// The action items of the meeting that have a reminder.
+    func reminderLinks(of id: UUID) throws -> [MeetingReminderLink] {
+        do {
+            return try decoder.decode([MeetingReminderLink].self, from: Data(contentsOf: remindersURL(id)))
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+    }
+
+    func saveReminderLinks(_ links: [MeetingReminderLink], for id: UUID) throws {
+        guard fileManager.fileExists(atPath: folder(for: id).path) else {
+            throw StoreError.unknownMeeting(id)
+        }
+        guard !links.isEmpty else {
+            do {
+                try fileManager.removeItem(at: remindersURL(id))
+            } catch CocoaError.fileNoSuchFile {}
+            return
+        }
+        try encoder.encode(links).write(to: remindersURL(id), options: .atomic)
     }
 
     func diskUsage() -> Int64 {
@@ -323,6 +392,24 @@ actor MeetingStore {
         let url = folder(for: id)
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.removeItem(at: url)
+    }
+
+    /// Deletes the meeting only while its record is in the Trash since
+    /// `trashedAt`; false when it is not, also after a Restore, and when the
+    /// record is gone. Throws when the record cannot be read. The time on
+    /// disk can be up to 1 ms earlier than the time in memory: the file
+    /// keeps milliseconds, and a parsed time can be a little less.
+    func deleteFromTrash(_ id: UUID, trashedAt: Date) throws -> Bool {
+        let data: Data
+        do {
+            data = try Data(contentsOf: recordURL(id))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return false
+        }
+        guard let saved = try decoder.decode(MeetingRecord.self, from: data).trashedAt,
+              abs(saved.timeIntervalSince(trashedAt)) < 0.01 else { return false }
+        try delete(id)
+        return true
     }
 
     /// Repairs the audio headers of every meeting that a quit or crash left
@@ -409,5 +496,9 @@ actor MeetingStore {
 
     private func answerURL(_ id: UUID) -> URL {
         folder(for: id).appendingPathComponent("answer.json")
+    }
+
+    private func remindersURL(_ id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("reminders.json")
     }
 }

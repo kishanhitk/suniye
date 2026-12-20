@@ -222,8 +222,8 @@ struct MeetingCallCardView: View {
             HStack(spacing: 8) {
                 Button("Keep Meeting") { meetings.keepMeetingWithFewWords() }
                     .buttonStyle(.borderedProminent)
-                Button("Delete Meeting…") { confirmDelete(meetingID, title: title) }
-                    .disabled(meetings.transcriptPasses[meetingID] != nil)
+                Button("Move to Trash") { moveToTrash(meetingID) }
+                    .disabled(meetings.record(meetingID).map(meetings.canMoveToTrash) != true)
             }
             .controlSize(.large)
             .buttonBorderShape(.roundedRectangle)
@@ -231,18 +231,18 @@ struct MeetingCallCardView: View {
         .frame(width: 328, alignment: .leading)
     }
 
-    /// The card takes no focus, so the question is an alert of the app.
-    private func confirmDelete(_ id: UUID, title: String) {
-        NSApp.activate(ignoringOtherApps: true)
-        guard MeetingActions.deleteAlert(title: title).runModal() == .alertFirstButtonReturn else { return }
+    /// The card takes no focus, so a failure is an alert of the app.
+    private func moveToTrash(_ id: UUID) {
+        MeetingActions.endEditing()
         Task {
             do {
-                try await meetings.deleteMeetingWithFewWords(id)
+                try await meetings.trashMeetingWithFewWords(id)
             } catch {
-                AppLogger.shared.log(.error, "meeting delete failed id=\(id.uuidString) error=\(error.localizedDescription)")
+                let failure = MeetingActions.trashFailure(error)
+                NSApp.activate(ignoringOtherApps: true)
                 let alert = NSAlert()
-                alert.messageText = "Couldn’t delete the meeting"
-                alert.informativeText = error.localizedDescription
+                alert.messageText = failure.title
+                alert.informativeText = failure.message
                 alert.runModal()
             }
         }

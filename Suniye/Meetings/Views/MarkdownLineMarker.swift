@@ -13,6 +13,17 @@ struct MarkdownLineMarks {
     var hasPopover: (String) -> Bool = { _ in false }
     /// The popover of a line's button, which `close` closes.
     var popover: (_ line: String, _ close: @escaping () -> Void) -> AnyView = { _, _ in AnyView(EmptyView()) }
+    /// The control at the right end of a line, light or not. Asked at each
+    /// pass and each move of the pointer, so it must be quick.
+    var accessory: (String) -> MarkdownLineAccessory? = { _ in nil }
+}
+
+enum MarkdownLineAccessory {
+    /// Shows while the pointer is on the line or the line holds the caret,
+    /// and as an item in the line's context menu.
+    case button(String, action: () -> Void)
+    /// Shows where the line's last row leaves room for it.
+    case label(String)
 }
 
 /// Applies `MarkdownLineMarks` to the text view of a `MarkdownTextEditor`.
@@ -39,6 +50,12 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
     private let caretButton = LineButton()
     private var caretLine: NSRange?
     private var popover: NSPopover?
+    private let accessoryButton = NSButton(title: "", target: nil, action: nil)
+    /// The line of `accessoryButton`.
+    private var accessoryLine: NSRange?
+    /// The lines with a label, from the last pass, and the label views.
+    private var labelLines: [(line: NSRange, text: String)] = []
+    private var labels: [NSTextField] = []
 
     override init() {
         super.init()
@@ -46,6 +63,10 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
             button.target = self
             button.action = #selector(openPopover(_:))
         }
+        accessoryButton.bezelStyle = .push
+        accessoryButton.target = self
+        accessoryButton.action = #selector(runAccessory)
+        accessoryButton.isHidden = true
     }
 
     @available(*, unavailable)
@@ -72,6 +93,7 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
         textView.addSubview(band, positioned: .below, relativeTo: nil)
         textView.addSubview(hoverButton)
         textView.addSubview(caretButton)
+        textView.addSubview(accessoryButton)
         markLater()
     }
 
@@ -84,16 +106,31 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
         band.removeFromSuperview()
         hoverButton.removeFromSuperview()
         caretButton.removeFromSuperview()
+        accessoryButton.removeFromSuperview()
+        labels.forEach { $0.removeFromSuperview() }
+        labels = []
     }
 
-    /// A right click on a line with a button adds the popover's item.
+    /// A right click on a line with a button adds an item for each.
     func menu(_ menu: NSMenu, at selection: NSRange) -> NSMenu {
-        guard let line = buttonLine(at: selection.location), let title = marks?.popoverTitle else { return menu }
-        let item = NSMenuItem(title: title, action: #selector(openFromMenu(_:)), keyEquivalent: "")
-        item.target = self
-        item.representedObject = NSValue(range: line)
-        menu.insertItem(item, at: 0)
-        menu.insertItem(.separator(), at: 1)
+        guard let line = markedLine(at: selection.location), let marks else { return menu }
+        var items: [NSMenuItem] = []
+        if hasPopover(line) {
+            let item = NSMenuItem(title: marks.popoverTitle, action: #selector(openFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = NSValue(range: line)
+            items.append(item)
+        }
+        if case let .button(title, _) = accessory(of: line) {
+            let item = NSMenuItem(title: title, action: #selector(runAccessoryFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = NSValue(range: line)
+            items.append(item)
+        }
+        guard !items.isEmpty else { return menu }
+        for (index, item) in (items + [.separator()]).enumerated() {
+            menu.insertItem(item, at: index)
+        }
         return menu
     }
 
@@ -125,10 +162,15 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
         }
         layoutManager.removeRenderingAttribute(.foregroundColor, for: content.documentRange)
         colored = marks != nil
+        labelLines = []
         if let marks {
             let string = textView.string as NSString
             string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: .byParagraphs) { line, range, _, _ in
-                guard let line, marks.isLight(line) else { return }
+                guard let line else { return }
+                if case let .label(text) = marks.accessory(line) {
+                    self.labelLines.append((range, text))
+                }
+                guard marks.isLight(line) else { return }
                 // The engine draws the list marker itself from characters that it hides.
                 let marker = Self.listMarker.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length))?.range.length ?? 0
                 guard let start = content.location(content.documentRange.location, offsetBy: range.location + marker),
@@ -141,11 +183,11 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
         Self.redraw(textView)
         let selection = textView.selectedRange()
         if textView.window?.firstResponder === textView, selection.length == 0 {
-            caretLine = buttonLine(at: selection.location)
+            caretLine = markedLine(at: selection.location)
         } else if popover == nil {
             caretLine = nil
         }
-        if let hovered, buttonLine(at: hovered.location) != hovered {
+        if let hovered, markedLine(at: hovered.location) != hovered {
             self.hovered = nil
         }
         placeButtons()
@@ -180,22 +222,44 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
         guard let textView, let layoutManager = textView.textLayoutManager, let content = layoutManager.textContentManager else { return nil }
         let origin = textView.textContainerOrigin
         guard let fragment = layoutManager.textLayoutFragment(for: CGPoint(x: point.x - origin.x, y: point.y - origin.y)) else { return nil }
-        return buttonLine(at: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location))
+        return markedLine(at: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location))
     }
 
-    /// The paragraph at `location`, without its line break, when it is light
-    /// and has a popover.
-    private func buttonLine(at location: Int) -> NSRange? {
-        guard let textView, let marks else { return nil }
+    /// The paragraph at `location`, without its line break, when it has a
+    /// popover button or an accessory button.
+    private func markedLine(at location: Int) -> NSRange? {
+        guard let textView else { return nil }
         let string = textView.string as NSString
         guard location <= string.length else { return nil }
         var start = 0
         var contentsEnd = 0
         string.getParagraphStart(&start, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: location, length: 0))
         let line = NSRange(location: start, length: contentsEnd - start)
-        let text = string.substring(with: line)
-        guard marks.isLight(text), marks.hasPopover(text) else { return nil }
+        guard hasPopover(line) || hasAccessoryButton(line) else { return nil }
         return line
+    }
+
+    /// The line's text; nil when the line is from the text before the last
+    /// change and runs past its end.
+    private func text(of line: NSRange) -> String? {
+        guard let string = textView?.string as NSString?, NSMaxRange(line) <= string.length else { return nil }
+        return string.substring(with: line)
+    }
+
+    private func hasPopover(_ line: NSRange) -> Bool {
+        guard let marks, let text = text(of: line) else { return false }
+        return marks.isLight(text) && marks.hasPopover(text)
+    }
+
+    private func accessory(of line: NSRange) -> MarkdownLineAccessory? {
+        text(of: line).flatMap { marks?.accessory($0) }
+    }
+
+    private func hasAccessoryButton(_ line: NSRange) -> Bool {
+        if case .button = accessory(of: line) {
+            return true
+        }
+        return false
     }
 
     /// The band behind the line under the pointer, and a button at the end
@@ -209,16 +273,63 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
             let frame = hoveredRows.all
             band.frame = NSRect(x: x, y: frame.minY - 3, width: textView.bounds.width - x, height: frame.height + 6)
         }
-        place(hoverButton, after: hoveredRows?.last, in: textView)
-        let caretRows = caretLine == hovered ? nil : caretLine.flatMap { rows(of: $0, in: textView) }
-        place(caretButton, after: caretRows?.last, in: textView)
-        hoverButton.line = hovered
-        caretButton.line = caretLine
+        let popoverHovered = hovered.flatMap { hasPopover($0) ? $0 : nil }
+        let popoverCaret = caretLine.flatMap { $0 != hovered && hasPopover($0) ? $0 : nil }
+        place(hoverButton, after: popoverHovered.flatMap { rows(of: $0, in: textView) }?.last, in: textView)
+        place(caretButton, after: popoverCaret.flatMap { rows(of: $0, in: textView) }?.last, in: textView)
+        hoverButton.line = popoverHovered
+        caretButton.line = popoverCaret
         for button in [hoverButton, caretButton] {
             button.setAccessibilityLabel(marks?.popoverTitle)
             button.toolTip = marks?.popoverTitle
         }
+        placeAccessories(in: textView)
     }
+
+    /// The accessory button goes on the line under the pointer, else on the
+    /// line that holds the caret. A button or a label shows only where it
+    /// covers no text and no popover button; the context menu keeps the
+    /// button's action.
+    private func placeAccessories(in textView: NSTextView) {
+        accessoryLine = [hovered, caretLine].compactMap { $0 }.first(where: hasAccessoryButton)
+        accessoryButton.isHidden = true
+        if let accessoryLine, case let .button(title, _) = accessory(of: accessoryLine), let row = rows(of: accessoryLine, in: textView)?.last {
+            accessoryButton.title = title
+            accessoryButton.sizeToFit()
+            if let x = accessoryX(width: accessoryButton.frame.width, after: row, of: accessoryLine, in: textView) {
+                accessoryButton.frame.origin = NSPoint(x: x, y: row.midY - accessoryButton.frame.height / 2)
+                accessoryButton.isHidden = false
+            }
+        }
+        while labels.count < labelLines.count {
+            let label = NSTextField(labelWithString: "")
+            label.font = .preferredFont(forTextStyle: .callout)
+            label.textColor = .secondaryLabelColor
+            textView.addSubview(label)
+            labels.append(label)
+        }
+        for (index, label) in labels.enumerated() {
+            guard index < labelLines.count, let row = rows(of: labelLines[index].line, in: textView)?.last else {
+                label.isHidden = true
+                continue
+            }
+            label.stringValue = labelLines[index].text
+            label.sizeToFit()
+            let x = accessoryX(width: label.frame.width, after: row, of: labelLines[index].line, in: textView)
+            label.frame.origin = NSPoint(x: x ?? 0, y: row.midY - label.frame.height / 2)
+            label.isHidden = x == nil
+        }
+    }
+
+    /// The x of a control at the right end of the line's last row; nil when
+    /// it would cover the row's text or the line's popover button.
+    private func accessoryX(width: CGFloat, after row: NSRect, of line: NSRange, in textView: NSTextView) -> CGFloat? {
+        let x = textView.bounds.width - Self.accessoryInset - width
+        let end = hasPopover(line) ? row.maxX + 6 + LineButton.size : row.maxX
+        return end + Self.accessoryInset <= x ? x : nil
+    }
+
+    private static let accessoryInset: CGFloat = 8
 
     private func place(_ button: LineButton, after row: NSRect?, in textView: NSTextView) {
         button.isHidden = row == nil
@@ -264,11 +375,23 @@ final class MarkdownLineMarker: NSResponder, NSPopoverDelegate {
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
     }
 
+    /// The action of the line as it is now: a line from the text before the
+    /// last change can have another accessory.
+    @objc private func runAccessory() {
+        guard let accessoryLine, case let .button(_, action) = accessory(of: accessoryLine) else { return }
+        action()
+    }
+
+    @objc private func runAccessoryFromMenu(_ sender: NSMenuItem) {
+        guard let line = (sender.representedObject as? NSValue)?.rangeValue, case let .button(_, action) = accessory(of: line) else { return }
+        action()
+    }
+
     @objc private func openFromMenu(_ sender: NSMenuItem) {
         guard let line = (sender.representedObject as? NSValue)?.rangeValue else { return }
         caretLine = line
         placeButtons()
-        openPopover(caretButton)
+        openPopover(hoverButton.line == line ? hoverButton : caretButton)
     }
 
     func popoverDidClose(_ notification: Notification) {

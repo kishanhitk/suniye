@@ -5,13 +5,14 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 ## Privacy
 
 - No audio leaves the Mac.
-- No transcript, notes or summary leaves the Mac while **Summary model** is Automatic and **Command line access** is off, the defaults.
+- No transcript, notes or summary leaves the Mac while **Summary model** is Automatic, **Command line access** is off and **Save a copy as Markdown** is off, the defaults.
+- With **Save a copy as Markdown** on, each summarized meeting is a Markdown file in the folder that you chose: its summary, notes, transcript and the names of its attendees (a name can be an email address). A synced folder (iCloud Drive, Dropbox and others) sends these files to that service. Turning it on saves every summarized meeting at once.
 - A hosted summary model (ChatGPT or an API endpoint) gets your meeting transcripts, notes, titles and dates, and your questions, to write summaries and to answer your questions, also during a recording. Its sheet says this before you agree. Users who agreed to the earlier text are not asked again.
 - With **Command line access** on, a coding agent or a script that runs the `suniye` command can read meeting text, and an agent sends what it reads to its own service. See [CLI.md](CLI.md).
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
-- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
+- The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A Markdown copy in a synced folder holds the attendee names of the linked event. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
-- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
+- Anonymous counts go to analytics when that setting is on: how a recording starts and stops, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, each follow-up email that you opened in the email app (no text and no addresses), and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
 
 ## Tracks
 
@@ -94,10 +95,26 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 ### Event page
 
 - Title, "Today · 2:30 to 3:00 PM · Zoom · in 4 min", and "With" and every other person.
-- Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch.
+- Notes: what you type before the meeting is saved in a meeting record with the status "planned". The recording of the event takes that record, so the notes are in the meeting. A planned record with no notes is deleted when its page closes, and at launch, unless it has a follow-up link (below).
 - A planned record shows under Coming up while its event shows there. After that, it shows in the meetings list ("Not recorded." when it has no notes line). The `suniye` command does not list planned records.
 - An event that does not repeat keeps its notes when it moves to another time.
-- "Earlier in this series": the last 5 meetings of the same repeating event.
+- "Earlier in this series": the last 5 meetings of the same repeating event, without the meeting of the Last time card.
+
+### Last time
+
+- The event page shows **Last time** and the day of the last meeting, with **Open Meeting**, between the people and the notes.
+- The meeting is the follow-up link of the event, else the last recorded meeting of the same repeating event. A meeting in the Trash does not count.
+- **Open action items**: the open items of its summary, with checkboxes. A check writes that summary. A checked row stays, struck through, until the page closes.
+- **Open questions**: the items of its **Open questions** sections.
+- The card shows only when the meeting's summary is written and has open items or open questions.
+
+### Follow-up link
+
+- The ··· menu of the event page: **Link as Follow-up…**, or **Change Follow-up Link…** and **Remove Follow-up Link**. The sheet lists the recorded meetings before the event, newest first; the search field searches titles.
+- The link also works for an event that does not repeat. It changes only the meeting of the Last time card, not the summary or the Ask.
+- A link to a meeting in the Trash counts again after Restore. A link to a deleted meeting counts as no link.
+- A link on an event with no notes goes when the event leaves Coming up. With notes, it stays with the notes.
+- The recording of the event does not keep the link.
 
 ### Link
 
@@ -133,9 +150,9 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 - A full disk.
 - **Quit Suniye** asks first: "Quitting stops the recording. Finish the transcript when you open Suniye again." A logout, restart or shutdown stops and saves with no question.
 
-After the stop, when the final transcript has fewer than 20 words and the meeting has no notes, a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Delete Meeting…**. **Delete Meeting…** asks first, with the question of the meeting page. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
+After the stop, when the final transcript has fewer than 20 words and the meeting has no notes, a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Move to Trash**. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
 
-After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Delete**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
+After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
 ## Transcript
 
@@ -197,7 +214,7 @@ Measured on an M5 on 8 Dec 2026 (GPU rows: 11 Dec 2026) with the same meeting by
 - **Until the Transcript Is Ready** (default): the audio goes when the transcript is final.
 - **7 Days** or **30 Days**: the audio goes that long after the end of the meeting.
 
-Suniye checks at launch and after each transcript, with no timer. A change of the setting applies at the next check, so a wrong click deletes nothing at once. A meeting with no finished transcript keeps its audio for **Finish Transcript**, and the meeting whose audio plays keeps it until the next check. **Delete Meeting** deletes the audio at once.
+Suniye checks at launch and after each transcript, with no timer. A change of the setting applies at the next check, so a wrong click deletes nothing at once. A meeting with no finished transcript keeps its audio for **Finish Transcript**, and the meeting whose audio plays keeps it until the next check. A meeting in the Trash keeps its audio as this setting says. **Empty Trash** and **Delete Immediately** delete the audio at once.
 
 ### Play
 
@@ -205,7 +222,7 @@ While the audio is on the Mac and the transcript is finished, the Transcript tab
 
 - A click on the time of a line plays from there. Space plays and pauses while no text that you can edit has the keyboard.
 - The lines that play get a light band: two lines when two people talk at once, and between lines the line that started last. The transcript scrolls to the band until you scroll; play, a click on a time or a move of the position bar starts it again.
-- The playback pauses when you open another tab or start a dictation, and it does not start again by itself. It stops when you leave the meeting page, when a recording starts and when you delete the meeting. Play is off while a meeting or a dictation records.
+- The playback pauses when you open another tab or start a dictation, and it does not start again by itself. It stops when you leave the meeting page, when a recording starts and when you move the meeting to the Trash. Play is off while a meeting or a dictation records.
 - The audio files hold no paused time: the playback goes from the moment of a pause to the moment of the resume, and the time jumps by the length of the pause.
 - Playback only sends sound to the output and opens no input, so call detection does not see it.
 
@@ -334,6 +351,42 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The close button keeps the summary: the notice shows again only after a new change.
 - `summary-source.json` keeps a SHA-256 digest of the notes and of the transcript that the summary is up to date with, not their text.
 
+### Action items
+
+- When a model writes the summary, each list item under an **Action items**, **Next steps** or **Next** heading (case ignored) gets a checkbox. The section runs until the next heading of the same or a higher level. General and 1:1 have **Action items**, Stand-up has **Next**, Interview has **Next steps**. A template of yours gets checkboxes when it uses one of these names.
+- A line that you type as `- [ ] text` is an action item in any section.
+- Without such a section, a model adds no checkboxes. The model leaves out an empty section.
+- `summary.md` holds the state as GFM tasks: `- [ ] text` is open, `- [x] text` is done. A numbered item keeps its number: `1. [ ] text`. Copy, Export and the command line give the same text.
+- A check is no edit of the summary: Regenerate does not ask "Replace your edited summary?" because of it, and a line that the model wrote stays lighter.
+- Regenerate keeps the checks. An item of the new summary is done when an item with the same text was done before. The comparison ignores case, diacritics, extra spaces and a final period. A reworded item comes back open.
+- Lines with the same text in one summary are one item. A check sets all of them, and a line that you change to the text of an item takes its state.
+- Text in a fenced code block is never an item.
+- From the click on Regenerate until the new summary is written, the checkboxes of the meeting are off.
+- When the summary cannot be read, Regenerate does not replace it: the page shows "Couldn’t write the summary".
+- When a save of the summary fails, the page keeps your text until a save works, also after you leave the page. Suniye saves it again when you leave the page and when you quit. Regenerate then asks "Replace your edited summary?". A check from the list that fails to save goes back.
+
+### Open action items
+
+- The button left of the search field on the Meetings page shows what the page lists: **All meetings**, **Open action items** or **Trash**. Its menu shows the number of open items.
+- **Open action items** lists the open items of every meeting, by meeting, newest first, with the meeting's title and day. The search field searches the item text only.
+- A click on a checkbox checks the item in its summary. The row stays, struck through, until you leave the list; a second click opens the item again.
+- A click on a meeting's title or on an item's text opens the meeting on its Summary tab.
+- While a model writes a summary again, the list shows the items of the summary before it, without checkboxes.
+- The list keeps its choice while a meeting page is open.
+
+### Reminders
+
+- An open action item shows **Add to Reminders** at its end while the pointer is on it: on the Summary tab, also while the line holds the caret and in the line's context menu, and in **Open action items**.
+- The first click asks for access to Reminders. Without access, the alert "Suniye can’t use Reminders" opens **System Settings › Privacy & Security › Reminders**.
+- The reminder goes to the default list for new reminders. Its title is the item text, its notes are "From “<meeting title>”, <day>." It has no due date.
+- After the add, the toast "Added to Reminders" has **Open**, which opens the Reminders app. The item shows "In Reminders" at its end.
+- On the Summary tab, the button and the label show only where the line leaves room for them next to its text. The line's context menu always has **Add to Reminders**. Only task lines (`- [ ]`) get it.
+- Checks follow in both directions. A check in Suniye completes the reminder. A completion in Reminders, on any device, checks the item when Suniye next reads Reminders: when Reminders changes, when the app becomes active and at launch. The side that changed since the last sync sets the other side.
+- A reminder that you delete: the item loses "In Reminders" and keeps its check. A reworded item loses its link at the next sync, and its old reminder stays in Reminders.
+- While Suniye cannot read Reminders or the summary, or the summary has text that is not saved yet, nothing changes, and the links stay.
+- A meeting in the Trash does not sync. Move to Trash waits for a Reminders write that runs, and keeps its result. Restore syncs the meeting at once.
+- A meeting that the Trash deletes keeps its reminders in Reminders.
+
 ### Matching lines
 
 - A lighter line shows a search button when you point to it or put the cursor in it. The button opens **Matching lines**: at most 3 transcript lines, in time order. **Matching lines** is also the first item of the line's context menu.
@@ -365,7 +418,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - "today", "yesterday", "this week", "last week", "this month" and "last month" in a question set a time. The search leaves those words out. Between two lines with the same score, the line of a meeting in that time comes first. Other meetings are not left out.
 - **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
 - With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say." When Suniye cannot read its search index, the Ask fails with "Couldn’t search your meetings." and **Try Again**.
-- The answer goes when a meeting that it read is deleted, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
+- The answer goes when a meeting that it read goes to the Trash, or its transcript or speaker names change. An Ask that reads such a meeting stops and gives the question back to the field.
 
 ### While recording
 
@@ -409,11 +462,38 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - "What did I miss?" while recording (KIS-412). In the evaluation, Apple added small talk as open questions in each run. The local model did not find the planted fact in any run.
 - Recipes and "Shorter summary" (KIS-413). With the transcript read in parts, three recipes (action items, decisions, their questions) found 11 of 16 planted facts on Apple and 7 of 16 on the local model. They also gave 86 (Apple) and 55 (local) items that are not planted facts. Apple put 28 typed note tasks in the wrong recipe.
 
+## Follow-up email
+
+- **Follow-up Email…** in the ··· menu of a finished meeting with a summary, also in the meetings list, opens an email to copy or to open in the email app. Suniye sends nothing.
+- **To** has the people of the linked event that have an email address, not you, each address once. Type more addresses in the field: Return or a comma makes each one a chip. Text that is not an address stays in the field in red, and **Open in Mail** waits until you fix or remove it.
+- **Subject** is "Notes from" and the meeting title.
+- The body comes from the summary's sections, with no model: "Decisions", then the open items of "Action items", "Next steps" or "Next". No model gets the summary for an email.
+- On the meeting page, it uses the summary that the page shows, with edits that are not saved yet. From the meetings list, it uses the saved summary.
+- **Copy** copies "Subject:", the subject, a blank line and the body. **Open in Mail** opens a new email in the default email app. When no app opens it, the sheet says "Couldn’t open an email app. Copy the email and paste it into a new message."
+- A body longer than 5 000 characters (`MeetingMail.bodyLimit`) does not go in the `mailto:` link. The sheet says "This email is long. Open in Mail copies the text for you to paste into the message." **Open in Mail** copies the body and opens the email with no body.
+- The sheet keeps no draft. Each **Follow-up Email…** starts from a new one.
+- The sheet closes when its meeting goes to the Trash.
+
+## Markdown copy
+
+- **Settings → Meetings → Save a copy as Markdown**: after each summary, Suniye saves the meeting as a Markdown file in the folder that you chose. Turning it on with no folder opens the folder panel; **Cancel** leaves it off. **Folder** shows the folder and **Choose…** changes it.
+- The file follows the meeting: 2 s after the last saved change of its title, summary, notes, checks, event link or transcript (also Regenerate, Transcribe Again and Restore), Suniye saves it again. A file with the same text is not written again.
+- Suniye saves every summarized meeting when it opens, when you turn the copy on and when you choose a folder, also the same folder.
+- Name: the start day and the title, `2026-12-17 Weekly product sync.md`. The characters `# | ^ : [ ] \ / ? * " < >` become `-`. When a file has the name, the copy is `… 2.md`, then `… 3.md`.
+- The file starts with YAML front matter: `suniye` (the meeting ID), `title`, `date`, `duration` (minutes), `attendees` (the people of the linked event, not you). Then come the title, the summary, `## Notes` and `## Transcript`, as **Export as Markdown** writes them.
+- A file belongs to a meeting when its second line is `suniye: <meeting ID>`. Suniye writes over and deletes only those files. Other files in the folder stay as they are.
+- The copy is one way. Suniye writes over its own files, so an edit that you make to a copy goes at the next change of that meeting. To keep an edit, remove the `suniye:` line: the file is then yours.
+- A renamed meeting gets a file with the new name, and its old file goes.
+- **Move to Trash** keeps the file, because **Restore** can bring the meeting back. **Delete Immediately**, **Empty Trash** and the delete after 30 days delete the meeting's files.
+- A failed save or delete shows under **Folder**: "Couldn’t save to this folder. Choose it again." when the folder is missing or macOS refused access, else "Couldn’t save “Title”: …" or "Couldn’t delete the copy of “Title”: …". Suniye does not make a missing folder. The first good save after a failure saves every meeting again. A failed delete does not stop the meeting delete.
+- Turning it off stops the saves. The files stay. While it is off, Suniye does not change the folder.
+- A delete that failed, or a meeting deleted while the copy is off, waits in `markdownCopyDeletes` of the meeting settings, also after a quit. The next save of every meeting deletes those files.
+
 ## Edit
 
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.
 - A transcript line: click its text to edit it; its time and speaker stay. Return or Esc ends the edit. A line that you empty goes when the edit ends. ⌘Z undoes typing while the page is open.
-- The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list. ⌘F opens the find bar.
+- The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists, `- [ ]` tasks. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list. ⌘F opens the find bar.
 - A link or a web address in the summary or the notes opens in the browser when you click it, also while you edit. A click at its first or last letter puts the caret next to it.
 - While a transcript or a summary is written, the transcript and the summary cannot be edited.
 - The Notes tab puts the caret in the notes when it opens, also while the meeting records. The notes can be edited at all times. An empty Notes tab shows the empty editor.
@@ -422,18 +502,30 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - The meetings list and Search read the summary and the notes as plain text: no list numbers, no bold, italic, code or link marks. Search leaves out the headings of the summary and finds the headings of the notes. Each line shows as it does in the editor.
 - A quit, a tab change or leaving the meeting page saves the text that you typed.
 
+## Trash
+
+- **Move to Trash** (⌘⌫) is in the ··· menu, the context menu of a row, the "Too little speech to summarize" state, the banner of a recording that a quit stopped and the "Only a few words were recorded" card. It asks no question. A toast says "Moved to Trash" with **Undo**.
+- Move to Trash first saves the text that you typed. When a save fails, the meeting stays and an alert names the text: "Couldn’t save your notes", "Couldn’t save your summary", "Couldn’t save the transcript" or "Couldn’t save the title".
+- A summary that a model writes when you move the meeting ends first. Move to Trash is off while the meeting records, a transcript is written, or Regenerate starts.
+- A meeting in the Trash is in no list, search, Ask, "Earlier in This Series" and `suniye` output. **Restore** brings it back with its last answer.
+- **Trash** in the menu left of the search field shows the meetings in the Trash, the last one moved first, with the days until Suniye deletes them. **Restore** and **Delete Immediately…** are on each row. **Empty Trash…** deletes all of them after a question.
+- Suniye deletes a meeting 30 days after it went to the Trash, at the first calendar check after that time (every 30 s, also with no calendar), or at the next launch. When that delete fails, the row shows "Couldn’t delete. Suniye tries again." When **Delete Immediately** or **Empty Trash** fails, an alert shows the error and the row stays.
+- **Empty Trash** deletes the meetings that the Trash showed when you clicked it. A meeting that you restored meanwhile stays, also when you moved it to the Trash again.
+- `meeting.json` holds the time of the move as `trashedAt`.
+
 ## Files
 
 `~/Library/Application Support/Suniye/meetings/<meeting id>/` (`meetings-preview` for Suniye Preview)
 
 | File | Content |
 |---|---|
-| `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event |
+| `meeting.json` | Title, times, tracks, pauses, call app, status, the linked event, the follow-up link of a planned record (`followUpOf`) |
 | `segments.jsonl` | Transcript lines |
 | `segments-draft.jsonl` | The new lines while Transcribe Again runs; they replace `segments.jsonl` when they are complete |
 | `notes.txt` | Your notes, as Markdown |
-| `summary.md` | The summary |
+| `summary.md` | The summary, with the state of its action items |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
+| `reminders.json` | The action items that have a reminder: the item, the reminder's IDs, and the state at the last sync |
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says |
 
