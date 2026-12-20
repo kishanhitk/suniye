@@ -1903,9 +1903,13 @@ final class MeetingCoordinator {
             throw MeetingTrashError.unsaved(.summary, MeetingEditError.summaryNotSaved)
         }
         await modelWork.removeAndWait(id)
-        guard isMovable(id) else {
+        let unsavedDuringWait = await textSaves.finishAll(id)
+        guard unsavedDuringWait == nil, isMovable(id) else {
             if record(id)?.status == .summarizing {
                 modelWork.enqueue(id)
+            }
+            if let unsavedDuringWait {
+                throw MeetingTrashError.unsaved(unsavedDuringWait.part, unsavedDuringWait.error)
             }
             return
         }
