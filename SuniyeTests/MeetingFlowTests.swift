@@ -569,10 +569,13 @@ final class MeetingFlowTests: XCTestCase {
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
+        // Ask All Meetings on a page that Open action items opened.
+        coordinator.listScope = .openActionItems
 
         XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?")))
         let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
 
+        XCTAssertEqual(coordinator.listScope, .all, "the list shows the answer")
         XCTAssertTrue(answered)
         let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
         XCTAssertEqual(answer.read, [older.id, release.id], "only the meetings with the words go to the model")

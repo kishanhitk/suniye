@@ -570,9 +570,12 @@ final class MeetingCoordinator {
     }
 
     /// Asks across the meetings with a final transcript, after the index
-    /// writes that wait now. False when no model can answer.
+    /// writes that wait now, and the list shows all meetings, where the
+    /// answer shows. False when no model can answer.
     func askLibrary(_ request: MeetingAskRequest) -> Bool {
-        asks.askLibrary(request, meetings: libraryMeetings, index: index, after: indexWrite)
+        guard asks.askLibrary(request, meetings: libraryMeetings, index: index, after: indexWrite) else { return false }
+        listScope = .all
+        return true
     }
 
     /// Asks the failed question of Ask your meetings again, on the current
