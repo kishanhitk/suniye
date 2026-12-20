@@ -368,6 +368,7 @@ Synthetic meetings with planted facts, summarized by the app's `MeetingSummaryWr
 - 2 fact sets, each as a 45-minute and a 120-minute meeting. Set A says each of its 6 facts plainly. Set B says them in passing, inside casual talk.
 - The rest of the talk is filler: no decision, task, date, number or name.
 - Each meeting has the same notes: the heading `## Follow-ups` and 4 typed tasks.
+- Each meeting has a copy `-asked` with 4 questions of the other side, each a line that ends in "?": one that nobody answers, two that the next line answers with news, and one whose answer is a decision (A) or a task (B). That answer is a seventh fact.
 
 ### Run
 
@@ -393,11 +394,13 @@ python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 
 ### Scores
 
-- Facts: a fact is found when, for each group of its `match` list in `make_meetings.py`, one pattern of the group is in the summary.
-- Other items: list items that hold no whole planted fact and share less than 60% of the words of each typed line: filler talk, or a part of a fact without its key words.
+- Facts: a fact is found when, for each group of its `match` list in `make_meetings.py`, one pattern of the group is in the summary. A fact with `unless` is not found when one of those patterns is in the summary. A fact with `section` counts only when one item under that section holds it, and that item does not end with "?".
+- Other items: list items that hold no whole planted fact or asked question and share less than 60% of the words of each typed line: filler talk, or a part of a fact without its key words.
 - Typed lines: typed lines that are a summary line word for word, of 4.
 - In their section: typed lines under **Action items**, where each of the 4 tasks belongs.
 - Heading as a line: the notes heading is a summary line.
+- Open asks, `-asked` meetings only: the question that nobody answered, under **Open questions**, of 1.
+- Answered, `-asked` meetings only: items under **Action items**, **Decisions** or **Open questions** that hold a question that someone answered with news. `--other` also prints them.
 
 ### Ask
 
