@@ -2077,6 +2077,31 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
     }
 
+    func testAnotherCallThatWaitsDuringTheCountdownStartsAfterTheCallThatCameBackStops() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        // Zoom ends, a Teams call starts during the countdown, and Zoom
+        // comes back.
+        hold([], after: 1)
+        hold(holding(teams), after: 1)
+        hold(holding(teams), after: 2)
+        hold(holding(teams, zoom), after: 1)
+        hold(holding(teams, zoom), after: 2)
+        let followsZoom = await waitUntil { coordinator.callCard == nil }
+        let liveAfterTheReturn = coordinator.live?.id
+        await coordinator.stop()
+        let teamsRecords = await waitUntil { coordinator.live?.record.callAppBundleID == teams.bundleID }
+        await coordinator.stop()
+
+        XCTAssertTrue(followsZoom, "the recording follows Zoom and the call-ended card closes")
+        XCTAssertEqual(liveAfterTheReturn, id)
+        XCTAssertTrue(teamsRecords, "Teams waited for the stop, and Record Automatically starts it then")
+    }
+
     func testACallThatComesBackDuringTheCountdownKeepsTheRecording() async throws {
         cardDurations.stop = 0.5
         let coordinator = makeCoordinator()
