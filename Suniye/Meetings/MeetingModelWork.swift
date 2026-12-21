@@ -359,11 +359,14 @@ final class MeetingModelWork {
             } catch {
                 throw MeetingSummaryError.failed(.notesUnreadable)
             }
+            // Screen text stays on this Mac.
+            let screens = engine.isOnDevice ? try await MeetingScreenText.texts(of: store.snapshots(of: id)) : []
             let input = MeetingSummaryInput(
                 segments: segments,
                 notes: notes,
                 template: await templates.template(for: record),
-                speakerLabels: record.speakerLabels
+                speakerLabels: record.speakerLabels,
+                screens: screens
             )
             let previous: String?
             do {

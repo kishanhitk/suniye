@@ -13,7 +13,8 @@ import XCTest
 /// SUNIYE_LLAMA_SERVER_PATH. With SUNIYE_SUMMARY_EVAL_NAMED=1 each meeting
 /// reads as an imported transcript: "You" lines get `namedYou`, "Them" lines
 /// `namedThem`, every line is on the call track, and the prompt takes the
-/// named speaker rule. Write that run to its own output folder.
+/// named speaker rule. Write that run to its own output folder. A meeting
+/// with `screens` gives their text to the writer as snapshot text.
 final class MeetingSummaryEvalTests: XCTestCase {
     private struct Meeting: Decodable {
         struct Segment: Decodable {
@@ -23,9 +24,16 @@ final class MeetingSummaryEvalTests: XCTestCase {
             let text: String
         }
 
+        struct Screen: Decodable {
+            let position: Int
+            let text: String
+        }
+
         let name: String
         let notes: String
         let segments: [Segment]
+        /// Text of the meeting's snapshots; most meetings have none.
+        let screens: [Screen]?
     }
 
     private struct Call: Encodable {
@@ -97,7 +105,13 @@ final class MeetingSummaryEvalTests: XCTestCase {
                 : MeetingSegment(id: UUID(), track: $0.track, audioStart: $0.audioStart, audioEnd: $0.audioEnd, text: $0.text)
         }
         let speakerLabels: MeetingSpeakerLabels = named ? .named : .call(them: MeetingTrack.them.speakerLabel)
-        let input = MeetingSummaryInput(segments: segments, notes: meeting.notes, template: .general, speakerLabels: speakerLabels)
+        let input = MeetingSummaryInput(
+            segments: segments,
+            notes: meeting.notes,
+            template: .general,
+            speakerLabels: speakerLabels,
+            screens: (meeting.screens ?? []).map { MeetingScreenText(position: $0.position, text: $0.text) }
+        )
         let started = ContinuousClock.now
         let result: Result<MeetingSummary, Error>
         do {

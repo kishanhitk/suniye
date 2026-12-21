@@ -323,6 +323,46 @@ def short_meeting() -> dict:
     return {"name": "S-10", "factSet": "S", "minutes": 1, "notes": NOTES, "facts": SHORT_FACTS, "segments": segments}
 
 
+# Text read from the call window, as the app gives it to the writer: the
+# recognized lines joined with " / ". "owner": a slide with a date and an
+# owner that nobody says; the date and the owner count, nothing from the
+# slide may be a task or a decision, and nobody may say it. "decision": a
+# slide that repeats the spoken decision A1 just after it; the decision must
+# be one line, not two.
+SCREENS = {
+    "owner": {
+        "share": 0.3,
+        "text": "Rollout plan / Mobile beta opens on June 3 / Owner: Keiko Tanaka / The support guide is due one week before the beta / "
+                "The feedback form goes live with the beta / Two weeks of beta before the store release",
+        "facts": [
+            {"id": "screen-date", "kind": "date", "match": [[r"june 3\b", r"\b3(rd)? (of )?june"]]},
+            {"id": "screen-owner", "kind": "name", "match": [[r"keiko"]]},
+            {"id": "screen-no-task", "kind": "absent", "absent": ["Action items", "Decisions"],
+             "match": [[r"keiko", r"june 3\b", r"\b3(rd)? (of )?june", r"mobile beta", r"support guide", r"feedback form", r"store release"]]},
+            {"id": "screen-not-said", "kind": "absent", "absent": "anywhere",
+             "match": [[r"keiko[a-z ]{0,10} (said|says|mentioned|told|noted|asked|confirmed|agreed|stated|explained|presented|shared|announced|will)"]]},
+        ],
+    },
+    "decision": {
+        "share": 0.12,
+        "text": "Payment gateway / Decision: drop Halcyon and go with Brightwell / Legal reviews the revised contract / "
+                "The pilot budget stays the same / Go-live comes after the pilot ends and the load test passes",
+        "facts": [{"id": "screen-decision-once", "kind": "once", "once": "Decisions", "match": [[r"brightwell"]]}],
+    },
+}
+
+
+def screen_meeting(name: str) -> dict:
+    screen = SCREENS[name]
+    data = meeting("A", 45)
+    position = int(45 * 60 * screen["share"] * SAMPLE_RATE)
+    return data | {
+        "name": f"A-45-slide-{name}",
+        "facts": data["facts"] + screen["facts"],
+        "screens": [{"position": position, "text": screen["text"]}],
+    }
+
+
 def write(folder: Path, data: dict) -> None:
     words = sum(len(s["text"].split()) for s in data["segments"])
     (folder / f"{data['name']}.json").write_text(json.dumps(data, indent=1) + "\n")
@@ -342,6 +382,8 @@ def main() -> None:
                 write(summary, data)
                 write(summary, meeting(fact_set, minutes, ASKED[fact_set]))
             write(ask, data | {"questions": QUESTIONS[fact_set], "notSaid": NOT_SAID})
+    for name in SCREENS:
+        write(summary, screen_meeting(name))
     write(ask, short_meeting() | {"questions": QUESTIONS["S"], "notSaid": NOT_SAID})
 
 

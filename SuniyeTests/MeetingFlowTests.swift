@@ -138,7 +138,13 @@ final class MeetingFlowTests: XCTestCase {
                 return transcriptEngine
             },
             environment: environment,
-            summaryAvailability: { [unowned self] choice in choice == .automatic ? summaryAvailability : .ready(.apiEndpoint) },
+            summaryAvailability: { [unowned self] choice in
+                switch choice {
+                case .automatic: summaryAvailability
+                case .chatGPT: .ready(.chatgpt)
+                case .apiEndpoint: .ready(.apiEndpoint)
+                }
+            },
             makeSummaryModel: { [unowned self] engine in engine.isOnDevice ? summaryModel : hostedSummaryModel },
             analytics: analytics
         )
@@ -5588,6 +5594,43 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: coordinator.snapshotImageURL(snapshot.id, of: id).path))
         let folder = store.folder(for: id).appendingPathComponent("snapshots")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
+    func testOnlyASummaryOnThisMacReadsTheSnapshotText() async throws {
+        let coordinator = makeCoordinator()
+        let id = try await meetingWithASnapshot(coordinator)
+        let local = await waitUntil { coordinator.record(id)?.status == .done }
+        let localRequests = await summaryModel.inputs.joined(separator: "\n")
+
+        coordinator.updateSettings { $0.summaryModel = .chatGPT }
+        await coordinator.regenerate(id)
+        let byChatGPT = await waitUntil { await !self.hostedSummaryModel.inputs.isEmpty && coordinator.record(id)?.status == .done }
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        let hostedBefore = await hostedSummaryModel.inputs.count
+        await coordinator.regenerate(id)
+        let byEndpoint = await waitUntil { await self.hostedSummaryModel.inputs.count > hostedBefore && coordinator.record(id)?.status == .done }
+        let hostedRequests = await hostedSummaryModel.inputs.joined(separator: "\n")
+
+        let snapshots = await coordinator.snapshots(of: id)
+        let snapshot = try XCTUnwrap(snapshots.first)
+        try await coordinator.deleteSnapshot(snapshot.id, of: id)
+        coordinator.updateSettings { $0.summaryModel = .automatic }
+        let localBefore = await summaryModel.inputs.count
+        await coordinator.regenerate(id)
+        let again = await waitUntil { await self.summaryModel.inputs.count > localBefore && coordinator.record(id)?.status == .done }
+        let afterDelete = await summaryModel.inputs.dropFirst(localBefore).joined(separator: "\n")
+
+        XCTAssertTrue(local)
+        XCTAssertTrue(localRequests.contains("Screen text: "))
+        XCTAssertTrue(localRequests.contains("offline"))
+        XCTAssertTrue(localRequests.contains(MeetingSummaryPrompt.screenRule))
+        XCTAssertTrue(byChatGPT)
+        XCTAssertTrue(byEndpoint)
+        XCTAssertFalse(hostedRequests.contains("offline"), "ChatGPT and the API endpoint get no screen text")
+        XCTAssertFalse(hostedRequests.contains(MeetingSummaryPrompt.screenRule))
+        XCTAssertTrue(again)
+        XCTAssertFalse(afterDelete.contains("offline"), "a deleted snapshot gives the next summary no text")
+        XCTAssertFalse(afterDelete.contains(MeetingSummaryPrompt.screenRule), "a meeting without snapshots gets the requests of today")
     }
 
     func testTheTrashKeepsSnapshotsUntilTheMeetingIsDeleted() async throws {

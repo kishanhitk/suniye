@@ -7,7 +7,9 @@ For each run (label, model, meeting) it prints:
 - facts: planted facts in the summary (see make_meetings.py for the match
   rule; a fact with "unless" does not count when one of those patterns matches,
   and a fact with "section" counts only in one item under that section that
-  is not a question)
+  is not a question; an "absent" fact counts when no line under those
+  sections, or no line at all for "anywhere", matches, and a "once" fact
+  when exactly one line under that section matches)
 - open asks, in the "-asked" meetings: asked questions that nobody answered,
   under "Open questions"
 - answered, in the "-asked" meetings: items under Action items, Decisions or
@@ -40,15 +42,19 @@ def lines(body: str) -> list[str]:
     return [LIST_MARKER.sub("", line).strip() for line in body.splitlines() if line.strip() and not line.startswith("#")]
 
 
-def section_lines(body: str, section: str) -> set[str]:
+def section_list(body: str, section: str) -> list[str]:
     inside = False
-    found = set()
+    found = []
     for line in body.splitlines():
         if line.startswith("## "):
             inside = line[3:].strip() == section
         elif inside and line.strip():
-            found.add(LIST_MARKER.sub("", line).strip())
+            found.append(LIST_MARKER.sub("", line).strip())
     return found
+
+
+def section_lines(body: str, section: str) -> set[str]:
+    return set(section_list(body, section))
 
 
 def has_match(text: str, groups: list[list[str]]) -> bool:
@@ -61,6 +67,11 @@ def has_fact(text: str, fact: dict) -> bool:
 
 
 def found(body: str, fact: dict) -> bool:
+    if "absent" in fact:
+        checked = lines(body) if fact["absent"] == "anywhere" else [line for section in fact["absent"] for line in section_list(body, section)]
+        return not any(has_fact(line, fact) for line in checked)
+    if "once" in fact:
+        return sum(has_fact(line, fact) for line in section_list(body, fact["once"])) == 1
     if "section" in fact:
         return any(has_fact(line, fact) for line in section_lines(body, fact["section"]) if not line.endswith("?"))
     return has_fact(body, fact)
