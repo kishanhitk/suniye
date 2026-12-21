@@ -151,13 +151,14 @@ struct MeetingCallWatch {
     /// The followed call ended, and the user did not keep the recording.
     private var followedCallEnded = false
 
-    var followedCall: MeetingCallApp? {
-        followedCallEnded ? nil : recordedCall
-    }
-
     /// True while an app holds the microphone.
     var isWatching: Bool {
         !holders.isEmpty
+    }
+
+    /// The call that the recording follows while it goes on.
+    var followedCall: MeetingCallApp? {
+        followedCallEnded ? nil : recordedCall
     }
 
     /// True while an app's use of the microphone waits for its delay.

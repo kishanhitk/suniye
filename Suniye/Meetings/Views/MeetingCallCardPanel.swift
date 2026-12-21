@@ -95,6 +95,10 @@ struct MeetingCallCardView: View {
                 fewWords(meetingID: meetingID, title: title, recorded: recorded)
             case let .reminder(event):
                 MeetingReminderCard(event: event, recording: meetings.live?.record.title, meetings: meetings, openSettings: openSettings)
+            case let .microphoneSwitched(app, from, to, _):
+                microphoneSwitched(app, from: from, to: to)
+            case let .microphoneOffer(app, from, to, _, _):
+                microphoneOffer(app, from: from, to: to)
             }
         }
         .padding(14)
@@ -224,6 +228,49 @@ struct MeetingCallCardView: View {
                     .buttonStyle(.borderedProminent)
                 Button("Move to Trash") { moveToTrash(meetingID) }
                     .disabled(meetings.record(meetingID).map(meetings.canMoveToTrash) != true)
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle)
+        }
+        .frame(width: 328, alignment: .leading)
+    }
+
+    private func microphoneSwitched(_ app: MeetingCallApp, from: String, to: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                AppGlyph()
+                Heading(
+                    title: "Switched to \(to)",
+                    detail: "\(app.name) uses this microphone. No speech came from \(from) for 3 minutes."
+                )
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button("OK") { meetings.dismissMicrophoneCard(card: card) }
+                    .buttonStyle(.borderedProminent)
+                Button("Undo") {
+                    Task { await meetings.undoMicrophoneSwitch(card: card) }
+                }
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle)
+        }
+        .frame(width: 328, alignment: .leading)
+    }
+
+    private func microphoneOffer(_ app: MeetingCallApp, from: String, to: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                AppGlyph()
+                Heading(title: "No sound from \(from)", detail: "\(app.name) uses \(to).")
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Button("Switch") {
+                    Task { await meetings.switchMicrophone(card: card) }
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Not Now") { meetings.dismissMicrophoneCard(card: card) }
             }
             .controlSize(.large)
             .buttonBorderShape(.roundedRectangle)

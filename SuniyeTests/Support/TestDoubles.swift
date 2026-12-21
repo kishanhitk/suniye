@@ -365,6 +365,13 @@ final class FakeMicrophoneUsers: MicrophoneUserReading {
         meetingBrowsers.contains(browser.bundleID)
     }
 
+    /// Input device UIDs by bundle ID; a missing app reads as unknown.
+    var inputDevices: [String: [String]] = [:]
+
+    func inputDevices(of app: MeetingCallApp) -> [String]? {
+        inputDevices[app.bundleID]
+    }
+
     /// What a Core Audio listener does when an input device starts or stops.
     func inputActivityChanged() {
         onInputActivityChanged?()

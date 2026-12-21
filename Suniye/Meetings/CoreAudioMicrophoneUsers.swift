@@ -15,10 +15,16 @@ final class CoreAudioMicrophoneUsers: MicrophoneUserReading {
 
     var onInputActivityChanged: (() -> Void)?
 
-    /// The call app or browser of each Core Audio process, nil for any other
-    /// app. A process keeps its object ID while it runs, so a read asks only
-    /// the call apps and browsers whether they run audio.
-    private var appsByProcess: [AudioObjectID: MeetingCallApp?] = [:]
+    /// The owner of each Core Audio process that was identified: a call app
+    /// or browser, or any other app. A process keeps its object ID while it
+    /// runs, so `read()` asks only the call apps and browsers whether they
+    /// run audio.
+    private var ownersByProcess: [AudioObjectID: ProcessOwner] = [:]
+
+    private enum ProcessOwner {
+        case callApp(MeetingCallApp)
+        case other
+    }
     private var watchedDevices: [AudioObjectID] = []
     private var listening = false
     /// One block for both properties: a new device list registers the device
@@ -58,7 +64,7 @@ final class CoreAudioMicrophoneUsers: MicrophoneUserReading {
     func read() -> [MicrophoneUser] {
         let processes = objectList(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
         let current = Set(processes)
-        appsByProcess = appsByProcess.filter { current.contains($0.key) }
+        ownersByProcess = ownersByProcess.filter { current.contains($0.key) }
         var apps: [String: MeetingCallApp] = [:]
         var input: Set<String> = []
         var output: Set<String> = []
@@ -75,6 +81,34 @@ final class CoreAudioMicrophoneUsers: MicrophoneUserReading {
         return input.sorted().compactMap { id in
             apps[id].map { MicrophoneUser(app: $0, runsOutput: output.contains(id)) }
         }
+    }
+
+    func inputDevices(of app: MeetingCallApp) -> [String]? {
+        let processes = objectList(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
+        var devices: [String] = []
+        for process in processes {
+            let runsInput = uint32(process, kAudioProcessPropertyIsRunningInput)
+            guard let owner = owner(of: process) else {
+                guard runsInput == 0 else { return nil }
+                continue
+            }
+            guard case let .callApp(found) = owner, found.bundleID == app.bundleID else { continue }
+            guard let runsInput else { return nil }
+            guard runsInput == 1 else { continue }
+            guard let used = inputDeviceIDs(of: process) else { return nil }
+            var recordsFromOne = false
+            for device in used {
+                guard let records = hasInputStreams(device) else { return nil }
+                guard records else { continue }
+                guard let uid = Self.deviceUID(of: device) else { return nil }
+                recordsFromOne = true
+                if !devices.contains(uid) {
+                    devices.append(uid)
+                }
+            }
+            guard recordsFromOne else { return nil }
+        }
+        return devices.isEmpty ? nil : devices
     }
 
     func showsMeeting(_ browser: MeetingCallApp) -> Bool {
@@ -132,28 +166,71 @@ final class CoreAudioMicrophoneUsers: MicrophoneUserReading {
     }
 
     private func app(of process: AudioObjectID) -> MeetingCallApp? {
-        if let known = appsByProcess[process] {
-            return known
-        }
-        let identifier = bundleID(of: process) ?? int32(process, kAudioProcessPropertyPID).flatMap(processName)
-        let app = identifier.flatMap(MeetingCallApps.app(forProcess:))
-        appsByProcess.updateValue(app, forKey: process)
+        guard case let .callApp(app) = owner(of: process) else { return nil }
         return app
     }
 
+    /// Nil when the bundle ID read fails; a failed read is not kept.
+    private func owner(of process: AudioObjectID) -> ProcessOwner? {
+        if let known = ownersByProcess[process] {
+            return known
+        }
+        guard let bundleID = bundleID(of: process) else { return nil }
+        let identifier = bundleID.isEmpty ? int32(process, kAudioProcessPropertyPID).flatMap(processName) : bundleID
+        let owner = identifier.flatMap(MeetingCallApps.app(forProcess:)).map(ProcessOwner.callApp) ?? .other
+        ownersByProcess[process] = owner
+        return owner
+    }
+
+    /// Empty for a process with no bundle ID; nil when the read fails.
     private func bundleID(of process: AudioObjectID) -> String? {
         var address = Self.address(kAudioProcessPropertyBundleID)
         var value: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr,
-              let string = value?.takeRetainedValue() as String?, !string.isEmpty else { return nil }
-        return string
+        guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value?.takeRetainedValue() as String? ?? ""
     }
 
     private func processName(_ pid: pid_t) -> String? {
         var buffer = [CChar](repeating: 0, count: 256)
         guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
         return String(cString: buffer)
+    }
+
+    /// The devices that a process uses for input. Voice processing lists its
+    /// output device here too, as the echo reference.
+    private func inputDeviceIDs(of process: AudioObjectID) -> [AudioObjectID]? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioProcessPropertyDevices,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(process, &address, 0, nil, &size) == noErr else { return nil }
+        var devices = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard size == 0 || AudioObjectGetPropertyData(process, &address, 0, nil, &size, &devices) == noErr else { return nil }
+        return devices
+    }
+
+    /// Nil when the read fails.
+    private func hasInputStreams(_ device: AudioObjectID) -> Bool? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreams,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr else { return nil }
+        return size > 0
+    }
+
+    private static func deviceUID(of device: AudioObjectID) -> String? {
+        var address = Self.address(kAudioDevicePropertyDeviceUID)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr,
+              let uid = value?.takeRetainedValue() as String?, !uid.isEmpty else { return nil }
+        return uid
     }
 
     private func objectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [AudioObjectID] {

@@ -9,6 +9,24 @@ enum MeetingAudioSourceEvent: Equatable, Sendable {
     case failed(String)
 }
 
+/// The end of a switch of the microphone track to another input.
+enum MeetingInputSwitch: Equatable, Sendable {
+    /// The new input gave its first frame. The names are the inputs before
+    /// and after.
+    case switched(from: String, to: String)
+    /// The input did not open or gave no frame, or the track stopped first.
+    /// The input that the track had stays its choice.
+    case failed
+}
+
+/// An input that the microphone track can switch to now.
+struct MeetingInputCandidate: Equatable, Sendable {
+    let deviceID: String
+    /// The input that the track records now.
+    let fromName: String
+    let toName: String
+}
+
 /// One meeting track. Blocks arrive as 16 kHz mono floats on a background
 /// queue. A block holds all the audio that the source had when it handed the
 /// block over: the recorder places each block by the time it arrives.
@@ -17,13 +35,35 @@ protocol MeetingAudioSource: AnyObject {
     var onEvent: ((MeetingAudioSourceEvent) -> Void)? { get set }
     func start() throws
     func stop()
+    /// Answers `deviceID` when the track can switch to it now: the device is
+    /// connected, is not the input that records, and did not fail a switch.
+    /// Nothing opens.
+    func candidate(_ deviceID: String, completion: @escaping @Sendable (MeetingInputCandidate?) -> Void)
+    /// Moves the track to `choice` (nil: the automatic input choice) and
+    /// answers when the new input gave its first frame, or failed.
+    func useInput(_ choice: String?, completion: @escaping @Sendable (MeetingInputSwitch) -> Void)
+}
+
+extension MeetingAudioSource {
+    func candidate(_ deviceID: String, completion: @escaping @Sendable (MeetingInputCandidate?) -> Void) {
+        completion(nil)
+    }
+
+    func useInput(_ choice: String?, completion: @escaping @Sendable (MeetingInputSwitch) -> Void) {
+        completion(.failed)
+    }
 }
 
 /// The meeting's microphone track. It opens the same `MicrophoneStream` and
 /// device choice as dictation's `AudioCaptureService`. Unlike a dictation, a
 /// meeting outlives a device change: it reopens the input that the device
 /// choice picks, with the microphone that the user picked when the meeting
-/// started.
+/// started, or the one that `useInput` moved it to.
+///
+/// A switch owns the stream until the new input gives its first frame: the
+/// other reopen paths wait, and a device change fails the switch. A failed
+/// switch closes the new stream unread and opens the old choice again. A
+/// stop ends a switch as failed and keeps the old choice.
 final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     @Locked var onSamples: (([Float]) -> Void)?
     @Locked var onEvent: ((MeetingAudioSourceEvent) -> Void)?
@@ -43,7 +83,7 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     private let hardwareCatalog: AudioCaptureHardwareCatalogProtocol
     private let deviceMonitor: AudioDeviceMonitorProtocol
     private let driverFactory: AudioCaptureDriverFactoryProtocol
-    private let preferredInputDeviceID: String?
+    private var preferredInputDeviceID: String?
     private let firstFrameDeadline: DispatchTimeInterval
     private let uptime: () -> TimeInterval
 
@@ -56,6 +96,20 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     private var openedAt: TimeInterval = 0
     private var reopensWithoutSound = 0
     private var digitalSilenceSince: TimeInterval?
+    /// The input of the last stream that gave a frame, kept across a pause.
+    private var confirmedRoute: AudioDeviceRoute?
+    private var awaitsFirstFrame = false
+    private var pendingSwitch: PendingSwitch?
+    /// The pending switch's stream gave frames from another input: none of
+    /// them reach the track.
+    private var rejectsFrames = false
+    private var failedDeviceIDs: Set<String> = []
+
+    private struct PendingSwitch {
+        let choice: String?
+        let fromName: String
+        let completion: @Sendable (MeetingInputSwitch) -> Void
+    }
 
     init(
         hardwareCatalog: AudioCaptureHardwareCatalogProtocol = CoreAudioCaptureHardwareCatalog(),
@@ -102,6 +156,11 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
             running = false
             deviceMonitor.stop()
             deviceMonitor.onChange = nil
+            if let pending = takePendingSwitch() {
+                closeInput()
+                pending.completion(.failed)
+                return
+            }
             stream?.drain()
             if let resampler {
                 let tail = resample.samples { try resampler.flush() }
@@ -113,18 +172,65 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
         }
     }
 
+    func candidate(_ deviceID: String, completion: @escaping @Sendable (MeetingInputCandidate?) -> Void) {
+        queue.async { [self] in
+            guard let current = settledRoute(), deviceID != current.effectiveInputDeviceID, !failedDeviceIDs.contains(deviceID),
+                  let route = try? hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: deviceID).route,
+                  route.effectiveInputDeviceID == deviceID else {
+                completion(nil)
+                return
+            }
+            completion(MeetingInputCandidate(deviceID: deviceID, fromName: current.effectiveInputName, toName: route.effectiveInputName))
+        }
+    }
+
+    func useInput(_ choice: String?, completion: @escaping @Sendable (MeetingInputSwitch) -> Void) {
+        queue.async { [self] in
+            guard let current = settledRoute() else {
+                completion(.failed)
+                return
+            }
+            guard let route = try? hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: choice).route,
+                  choice == nil || route.effectiveInputDeviceID == choice else {
+                completion(.failed)
+                return
+            }
+            if route.effectiveInputDeviceID == current.effectiveInputDeviceID {
+                preferredInputDeviceID = choice
+                completion(.switched(from: current.effectiveInputName, to: current.effectiveInputName))
+                return
+            }
+            stream?.drain()
+            closeInput()
+            pendingSwitch = PendingSwitch(choice: choice, fromName: current.effectiveInputName, completion: completion)
+            do {
+                try openInput(choice: choice)
+                AppLogger.shared.log(.info, "meeting microphone switch started")
+            } catch {
+                AppLogger.shared.log(.error, "meeting microphone switch could not open error=\(error.localizedDescription)")
+                failPendingSwitch()
+            }
+        }
+    }
+
     // MARK: - Input lifecycle (on `queue`)
 
     private func openInput() throws {
-        let resolution = try hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: preferredInputDeviceID)
+        try openInput(choice: preferredInputDeviceID)
+    }
+
+    /// Opens the input that `choice` picks. The stream's fallback picks with
+    /// the same choice, also when the track's choice changes later.
+    private func openInput(choice: String?) throws {
+        let resolution = try hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: choice)
         let stream = try MicrophoneStream(
             queue: queue,
             driverFactory: driverFactory,
             resolution: resolution,
             echoCancellationEnabled: false,
             firstFrameDeadline: firstFrameDeadline,
-            resolveFallbackDevice: { [hardwareCatalog, preferredInputDeviceID] in
-                try hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: preferredInputDeviceID)
+            resolveFallbackDevice: { [hardwareCatalog] in
+                try hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: choice)
             }
         )
         stream.delegate = self
@@ -142,6 +248,63 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
         stream?.stop()
         stream = nil
         resampler = nil
+        rejectsFrames = false
+    }
+
+    /// The input that records now, when no switch runs and the stream gave
+    /// its first frame.
+    private func settledRoute() -> AudioDeviceRoute? {
+        guard running, pendingSwitch == nil, !awaitsFirstFrame else { return nil }
+        return confirmedRoute
+    }
+
+    private func takePendingSwitch() -> PendingSwitch? {
+        defer { pendingSwitch = nil }
+        return pendingSwitch
+    }
+
+    /// Closes the switch's stream unread and opens the old choice again. A
+    /// failure to open the old choice ends the track.
+    private func failPendingSwitch() {
+        guard let pending = takePendingSwitch() else { return }
+        if let choice = pending.choice {
+            failedDeviceIDs.insert(choice)
+        }
+        closeInput()
+        do {
+            try openInput()
+            AppLogger.shared.log(.info, "meeting microphone switch failed; the old input reopened")
+            pending.completion(.failed)
+        } catch {
+            AppLogger.shared.log(.error, "meeting microphone switch failed and the old input could not reopen error=\(error.localizedDescription)")
+            pending.completion(.failed)
+            fail(error.localizedDescription)
+        }
+    }
+
+    /// The first frame of a stream: it ends a pending switch, or tells of an
+    /// input that the device choice moved to.
+    private func confirm(_ route: AudioDeviceRoute) -> Bool {
+        let previous = confirmedRoute
+        if let pending = pendingSwitch {
+            guard pending.choice == nil || route.effectiveInputDeviceID == pending.choice else {
+                AppLogger.shared.log(.warning, "meeting microphone switch opened another input")
+                rejectsFrames = true
+                queue.async { [weak self] in self?.failPendingSwitch() }
+                return false
+            }
+            pendingSwitch = nil
+            preferredInputDeviceID = pending.choice
+            confirmedRoute = route
+            AppLogger.shared.log(.info, "meeting microphone switched input=\(route.inputTransport.rawValue)")
+            pending.completion(.switched(from: pending.fromName, to: route.effectiveInputName))
+            return true
+        }
+        confirmedRoute = route
+        if let previous, previous.effectiveInputDeviceID != route.effectiveInputDeviceID {
+            onEvent?(.inputChanged(deviceName: route.effectiveInputName))
+        }
+        return true
     }
 
     private func reopen(reason: String) {
@@ -151,15 +314,11 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
             fail("The microphone kept failing (\(reason)).")
             return
         }
-        let previousName = stream?.deviceRoute.effectiveInputName
         stream?.drain()
         closeInput()
         do {
             try openInput()
             AppLogger.shared.log(.info, "meeting microphone reopened reason=\(reason)")
-            if let name = stream?.deviceRoute.effectiveInputName, name != previousName {
-                onEvent?(.inputChanged(deviceName: name))
-            }
         } catch {
             AppLogger.shared.log(.error, "meeting microphone could not reopen reason=\(reason) error=\(error.localizedDescription)")
             fail(error.localizedDescription)
@@ -175,6 +334,16 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     }
 
     private func handleDeviceChange(_ reason: AudioDeviceChangeReason) {
+        if pendingSwitch != nil {
+            switch reason {
+            case .defaultOutput, .inputMuted, .processorOverload:
+                return
+            default:
+                AppLogger.shared.log(.warning, "meeting microphone switch ended by a device change reason=\(reason.rawValue)")
+                failPendingSwitch()
+                return
+            }
+        }
         switch reason {
         case .selectedDeviceFormat, .serviceRestarted, .ioStoppedAbnormally:
             guard running else { return }
@@ -187,7 +356,7 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     }
 
     private func reopenIfTheDeviceChoiceChanged(reason: String) {
-        guard running else { return }
+        guard running, pendingSwitch == nil else { return }
         let picked = try? hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: preferredInputDeviceID)
         guard picked?.route.effectiveInputDeviceID != stream?.deviceRoute.effectiveInputDeviceID else { return }
         reopen(reason: reason)
@@ -214,7 +383,11 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
 
 extension MeetingMicCapture: MicrophoneStreamDelegate {
     func microphoneStream(_ stream: MicrophoneStream, didRead samples: UnsafeBufferPointer<Float>) -> Bool {
-        guard stream === self.stream, let resampler else { return false }
+        guard stream === self.stream, let resampler, !rejectsFrames else { return false }
+        if awaitsFirstFrame {
+            awaitsFirstFrame = false
+            guard confirm(stream.deviceRoute) else { return false }
+        }
         let isZero = samples.allSatisfy { $0 == 0 }
         if !isZero {
             reopensWithoutSound = 0
@@ -248,6 +421,7 @@ extension MeetingMicCapture: MicrophoneStreamDelegate {
     ) throws {
         resampler = try MeetingResampler(inputSampleRate: format.sampleRate)
         openedAt = uptime()
+        awaitsFirstFrame = true
         digitalSilenceSince = nil
         deviceMonitor.watch(deviceID: stream.inputDeviceID)
         AppLogger.shared.log(.info, "meeting microphone open input=\(stream.deviceRoute.inputTransport.rawValue) rate=\(format.sampleRate) backend=\(plan.backend.rawValue)")
@@ -255,11 +429,20 @@ extension MeetingMicCapture: MicrophoneStreamDelegate {
 
     func microphoneStreamConfigurationChanged(_ stream: MicrophoneStream) {
         guard stream === self.stream, running, uptime() - openedAt >= Self.settleTime else { return }
+        guard pendingSwitch == nil else {
+            failPendingSwitch()
+            return
+        }
         reopen(reason: "configuration change")
     }
 
     func microphoneStream(_ stream: MicrophoneStream, deliveredNoAudio standardEngineError: Error?) {
         guard stream === self.stream, running else { return }
+        guard pendingSwitch == nil else {
+            AppLogger.shared.log(.warning, "meeting microphone switch delivered no audio")
+            failPendingSwitch()
+            return
+        }
         guard let standardEngineError else {
             AppLogger.shared.log(.error, "meeting microphone delivered no audio on the standard engine")
             fail("The microphone delivered no audio.")

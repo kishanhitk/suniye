@@ -12,6 +12,11 @@ protocol MicrophoneUserReading: AnyObject {
     func read() -> [MicrophoneUser]
     /// True when a window title of the browser names a call service.
     func showsMeeting(_ browser: MeetingCallApp) -> Bool
+    /// The UIDs of the input devices that the app's processes record from
+    /// now. Nil when a read fails, no process of the app records, a process
+    /// that records reports no device, or a process that cannot be
+    /// identified may record.
+    func inputDevices(of app: MeetingCallApp) -> [String]?
 }
 
 /// Runs `MeetingCallWatch` on reads of the apps that hold the microphone.
@@ -56,10 +61,6 @@ final class MeetingCallDetector {
         watch.forgetHolders()
     }
 
-    var followedCall: MeetingCallApp? {
-        watch.followedCall
-    }
-
     func recordingStarted(call: MeetingCallApp?, service: MeetingCallService?) {
         send(watch.recordingStarted(call: call, service: service, at: uptime()))
     }
@@ -75,6 +76,15 @@ final class MeetingCallDetector {
 
     func keepRecording() {
         send(watch.keepRecording(at: uptime()))
+    }
+
+    /// The call that the recording follows while it goes on.
+    var followedCall: MeetingCallApp? {
+        watch.followedCall
+    }
+
+    func inputDevices(of app: MeetingCallApp) -> [String]? {
+        reader.inputDevices(of: app)
     }
 
     func followWaitingCall(_ app: MeetingCallApp) {

@@ -26,21 +26,38 @@ enum MeetingCallCard: Equatable {
     /// the meeting that records now. It closes by itself `reminderStay`
     /// after the start.
     case reminder(MeetingEvent)
+    /// "You" had no speech for a long time and moved from `from` to `to`, the
+    /// input that the call records from. Undo moves it back until `endsAt`.
+    case microphoneSwitched(MeetingCallApp, from: String, to: String, endsAt: Date)
+    /// "You" had no sound for a long time, and the call records from
+    /// `deviceID`: Switch moves "You" to it until `endsAt`.
+    case microphoneOffer(MeetingCallApp, from: String, to: String, deviceID: String, endsAt: Date)
 
     struct Durations {
         var offer: TimeInterval = 20
         var cancel: TimeInterval = 5
         var stop: TimeInterval = 30
         var fewWords: TimeInterval = 20
+        var microphone: TimeInterval = 20
     }
 
     /// The card asks about the meeting that records now, so it goes when
     /// that recording stops.
     var isAboutTheRecording: Bool {
         switch self {
-        case .startedAutomatically, .callEnded, .noSpeech:
+        case .startedAutomatically, .callEnded, .noSpeech, .microphoneSwitched, .microphoneOffer:
             return true
         case .offer, .fewWords, .reminder:
+            return false
+        }
+    }
+
+    /// A card about the input of the "You" track.
+    var isAboutTheMicrophone: Bool {
+        switch self {
+        case .microphoneSwitched, .microphoneOffer:
+            return true
+        case .offer, .startedAutomatically, .callEnded, .noSpeech, .fewWords, .reminder:
             return false
         }
     }
@@ -51,7 +68,7 @@ enum MeetingCallCard: Equatable {
     /// comes back after it when it can wait.
     var rank: Int {
         switch self {
-        case .fewWords:
+        case .fewWords, .microphoneSwitched, .microphoneOffer:
             return 0
         case .callEnded(_, _, _, nil), .reminder:
             return 1
@@ -66,7 +83,7 @@ enum MeetingCallCard: Equatable {
     /// reminder waits too, until `endsAt`.
     var canWait: Bool {
         switch self {
-        case .fewWords, .callEnded(_, _, _, nil), .reminder:
+        case .fewWords, .callEnded(_, _, _, nil), .reminder, .microphoneSwitched, .microphoneOffer:
             return true
         case .offer, .startedAutomatically, .callEnded, .noSpeech:
             return false
@@ -82,16 +99,20 @@ enum MeetingCallCard: Equatable {
         case let (.fewWords(id, _, _), .fewWords(otherID, _, _)):
             return id == otherID
         default:
-            return false
+            return isAboutTheMicrophone && other.isAboutTheMicrophone
         }
     }
 
     /// The card closes by itself at this time, also after it waited.
     var endsAt: Date? {
-        if case let .reminder(event) = self {
+        switch self {
+        case let .reminder(event):
             return event.start.addingTimeInterval(MeetingEvent.reminderStay)
+        case let .microphoneSwitched(_, _, _, endsAt), let .microphoneOffer(_, _, _, _, endsAt):
+            return endsAt
+        case .offer, .startedAutomatically, .callEnded, .noSpeech, .fewWords:
+            return nil
         }
-        return nil
     }
 
     func isReminder(of id: MeetingEventID) -> Bool {
@@ -153,6 +174,9 @@ enum MeetingNotice: Equatable {
     case callAudioNeverHeard
     case callAudioStopped
     case microphoneChanged(String)
+    /// A switch of "You" that the user asked for failed: to this input, or,
+    /// for nil, back to the input of the recording's start.
+    case microphoneNotSwitched(String?)
     case trackFailed(MeetingTrack)
     /// `after` is the limit that stopped the recording.
     case stoppedAtTimeLimit(UUID, after: TimeInterval)
@@ -206,6 +230,16 @@ struct MeetingContinuation {
     let earlier: [MeetingSegment]
     /// The meeting has a summary, which stays: no summary runs after Stop.
     let keepsSummary: Bool
+}
+
+/// The state of the rule that moves "You" to the input of the call.
+struct MeetingMicrophoneFollow {
+    /// The "You" position where the time with no speech counts from.
+    var countsFrom = 0
+    /// Undo or Not Now: the rule does nothing more in this recording.
+    var ended = false
+    /// A switch of "You" runs.
+    var switching = false
 }
 
 /// The meeting that records now, as the meeting page and the pill show it.
@@ -275,6 +309,13 @@ final class MeetingSession {
     @ObservationIgnored fileprivate var followsCall = false
     /// The call whose end the call-ended card named last.
     @ObservationIgnored fileprivate var endedCall: MeetingCallApp?
+    /// The "You" input of the recording's start: a device UID, or nil for
+    /// the automatic input choice. Undo moves "You" back to it.
+    @ObservationIgnored fileprivate var startChoice: String?
+    @ObservationIgnored fileprivate var microphoneFollow = MeetingMicrophoneFollow()
+    /// The "You" position up to which the last microphone check judged the
+    /// speech, set when the check ends.
+    @ObservationIgnored fileprivate(set) var microphoneCheckedThrough = 0
     @ObservationIgnored private var end: MeetingLiveEnd?
     @ObservationIgnored private var endWaiter: CheckedContinuation<MeetingLiveEnd, Never>?
 
@@ -390,6 +431,8 @@ final class MeetingCoordinator {
     /// meeting when it starts this long after the end, or less.
     static let rejoinWindow: TimeInterval = 120
     static let changedInputSeconds: Duration = .seconds(5)
+    /// "You" moves to the call's input after this much audio with no speech.
+    static let microphoneFollowSamples = 180 * MeetingAudioFormat.sampleRate
 
     /// Every loaded record, also those in the Trash. Newest first.
     private var records: [MeetingRecord] = [] {
@@ -1646,8 +1689,9 @@ final class MeetingCoordinator {
         let id = plan?.id ?? UUID()
         startingPlanID = plan?.id
         defer { startingPlanID = nil }
+        let startChoice = host?.meetingInputDeviceID
         let recorder = MeetingRecorder(
-            sources: environment.makeSources(host?.meetingInputDeviceID),
+            sources: environment.makeSources(startChoice),
             audioURL: { [store] in store.audioURL($0, for: id) }
         )
         var record = MeetingRecord(
@@ -1666,7 +1710,15 @@ final class MeetingCoordinator {
         }
         try await store.create(record)
         do {
-            try await beginSession(record: record, plan: plan, source: source, recorder: recorder, callApp: callApp, service: chosen?.callLink?.service)
+            try await beginSession(
+                record: record,
+                plan: plan,
+                source: source,
+                recorder: recorder,
+                startChoice: startChoice,
+                callApp: callApp,
+                service: chosen?.callLink?.service
+            )
         } catch {
             try? await store.discardRecording(id, restoring: plan)
             throw error
@@ -1761,8 +1813,9 @@ final class MeetingCoordinator {
             await store.restoreAudio(of: id, to: audio.lengths)
             throw error
         }
+        let startChoice = host?.meetingInputDeviceID
         let recorder = MeetingRecorder(
-            sources: environment.makeSources(host?.meetingInputDeviceID).filter { settled.tracks.contains($0.key) },
+            sources: environment.makeSources(startChoice).filter { settled.tracks.contains($0.key) },
             audioURL: { [store] in store.audioURL($0, for: id) },
             firstPosition: audio.position,
             appends: audio.appends
@@ -1771,7 +1824,16 @@ final class MeetingCoordinator {
         var record = self.record(id) ?? started
         record.takeRecordingState(of: started)
         do {
-            try await beginSession(record: record, plan: nil, source: source, recorder: recorder, callApp: callApp, service: nil, continuation: continuation)
+            try await beginSession(
+                record: record,
+                plan: nil,
+                source: source,
+                recorder: recorder,
+                startChoice: startChoice,
+                callApp: callApp,
+                service: nil,
+                continuation: continuation
+            )
         } catch {
             var failure = error
             do {
@@ -1818,6 +1880,7 @@ final class MeetingCoordinator {
         plan: MeetingRecord?,
         source: MeetingSource,
         recorder: MeetingRecorder,
+        startChoice: String?,
         callApp: MeetingCallApp?,
         service: MeetingCallService?,
         continuation: MeetingContinuation? = nil
@@ -1836,6 +1899,8 @@ final class MeetingCoordinator {
         )
         session.speechCountsFrom = continuation == nil ? nil : session.startElapsed
         session.followsCall = callApp != nil
+        session.startChoice = startChoice
+        session.microphoneFollow.countsFrom = recorder.position(of: .you)
         // The recorder's queue keeps its output and events in order, and so
         // do the streams of the speech watch and the transcriber, and the
         // main queue.
@@ -1947,6 +2012,7 @@ final class MeetingCoordinator {
         guard let session = live, !session.isPaused, !session.isStopping else { return }
         session.recorder.pause()
         session.snapshots?.clear()
+        closeCards { $0.isAboutTheMicrophone }
         let now = wallSeconds(of: session)
         await update(session.id) {
             $0.pauses.append(MeetingPause(start: now))
@@ -2206,7 +2272,7 @@ final class MeetingCoordinator {
     /// Move to Trash on the few-words card. While its text saved, the card
     /// may have closed by itself or waited behind a new card.
     func trashMeetingWithFewWords(_ id: UUID) async throws {
-        let asked = ([callCard].compactMap { $0 } + waitingCards.map(\.card)).contains { $0.isFewWords(about: id) }
+        let asked = hasCard { $0.isFewWords(about: id) }
         try await moveToTrash(id)
         if asked, record(id) == nil {
             analytics.track(.meetingCallCard(card: .fewWords, action: .deleteMeeting))
@@ -2226,9 +2292,43 @@ final class MeetingCoordinator {
             if let session = live {
                 session.speechCountsFrom = session.elapsed(at: environment.now())
             }
-        case .offer, .startedAutomatically, .fewWords, .reminder, nil:
+        case .offer, .startedAutomatically, .fewWords, .reminder, .microphoneSwitched, .microphoneOffer, nil:
             break
         }
+    }
+
+    /// Undo on the switched card: "You" moves back to the input of the
+    /// recording's start, and the rule does nothing more in this recording.
+    func undoMicrophoneSwitch(card: MeetingCallCard) async {
+        guard callCard == card, case .microphoneSwitched = card, let session = live,
+              let endsAt = card.endsAt, environment.now() < endsAt else { return }
+        session.microphoneFollow.ended = true
+        closeCallCard()
+        if await useMicrophone(session.startChoice, in: session) == .failed {
+            onNotice?(.microphoneNotSwitched(nil))
+        }
+    }
+
+    /// Switch on the ask card. The call must still record from the same
+    /// input, or the card only closes.
+    func switchMicrophone(card: MeetingCallCard) async {
+        guard callCard == card, case let .microphoneOffer(app, _, to, deviceID, endsAt) = card, let session = live,
+              environment.now() < endsAt else { return }
+        closeCallCard()
+        guard await callInput(of: app, in: session)?.deviceID == deviceID else { return }
+        if await useMicrophone(deviceID, in: session) == .failed {
+            onNotice?(.microphoneNotSwitched(to))
+        }
+    }
+
+    /// OK on the switched card, or Not Now on the ask card. Not Now ends the
+    /// rule for this recording.
+    func dismissMicrophoneCard(card: MeetingCallCard) {
+        guard callCard == card, let endsAt = card.endsAt, environment.now() < endsAt else { return }
+        if case .microphoneOffer = card {
+            live?.microphoneFollow.ended = true
+        }
+        closeCallCard()
     }
 
     /// Do Nothing turns call detection off, except while a meeting records:
@@ -2487,7 +2587,7 @@ final class MeetingCoordinator {
                 if asksRejoin, self.settings.callStartAction == .recordAutomatically, self.detector.holdsConfirmedCall(app) {
                     await self.startAutomatically(app, event: event, findsEvent: false)
                 }
-            case .startedAutomatically, .fewWords, .reminder:
+            case .startedAutomatically, .fewWords, .reminder, .microphoneSwitched, .microphoneOffer:
                 self.answerCallCard(.timeout)
             }
         }
@@ -2524,6 +2624,11 @@ final class MeetingCoordinator {
                 return
             }
         }
+    }
+
+    /// A card that matches shows or waits.
+    private func hasCard(where match: (MeetingCallCard) -> Bool) -> Bool {
+        callCard.map(match) == true || waitingCards.contains { match($0.card) }
     }
 
     /// Closes the cards that `match`, shown or waiting.
@@ -3588,14 +3693,10 @@ final class MeetingCoordinator {
         case .callAudioReturned:
             session.callAudioProblem = nil
         case let .inputChanged(name):
-            session.changedInput = name
+            session.microphoneFollow.countsFrom = session.recorder.position(of: .you)
+            closeCards { if case .microphoneOffer = $0 { true } else { false } }
+            showChangedInput(name, in: session)
             onNotice?(.microphoneChanged(name))
-            changedInputReset?.cancel()
-            changedInputReset = Task { [weak session] in
-                try? await Task.sleep(for: Self.changedInputSeconds)
-                guard !Task.isCancelled else { return }
-                session?.changedInput = nil
-            }
         case let .trackStarted(track):
             session.failedTracks[track] = nil
             if track == .them {
@@ -3687,8 +3788,96 @@ final class MeetingCoordinator {
                     await self.update(session.id) { $0.callPlayedOnSpeakers = true }
                     await session.transcriber.callPlaysOnSpeakers()
                 }
+                await self.followCallMicrophone(session)
                 try? await Task.sleep(for: self.environment.liveCheckInterval)
             }
+        }
+    }
+
+    /// "You" moves to the input of the followed call after
+    /// `microphoneFollowSamples` of its audio with no speech. With no sound
+    /// in that time, a card asks first.
+    private func followCallMicrophone(_ session: MeetingSession) async {
+        guard live === session, !session.isStopping else { return }
+        var silence = await session.speech.silence(of: .you)
+        defer { session.microphoneCheckedThrough = silence.checkedThrough }
+        guard silenceLasted(silence, in: session), let app = detector.followedCall, mayFollowCallMicrophone(session),
+              let candidate = await callInput(of: app, in: session) else { return }
+        silence = await session.speech.silence(of: .you)
+        guard mayFollowCallMicrophone(session), silenceLasted(silence, in: session),
+              callStillUses(candidate.deviceID, app) else { return }
+        let duration = environment.callCardDurations.microphone
+        // Sound counts only from a window that starts after the quiet start:
+        // the window that holds it can have audio of the input before.
+        guard silence.lastSound - MeetingSpeechWatch.windowSamples >= quietStart(of: silence, in: session) else {
+            session.microphoneFollow.countsFrom = session.recorder.position(of: .you)
+            let card = MeetingCallCard.microphoneOffer(
+                app,
+                from: candidate.fromName,
+                to: candidate.toName,
+                deviceID: candidate.deviceID,
+                endsAt: environment.now().addingTimeInterval(duration)
+            )
+            showCard(card, for: duration)
+            return
+        }
+        guard case let .switched(from, to) = await useMicrophone(candidate.deviceID, in: session) else { return }
+        showCard(.microphoneSwitched(app, from: from, to: to, endsAt: environment.now().addingTimeInterval(duration)), for: duration)
+    }
+
+    /// The "You" position where the time with no speech starts.
+    private func quietStart(of silence: MeetingTrackSilence, in session: MeetingSession) -> Int {
+        max(silence.lastSpeech, session.microphoneFollow.countsFrom)
+    }
+
+    private func silenceLasted(_ silence: MeetingTrackSilence, in session: MeetingSession) -> Bool {
+        silence.checkedThrough - quietStart(of: silence, in: session) >= Self.microphoneFollowSamples
+    }
+
+    private func mayFollowCallMicrophone(_ session: MeetingSession) -> Bool {
+        live === session && !session.isStopping && !session.isPaused
+            && session.recorder.tracks.contains(.you) && session.failedTracks[.you] == nil
+            && session.silenceCause == nil && !session.microphoneFollow.ended && !session.microphoneFollow.switching
+            && !hasCard { $0.isAboutTheMicrophone }
+    }
+
+    /// The one input that the followed call `app` records from, when "You"
+    /// can switch to it. The call is read again after the await.
+    private func callInput(of app: MeetingCallApp, in session: MeetingSession) async -> MeetingInputCandidate? {
+        guard detector.followedCall == app, let devices = detector.inputDevices(of: app), devices.count == 1,
+              let candidate = await session.recorder.youCandidate(devices[0]),
+              callStillUses(candidate.deviceID, app) else { return nil }
+        return candidate
+    }
+
+    private func callStillUses(_ deviceID: String, _ app: MeetingCallApp) -> Bool {
+        detector.followedCall == app && detector.inputDevices(of: app) == [deviceID]
+    }
+
+    /// Moves "You" to `choice`. A success moves the count and shows the
+    /// banner. Nil: the switch did not start, or its result came after a
+    /// stop or a pause.
+    private func useMicrophone(_ choice: String?, in session: MeetingSession) async -> MeetingInputSwitch? {
+        guard live === session, !session.isStopping, !session.isPaused, !session.microphoneFollow.switching else { return nil }
+        session.microphoneFollow.switching = true
+        let result = await session.recorder.useYouInput(choice)
+        session.microphoneFollow.switching = false
+        guard live === session, !session.isStopping, !session.isPaused else { return nil }
+        if case let .switched(_, to) = result {
+            session.microphoneFollow.countsFrom = session.recorder.position(of: .you)
+            showChangedInput(to, in: session)
+        }
+        return result
+    }
+
+    /// The meeting page's banner names the new input for a few seconds.
+    private func showChangedInput(_ name: String, in session: MeetingSession) {
+        session.changedInput = name
+        changedInputReset?.cancel()
+        changedInputReset = Task { [weak session] in
+            try? await Task.sleep(for: Self.changedInputSeconds)
+            guard !Task.isCancelled else { return }
+            session?.changedInput = nil
         }
     }
 
@@ -3743,6 +3932,9 @@ final class MeetingCoordinator {
         session.recorder.setMicrophoneMuted(cause != nil)
         guard cause != session.silenceCause else { return }
         session.silenceCause = cause
+        if cause == nil {
+            session.microphoneFollow.countsFrom = session.recorder.position(of: .you)
+        }
         let position = audioPosition(of: session)
         let next = cause.map { MeetingMicrophoneSilence(id: UUID(), cause: $0, start: position) }
         let previous = session.silenceWrite
