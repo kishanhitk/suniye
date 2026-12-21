@@ -112,10 +112,10 @@ A recording that stopped because its call ended (the countdown, **Stop Now** or 
 
 - The call is of the same app, a call app or a browser whose window title names a call service.
 - It starts 2 minutes or less after the end of the meeting: when Suniye sees the call, or when the offer card shows, the click on **Record**.
-- It is for the same calendar event, or neither has one. Two events back to back stay two meetings.
+- It is for the same calendar event, or neither has one. The event of the meeting counts while it runs, also when the next event starts nearer. Two events back to back stay two meetings.
 - The transcript of the meeting is finished. A summary that runs stops, and one summary covers both parts after the stop.
 
-With **Record Automatically** and the same event, the meeting continues with no card. With no event on either side, the offer card shows, and **Record** continues the meeting: two calls of one app back to back would otherwise become one meeting. With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. A stop with **Stop**, another recording, a sleep and a quit end this.
+With **Record Automatically** and the same event, the meeting continues with no card. With no event on either side, the offer card shows, and **Record** continues the meeting: two calls of one app back to back would otherwise become one meeting. With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. When the meeting cannot continue, for example because some of its audio is missing, the call gets a new meeting. Every other stop, another recording, a sleep and a quit end this.
 
 Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay, and every 5 s otherwise. It opens no audio device.
 
@@ -209,7 +209,7 @@ After a quit or a crash, the next launch writes no transcript by itself: it does
 
 - It shows for a recorded meeting whose transcript is finished and kept, and that is not in the Trash. It is off while a meeting records or starts, while a transcript of the meeting is written, and while **Regenerate** runs for it.
 - The start ends every text edit and saves it, and stops the summary work, as **Move to Trash** does. A failure shows "Couldn’t start the recording" with the cause, and the meeting does not change.
-- The recording records the tracks that the meeting has, and follows a call as **Record Meeting** does.
+- The recording records the tracks that the meeting has, and follows a call as **Record Meeting** does. An imported audio file has one track: the recording records the microphone only.
 - The page shows "Recording continues this meeting." The timer goes on from the recorded time of the meeting. The no-speech card and the 4-hour limit count this recording only. When the files keep earlier audio, the recording also stops a minute before a file reaches 37 hours, the most that a WAV header can count.
 - The Transcript tab and the pill show the earlier lines, then the new ones. Ask while recording reads both.
 - After the stop, the transcript is written for the new audio only. The earlier lines stay as they were, also your edits, and the new lines follow them.

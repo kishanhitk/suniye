@@ -2294,6 +2294,130 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNotNil(summary)
     }
 
+    func testACallThatComesBackNearTheNextEventStaysInItsMeeting() async throws {
+        useWords([0.3: longSentence, 0.4: "We add the budget numbers next week."])
+        let sync = calendarEvent("Weekly product sync", in: -60, link: "https://us02web.zoom.us/j/8421")
+        let review = calendarEvent("Design review", in: 1_740, link: "https://us02web.zoom.us/j/9932")
+        calendar.access = .granted
+        calendar.events = [sync, review]
+        cardDurations.stop = 0.5
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        _ = await waitUntil { coordinator.agenda.upcoming.count == 2 }
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let firstEvent = coordinator.live?.record.event?.id
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+
+        // 21 minutes in, the review starts in 8 minutes, nearer than the
+        // start of the sync.
+        clock += 1_200
+        hold([], after: 1)
+        hold(holding(zoom), after: 10)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(700))
+        let liveAfterTheCountdown = coordinator.live?.id
+        hold([], after: 60)
+        let stopped = await waitUntil { coordinator.live == nil }
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let rejoined = await waitUntil { coordinator.live?.id == id }
+        record(you: tone(2.5, level: 0.4) + silence(0.5), them: silence(3))
+        await coordinator.stop()
+
+        XCTAssertEqual(firstEvent, sync.id)
+        XCTAssertEqual(liveAfterTheCountdown, id, "the call that comes back during the countdown stays in the meeting of the sync")
+        XCTAssertTrue(stopped)
+        XCTAssertTrue(summarized)
+        XCTAssertTrue(rejoined, "the call that comes back after the stop continues the meeting of the sync")
+        XCTAssertEqual(coordinator.meetings.map(\.id), [id], "one meeting")
+    }
+
+    func testARejoinThatCannotContinueStartsANewMeetingForTheCall() async throws {
+        let sync = calendarEvent("Weekly product sync", in: -60, link: "https://us02web.zoom.us/j/8421")
+        let review = calendarEvent("Design review", in: 1_740, link: "https://us02web.zoom.us/j/9932")
+        calendar.access = .granted
+        calendar.events = [sync, review]
+        cardDurations.stop = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings {
+            $0.calendarConnected = true
+            $0.audioRetention = .sevenDays
+        }
+        await coordinator.start()
+        _ = await waitUntil { coordinator.agenda.upcoming.count == 2 }
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        // The call ends 21 minutes in, when the review starts nearer.
+        clock += 1_200
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+        try FileManager.default.removeItem(at: store.audioURL(.them, for: id))
+        let before = try XCTUnwrap(coordinator.record(id))
+
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let startedNew = await waitUntil { coordinator.live.map { $0.id != id } ?? false }
+        let card = coordinator.callCard
+        let newEvent = coordinator.live?.record.event?.id
+        await coordinator.stop()
+        let after = await store.record(id)
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(host.textEditingEnds, 1, "the rejoin was tried")
+        XCTAssertTrue(startedNew, "a meeting whose audio is partly gone cannot continue, and the call gets a new meeting")
+        guard case .startedAutomatically(zoom, _) = card else {
+            return XCTFail("the new meeting is an automatic start, not \(String(describing: card))")
+        }
+        XCTAssertEqual(newEvent, sync.id, "the new meeting links to the event of the rejoin, not to the review")
+        XCTAssertEqual(after, before, "the earlier meeting stays as it was")
+        XCTAssertEqual(host.startErrors, [])
+    }
+
+    func testAnOfferAfterTheTwoMinutesNamesTheEventOfTheCall() async throws {
+        let sync = calendarEvent("Weekly product sync", in: -60, link: "https://us02web.zoom.us/j/8421")
+        let review = calendarEvent("Design review", in: 1_740, link: "https://us02web.zoom.us/j/9932")
+        calendar.access = .granted
+        calendar.events = [sync, review]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        _ = await waitUntil { coordinator.agenda.upcoming.count == 2 }
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let firstEvent = coordinator.live?.record.event?.id
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        await coordinator.stopEndedCall()
+
+        // 20 minutes later the sync still runs, and the review starts in
+        // 8 minutes.
+        clock += 1_200
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+        await coordinator.recordOfferedCall()
+        let recording = coordinator.live?.id
+        let newEvent = coordinator.live?.record.event?.id
+        await coordinator.stop()
+
+        XCTAssertEqual(firstEvent, sync.id)
+        XCTAssertEqual(offered, .offer(zoom, event: review, confirmed: true), "past the two minutes the ended meeting does not choose the event")
+        XCTAssertNotEqual(recording, id)
+        XCTAssertEqual(newEvent, review.id)
+    }
+
     func testACallForTheNextEventStartsANewMeeting() async throws {
         let sync = calendarEvent("Weekly product sync", in: -30, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
         let review = calendarEvent("Design review", in: 60, link: "https://us02web.zoom.us/j/9932")
@@ -4862,7 +4986,11 @@ private final class FakeHost: MeetingHost {
         startErrors.append(error.localizedDescription)
     }
 
-    func endMeetingTextEditing() {}
+    private(set) var textEditingEnds = 0
+
+    func endMeetingTextEditing() {
+        textEditingEnds += 1
+    }
 }
 
 /// Hears speech in audio that peaks at 0.25 or more.
