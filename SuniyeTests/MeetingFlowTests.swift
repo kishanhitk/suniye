@@ -1575,6 +1575,7 @@ final class MeetingFlowTests: XCTestCase {
         }
         await coordinator.cancelAutomaticRecording()
 
+        XCTAssertEqual(recordingEvents, ["started none", "ended"], "a canceled recording also ends")
         XCTAssertEqual(live, planned, "the recording takes the record of the notes")
         XCTAssertNil(liveLink, "the recording does not take the follow-up link")
         XCTAssertTrue(recorded, "the recording wrote audio before Cancel")

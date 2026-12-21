@@ -2118,6 +2118,7 @@ final class MeetingCoordinator {
         guard case .startedAutomatically = callCard else { return }
         answerCallCard(.cancel)
         guard let session = beginStop() else { return }
+        let end = wallSeconds(of: session)
         await session.transcriber.cancel()
         session.finish(.abandon)
         await session.silenceWrite?.value
@@ -2140,6 +2141,7 @@ final class MeetingCoordinator {
             insertInOrder(plan)
         }
         AppLogger.shared.log(.info, "meeting canceled id=\(session.id.uuidString)")
+        trackEnd(of: session, atWallSeconds: end, reason: .user)
     }
 
     /// Stop Now on the countdown of a recording that started by itself: the
