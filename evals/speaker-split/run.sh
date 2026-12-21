@@ -50,8 +50,8 @@ remove_current_audio() {
     rm -f "$CURRENT_WAV"
   fi
 }
-# A run.json from a run that stopped before its first meeting is removed, so
-# the same command can run again in the same folder.
+# A run.json from a run that stopped before the test hosts of its first
+# meeting is removed, so the same command can run again in the same folder.
 NEW_RUN=""
 on_exit() {
   remove_current_audio
@@ -164,11 +164,11 @@ if [ "$MODE" = fixtures ]; then
   exit $?
 fi
 
-NEW_RUN=""
 mkdir -p "$OUT/logs"
 for meeting in $(python3 -I "$EVAL_DIR/fetch.py" list "$SPLIT"); do
   CURRENT_WAV="$DATA/audio/$STREAM/$meeting.wav"
   python3 -I "$EVAL_DIR/fetch.py" meeting "$DATA" "$SPLIT" "$STREAM" "$meeting"
+  NEW_RUN=""
   # One "<method> <threshold or -> <result folder>" line per test host, O first.
   while read -r method threshold folder <&3; do
     rm -f "$OUT/$folder/$meeting.started" "$OUT/$folder/$meeting.json"
