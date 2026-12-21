@@ -93,6 +93,27 @@ final class MeetingRecorder: @unchecked Sendable {
         MeetingTrack.allCases.filter { sources[$0] != nil }
     }
 
+    /// The position after the last sample written to `track`.
+    func position(of track: MeetingTrack) -> Int {
+        queue.sync { samplesWritten[track] ?? firstPosition }
+    }
+
+    /// See `MeetingAudioSource.candidate(_:completion:)`.
+    func youCandidate(_ deviceID: String) async -> MeetingInputCandidate? {
+        guard let source = sources[.you] else { return nil }
+        return await withCheckedContinuation { continuation in
+            source.candidate(deviceID) { continuation.resume(returning: $0) }
+        }
+    }
+
+    /// See `MeetingAudioSource.useInput(_:completion:)`.
+    func useYouInput(_ choice: String?) async -> MeetingInputSwitch {
+        guard let source = sources[.you] else { return .failed }
+        return await withCheckedContinuation { continuation in
+            source.useInput(choice) { continuation.resume(returning: $0) }
+        }
+    }
+
     /// A track that cannot start is reported as `trackFailed` and the other
     /// track records. Throws when no track starts.
     func start() throws {

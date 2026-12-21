@@ -4983,6 +4983,10 @@ extension AppState: MeetingHost {
         case let .microphoneChanged(name):
             guard live != nil else { return }
             learningToastPresenter.show(message: "Recording with \(name)", detail: time, actionTitle: nil, action: nil)
+        case let .microphoneNotSwitched(name):
+            guard meetings.live != nil else { return }
+            let message = name.map { "Couldn’t switch to \($0)." } ?? "Couldn’t switch back to the first microphone."
+            learningToastPresenter.show(message: message, detail: time, actionTitle: nil, action: nil)
         case let .trackFailed(track):
             guard let live else { return }
             learningToastPresenter.show(
