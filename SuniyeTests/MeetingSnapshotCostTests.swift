@@ -23,6 +23,7 @@ final class MeetingSnapshotCostTests: XCTestCase {
         let reads: Int
         let emptyReads: Int
         let saved: Int
+        let readSeconds: [Double]
     }
 
     private struct MeasureError: Error, CustomStringConvertible {
@@ -42,8 +43,10 @@ final class MeetingSnapshotCostTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = MeetingStore(rootDirectory: root)
 
+        let logStart = (try? Data(contentsOf: AppLogger.shared.logFileURL).count) ?? 0
         let on = try await measure(minutes: minutes, takes: true, store: store)
         let off = try await measure(minutes: minutes, takes: false, store: store)
+        let failures = Self.recognitionFailures(after: logStart)
 
         for (name, leg) in [("on", on), ("off", off)] {
             print(String(
@@ -51,6 +54,13 @@ final class MeetingSnapshotCostTests: XCTestCase {
                 name, leg.seconds / 60, leg.cpuPercent, leg.power, leg.startMegabytes, leg.endMegabytes, leg.captures, leg.reads, leg.emptyReads, leg.saved
             ))
         }
+        let later = on.readSeconds.dropFirst().sorted()
+        print(String(
+            format: "snapshot-cost: text recognition: first %.1f s, later median %.0f ms, max %.0f ms; %d succeeded, %d empty",
+            on.readSeconds.first ?? 0, (later.isEmpty ? 0 : later[later.count / 2]) * 1000, (later.last ?? 0) * 1000,
+            on.reads - on.emptyReads, on.emptyReads
+        ))
+        print("snapshot-cost: recognition failures: \(failures.isEmpty ? "none" : failures.map { "\($0.value) × \($0.key)" }.sorted().joined(separator: "; "))")
         XCTAssertGreaterThanOrEqual(on.saved, minutes - 1, "each minute shows a new slide, so each minute keeps one snapshot")
         XCTAssertLessThanOrEqual(on.emptyReads, 2, "only the first reads, while macOS loads the text model, may come back empty")
         XCTAssertEqual(off.captures, 0)
@@ -106,8 +116,22 @@ final class MeetingSnapshotCostTests: XCTestCase {
             captures: screen.captures,
             reads: screen.reads,
             emptyReads: screen.emptyReads,
-            saved: saved
+            saved: saved,
+            readSeconds: screen.readSeconds
         )
+    }
+
+    /// The failed text recognitions that the app logged after `offset`, by
+    /// error domain and code.
+    private static func recognitionFailures(after offset: Int) -> [String: Int] {
+        guard let data = try? Data(contentsOf: AppLogger.shared.logFileURL), data.count > offset else { return [:] }
+        let marker = "snapshot text not read "
+        var counts: [String: Int] = [:]
+        for line in String(decoding: data[offset...], as: UTF8.self).split(separator: "\n") {
+            guard let range = line.range(of: marker) else { continue }
+            counts[String(line[range.upperBound...]), default: 0] += 1
+        }
+        return counts
     }
 
     private static func cpuSeconds() -> Double {
@@ -179,6 +203,7 @@ private final class SlideScreen: MeetingScreenCapturing {
     private(set) var reads = 0
     private(set) var emptyReads = 0
     private(set) var isReading = false
+    private(set) var readSeconds: [Double] = []
 
     private static let teams = ["mobile", "web", "billing", "support", "design", "finance", "marketing", "platform", "security", "data"]
     private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -201,8 +226,11 @@ private final class SlideScreen: MeetingScreenCapturing {
     func text(in image: CGImage) async -> String {
         isReading = true
         defer { isReading = false }
+        let started = ContinuousClock.now
         let text = await recognizer.text(in: image)
         guard !Task.isCancelled else { return text }
+        let elapsed = ContinuousClock.now - started
+        readSeconds.append(Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18)
         reads += 1
         emptyReads += text.isEmpty ? 1 : 0
         return text
