@@ -280,13 +280,13 @@ final class FakeMicrophoneUsers: MicrophoneUserReading {
     var anyInputRunning = false
     var users: [MicrophoneUser] = []
     var onInputActivityChanged: (() -> Void)?
-    private(set) var readCount = 0
+    var onRead: (() -> Void)?
 
     func startListening() {}
     func stopListening() {}
 
     func read() -> [MicrophoneUser] {
-        readCount += 1
+        onRead?()
         return users
     }
 

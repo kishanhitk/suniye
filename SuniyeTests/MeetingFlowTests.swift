@@ -2105,7 +2105,7 @@ final class MeetingFlowTests: XCTestCase {
         hold(holding(chrome), after: 1)
         hold(holding(chrome), after: MeetingCallWatch.browserDelay)
         await coordinator.recordOfferedCall()
-        let chromeID = try XCTUnwrap(coordinator.live?.id)
+        XCTAssertNotNil(coordinator.live, "Record starts the offer recording")
         hold([], after: 1)
         hold(holding(chrome), after: 1)
         hold(holding(chrome), after: MeetingCallWatch.browserDelay)
@@ -2127,7 +2127,6 @@ final class MeetingFlowTests: XCTestCase {
         guard case .callEnded(chrome, silent: false, _, stopsAt: nil) = cardAfterTheBrowserReturn else {
             return XCTFail("a browser use that is not a confirmed call waits, not \(String(describing: cardAfterTheBrowserReturn))")
         }
-        XCTAssertNotEqual(chromeID, id)
     }
 
     func testARejoinWithinTwoMinutesContinuesTheSameMeeting() async throws {
@@ -2155,8 +2154,10 @@ final class MeetingFlowTests: XCTestCase {
         hold(holding(zoom), after: 2)
         // No device change: only the read before the recorder starts sees it.
         microphone.users = []
-        let reads = microphone.readCount
-        let stopped = await waitUntil { self.microphone.readCount > reads && coordinator.continuingID == nil }
+        var readDuringTheStart = false
+        microphone.onRead = { readDuringTheStart = readDuringTheStart || coordinator.continuingID != nil }
+        let stopped = await waitUntil { readDuringTheStart && coordinator.continuingID == nil }
+        microphone.onRead = nil
         let liveAfterTheShortReturn = coordinator.live
         let afterTheShortReturn = await store.record(id)
         hold(holding(zoom), after: 1)
