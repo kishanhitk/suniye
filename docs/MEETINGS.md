@@ -176,7 +176,8 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 ### Link
 
-- A recording links to an event that runs, or starts in 15 minutes or less. With more than one, the event whose call link the call app opens wins, then the nearest start.
+- A recording links to an event that runs, or starts in 15 minutes or less. With more than one, for a call, the event whose call link the call app opens wins, then an event with other people or a call link, then an event that runs. Last, the nearest start wins. A recording that you start yourself takes the nearest start.
+- Example: Planning runs 10:00 to 11:00 and Standup starts at 11:00, both on Zoom with other people. A Zoom call at 10:50 links to Planning. A Zoom call at 9:57 for a meeting with Bob at 10:00 with no call link links to that meeting, also while a focus block with no other people runs.
 - The meeting takes the event's title. A title that you typed stays. A summary title does not replace the event's title.
 - The meeting page shows "With" and the other people.
 - The ··· menu: **Link to Event…** (or **Link to Another Event…**), **Unlink Event** and **Earlier in This Series**. Link to Event lists the events near the meeting; **Show All of Today** lists the whole day. Unlink gives back "Meeting" or the call name, unless you typed the title.

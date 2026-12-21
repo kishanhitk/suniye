@@ -1697,6 +1697,50 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(openedLinks.map(\.host), ["us02web.zoom.us", "teams.microsoft.com"])
     }
 
+    func testACallNearTheEndOfAMeetingLinksToTheMeetingThatRuns() async throws {
+        let planning = calendarEvent("Planning", in: -50 * 60, minutes: 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        let standup = calendarEvent("Standup", in: 10 * 60, link: "https://us02web.zoom.us/j/9137", people: ["Lena Ortiz"])
+
+        let event = try await automaticRecordingEvent(with: [planning, standup])
+
+        XCTAssertEqual(event, planning.id, "the meeting that runs wins over the next one")
+    }
+
+    func testAnEarlyCallLinksToTheNextMeetingWhoseLinkTheCallAppRuns() async throws {
+        let planning = calendarEvent("Planning", in: -2 * 60, minutes: 60, people: ["Priya Shah"])
+        let review = calendarEvent("Design review", in: 8 * 60, link: "https://us02web.zoom.us/j/9137", people: ["Lena Ortiz"])
+
+        let event = try await automaticRecordingEvent(with: [planning, review])
+
+        XCTAssertEqual(event, review.id, "the call link wins over the meeting that runs")
+    }
+
+    func testAnEarlyCallLinksToTheNextMeetingOverAFocusBlockThatRuns() async throws {
+        let focus = calendarEvent("Focus time", in: -60, minutes: 60)
+        let sync = calendarEvent("Sync with Bob", in: 3 * 60, people: ["Bob Lee"])
+
+        let event = try await automaticRecordingEvent(with: [focus, sync])
+
+        XCTAssertEqual(event, sync.id, "a meeting wins over an event with no other people and no call link")
+    }
+
+    /// The event of the recording that Record Automatically starts for a
+    /// Zoom call now.
+    private func automaticRecordingEvent(with events: [MeetingEvent]) async throws -> MeetingEventID? {
+        calendar.access = .granted
+        calendar.events = events
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let read = await waitUntil { coordinator.agenda.upcoming.count == events.count }
+        XCTAssertTrue(read)
+        await startAutomatically(coordinator)
+        let event = try XCTUnwrap(coordinator.live?.record).event?.id
+        await coordinator.stop()
+        return event
+    }
+
     func testANewCallDuringARecordingOffersItsEventAndStopAndRecordSwitches() async throws {
         let sync = calendarEvent("Weekly product sync", in: -60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
         let review = calendarEvent("Design review", in: 3 * 60, link: "https://teams.microsoft.com/l/meetup-join/19", people: ["Lena Ortiz"])
@@ -2555,7 +2599,7 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testAnOfferAfterTheTwoMinutesNamesTheEventOfTheCall() async throws {
-        let sync = calendarEvent("Weekly product sync", in: -60, link: "https://us02web.zoom.us/j/8421")
+        let sync = calendarEvent("Weekly product sync", in: -60)
         let review = calendarEvent("Design review", in: 1_740, link: "https://us02web.zoom.us/j/9932")
         calendar.access = .granted
         calendar.events = [sync, review]
@@ -2573,8 +2617,8 @@ final class MeetingFlowTests: XCTestCase {
         hold([], after: 1)
         await coordinator.stopEndedCall()
 
-        // 20 minutes later the sync still runs, and the review starts in
-        // 8 minutes.
+        // 20 minutes later the sync still runs, and the review, whose call
+        // link Zoom runs, starts in 8 minutes.
         clock += 1_200
         hold(holding(zoom), after: 1)
         hold(holding(zoom), after: 2)

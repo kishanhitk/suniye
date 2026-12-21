@@ -361,15 +361,25 @@ final class MeetingAgenda {
     }
 
     /// The event that a recording that starts at `date` for `callApp` takes:
-    /// one that starts in 15 minutes or less or runs. When two fit, the one
-    /// whose call link the call app runs, then the one that starts nearest
-    /// to the recording.
+    /// one that starts in 15 minutes or less or runs. When more than one fits
+    /// and there is a call app, the events whose call link the app runs win,
+    /// then the meetings (other people or a call link), then the events that
+    /// run. Last, the one that starts nearest to the recording wins.
     static func event(for date: Date, callApp: MeetingCallApp?, in events: [MeetingEvent]) -> MeetingEvent? {
-        let fitting = events.filter { $0.takesRecording(startingAt: date) }
-        let matching = callApp.map { app in fitting.filter { $0.callLink?.service.runs(in: app) == true } } ?? []
-        return (matching.isEmpty ? fitting : matching).min {
+        var candidates = events.filter { $0.takesRecording(startingAt: date) }
+        if let callApp {
+            candidates = preferred(candidates) { $0.callLink?.service.runs(in: callApp) == true }
+            candidates = preferred(candidates, \.isMeeting)
+            candidates = preferred(candidates) { $0.runs(at: date) }
+        }
+        return candidates.min {
             abs($0.start.timeIntervalSince(date)) < abs($1.start.timeIntervalSince(date))
         }
+    }
+
+    private static func preferred(_ events: [MeetingEvent], _ test: (MeetingEvent) -> Bool) -> [MeetingEvent] {
+        let passing = events.filter(test)
+        return passing.isEmpty ? events : passing
     }
 }
 
