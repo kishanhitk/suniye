@@ -547,6 +547,9 @@ final class MeetingCoordinator {
     /// that the call-ended card named. A recording that starts and a sleep
     /// forget it.
     @ObservationIgnored private var callEndedMeeting: (id: UUID, app: MeetingCallApp)?
+    /// The offer that Record Automatically shows in place of a rejoin. An
+    /// offer never waits, so the newest offer is the one that shows.
+    @ObservationIgnored private var rejoinOffer: MeetingCallCard?
     /// The meeting that Continue Recording readies: its text cannot be
     /// edited, and it cannot move to the Trash or be transcribed again.
     private(set) var continuingID: UUID?
@@ -2214,11 +2217,11 @@ final class MeetingCoordinator {
             let event = agendaEvent(for: app, continuing: endedMeeting(of: app), in: agenda.upcoming)
             switch rejoinDecision(for: app, confirmed: confirmed, event: event) {
             case .startNew:
-                Task { await startAutomatically(app, continuing: nil) }
+                Task { await startAutomatically(app) }
             case .ask:
-                offer(app, confirmed: confirmed)
+                offer(app, confirmed: confirmed, asksRejoin: true)
             case let .resume(record):
-                Task { await startAutomatically(app, continuing: (record.id, event)) }
+                Task { await rejoinAutomatically(app, meeting: record.id, event: event) }
             }
         case let .followed(app):
             guard let session = live else { return }
@@ -2357,24 +2360,32 @@ final class MeetingCoordinator {
 
     /// The offer names the event that the recording would link to, not the
     /// one that records now, and takes the place of its reminder.
-    private func offer(_ app: MeetingCallApp, confirmed: Bool) {
+    private func offer(_ app: MeetingCallApp, confirmed: Bool, asksRejoin: Bool = false) {
         let recording = live?.record.event?.id
         let event = agendaEvent(for: app, continuing: endedMeeting(of: app), in: agenda.upcoming.filter { $0.id != recording })
         if let event {
             closeCards { $0.isReminder(of: event.id) }
         }
-        showCard(.offer(app, event: event, confirmed: confirmed), for: environment.callCardDurations.offer)
+        let card = MeetingCallCard.offer(app, event: event, confirmed: confirmed)
+        rejoinOffer = asksRejoin ? card : nil
+        showCard(card, for: environment.callCardDurations.offer)
     }
 
-    /// Calls that start in one read start one recording. A rejoin continues
-    /// the meeting of `continuing` and shows no card; when it cannot, the
-    /// new meeting links to the event of the rejoin.
-    private func startAutomatically(_ app: MeetingCallApp, continuing target: (id: UUID, event: MeetingEvent?)?) async {
+    /// Continues the meeting `id` with no card; when it cannot, the new
+    /// meeting links to `event`.
+    private func rejoinAutomatically(_ app: MeetingCallApp, meeting id: UUID, event: MeetingEvent?) async {
         guard live == nil, !isStarting else { return }
-        if let target, await rejoin(target.id, app: app, source: .automatic) {
+        if await rejoin(id, app: app, source: .automatic) {
             return
         }
-        await startForCall(app, source: .automatic, event: target?.event, findsEvent: target == nil)
+        await startAutomatically(app, event: event, findsEvent: false)
+    }
+
+    /// Calls that start in one read start one recording. With `findsEvent`
+    /// false, the recording links to `event`, or to none.
+    private func startAutomatically(_ app: MeetingCallApp, event: MeetingEvent? = nil, findsEvent: Bool = true) async {
+        guard live == nil, !isStarting else { return }
+        await startForCall(app, source: .automatic, event: event, findsEvent: findsEvent)
         guard live != nil else { return }
         let window = environment.callCardDurations.cancel
         showCard(.startedAutomatically(app, cancelEndsAt: environment.now().addingTimeInterval(window)), for: window)
@@ -2421,7 +2432,13 @@ final class MeetingCoordinator {
             case .noSpeech:
                 self.countAnswer(.timeout)
                 await self.stop(.noSpeech)
-            case .offer, .startedAutomatically, .fewWords, .reminder:
+            case let .offer(app, event, _):
+                let asksRejoin = card == self.rejoinOffer
+                self.answerCallCard(.timeout)
+                if asksRejoin, self.settings.callStartAction == .recordAutomatically, self.detector.holdsConfirmedCall(app) {
+                    await self.startAutomatically(app, event: event, findsEvent: false)
+                }
+            case .startedAutomatically, .fewWords, .reminder:
                 self.answerCallCard(.timeout)
             }
         }

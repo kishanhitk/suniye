@@ -120,6 +120,8 @@ With **Record Automatically** and the same event, the meeting continues with no 
 - Neither call has an event: two calls of one app back to back could be two meetings.
 - The meeting has an event and the call has none, for example because the event has ended: meetings often run late.
 
+With **Record Automatically**, when nobody answers this card in 20 s, the call gets a new meeting with no event. With **Ask**, the card closes and nothing records.
+
 With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. When the meeting cannot continue, for example because some of its audio is missing, the call gets a new meeting. Every other stop, another recording, a sleep and a quit end this.
 
 Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay, and every 5 s otherwise. It opens no audio device.

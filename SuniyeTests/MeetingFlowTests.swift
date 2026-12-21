@@ -2463,6 +2463,86 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.meetings.map(\.id), [id], "one meeting")
     }
 
+    func testAnUnansweredRejoinOfferStartsANewMeetingOnlyWithRecordAutomatically() async throws {
+        let sync = calendarEvent("Weekly product sync", in: -60, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
+        calendar.access = .granted
+        calendar.events = [sync]
+        cardDurations.stop = 0.3
+        cardDurations.offer = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let loaded = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let firstEvent = coordinator.live?.record.event?.id
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+
+        // The sync is over. An Ask card closes and records nothing, also when
+        // Record Automatically is chosen while it shows.
+        coordinator.chooseCallStartAction(.ask)
+        clock += 40
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let askCard = coordinator.callCard
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        let askClosed = await waitUntil { coordinator.callCard == nil }
+        try await Task.sleep(for: .seconds(1))
+        let liveAfterAsk = coordinator.live
+        hold([], after: 1)
+
+        clock += 20
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let automaticCard = coordinator.callCard
+        let startedNew = await waitUntil {
+            guard case .startedAutomatically = coordinator.callCard else { return false }
+            return coordinator.live.map { $0.id != id } ?? false
+        }
+        let cardOfTheNewMeeting = coordinator.callCard
+        await coordinator.stop()
+
+        XCTAssertTrue(loaded)
+        XCTAssertEqual(firstEvent, sync.id)
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(askCard, .offer(zoom, event: nil, confirmed: true))
+        XCTAssertTrue(askClosed)
+        XCTAssertNil(liveAfterAsk, "with Ask, an unanswered card records nothing")
+        XCTAssertEqual(automaticCard, .offer(zoom, event: nil, confirmed: true), "a call after its event asks first")
+        XCTAssertTrue(startedNew, "with Record Automatically, an unanswered card starts a new meeting: a lost recording is worse than a split")
+        guard case .startedAutomatically(zoom, _) = cardOfTheNewMeeting else {
+            return XCTFail("the new meeting shows its Cancel card, not \(String(describing: cardOfTheNewMeeting))")
+        }
+        XCTAssertEqual(coordinator.meetings.count, 2)
+        XCTAssertEqual(recordingEvents, ["started none", "ended", "started none", "ended"])
+    }
+
+    func testAnUnansweredStopAndRecordOfferRecordsNothingAfterTheRecordingStops() async throws {
+        cardDurations.offer = 1
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        hold(holding(zoom, teams), after: 1)
+        hold(holding(zoom, teams), after: 2)
+        let card = coordinator.callCard
+        await coordinator.stop()
+        let cardAfterTheStop = coordinator.callCard
+        let closed = await waitUntil {
+            guard case .offer = coordinator.callCard else { return true }
+            return false
+        }
+        try await Task.sleep(for: .seconds(1))
+
+        XCTAssertEqual(card, .offer(teams, event: nil, confirmed: true), "a call during a recording gets Stop and Record")
+        XCTAssertEqual(cardAfterTheStop, card, "the offer outlives the recording")
+        XCTAssertTrue(closed, "the offer closes with no answer")
+        XCTAssertNil(coordinator.live, "only the question that replaces a rejoin records with no answer")
+    }
+
     func testACallThatComesBackDuringTheCountdownAfterItsEventEndsKeepsTheRecording() async throws {
         let sync = calendarEvent("Weekly product sync", in: -60, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
         calendar.access = .granted
