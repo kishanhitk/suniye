@@ -24,7 +24,8 @@ protocol MicrophoneUserReading: AnyObject {
 /// It reads nothing while no input device runs and no app holds the
 /// microphone, and nothing during a Suniye dictation. It reads when an input
 /// device starts or stops, every `timingReadInterval` while an app's use of
-/// the microphone waits for its delay, and every `readInterval` otherwise.
+/// the microphone waits for its delay or a call waits to start again, and
+/// every `readInterval` otherwise.
 @MainActor
 final class MeetingCallDetector {
     static let timingReadInterval: Duration = .seconds(1)
@@ -85,6 +86,10 @@ final class MeetingCallDetector {
 
     func inputDevices(of app: MeetingCallApp) -> [String]? {
         reader.inputDevices(of: app)
+    }
+
+    func postponeCall(_ app: MeetingCallApp) {
+        watch.postponeCall(app)
     }
 
     func followWaitingCall(_ app: MeetingCallApp) {

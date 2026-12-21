@@ -2096,6 +2096,130 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(recordingEvents, [])
     }
 
+    func testACallThatStartsWhileAMeetingStartsAsksAfterTheStart() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        host.holdsAccess = true
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let zoomStartWaits = await waitUntil { host.waitsForAccess }
+        hold(holding(zoom, teams), after: 1)
+        hold(holding(zoom, teams), after: 2)
+        host.answerAccess(true)
+        let teamsAsks = await waitUntil { if case .offer(teams, _, _) = coordinator.callCard { true } else { false } }
+
+        XCTAssertTrue(zoomStartWaits)
+        XCTAssertEqual(coordinator.live?.record.callAppBundleID, zoom.bundleID)
+        XCTAssertTrue(teamsAsks, "the Teams call that started during the Zoom start asks after it")
+        await coordinator.stop()
+    }
+
+    func testTwoCallsThatStartInOneReadRecordOneAndAskForTheOther() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        hold(holding(zoom, teams))
+        hold(holding(zoom, teams), after: 2)
+        let otherAsks = await waitUntil {
+            guard let recorded = coordinator.live?.record.callAppBundleID, case let .offer(offered, _, _) = coordinator.callCard else { return false }
+            return Set([recorded, offered.bundleID]) == [zoom.bundleID, teams.bundleID]
+        }
+
+        XCTAssertTrue(otherAsks, "one call records, and the other asks after its start")
+        XCTAssertEqual(recordingEvents, ["started none"])
+        await coordinator.stop()
+    }
+
+    func testABrowserCallWhoseOfferTheAutomaticStartClosedAsksAgain() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        hold(holding(chrome))
+        hold(holding(chrome, zoom), after: MeetingCallWatch.browserDelay - MeetingCallWatch.callAppDelay)
+        // Zoom and the browser, which names no call service, become calls
+        // in one read: the browser asks, and Zoom starts.
+        hold(holding(chrome, zoom), after: MeetingCallWatch.callAppDelay)
+        microphone.browserShowsMeeting = true
+        let zoomRecords = await waitUntil { coordinator.live != nil }
+        // The start postponed the browser call after the read loop chose its
+        // interval: a device change reads now.
+        hold(holding(chrome, zoom))
+        let chromeAsks = await waitUntil {
+            coordinator.live?.record.callAppBundleID == zoom.bundleID && coordinator.callCard == .offer(chrome, event: nil, confirmed: false)
+        }
+
+        XCTAssertTrue(zoomRecords)
+        XCTAssertTrue(chromeAsks, "the browser call asks again after the Zoom recording starts, and stays a call that names no call service")
+        await coordinator.stop()
+    }
+
+    func testACallThatStartsWhileAMeetingStopsRecordsAfterTheStop() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let cancel = Task { await coordinator.cancelAutomaticRecording() }
+        await Task.yield()
+        // The Teams call starts while the canceled recording cleans up.
+        hold(holding(zoom, teams), after: 1)
+        hold(holding(zoom, teams), after: 2)
+        let startedDuringTheStop = coordinator.live?.record.callAppBundleID == zoom.bundleID && coordinator.callCard == nil
+        await cancel.value
+        let teamsRecords = await waitUntil { coordinator.live?.record.callAppBundleID == teams.bundleID }
+
+        XCTAssertTrue(startedDuringTheStop, "the Teams call started while the canceled recording cleaned up")
+        XCTAssertTrue(teamsRecords, "the Teams call waits for the stop, and Record Automatically records it")
+        XCTAssertEqual(recordingEvents, ["started none", "ended", "started none"])
+        await coordinator.stop()
+    }
+
+    func testAManualStartThatFollowsACallThatStartedDuringItDoesNotRecordItAfterTheStop() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        host.holdsAccess = true
+        let start = Task { try await coordinator.startMeeting(source: .manual) }
+        let startWaits = await waitUntil { host.waitsForAccess }
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        host.answerAccess(true)
+        try await start.value
+        let followsZoom = await waitUntil { coordinator.live?.record.callAppBundleID == zoom.bundleID }
+        await coordinator.stop()
+        hold(holding(zoom), after: 1)
+        try await Task.sleep(for: .milliseconds(500))
+
+        XCTAssertTrue(startWaits)
+        XCTAssertTrue(followsZoom, "the manual recording follows the Zoom call")
+        XCTAssertNil(coordinator.live, "the stopped recording does not start again for the Zoom call")
+        XCTAssertEqual(recordingEvents, ["started none", "ended"])
+    }
+
+    func testACallThatStartsWhileAMeetingStartsRecordsWhenTheStartFails() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        host.holdsAccess = true
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let zoomStartWaits = await waitUntil { host.waitsForAccess }
+        hold(holding(zoom, teams), after: 1)
+        hold(holding(zoom, teams), after: 2)
+        host.answerAccess(false)
+        let teamsRecords = await waitUntil { coordinator.live?.record.callAppBundleID == teams.bundleID }
+
+        XCTAssertTrue(zoomStartWaits)
+        XCTAssertEqual(host.startErrors.count, 1, "the Zoom start failed")
+        XCTAssertTrue(teamsRecords, "the Teams call that started during the failed start records")
+        await coordinator.stop()
+    }
+
     func testAnotherCallThatWaitsDuringTheCountdownStartsAfterTheCallThatCameBackStops() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
@@ -5719,9 +5843,23 @@ private final class FakeHost: MeetingHost {
     private(set) var idleCount = 0
 
     var meetingInputDeviceID: String?
+    /// The next access request waits for `answerAccess(_:)`.
+    var holdsAccess = false
+    private var accessRequest: CheckedContinuation<Bool, Never>?
+
+    var waitsForAccess: Bool {
+        accessRequest != nil
+    }
 
     func requestMeetingMicrophoneAccess() async -> Bool {
-        true
+        guard holdsAccess else { return true }
+        holdsAccess = false
+        return await withCheckedContinuation { accessRequest = $0 }
+    }
+
+    func answerAccess(_ granted: Bool) {
+        accessRequest?.resume(returning: granted)
+        accessRequest = nil
     }
 
     func meetingSummaryModelIsIdle() {
