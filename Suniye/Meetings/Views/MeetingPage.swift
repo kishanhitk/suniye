@@ -27,7 +27,7 @@ struct MeetingPage: View {
     @State private var tab: MeetingTab
     @State private var actions = MeetingActions()
     @State private var segments: [MeetingSegment] = []
-    /// Nil for a summary that an older build wrote.
+    /// Nil for a summary that an older build wrote, until Continue Recording.
     @State private var summarySource: MeetingSummarySource?
     /// The matching transcript lines of each summary line that has some,
     /// for the transcript and the summary of `matched`.
@@ -67,7 +67,15 @@ struct MeetingPage: View {
                 if let live {
                     HStack(spacing: 14) {
                         MeetingLiveMeta(session: live)
-                        MeetingLiveTemplateMenu(meetings: meetings, actions: actions, record: record)
+                        // A summary that the continuation keeps is not written again.
+                        if live.continuation?.keepsSummary != true {
+                            MeetingLiveTemplateMenu(meetings: meetings, actions: actions, record: record)
+                        }
+                    }
+                    if live.continuation != nil {
+                        Text("Recording continues this meeting.")
+                            .font(AppTypography.body)
+                            .foregroundStyle(MainWindowPalette.secondaryText)
                     }
                 } else {
                     Text(numbers: metaLine(record))
@@ -109,7 +117,11 @@ struct MeetingPage: View {
                 }
                 content(record)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if showsComposer(record) || meetings.asks.hasAsk(for: id) {
+                if let unavailable = record.askUnavailableText {
+                    Text(unavailable)
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if showsComposer(record) || meetings.asks.hasAsk(for: id) {
                     ask(record)
                 }
             }
@@ -199,6 +211,8 @@ struct MeetingPage: View {
             .onChange(of: live == nil) { _, finished in
                 if finished, tab == .notes, notes?.isEmpty ?? true {
                     tab = .summary
+                } else if !finished, !MeetingTab.whileRecording.contains(tab) {
+                    tab = .notes
                 }
             }
         }
@@ -299,7 +313,7 @@ struct MeetingPage: View {
             TranscriptBrowser.dayTitle(for: record.startedAt),
             record.startedAt.formatted(date: .omitted, time: .shortened),
         ]
-        if let duration = record.duration {
+        if let duration = record.meetingLength {
             parts.append(MeetingDurationText.text(duration))
         }
         if let app = record.callAppName {
@@ -357,7 +371,7 @@ struct MeetingPage: View {
                 summary: summary,
                 source: summarySource,
                 matches: { line in matchingLines(of: line, in: record) },
-                canPlay: hasAudio(record) && !meetings.playback.isBlocked,
+                canPlay: meetings.hasPlayableAudio(record) && !meetings.playback.isBlocked,
                 play: playLine,
                 show: showLines,
                 changes: summaryChanges,
@@ -378,7 +392,13 @@ struct MeetingPage: View {
                     .foregroundStyle(MainWindowPalette.secondaryText)
             }
         case .transcript:
-            if record.status == .finishing {
+            if let deleted = record.transcriptDeletedText {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(deleted)
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                    Button("Meeting Settings…") { appState.openMainWindow(at: .row(.keepTranscripts)) }
+                }
+            } else if record.status == .finishing {
                 MeetingTranscriptProgressView(progress: meetings.transcriptPasses[id]?.progress, isWaiting: meetings.transcriptPasses[id]?.waiting ?? false)
             } else if let transcriptReadFailure {
                 Text(transcriptReadFailure)
@@ -394,7 +414,7 @@ struct MeetingPage: View {
                         segments: segments,
                         lines: MeetingTranscriptLine.lines(of: segments, in: record),
                         timeline: MeetingTimeline(pauses: record.pauses),
-                        hasAudio: hasAudio(record),
+                        hasAudio: meetings.hasPlayableAudio(record),
                         reveal: reveal,
                         isEditable: canEditText(record)
                     ) { texts, ended in
@@ -410,6 +430,7 @@ struct MeetingPage: View {
     private struct TranscriptKey: Equatable {
         let status: MeetingStatus
         let transcribingAgain: Bool
+        let deleted: Bool
     }
 
     /// The model of the meeting's summary, which answers its questions, as
@@ -427,12 +448,12 @@ struct MeetingPage: View {
                 asks: meetings.asks,
                 appState: appState,
                 record: record,
-                segments: live?.transcript.lines ?? (isFinal ? segments : []),
+                segments: live?.lines ?? (isFinal ? segments : []),
                 notes: notes,
                 availability: availability,
                 showsModelPanel: $showsModelPanel,
                 showsChanges: isFinal,
-                canPlay: isFinal && hasAudio(record) && !meetings.playback.isBlocked,
+                canPlay: isFinal && meetings.hasPlayableAudio(record) && !meetings.playback.isBlocked,
                 play: playLine,
                 show: showLines,
                 cancelled: { askFocused = true },
@@ -495,9 +516,12 @@ struct MeetingPage: View {
     }
 
     /// What the page's transcript depends on: the status brings the final
-    /// transcript, and the end of Transcribe Again a new one.
+    /// transcript, the end of Transcribe Again a new one, and Keep
+    /// transcripts none.
     private var transcriptKey: TranscriptKey? {
-        meetings.record(id).map { TranscriptKey(status: $0.status, transcribingAgain: meetings.transcriptPasses[id]?.kind == .again) }
+        meetings.record(id).map {
+            TranscriptKey(status: $0.status, transcribingAgain: meetings.transcriptPasses[id]?.kind == .again, deleted: $0.transcriptDeletedAt != nil)
+        }
     }
 
     @discardableResult
@@ -514,10 +538,12 @@ struct MeetingPage: View {
     }
 
     /// Nil notes are not read yet, and a summary that an older build wrote
-    /// has no source: neither shows a change.
+    /// has no source until Continue Recording: neither shows a change. A deleted transcript is no
+    /// change of the transcript.
     private var summaryChanges: MeetingSummaryChanges {
         guard let summarySource, let notes, let record = meetings.record(id), hasFinalInput(record) else { return [] }
-        return summarySource.changes(notes: notes, transcript: segments)
+        let changes = summarySource.changes(notes: notes, transcript: segments)
+        return record.hasTranscript ? changes : changes.subtracting(.transcript)
     }
 
     private func acknowledgeSummaryChanges() {
@@ -526,10 +552,6 @@ struct MeetingPage: View {
                 summarySource = current
             }
         }
-    }
-
-    private func hasAudio(_ record: MeetingRecord) -> Bool {
-        meetings.audioOnMac.contains(id) && record.status.hasFinalTranscript
     }
 
     private var matchesKey: MatchesKey? {
@@ -560,6 +582,7 @@ struct MeetingPage: View {
     /// replace the text under the user.
     private func canEditText(_ record: MeetingRecord) -> Bool {
         live == nil && record.status.hasFinalTranscript && record.status != .summarizing && meetings.transcriptPasses[id] == nil
+            && meetings.continuingID != id
     }
 
     /// The page shows the edit at once; the save waits for a pause in the

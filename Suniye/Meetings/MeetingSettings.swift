@@ -28,6 +28,39 @@ enum MeetingAudioRetention: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// How long a meeting's transcript stays on the Mac. Its audio goes with it.
+enum MeetingTranscriptRetention: String, Codable, CaseIterable, Sendable {
+    case untilDeleted
+    case sevenDays
+    case thirtyDays
+    case ninetyDays
+    case oneHundredEightyDays
+    case oneYear
+
+    /// Days after `MeetingRecord.transcriptStart`; nil keeps the transcript.
+    var days: Int? {
+        switch self {
+        case .untilDeleted:
+            return nil
+        case .sevenDays:
+            return 7
+        case .thirtyDays:
+            return 30
+        case .ninetyDays:
+            return 90
+        case .oneHundredEightyDays:
+            return 180
+        case .oneYear:
+            return 365
+        }
+    }
+
+    /// "30 days", "1 year"; nil keeps the transcript.
+    var period: String? {
+        days.map { $0 == 365 ? "1 year" : "\($0) days" }
+    }
+}
+
 /// The model that writes summaries. `automatic` is an on-device model; each
 /// other choice sends the transcript and the notes to a service.
 enum MeetingSummaryModelChoice: String, Codable, CaseIterable, Sendable {
@@ -47,6 +80,7 @@ struct MeetingSettings: Codable, Equatable, Sendable {
     /// model.
     var transcriptModel: ASRModelID?
     var audioRetention = MeetingAudioRetention.untilTranscript
+    var transcriptRetention = MeetingTranscriptRetention.untilDeleted
     var summaryModel = MeetingSummaryModelChoice.automatic
     /// The ChatGPT model for summaries; nil is the default model.
     var chatGPTModel: String?
@@ -79,8 +113,8 @@ struct MeetingSettings: Codable, Equatable, Sendable {
 
     /// A missing key keeps its default, so settings that one build saved
     /// still load after a later build adds a key. A transcript model that
-    /// this build does not know is the dictation model, and an unknown audio
-    /// or summary model choice is the default.
+    /// this build does not know is the dictation model, and an unknown audio,
+    /// summary or transcript choice is the default.
     init(from decoder: Decoder) throws {
         self.init()
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -90,6 +124,8 @@ struct MeetingSettings: Codable, Equatable, Sendable {
         transcriptModel = try container.decodeIfPresent(String.self, forKey: .transcriptModel).flatMap(ASRModelID.init(rawValue:))
         audioRetention = try container.decodeIfPresent(String.self, forKey: .audioRetention)
             .flatMap(MeetingAudioRetention.init(rawValue:)) ?? audioRetention
+        transcriptRetention = try container.decodeIfPresent(String.self, forKey: .transcriptRetention)
+            .flatMap(MeetingTranscriptRetention.init(rawValue:)) ?? transcriptRetention
         summaryModel = try container.decodeIfPresent(String.self, forKey: .summaryModel)
             .flatMap(MeetingSummaryModelChoice.init(rawValue:)) ?? summaryModel
         chatGPTModel = try container.decodeIfPresent(String.self, forKey: .chatGPTModel)

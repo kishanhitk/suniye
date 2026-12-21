@@ -280,12 +280,14 @@ final class FakeMicrophoneUsers: MicrophoneUserReading {
     var anyInputRunning = false
     var users: [MicrophoneUser] = []
     var onInputActivityChanged: (() -> Void)?
+    var onRead: (() -> Void)?
 
     func startListening() {}
     func stopListening() {}
 
     func read() -> [MicrophoneUser] {
-        users
+        onRead?()
+        return users
     }
 
     func showsMeeting(_ browser: MeetingCallApp) -> Bool {

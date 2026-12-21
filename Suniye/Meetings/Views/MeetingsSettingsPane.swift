@@ -8,6 +8,8 @@ struct MeetingsSettingsPane: View {
     @State private var editingNeverAsk = false
     @State private var choosingCalendars = false
     @State private var diskBytes: Int64?
+    /// A Keep transcripts choice that deletes transcripts waits for the alert.
+    @State private var transcriptDelete: TranscriptDelete?
     @State private var templates: [MeetingTemplate] = []
 
     /// Six sections: calendar, calls, models, templates, files, Markdown
@@ -117,6 +119,45 @@ struct MeetingsSettingsPane: View {
                     .fixedSize()
                 }
 
+                ControlSettingRow(.keepTranscripts, in: appState) {
+                    Picker(
+                        "Keep transcripts",
+                        selection: Binding(
+                            get: { transcriptDelete?.retention ?? meetings.settings.transcriptRetention },
+                            set: { retention in
+                                let count = meetings.transcriptsToDelete(with: retention)
+                                if count == 0 {
+                                    meetings.updateSettings { $0.transcriptRetention = retention }
+                                } else {
+                                    transcriptDelete = TranscriptDelete(retention: retention, count: count)
+                                }
+                            }
+                        )
+                    ) {
+                        Text("Until You Delete Them").tag(MeetingTranscriptRetention.untilDeleted)
+                        Text("7 Days").tag(MeetingTranscriptRetention.sevenDays)
+                        Text("30 Days").tag(MeetingTranscriptRetention.thirtyDays)
+                        Text("90 Days").tag(MeetingTranscriptRetention.ninetyDays)
+                        Text("180 Days").tag(MeetingTranscriptRetention.oneHundredEightyDays)
+                        Text("1 Year").tag(MeetingTranscriptRetention.oneYear)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                }
+                .alert(
+                    transcriptDelete.map { $0.count == 1 ? "Delete 1 transcript?" : "Delete \($0.count) transcripts?" } ?? "",
+                    isPresented: Binding(get: { transcriptDelete != nil }, set: { if !$0 { transcriptDelete = nil } }),
+                    presenting: transcriptDelete
+                ) { delete in
+                    Button("Delete Transcripts", role: .destructive) {
+                        Task { await meetings.keepTranscripts(delete.retention) }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: { delete in
+                    Text("Transcripts written more than \(delete.retention.period ?? "") ago are deleted. The summaries and notes stay. The audio of these meetings is deleted too.")
+                }
+
                 ControlSettingRow(.meetingFiles, in: appState) {
                     HStack(spacing: 10) {
                         Text(numbers: diskBytes.map(Self.size) ?? "")
@@ -127,7 +168,7 @@ struct MeetingsSettingsPane: View {
                         }
                     }
                 }
-                .task(id: [meetings.meetings.count, meetings.audioOnMac.count]) {
+                .task(id: [meetings.meetings.count, meetings.audioOnMac.count, meetings.meetings.filter { $0.transcriptDeletedAt != nil }.count]) {
                     diskBytes = await meetings.store.diskUsage()
                 }
             }
@@ -219,6 +260,11 @@ struct MeetingsSettingsPane: View {
         let hidden = Set(meetings.settings.hiddenCalendarIDs)
         let count = meetings.agenda.calendars.filter { !hidden.contains($0.id) }.count
         return count == 1 ? "1 calendar" : "\(count) calendars"
+    }
+
+    private struct TranscriptDelete {
+        let retention: MeetingTranscriptRetention
+        let count: Int
     }
 
     /// "0 bytes", not ByteCountFormatter's "Zero KB".

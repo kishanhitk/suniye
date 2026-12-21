@@ -70,7 +70,7 @@ enum MeetingMarkdownCopy {
             "title: \(quoted(record.title))",
             "date: \(date.string(from: record.startedAt))",
         ]
-        if let duration = record.duration {
+        if let duration = record.meetingLength {
             lines.append("duration: \(MeetingDurationText.minutes(duration))")
         }
         let attendees = record.event?.attendees.filter { !$0.isMe }.map(\.name) ?? []

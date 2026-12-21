@@ -345,11 +345,10 @@ struct FloatingIndicatorView: View {
     /// meeting pill; nil before the first line.
     private var peekLines: [MeetingTranscriptLine]? {
         guard let meeting = model.meeting, state == .hover, state.showsMeetingPill(hasMeeting: true) else { return nil }
-        let transcript = meeting.transcript
         let lines = MeetingTranscriptLine.lines(
-            of: Array(transcript.lines.suffix(FloatingIndicatorMetrics.peekLines)),
+            of: Array(meeting.lines.suffix(FloatingIndicatorMetrics.peekLines)),
             in: meeting.record,
-            through: transcript.completeThrough
+            through: meeting.linesCompleteThrough
         ).suffix(FloatingIndicatorMetrics.peekLines)
         return lines.isEmpty ? nil : Array(lines)
     }

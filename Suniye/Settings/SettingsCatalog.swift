@@ -58,6 +58,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case defaultTemplate
     case summaryTemplates
     case keepMeetingAudio
+    case keepTranscripts
     case meetingFiles
     case markdownCopy
     case markdownCopyFolder
@@ -142,6 +143,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Summary templates"
         case .keepMeetingAudio:
             return "Keep meeting audio"
+        case .keepTranscripts:
+            return "Keep transcripts"
         case .meetingFiles:
             return "Meeting files"
         case .markdownCopy:
@@ -214,7 +217,9 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .summaryModel:
             return "Writes the summary after the transcript. ChatGPT and API endpoint send the transcript and your notes to that service."
         case .keepMeetingAudio:
-            return "Audio lets you play back and transcribe a meeting again. Transcripts and notes stay until you delete them. A change applies the next time \(AppIdentity.current.displayName) opens or finishes a transcript."
+            return "Audio lets you play back and transcribe a meeting again. Keep transcripts deletes it with the transcript. A change applies the next time \(AppIdentity.current.displayName) opens or finishes a transcript."
+        case .keepTranscripts:
+            return "Past this time, \(AppIdentity.current.displayName) deletes a meeting’s transcript. The summary and the notes stay. The audio of these meetings is deleted too."
         case .keepAlive:
             return "Shorter frees memory sooner; the next dictation then waits for the model to load again."
         case .vocabulary:
@@ -299,6 +304,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return ["notes", "format"]
         case .keepMeetingAudio:
             return ["history", "recordings", "retention", "auto-delete", "storage", "delete"]
+        case .keepTranscripts:
+            return ["history", "transcript", "retention", "auto-delete", "privacy", "delete"]
         case .meetingFiles:
             return ["recordings", "storage", "disk", "folder", "finder"]
         case .markdownCopy:
@@ -362,7 +369,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .speechModel, .modelLanguages, .modelSpeed, .modelOnDisk, .modelStatus, .revealModelInFinder:
             return .pane(.speechModel)
         case .calendar, .remindBeforeMeetings, .showNextMeetingInMenuBar, .whenACallStarts, .neverAskFor, .transcriptModel, .summaryModel, .defaultTemplate, .summaryTemplates,
-             .keepMeetingAudio, .meetingFiles, .markdownCopy, .markdownCopyFolder:
+             .keepMeetingAudio, .keepTranscripts, .meetingFiles, .markdownCopy, .markdownCopyFolder:
             return .pane(.meetings)
         case .theme, .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .commandLineAccess, .version,
              .updateChannel, .checkAutomatically, .reportAProblem:

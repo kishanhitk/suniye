@@ -83,7 +83,7 @@ struct MeetingCallCardView: View {
     var body: some View {
         Group {
             switch card {
-            case let .offer(app, event):
+            case let .offer(app, event, _):
                 offer(app, event: event, recording: meetings.live?.record.title)
             case let .startedAutomatically(app, cancelEndsAt):
                 started(app, cancelEndsAt: cancelEndsAt)

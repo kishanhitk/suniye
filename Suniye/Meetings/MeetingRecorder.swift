@@ -49,6 +49,8 @@ final class MeetingRecorder: @unchecked Sendable {
     private let queue = DispatchQueue(label: "dev.suniye.meeting.recorder", qos: .userInitiated)
     private let sources: [MeetingTrack: MeetingAudioSource]
     private let audioURL: (MeetingTrack) -> URL
+    private let firstPosition: Int
+    private let appends: Bool
     private let silenceCheckInterval = DispatchTimeInterval.seconds(1)
     private var writers: [MeetingTrack: MeetingAudioFileWriter] = [:]
     private var samplesWritten: [MeetingTrack: Int] = [:]
@@ -67,17 +69,24 @@ final class MeetingRecorder: @unchecked Sendable {
     private var callSourceRunning = false
     private var silenceTimer: DispatchSourceTimer?
 
-    /// `sources` without `.them` records the microphone only.
     private static func uptime() -> TimeInterval {
         ProcessInfo.processInfo.systemUptime
     }
 
+    /// `sources` without `.them` records the microphone only. The outputs
+    /// count positions from `firstPosition`. With `appends`, the audio goes at
+    /// the end of the files that are there, which hold the audio up to
+    /// `firstPosition`.
     init(
         sources: [MeetingTrack: MeetingAudioSource],
-        audioURL: @escaping (MeetingTrack) -> URL
+        audioURL: @escaping (MeetingTrack) -> URL,
+        firstPosition: Int = 0,
+        appends: Bool = false
     ) {
         self.sources = sources
         self.audioURL = audioURL
+        self.firstPosition = firstPosition
+        self.appends = appends
     }
 
     var tracks: [MeetingTrack] {
@@ -90,8 +99,8 @@ final class MeetingRecorder: @unchecked Sendable {
         try queue.sync {
             do {
                 for track in tracks {
-                    writers[track] = try MeetingAudioFileWriter(url: audioURL(track))
-                    samplesWritten[track] = 0
+                    writers[track] = try appends ? MeetingAudioFileWriter(appendingTo: audioURL(track)) : MeetingAudioFileWriter(url: audioURL(track))
+                    samplesWritten[track] = firstPosition
                 }
             } catch {
                 closeWriters()
@@ -226,7 +235,7 @@ final class MeetingRecorder: @unchecked Sendable {
         guard running, pausedSince == nil, let writer = writers[track] else { return }
         let samples = track == .you && microphoneMuted ? [Float](repeating: 0, count: block.count) : block
         let written = samplesWritten[track] ?? 0
-        let expected = Int((arrival - startedAt - pausedTotal) * Double(MeetingAudioFormat.sampleRate))
+        let expected = firstPosition + Int((arrival - startedAt - pausedTotal) * Double(MeetingAudioFormat.sampleRate))
         let missing = expected - written - samples.count
         var position = written
         do {

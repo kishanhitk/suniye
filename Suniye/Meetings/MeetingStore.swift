@@ -15,6 +15,10 @@ actor MeetingStore {
     enum StoreError: LocalizedError, Equatable {
         case unknownMeeting(UUID)
         case unreadableTranscript
+        /// A track file is gone and another is left: a failed audio delete.
+        case partialAudio
+        /// The audio files hold `MeetingAudioFormat.maximumSamples`.
+        case fullAudio
 
         var errorDescription: String? {
             switch self {
@@ -22,8 +26,25 @@ actor MeetingStore {
                 return "No meeting \(id.uuidString) on disk."
             case .unreadableTranscript:
                 return "Suniye can’t read the transcript."
+            case .partialAudio:
+                return "Some of this meeting’s audio is missing, so Suniye can’t add to it."
+            case .fullAudio:
+                return "This meeting’s audio is too long to add to."
             }
         }
+    }
+
+    /// The audio files of a meeting, ready for a continuation.
+    struct ContinuationAudio: Equatable, Sendable {
+        /// The audio position of the first sample in the files.
+        let audioStart: Int
+        /// The audio position where the new recording starts.
+        let position: Int
+        /// The files keep the earlier audio, and the new audio goes at their
+        /// end. False when no file was left: the recording starts new files.
+        let appends: Bool
+        /// The sample count of each kept file before the start extended it.
+        let lengths: [MeetingTrack: Int]
     }
 
     static let supportDirectory: URL = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -233,6 +254,11 @@ actor MeetingStore {
         changed.yield(id)
     }
 
+    /// True when `summary.md` exists, read or not.
+    nonisolated func hasSummary(of id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: summaryURL(id).path)
+    }
+
     /// Nil when the meeting has no summary; throws when the file cannot be
     /// read.
     func savedSummary(of id: UUID) throws -> String? {
@@ -264,7 +290,8 @@ actor MeetingStore {
         return MeetingCopySource(record: record, summary: summary, notes: notes, segments: MeetingTranscript.final(segments, of: record))
     }
 
-    /// Nil for a summary that an older build wrote, or that no model wrote.
+    /// Nil for a summary that an older build wrote, until Continue Recording
+    /// adds one, or that no model wrote.
     func summarySource(of id: UUID) -> MeetingSummarySource? {
         guard let data = try? Data(contentsOf: summarySourceURL(id)) else { return nil }
         return try? decoder.decode(MeetingSummarySource.self, from: data)
@@ -345,15 +372,97 @@ actor MeetingStore {
         return audioTracks(of: id).isEmpty
     }
 
-    /// Cuts every track after `end` samples, so no audio after it stays on
-    /// disk.
+    /// The draft goes first: while it is left, the transcript stays, so no
+    /// meeting counts as deleted with lines of it still on disk. True when
+    /// neither file is left.
+    func deleteTranscript(of id: UUID) -> Bool {
+        for file in [SegmentFile.draft, .transcript] {
+            do {
+                try fileManager.removeItem(at: segmentsURL(id, file))
+            } catch CocoaError.fileNoSuchFile {
+            } catch {
+                AppLogger.shared.log(.error, "meeting transcript not deleted id=\(id.uuidString) error=\(error.localizedDescription)")
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Cuts every track after the audio position `end`, so no audio after it
+    /// stays on disk.
     func cutAudio(of id: UUID, afterSample end: Int) {
+        let audioStart = record(id)?.audioStart ?? 0
         for track in audioTracks(of: id) {
             do {
-                try MeetingAudioFileWriter.truncate(at: audioURL(track, for: id), toSamples: end)
+                try cut(audioURL(track, for: id), toSamples: end - audioStart)
             } catch {
                 AppLogger.shared.log(.error, "meeting audio not cut id=\(id.uuidString) track=\(track.rawValue) error=\(error.localizedDescription)")
             }
+        }
+    }
+
+    /// Readies the audio files of `id` for a recording that continues it
+    /// after the audio position `end`. With `transcriptEnd`, the kept files
+    /// are cut there first: a failed or interrupted cut can leave talk from
+    /// after the call. Every kept file is then made as long as the longest,
+    /// so all tracks start the new audio at the same position. On a failure
+    /// the files go back to their lengths after that cut.
+    func prepareContinuation(of id: UUID, tracks: [MeetingTrack], after end: Int) throws -> ContinuationAudio {
+        guard let record = record(id) else { throw StoreError.unknownMeeting(id) }
+        let kept = audioTracks(of: id)
+        guard !kept.isEmpty else {
+            return ContinuationAudio(audioStart: end, position: end, appends: false, lengths: [:])
+        }
+        guard Set(tracks).isSubset(of: kept) else { throw StoreError.partialAudio }
+        if let callEnd = record.transcriptEnd {
+            for track in kept {
+                try cut(audioURL(track, for: id), toSamples: callEnd - record.audioStart)
+            }
+        }
+        var lengths: [MeetingTrack: Int] = [:]
+        for track in kept {
+            lengths[track] = try MeetingAudioFileReader.sampleCount(at: audioURL(track, for: id))
+        }
+        let position = max(end, record.audioStart + (lengths.values.max() ?? 0))
+        guard position - record.audioStart < MeetingAudioFormat.maximumSamples else { throw StoreError.fullAudio }
+        do {
+            for track in kept {
+                try MeetingAudioFileWriter.extend(at: audioURL(track, for: id), toSamples: position - record.audioStart)
+            }
+        } catch {
+            restoreAudio(of: id, to: lengths)
+            throw error
+        }
+        return ContinuationAudio(audioStart: record.audioStart, position: position, appends: true, lengths: lengths)
+    }
+
+    /// Undoes `prepareContinuation` and the audio of a recording that did not
+    /// start: each kept file goes back to its length in `lengths`, and a file
+    /// that the start made goes. A failure leaves only silence after every
+    /// line, so it is logged.
+    func restoreAudio(of id: UUID, to lengths: [MeetingTrack: Int]) {
+        for track in audioTracks(of: id) {
+            let url = audioURL(track, for: id)
+            do {
+                if let length = lengths[track] {
+                    try cut(url, toSamples: length)
+                } else {
+                    try fileManager.removeItem(at: url)
+                }
+            } catch {
+                AppLogger.shared.log(.error, "meeting audio not restored id=\(id.uuidString) track=\(track.rawValue) error=\(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// A cut whose header write fails leaves a header that counts more than
+    /// the file holds, so the header is written again from the file length.
+    private func cut(_ url: URL, toSamples count: Int) throws {
+        do {
+            try MeetingAudioFileWriter.truncate(at: url, toSamples: max(0, count))
+        } catch {
+            try? MeetingAudioFileWriter.repairHeader(at: url)
+            throw error
         }
     }
 
@@ -422,11 +531,11 @@ actor MeetingStore {
         for var record in loadAll() {
             deleteDraft(of: record.id)
             guard record.status.needsRecovery else { continue }
-            var audioSamples = 0
+            var audioSamples = record.recordingStart
             for track in MeetingTrack.allCases where fileManager.fileExists(atPath: audioURL(track, for: record.id).path) {
                 do {
                     try MeetingAudioFileWriter.repairHeader(at: audioURL(track, for: record.id))
-                    audioSamples = max(audioSamples, try MeetingAudioFileReader.sampleCount(at: audioURL(track, for: record.id)))
+                    audioSamples = max(audioSamples, try record.audioStart + MeetingAudioFileReader.sampleCount(at: audioURL(track, for: record.id)))
                 } catch {
                     AppLogger.shared.log(.warning, "meeting recovery could not repair audio id=\(record.id.uuidString) track=\(track.rawValue) error=\(error.localizedDescription)")
                 }
@@ -486,7 +595,7 @@ actor MeetingStore {
         folder(for: id).appendingPathComponent("notes.txt")
     }
 
-    private func summaryURL(_ id: UUID) -> URL {
+    private nonisolated func summaryURL(_ id: UUID) -> URL {
         folder(for: id).appendingPathComponent("summary.md")
     }
 

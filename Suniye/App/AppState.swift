@@ -4930,6 +4930,10 @@ extension AppState: MeetingHost {
         alert.runModal()
     }
 
+    func endMeetingTextEditing() {
+        MeetingActions.endEditing()
+    }
+
     func pauseOrResumeMeeting() {
         guard let live = meetings.live else { return }
         handleMeetingPillAction(live.isPaused ? .resume : .pause)

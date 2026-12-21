@@ -73,6 +73,20 @@ final class MeetingCallDetector {
         send(watch.keepRecording(at: uptime()))
     }
 
+    func followWaitingCall(_ app: MeetingCallApp) {
+        send(watch.followWaitingCall(app, at: uptime()))
+    }
+
+    /// Reads now, as a timed read does: true when `app` holds the microphone
+    /// in a confirmed call that did not let go since its delay ended. During
+    /// a dictation it answers from the last read.
+    func holdsConfirmedCall(_ app: MeetingCallApp) -> Bool {
+        if !isDictating {
+            read()
+        }
+        return watch.holdsConfirmedCall(app.bundleID)
+    }
+
     /// A dictation's capture can hide a call app that takes the microphone
     /// while it records, so the detector reads again when it ends.
     func dictationChanged(active: Bool) {

@@ -33,6 +33,9 @@ extension ControlRouter {
         case .notes:
             result.notes = try await notesNow(of: id)
         case .transcript:
+            guard record.transcriptDeletedAt == nil else {
+                throw ControlError(.notFound, "The transcript of this meeting was deleted.")
+            }
             let segments = try await transcriptNow(of: id)
             result.lines = Self.lines(of: record, segments: segments, fromMs: params.fromMs, toMs: params.toMs)
         case .all:
@@ -155,7 +158,7 @@ extension ControlRouter {
             title: record.title,
             startedAt: record.startedAt,
             endedAt: record.endedAt,
-            durationSeconds: record.duration.map { Int($0.rounded()) },
+            durationSeconds: record.meetingLength.map { Int($0.rounded()) },
             status: kebabCase(record.status.rawValue),
             callApp: record.callAppName,
             hasSummary: record.status == .done
