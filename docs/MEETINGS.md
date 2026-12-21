@@ -90,7 +90,7 @@ Suniye finds a call from the apps that hold the microphone:
 **Settings → Meetings → When a call starts**:
 
 - **Ask** (default): a card asks "Record this Zoom call?", or "Record Weekly product sync?" when the call belongs to a calendar event. It closes after 20 s. Its ··· menu has **Never Ask for Zoom** and **Meeting Settings…**.
-- **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording. When the recording took the notes of a calendar event, the event and its notes stay. A call that continues a meeting (see below) shows no card.
+- **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording. When the recording took the notes of a calendar event, the event and its notes stay. A call that continues a meeting of the same calendar event (see below) shows no card.
 - **Do Nothing**: no offer and no automatic start. A meeting that records still follows its call: the call-ended card and the no-sound warning work as with the other choices.
 
 **Never ask for** lists the apps that get no offer.
@@ -104,7 +104,7 @@ When a call starts while a meeting records and its call goes on, the card asks "
 
 A recording that starts for a calendar event with a call link (from the reminder, Coming up, the event page or the menu bar) follows only a call of the event's call service, such as Zoom for a Zoom link, or a call in a browser. Another call asks with **Stop and Record**, as above.
 
-When the call that ended comes back while its card shows, the recording follows it and the card closes. The call must be of the same app, a call app or a browser whose window title names a call service, and for the same calendar event, or neither has one. The audio between the end and the return stays in the meeting.
+When the call that ended comes back while its card shows, the recording follows it and the card closes. The call must be of the same app, a call app or a browser whose window title names a call service, and not for another calendar event. The audio between the end and the return stays in the meeting.
 
 When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for sleep, a full disk, a write error or a quit shows no card for them.
 
@@ -112,10 +112,15 @@ A recording that stopped because its call ended (the countdown, **Stop Now** or 
 
 - The call is of the same app, a call app or a browser whose window title names a call service.
 - It starts 2 minutes or less after the end of the meeting: when Suniye sees the call, or when the offer card shows, the click on **Record**.
-- It is for the same calendar event, or neither has one. The event of the meeting counts while it runs, also when the next event starts nearer. Two events back to back stay two meetings.
+- It is not for another calendar event. The event of the meeting counts while it runs, also when the next event starts nearer. Two events back to back stay two meetings.
 - The transcript of the meeting is finished. A summary that runs stops, and one summary covers both parts after the stop.
 
-With **Record Automatically** and the same event, the meeting continues with no card. With no event on either side, the offer card shows, and **Record** continues the meeting: two calls of one app back to back would otherwise become one meeting. With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. When the meeting cannot continue, for example because some of its audio is missing, the call gets a new meeting. Every other stop, another recording, a sleep and a quit end this.
+With **Record Automatically** and the same event, the meeting continues with no card. In two cases the offer card shows, also with **Record Automatically**, and **Record** continues the meeting:
+
+- Neither call has an event: two calls of one app back to back could be two meetings.
+- The meeting has an event and the call has none, for example because the event has ended: meetings often run late.
+
+With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. When the meeting cannot continue, for example because some of its audio is missing, the call gets a new meeting. Every other stop, another recording, a sleep and a quit end this.
 
 Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay, and every 5 s otherwise. It opens no audio device.
 

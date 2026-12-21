@@ -2084,8 +2084,13 @@ final class MeetingCoordinator {
         guard case let .offer(app, event, confirmed) = callCard else { return }
         answerCallCard(.record)
         await stopAndStart {
-            if let target = rejoinTarget(for: app, confirmed: confirmed, event: event), await rejoin(target.id, app: app, source: .offer) {
-                return
+            switch rejoinDecision(for: app, confirmed: confirmed, event: event) {
+            case let .ask(record), let .resume(record):
+                if await rejoin(record.id, app: app, source: .offer) {
+                    return
+                }
+            case .startNew:
+                break
             }
             await startForCall(app, source: .offer, event: event, findsEvent: false)
         }
@@ -2203,13 +2208,14 @@ final class MeetingCoordinator {
             guard !isStarting, settings.callStartAction != .doNothing, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
             guard live == nil, settings.callStartAction == .recordAutomatically, confirmed else { return offer(app, confirmed: confirmed) }
             let event = agendaEvent(for: app, continuing: endedMeeting(of: app), in: agenda.upcoming)
-            let target = rejoinTarget(for: app, confirmed: confirmed, event: event)
-            // With no calendar, two calls of one app back to back would
-            // become one meeting with no way to split them.
-            if let target, target.event == nil {
-                return offer(app, confirmed: confirmed)
+            switch rejoinDecision(for: app, confirmed: confirmed, event: event) {
+            case .startNew:
+                Task { await startAutomatically(app, continuing: nil) }
+            case .ask:
+                offer(app, confirmed: confirmed)
+            case let .resume(record):
+                Task { await startAutomatically(app, continuing: (record.id, event)) }
             }
-            Task { await startAutomatically(app, continuing: target.map { ($0.id, event) }) }
         case let .followed(app):
             guard let session = live else { return }
             closeCards { if case .callEnded = $0 { true } else { false } }
@@ -2228,8 +2234,16 @@ final class MeetingCoordinator {
             }
         case let .callWaits(app, confirmed):
             // The call that ended comes back: the recording goes on with it.
-            guard confirmed, let session = live, session.endedCall?.bundleID == app.bundleID, sharesEvent(session.record, with: agendaEvent(for: app, continuing: session.record, in: agenda.upcoming)) else { return }
-            detector.followWaitingCall(app)
+            guard confirmed, let session = live, session.endedCall?.bundleID == app.bundleID else { return }
+            switch eventMatch(session.record, with: agendaEvent(for: app, continuing: session.record, in: agenda.upcoming)) {
+            // Not following would stop the meeting and give the call a new
+            // one, because the meeting cannot continue until its transcript
+            // is written.
+            case .same, .neither, .callHasNoEvent:
+                detector.followWaitingCall(app)
+            case .different:
+                break
+            }
         case let .callEnded(app):
             if case let .offer(offered, _, _) = callCard, offered == app {
                 answerCallCard(.callEnded)
@@ -2270,26 +2284,50 @@ final class MeetingCoordinator {
         return record
     }
 
-    /// `event`, of a call that starts, is the event of `record`, or neither
-    /// has an event.
-    private func sharesEvent(_ record: MeetingRecord, with event: MeetingEvent?) -> Bool {
+    /// How `event`, of a call that starts, compares with the event of a
+    /// meeting.
+    private enum EventMatch {
+        case same
+        case neither
+        /// The meeting has an event and the call has none: the event ended,
+        /// and meetings often run late, or the calendar no longer shows it.
+        case callHasNoEvent
+        case different
+    }
+
+    private func eventMatch(_ record: MeetingRecord, with event: MeetingEvent?) -> EventMatch {
         switch (record.event, event) {
         case (nil, nil):
-            return true
-        case let (linked?, found?):
-            return linked.isSame(as: found)
+            .neither
+        case (.some, nil):
+            .callHasNoEvent
+        case let (linked?, found?) where linked.isSame(as: found):
+            .same
         default:
-            return false
+            .different
         }
     }
 
-    /// The meeting that a recording of a call of `app` continues in place of
-    /// a new one: the meeting that stopped last because its call ended, 120 s
-    /// or less ago, for a confirmed call of the same app and the same event,
-    /// or none on both sides.
-    private func rejoinTarget(for app: MeetingCallApp, confirmed: Bool, event: MeetingEvent?) -> MeetingRecord? {
-        guard confirmed, let record = endedMeeting(of: app), sharesEvent(record, with: event), canContinue(record) else { return nil }
-        return record
+    private enum RejoinDecision {
+        case startNew
+        case ask(MeetingRecord)
+        case resume(MeetingRecord)
+    }
+
+    /// What a confirmed call of `app` does with the meeting that stopped
+    /// last because its call ended, 120 s or less ago. Only the same event
+    /// resumes with no question: two calls of one app back to back, or a
+    /// call after its event, may be two meetings.
+    private func rejoinDecision(for app: MeetingCallApp, confirmed: Bool, event: MeetingEvent?) -> RejoinDecision {
+        guard confirmed, let record = endedMeeting(of: app), canContinue(record) else { return .startNew }
+        switch eventMatch(record, with: event) {
+        case .same:
+            return .resume(record)
+        case .neither, .callHasNoEvent:
+            return .ask(record)
+        case .different:
+            return .startNew
+        }
     }
 
     /// The rejoin of `id` can start the recorder: a sleep can forget the

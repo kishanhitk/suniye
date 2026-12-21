@@ -2418,6 +2418,109 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(newEvent, review.id)
     }
 
+    func testACallThatComesBackAfterItsEventEndsAsksFirst() async throws {
+        useWords([0.3: longSentence, 0.4: "We add the budget numbers next week."])
+        let sync = calendarEvent("Weekly product sync", in: -60, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
+        calendar.access = .granted
+        calendar.events = [sync]
+        cardDurations.stop = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        _ = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let firstEvent = coordinator.live?.record.event?.id
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+
+        // 70 s after the end the sync is over, and no other event runs.
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let card = coordinator.callCard
+        let liveBeforeTheClick = coordinator.live
+        await coordinator.recordOfferedCall()
+        let continued = coordinator.live?.id
+        record(you: tone(2.5, level: 0.4) + silence(0.5), them: silence(3))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let lines = try await coordinator.transcript(of: id)
+
+        XCTAssertEqual(firstEvent, sync.id)
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(card, .offer(zoom, event: nil, confirmed: true), "a call after its event may be another meeting, so Record Automatically asks")
+        XCTAssertNil(liveBeforeTheClick)
+        XCTAssertEqual(continued, id, "Record continues the meeting of the sync")
+        XCTAssertTrue(finished)
+        XCTAssertEqual(lines.map(\.text), [longSentence, "We add the budget numbers next week."])
+        XCTAssertEqual(coordinator.meetings.map(\.id), [id], "one meeting")
+    }
+
+    func testACallThatComesBackDuringTheCountdownAfterItsEventEndsKeepsTheRecording() async throws {
+        let sync = calendarEvent("Weekly product sync", in: -60, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
+        calendar.access = .granted
+        calendar.events = [sync]
+        cardDurations.stop = 0.5
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        _ = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+
+        // The sync ended 30 s ago when the call drops and comes back.
+        clock += 60
+        hold([], after: 1)
+        hold(holding(zoom), after: 10)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(700))
+        let liveAfterTheCountdown = coordinator.live?.id
+        await coordinator.stop()
+
+        XCTAssertEqual(liveAfterTheCountdown, id, "the recording follows the call: a stop now would split the meeting, because it cannot continue before its transcript is written")
+        XCTAssertEqual(coordinator.meetings.map(\.id), [id], "one meeting")
+    }
+
+    func testACallWhoseEventIsGoneAsksFirst() async throws {
+        let sync = calendarEvent("Weekly product sync", in: -60, link: "https://us02web.zoom.us/j/8421")
+        calendar.access = .granted
+        calendar.events = [sync]
+        cardDurations.stop = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        _ = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+
+        // The sync still runs, but the calendar no longer shows it.
+        coordinator.updateSettings { $0.calendarConnected = false }
+        let cleared = await waitUntil { coordinator.agenda.upcoming.isEmpty }
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let card = coordinator.callCard
+        let liveBeforeTheClick = coordinator.live
+        await coordinator.recordOfferedCall()
+        let continued = coordinator.live?.id
+        await coordinator.stop()
+
+        XCTAssertTrue(summarized)
+        XCTAssertTrue(cleared)
+        XCTAssertEqual(card, .offer(zoom, event: nil, confirmed: true), "a missing event is not another event, so Record Automatically asks")
+        XCTAssertNil(liveBeforeTheClick)
+        XCTAssertEqual(continued, id, "Record continues the meeting")
+    }
+
     func testACallForTheNextEventStartsANewMeeting() async throws {
         let sync = calendarEvent("Weekly product sync", in: -30, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
         let review = calendarEvent("Design review", in: 60, link: "https://us02web.zoom.us/j/9932")
