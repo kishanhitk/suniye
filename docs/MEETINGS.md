@@ -13,6 +13,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A Markdown copy in a synced folder holds the attendee names of the linked event. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
 - The audio stays on the Mac until the transcript is ready, or up to 30 days when you choose it (see [Meeting audio](#meeting-audio)).
 - Transcripts stay until you delete them, or for the period that **Keep transcripts** says (see [Meeting transcripts](#meeting-transcripts)).
+- With **Take snapshots of shared screens** on (off by default), Suniye saves images of the Zoom or Google Meet call window during a recording. The images and their text stay on the Mac. Only a summary model on the Mac reads their text. See [Snapshots](#snapshots).
 - Anonymous counts go to analytics when that setting is on: how a recording starts and stops, whether it continues a meeting from the menu or from a call that came back, its length in whole minutes, the tracks, the number of transcript lines and summary parts, the times, whether the live transcript ran, its line count, whether the Transcript tab showed during the recording, the number of transcript chunks that a dictation stopped, the kind of summary model (never a model name or an address), the kind of a summary failure, the result of a ChatGPT sign-in, the answers to the call cards, the part of a meeting's text that you edit (title, transcript or summary, once for each part in a visit of the page), the first play of its audio in a visit, whether a model or the summary's sections wrote a follow-up email that you opened in the email app, and for each Ask the kind of model, the kind of request, one meeting or all meetings, how it ended, the kind of a failure and its time (never the question or the answer). The [privacy page](https://suniye.app/privacy) lists them.
 
 ## Tracks
@@ -307,12 +308,28 @@ While the audio is on the Mac and covers the whole meeting, **Transcribe Again�
 
 **Settings → Meetings → Keep transcripts**: **Until You Delete Them** (default), **7 Days**, **30 Days**, **90 Days**, **180 Days** or **1 Year** after the transcript was last written: after the recording, a continued recording, **Finish Transcript** or the import. **Transcribe Again** does not start the time again.
 
-- Past that time, Suniye deletes the transcript, the audio and the last Ask answer of the meeting. The summary and the notes stay. The audio goes also when **Keep meeting audio** keeps it longer, because the audio could write the transcript again.
+- Past that time, Suniye deletes the transcript, the snapshots, the audio and the last Ask answer of the meeting. The summary and the notes stay. The audio goes also when **Keep meeting audio** keeps it longer, because the audio could write the transcript again.
 - It applies to meetings with a finished transcript and summary run: summarized, or with too little speech. A meeting that waits for its summary keeps its transcript, also while the summary model is not downloaded. A meeting whose summary failed keeps its transcript for **Try Again**, unless an earlier summary is on disk and can be read. A meeting in the Trash keeps its transcript; the Trash deletes the whole meeting after 30 days.
 - Suniye checks at launch, after each transcript and after each import, with no timer. A meeting whose page is open, whose audio plays, whose transcript or summary is written keeps its transcript until the next check.
-- A choice that deletes transcripts now asks first: "Delete 14 transcripts?", "Transcripts written more than 30 days ago are deleted. The summaries and notes stay. The audio of these meetings is deleted too." **Delete Transcripts** deletes them at once; **Cancel** keeps the setting. A choice that deletes none saves with no question. `suniye settings set keep-transcripts` asks nothing and applies at the next check.
+- A choice that deletes transcripts now asks first: "Delete 14 transcripts?", "Transcripts written more than 30 days ago are deleted, with their snapshots. The summaries and notes stay. The audio of these meetings is deleted too." **Delete Transcripts** deletes them at once; **Cancel** keeps the setting. A choice that deletes none saves with no question. `suniye settings set keep-transcripts` asks nothing and applies at the next check.
 - A meeting whose transcript was deleted shows "The transcript was deleted on January 12, 2027." on the Transcript tab, with **Meeting Settings…**, and "The transcript was deleted, so Ask can’t answer about this meeting." in place of the Ask field. Regenerate is off, and no summary line has matching lines. **Ask your meetings** and search skip its transcript. Copy, Export as Markdown and the Markdown copy have no transcript part.
 - A summary that failed after a good one (a failed Regenerate) shows the good summary again when the transcript goes.
+
+## Snapshots
+
+**Settings → Meetings → Take snapshots of shared screens**, off by default. While it is on, Suniye saves images of the call window during a recording of a supported call, when the window shows text such as a shared slide. Any text in the call window counts, so a long chat panel can count too.
+
+- Supported calls: Zoom (a window whose title starts with "Zoom Meeting" or "Zoom Webinar") and Google Meet in a browser (the front tab of the window is the Meet call: its title starts with "Meet - " or "Meet – "). Other call apps, a manual recording and an import take no snapshots.
+- It needs Screen Recording access. Turning the setting on asks macOS for it; nothing else asks. While access is off, a line under the setting says "Suniye can’t take snapshots without Screen Recording access." with **Open System Settings**. macOS can show its own alert about screen access about once a month, also during a meeting.
+- While the setting is off, Suniye checks no access and reads no window.
+- About every 10 s (10 s after the last capture ended), Suniye captures the one call window and reads its text on the Mac. It keeps a capture when the text has 25 words or more, the same window showed about the same text at the capture before, and no kept snapshot of the meeting has about the same text. A slide that shows again later is not kept again, unless you deleted its snapshot. At most 200 snapshots for each meeting.
+- The first text recognition after Suniye opens can take up to a minute while macOS loads its model.
+- No capture while the recording is paused, after the followed call ended, or when two call windows pass the rule. A pause, the setting turned off, or a change of the window while the window is captured drops the capture.
+- While the last capture found the call window and captured it, the recording's row on the meeting page shows "Snapshots". A pause removes it at once.
+- The Notes tab shows the snapshots under the notes, two to a row, in time order, each with "Snapshot · 12:04", the recorded time of the capture. A click or Space opens Quick Look. **Delete Snapshot** in the context menu deletes the image with no question.
+- A summary model on the Mac reads the text of the snapshots as lines "Screen text: …" between the transcript lines, at most 150 words of each. Its rules say that nobody said them: it uses them for names, numbers and dates, and takes no decision or task from them alone. ChatGPT and an API endpoint get no snapshot text. A summary from the Mac can hold a name or a number from a snapshot, and that summary goes where summaries go.
+- Ask, Ask your meetings, the follow-up email, Export, Copy, the Markdown copy, search and the `suniye` command read no snapshot.
+- Keep transcripts deletes the snapshots with the transcript. The Trash keeps them until it deletes the meeting. A call that ended in silence deletes the snapshots taken after its last sound, with that part of the transcript. **Cancel** on the card of a recording that started by itself deletes them with the recording.
 
 ## Summary
 
@@ -658,6 +675,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 | `summary.md` | The summary, with the state of its action items |
 | `summary-source.json` | The lines of the summary that the model wrote, and digests of the notes and the transcript that it is up to date with |
 | `reminders.json` | The action items that have a reminder: the item, the reminder's IDs, and the state at the last sync |
+| `snapshots/` | Each snapshot as `<id>.heic`, and `<id>.json` with its audio position, its text, its width and its height |
 | `answer.json` | The last answer of an Ask about the meeting, with digests of the notes and the transcript lines that it read, and for an Ask while recording the part of the recording that it read |
 | `you.wav`, `them.wav` | 16 kHz audio while the meeting records, and after the transcript as long as **Keep meeting audio** says, or until **Keep transcripts** deletes the transcript |
 
