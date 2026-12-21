@@ -290,8 +290,11 @@ final class FakeMicrophoneUsers: MicrophoneUserReading {
         return users
     }
 
+    /// A browser's window title names a call service.
+    var browserShowsMeeting = false
+
     func showsMeeting(_ browser: MeetingCallApp) -> Bool {
-        false
+        browserShowsMeeting
     }
 
     /// Input device UIDs by bundle ID; a missing app reads as unknown.

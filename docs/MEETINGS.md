@@ -103,6 +103,8 @@ A call ends when the call app releases the microphone, or holds it with its audi
 
 When a call starts while a meeting records and its call goes on, the card asks "Record this Microsoft Teams call?" (or names its event), "This stops the recording of Weekly product sync.", with **Stop and Record** and **Keep Recording**, and no ··· menu. It asks also with **Record Automatically**, and does not show with **Do Nothing**. **Stop and Record** stops the recording, which gets its transcript and summary, and records the new call. The new recording links to the event that the card names, or to none. When the new recording cannot start, a call that waited for the stop gets its card.
 
+A call that starts while a meeting starts waits for the start. Then it gets the card above, the recording follows it, or, when the start failed, it gets its own card or recording. Two calls that start together with **Record Automatically** record one; the other asks with **Stop and Record**. A call that starts while a meeting stops waits for the stop, and then gets its card or its recording.
+
 A recording that starts for a calendar event with a call link (from the reminder, Coming up, the event page or the menu bar) follows only a call of the event's call service, such as Zoom for a Zoom link, or a call in a browser. Another call asks with **Stop and Record**, as above.
 
 When the call that ended comes back while its card shows, the recording follows it and the card closes. The call must be of the same app, a call app or a browser whose window title names a call service, and not for another calendar event, by the rules below. The audio between the end and the return stays in the meeting.
@@ -125,7 +127,7 @@ With **Record Automatically**, when nobody answers this card in 20 s, the call g
 
 With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. When the meeting cannot continue, for example because some of its audio is missing, the call gets a new meeting. Every other stop, another recording, a sleep and a quit end this.
 
-Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay, and every 5 s otherwise. It opens no audio device.
+Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay or a call waits for a start or a stop, and every 5 s otherwise. It opens no audio device.
 
 ## Calendar
 

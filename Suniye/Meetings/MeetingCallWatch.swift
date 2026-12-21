@@ -98,6 +98,8 @@ struct MicrophoneUser: Equatable, Sendable {
 ///   of that call service. Another call asks, as a new call does.
 /// - A call that starts while the followed call goes on asks whether to
 ///   stop the recording and record it.
+/// - A call that the coordinator cannot take now starts again at the next
+///   read, with the recording state of that read (`postponeCall`).
 /// - After the followed call ended, a call that starts waits for the
 ///   recording to stop, unless the user keeps the recording or the
 ///   coordinator follows it (`followWaitingCall`): then the recording
@@ -137,6 +139,8 @@ struct MeetingCallWatch {
         var confirmed = false
         /// The call started after the followed call ended.
         var waits = false
+        /// The coordinator could not take the call's start.
+        var startsAgain = false
     }
 
     private var holders: [String: Holder] = [:]
@@ -161,9 +165,10 @@ struct MeetingCallWatch {
         followedCallEnded ? nil : recordedCall
     }
 
-    /// True while an app's use of the microphone waits for its delay.
+    /// True while an app's use of the microphone waits for its delay, or a
+    /// call waits to start again.
     var isTiming: Bool {
-        holders.values.contains { !$0.isCall }
+        holders.values.contains { !$0.isCall || $0.startsAgain }
     }
 
     /// `call` is the call that the new recording is for, or nil: then it
@@ -232,6 +237,11 @@ struct MeetingCallWatch {
         holders[bundleID].map { $0.isCall && $0.confirmed } ?? false
     }
 
+    mutating func postponeCall(_ app: MeetingCallApp) {
+        guard holders[app.bundleID]?.isCall == true else { return }
+        holders[app.bundleID]?.startsAgain = true
+    }
+
     /// For a detector that stops reading: the next read starts every timer
     /// again.
     mutating func forgetHolders() {
@@ -270,6 +280,9 @@ struct MeetingCallWatch {
                     holder.confirmed = confirmed
                     events += callStarted(&holder, at: now)
                 }
+            } else if holder.startsAgain {
+                holder.startsAgain = false
+                events += callStarted(&holder, at: now)
             }
             holders[user.app.bundleID] = holder
         }
@@ -311,6 +324,7 @@ struct MeetingCallWatch {
     }
 
     private mutating func follow(_ app: MeetingCallApp, at now: TimeInterval) {
+        holders[app.bundleID]?.startsAgain = false
         recordedCall = app
         followedSince = now
         silentEndReported = false

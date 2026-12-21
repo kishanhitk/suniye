@@ -1958,8 +1958,11 @@ final class MeetingCoordinator {
         callEndedMeeting = nil
         updateMicrophoneSilence()
         audioOnMac.insert(id)
-        if case .offer = callCard {
+        if case let .offer(offered, _, _) = callCard {
             closeCallCard()
+            if offered != callApp {
+                detector.postponeCall(offered)
+            }
         }
         detector.recordingStarted(call: callApp, service: service)
         startPass(of: session)
@@ -2327,7 +2330,8 @@ final class MeetingCoordinator {
     private func handle(_ event: MeetingCallWatch.Event) {
         switch event {
         case let .callStarted(app, confirmed):
-            guard !isStarting, settings.callStartAction != .doNothing, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
+            guard settings.callStartAction != .doNothing, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
+            guard !isStarting, live?.isStopping != true else { return detector.postponeCall(app) }
             guard live == nil, settings.callStartAction == .recordAutomatically, confirmed else { return offer(app, confirmed: confirmed) }
             let candidate = rejoinCandidate(of: app, confirmed: confirmed)
             let event = agendaEvent(for: app, continuing: candidate, in: agenda.upcoming)
@@ -2503,17 +2507,18 @@ final class MeetingCoordinator {
     /// Continues the meeting `id` with no card; when it cannot, the new
     /// meeting links to `event`.
     private func rejoinAutomatically(_ app: MeetingCallApp, meeting id: UUID, event: MeetingEvent?) async {
-        guard live == nil, !isStarting else { return }
+        guard live == nil, !isStarting else { return detector.postponeCall(app) }
         if await rejoin(id, app: app, source: .automatic) {
             return
         }
         await startAutomatically(app, event: event, findsEvent: false)
     }
 
-    /// Calls that start in one read start one recording. With `findsEvent`
-    /// false, the recording links to `event`, or to none.
+    /// Calls that start in one read start one recording; the others start
+    /// again after it. With `findsEvent` false, the recording links to
+    /// `event`, or to none.
     private func startAutomatically(_ app: MeetingCallApp, event: MeetingEvent? = nil, findsEvent: Bool = true) async {
-        guard live == nil, !isStarting else { return }
+        guard live == nil, !isStarting else { return detector.postponeCall(app) }
         await startForCall(app, source: .automatic, event: event, findsEvent: findsEvent)
         guard live != nil else { return }
         let window = environment.callCardDurations.cancel
