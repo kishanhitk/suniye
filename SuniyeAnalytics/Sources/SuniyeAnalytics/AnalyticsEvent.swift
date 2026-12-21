@@ -86,7 +86,7 @@ public enum AnalyticsEvent: Sendable {
     case updateAction(kind: UpdateActionKind, fromVersion: SafeLabel?, toVersion: SafeLabel?)
     case error(type: AnalyticsErrorType, code: AnalyticsErrorCode)
 
-    case meetingStarted(source: MeetingSource)
+    case meetingStarted(source: MeetingSource, continued: MeetingContinued)
     /// `durationMs` is the recorded time, without pauses, in whole minutes.
     case meetingEnded(durationMs: Int, tracks: MeetingTracks, reason: MeetingStopReason)
     /// `durationMs` runs from the stop, or from the launch that finishes a
@@ -286,8 +286,8 @@ public enum AnalyticsEvent: Sendable {
             return out
         case let .error(type, code):
             return ["type": .label(type), "code": .label(code)]
-        case let .meetingStarted(source):
-            return ["source": .label(source)]
+        case let .meetingStarted(source, continued):
+            return ["source": .label(source), "continued": .label(continued)]
         case let .meetingEnded(durationMs, tracks, reason):
             return ["duration_ms": .int(durationMs), "tracks": .label(tracks), "reason": .label(reason)]
         case let .meetingTranscribed(outcome, model, segments, durationMs):

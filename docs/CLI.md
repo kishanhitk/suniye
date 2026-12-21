@@ -27,7 +27,7 @@
 | `suniye status` | Version, setup, permissions, dictation model, Magic Format engine, whether an API key is set (never the key), meeting recording state, access |
 | `suniye version` | Versions of the tool, the app and the protocol |
 | `suniye open [page]` | Opens `dashboard`, `meetings`, `vocabulary`, `style`, `settings` or `settings/<pane>` |
-| `suniye meetings list [--since 7d] [--limit N] [--all]` | Meetings, newest first. A meeting in the Trash is not listed |
+| `suniye meetings list [--since 7d] [--limit N] [--all]` | Meetings, newest first. A meeting in the Trash is not listed. `durationSeconds` leaves out the time between an end and a continuation |
 | `suniye meetings show <id> [--part summary\|notes\|transcript\|all] [--from 10:00] [--to 25:00]` | The text that the meeting page shows; `all` is the Markdown export. `--from` and `--to` need `--part transcript`; times are on the page's clock. When the meeting has speakers, each transcript line has one: "You", "Them", the 1:1 first name, the name of an imported transcript, or "Speaker" for a line with no name in a file with names. A summary or notes file that cannot be read gives `unreadable`. `--part transcript` of a meeting whose transcript **Keep transcripts** deleted gives `not_found`: "The transcript of this meeting was deleted." |
 | `suniye meetings search <text>` | Meetings whose title, summary, notes or transcript has the text |
 | `suniye meetings export <id> --out <file> [--force]` | Writes the Markdown export |

@@ -14,6 +14,9 @@ protocol MeetingHost: AnyObject {
     func meetingSummaryAskedAgain() async
     /// A recording that a call card or call detection asked for did not start.
     func meetingCouldNotStart(_ error: Error)
+    /// Ends the edit of every text field, so that its save is queued: before
+    /// a recording continues a meeting whose page can be open.
+    func endMeetingTextEditing()
 }
 
 /// What the coordinator needs from the Mac, so that tests can replace it.

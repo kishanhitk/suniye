@@ -157,6 +157,22 @@ enum MeetingTitleSource: String, Codable, Sendable {
 struct MeetingPause: Codable, Equatable, Sendable {
     let start: Double
     var end: Double?
+    /// The meeting had ended at `start`, and Continue Recording or a rejoin
+    /// started it again at `end`. The meeting length leaves this time out.
+    var endedMeeting = false
+
+    init(start: Double, end: Double? = nil, endedMeeting: Bool = false) {
+        self.start = start
+        self.end = end
+        self.endedMeeting = endedMeeting
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        start = try container.decode(Double.self, forKey: .start)
+        end = try container.decodeIfPresent(Double.self, forKey: .end)
+        endedMeeting = try container.decodeIfPresent(Bool.self, forKey: .endedMeeting) ?? false
+    }
 }
 
 /// A stretch in which the "You" track records silence on purpose, in sample
@@ -224,11 +240,18 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     var followUpOf: UUID?
     /// An imported transcript whose file names who speaks.
     var namedSpeakers = false
-    /// When the first transcript was written: after the recording, Finish
-    /// Transcript or an import. Transcribe Again does not change it.
+    /// When the last recording, Finish Transcript or an import wrote the
+    /// transcript. Transcribe Again does not change it.
     var transcriptWrittenAt: Date?
     /// When Keep transcripts deleted the transcript and the audio.
     var transcriptDeletedAt: Date?
+    /// The audio position of the first sample in the audio files. Above 0
+    /// only when a continuation found no audio and started new files.
+    var audioStart = 0
+    /// The audio position where the last recording of the meeting starts.
+    /// The transcript lines before it are final: no pass or read filter
+    /// changes them.
+    var recordingStart = 0
 
     init(
         id: UUID = UUID(),
@@ -291,10 +314,32 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
         namedSpeakers = try container.decodeIfPresent(Bool.self, forKey: .namedSpeakers) ?? false
         transcriptWrittenAt = try container.decodeIfPresent(Date.self, forKey: .transcriptWrittenAt)
         transcriptDeletedAt = try container.decodeIfPresent(Date.self, forKey: .transcriptDeletedAt)
+        audioStart = try container.decodeIfPresent(Int.self, forKey: .audioStart) ?? 0
+        recordingStart = try container.decodeIfPresent(Int.self, forKey: .recordingStart) ?? 0
     }
 
     var duration: TimeInterval? {
         endedAt.map { $0.timeIntervalSince(startedAt) }
+    }
+
+    /// Takes the fields that a continuation of the meeting changes from
+    /// `other`, and keeps the rest, such as a title that changed meanwhile.
+    mutating func takeRecordingState(of other: MeetingRecord) {
+        pauses = other.pauses
+        status = other.status
+        endedAt = other.endedAt
+        transcriptEnd = other.transcriptEnd
+        transcriptFailure = other.transcriptFailure
+        callPlayedOnSpeakers = other.callPlayedOnSpeakers
+        audioStart = other.audioStart
+        recordingStart = other.recordingStart
+    }
+
+    /// The duration without the time between an end and a continuation.
+    var meetingLength: TimeInterval? {
+        duration.map { duration in
+            pauses.filter(\.endedMeeting).reduce(duration) { $0 - (($1.end ?? $1.start) - $1.start) }
+        }
     }
 
     var hasCallTrack: Bool {
@@ -395,7 +440,7 @@ struct MeetingRecord: Codable, Equatable, Identifiable, Sendable {
     mutating func end(atWallSeconds seconds: Double) {
         pauses = pauses.compactMap { pause in
             guard pause.start < seconds else { return nil }
-            return MeetingPause(start: pause.start, end: min(pause.end ?? seconds, seconds))
+            return MeetingPause(start: pause.start, end: min(pause.end ?? seconds, seconds), endedMeeting: pause.endedMeeting)
         }
         let end = MeetingTimeline(pauses: pauses).audioPosition(forWallSeconds: seconds)
         microphoneSilences = microphoneSilences.compactMap { silence in

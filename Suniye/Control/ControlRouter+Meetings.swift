@@ -158,7 +158,7 @@ extension ControlRouter {
             title: record.title,
             startedAt: record.startedAt,
             endedAt: record.endedAt,
-            durationSeconds: record.duration.map { Int($0.rounded()) },
+            durationSeconds: record.meetingLength.map { Int($0.rounded()) },
             status: kebabCase(record.status.rawValue),
             callApp: record.callAppName,
             hasSummary: record.status == .done
