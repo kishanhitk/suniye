@@ -64,6 +64,8 @@ Checks: the reference turns score a DER of exactly 0 against the references (`sc
 
 Every run generates `SuniyeEval.xcodeproj` at the repo root from `project.yml` here (the app spec plus the `SuniyeEvalTests` target and FluidAudio, with the app's package pins) and builds its `SuniyeEval` scheme into the checkout's `.derivedData-eval`. The app project has no FluidAudio entry, so app builds and CI never fetch it. Each run stops when the free disk would go under `SPEAKER_EVAL_MIN_FREE_GB` (default 1).
 
+The scripts run on Python 3.9 or later. `fetch.py models` extracts archives only with `tarfile.data_filter`: Python 3.9.17+, 3.10.12+, 3.11.4+ or 3.12+. The macOS `/usr/bin/python3` (3.9.6) lacks it.
+
 ```bash
 DATA=/path/outside/the/repo/kis-440-data
 python3 -I evals/speaker-split/fetch.py models "$DATA"

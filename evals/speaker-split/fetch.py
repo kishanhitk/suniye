@@ -214,6 +214,8 @@ def fetch_models(data):
     models = os.path.abspath(os.path.join(data, "models"))
     with open(os.path.join(HERE, "models.txt"), encoding="utf-8") as f:
         entries = [line.split() for line in f if line.strip() and not line.startswith("#")]
+    if not hasattr(tarfile, "data_filter") and any(name.endswith(".tar.bz2") for name, _, _ in entries):
+        raise CheckFailed("extracting the archives needs tarfile.data_filter (Python 3.9.17+, 3.10.12+, 3.11.4+ or 3.12+)")
     for name, url, digest in entries:
         path = os.path.normpath(os.path.join(models, name))
         if not path.startswith(models + os.sep):

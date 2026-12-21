@@ -13,6 +13,8 @@ the references, writes scores.json, prints one table, picks the threshold of eac
 method on dev, and gives the gate verdict on the test headset run.
 """
 
+from __future__ import annotations
+
 import bisect
 import json
 import math
