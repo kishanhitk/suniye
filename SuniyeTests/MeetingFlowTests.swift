@@ -2077,6 +2077,23 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
     }
 
+    func testAnAutomaticStartForACallThatEndsBeforeTheRecorderStartsRecordsNothing() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        // No device change: only the read before the recorder starts sees it.
+        microphone.users = []
+        try await Task.sleep(for: .seconds(1))
+
+        XCTAssertNil(coordinator.live, "a call that ends before the recorder starts stops the start")
+        XCTAssertEqual(coordinator.meetings, [], "the start leaves no meeting")
+        XCTAssertEqual(host.startErrors, [], "no alert")
+        XCTAssertEqual(recordingEvents, [])
+    }
+
     func testAnotherCallThatWaitsDuringTheCountdownStartsAfterTheCallThatCameBackStops() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)

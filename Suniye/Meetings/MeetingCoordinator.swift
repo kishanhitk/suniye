@@ -120,6 +120,9 @@ enum MeetingStartError: LocalizedError, Equatable {
     /// The call that a rejoin follows released the microphone, or a sleep
     /// forgot its meeting, before the recording started.
     case rejoinGone
+    /// The call of an automatic start released the microphone before the
+    /// recording started. No alert shows.
+    case callGone
 
     var errorDescription: String? {
         switch self {
@@ -133,7 +136,7 @@ enum MeetingStartError: LocalizedError, Equatable {
             return reason
         case .notContinuable:
             return "Suniye can’t add to this meeting now."
-        case .rejoinGone:
+        case .rejoinGone, .callGone:
             return "The call ended."
         }
     }
@@ -1863,8 +1866,12 @@ final class MeetingCoordinator {
         // `live`, so no Play comes in between.
         playback.close()
         do {
-            if continuation != nil, let callApp, !isRejoinable(id, app: callApp) {
-                throw MeetingStartError.rejoinGone
+            if continuation != nil, let callApp {
+                if !isRejoinable(id, app: callApp) {
+                    throw MeetingStartError.rejoinGone
+                }
+            } else if source == .automatic, let callApp, !detector.holdsConfirmedCall(callApp) {
+                throw MeetingStartError.callGone
             }
             try recorder.start()
         } catch {
@@ -2408,6 +2415,8 @@ final class MeetingCoordinator {
     private func startForCall(_ app: MeetingCallApp, source: MeetingSource, event: MeetingEvent? = nil, findsEvent: Bool = true) async {
         do {
             try await startMeeting(source: source, callApp: app, event: event, findsEvent: findsEvent)
+        } catch MeetingStartError.callGone {
+            AppLogger.shared.log(.info, "meeting start stopped: the call let go of the microphone app=\(app.bundleID)")
         } catch {
             host?.meetingCouldNotStart(error)
         }

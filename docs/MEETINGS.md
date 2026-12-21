@@ -90,7 +90,7 @@ Suniye finds a call from the apps that hold the microphone:
 **Settings → Meetings → When a call starts**:
 
 - **Ask** (default): a card asks "Record this Zoom call?", or "Record Weekly product sync?" when the call belongs to a calendar event. It closes after 20 s. Its ··· menu has **Never Ask for Zoom** and **Meeting Settings…**.
-- **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording. When the recording took the notes of a calendar event, the event and its notes stay. A call that continues a meeting of the same calendar event (see below) shows no card.
+- **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording. When the recording took the notes of a calendar event, the event and its notes stay. A call that continues a meeting of the same calendar event (see below) shows no card. When the call lets go of the microphone before the recording starts, nothing records and no alert shows.
 - **Do Nothing**: no offer and no automatic start. A meeting that records still follows its call: the call-ended card and the no-sound warning work as with the other choices.
 
 **Never ask for** lists the apps that get no offer.
