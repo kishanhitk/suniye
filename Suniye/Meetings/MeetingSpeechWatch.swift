@@ -39,6 +39,9 @@ actor MeetingSpeechWatch {
     private var checkedThrough: [MeetingTrack: Int] = [:]
     /// The end of the last window with speech, on any track.
     private var lastSpeech = 0
+    /// For each track, the end of its last window with speech, and with sound.
+    private var lastSpeechOnTrack: [MeetingTrack: Int] = [:]
+    private var lastSoundOnTrack: [MeetingTrack: Int] = [:]
 
     init(makeDetector: @escaping @Sendable () throws -> SpeechDetecting) {
         self.makeDetector = makeDetector
@@ -70,6 +73,16 @@ actor MeetingSpeechWatch {
         return Double(max(0, checked - lastSpeech)) / Double(MeetingAudioFormat.sampleRate)
     }
 
+    /// One track's checked audio: where its checks end, and the ends of its
+    /// last window with speech and with sound (0 for none).
+    func silence(of track: MeetingTrack) -> MeetingTrackSilence {
+        MeetingTrackSilence(
+            checkedThrough: checkedThrough[track] ?? 0,
+            lastSpeech: lastSpeechOnTrack[track] ?? 0,
+            lastSound: lastSoundOnTrack[track] ?? 0
+        )
+    }
+
     private func process(_ output: MeetingRecorderOutput) {
         let track = output.track
         var window = windows[track] ?? Window(start: output.position)
@@ -87,9 +100,19 @@ actor MeetingSpeechWatch {
     }
 
     private func check(_ window: Window, of track: MeetingTrack) {
-        if MeetingAudioFormat.hasSound(window.samples[...]), detector?.containsSpeech(window.samples) ?? true {
-            lastSpeech = max(lastSpeech, window.end)
+        if MeetingAudioFormat.hasSound(window.samples[...]) {
+            lastSoundOnTrack[track] = window.end
+            if detector?.containsSpeech(window.samples) ?? true {
+                lastSpeech = max(lastSpeech, window.end)
+                lastSpeechOnTrack[track] = window.end
+            }
         }
         checkedThrough[track] = window.end
     }
+}
+
+struct MeetingTrackSilence: Equatable, Sendable {
+    let checkedThrough: Int
+    let lastSpeech: Int
+    let lastSound: Int
 }

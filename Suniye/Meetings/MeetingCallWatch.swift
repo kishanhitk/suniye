@@ -156,6 +156,11 @@ struct MeetingCallWatch {
         !holders.isEmpty
     }
 
+    /// The call that the recording follows while it goes on.
+    var followedCall: MeetingCallApp? {
+        followedCallEnded ? nil : recordedCall
+    }
+
     /// True while an app's use of the microphone waits for its delay.
     var isTiming: Bool {
         holders.values.contains { !$0.isCall }

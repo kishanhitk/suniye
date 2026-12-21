@@ -29,7 +29,7 @@ extension MeetingCallCard {
             return .noSpeech
         case .fewWords:
             return .fewWords
-        case .reminder:
+        case .reminder, .microphoneSwitched, .microphoneOffer:
             return nil
         }
     }

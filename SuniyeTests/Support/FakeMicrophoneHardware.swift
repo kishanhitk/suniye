@@ -12,7 +12,15 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
     AudioCaptureHardwareCatalogProtocol,
     @unchecked Sendable {
     static let microphoneID = "BuiltInMicrophoneDevice"
-    private static let microphoneObjectID: AudioObjectID = 73
+
+    struct Microphone {
+        let id: String
+        let name: String
+        let objectID: AudioObjectID
+        let transport: AudioDeviceTransport
+    }
+
+    static let builtIn = Microphone(id: microphoneID, name: "MacBook Pro Microphone", objectID: 73, transport: .builtIn)
 
     @Locked var onChange: ((AudioDeviceChangeReason) -> Void)?
     /// The microphone's sample rate now. A unit records at the rate it read when it started.
@@ -23,8 +31,21 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
     @Locked var failingBackends: [AudioCaptureBackend: OSStatus] = [:]
     /// Backends whose audio unit starts but never calls back with audio.
     @Locked var silentBackends: Set<AudioCaptureBackend> = []
+    /// The connected inputs. A missing preferred input resolves to the first.
+    @Locked var microphones = [builtIn]
+    /// Inputs whose audio units start but never call back with audio.
+    @Locked var silentMicrophones: Set<String> = []
+    /// The peak level of the tone that the units write.
+    @Locked var level: Float = 0.3
+    /// The tone level of an input, in place of `level`.
+    @Locked var levels: [String: Float] = [:]
+    /// The 20 ms blocks that a unit writes each 20 ms, to feed audio faster
+    /// than real time.
+    @Locked var blocksPerTick = 1
     /// Each audio unit start, in order, failed ones included.
     @Locked private(set) var startedBackends: [AudioCaptureBackend] = []
+    /// The input of each audio unit start, in order.
+    @Locked private(set) var startedMicrophones: [String] = []
     @Locked private(set) var watchedDeviceID: AudioObjectID?
     /// The 20 ms blocks that all units wrote into the ring.
     @Locked private(set) var deliveredBlockCount = 0
@@ -47,28 +68,35 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
     // MARK: AudioCaptureHardwareCatalogProtocol
 
     func availableInputDevices() -> [AudioInputDevice] {
-        [AudioInputDevice(id: Self.microphoneID, name: "MacBook Pro Microphone", isDefault: microphoneIsDefault, transport: .builtIn)]
+        let microphones = microphones
+        return microphones.indices.map { index in
+            let microphone = microphones[index]
+            return AudioInputDevice(id: microphone.id, name: microphone.name, isDefault: index == 0 && microphoneIsDefault, transport: microphone.transport)
+        }
     }
 
     func resolveDeviceRoute(preferredInputDeviceID: String?) throws -> CoreAudioRouteResolution {
-        CoreAudioRouteResolution(
-            inputDeviceID: Self.microphoneObjectID,
+        let microphones = microphones
+        let index = microphones.firstIndex { $0.id == preferredInputDeviceID } ?? 0
+        let microphone = microphones[index]
+        return CoreAudioRouteResolution(
+            inputDeviceID: microphone.objectID,
             route: AudioDeviceRoute(
                 preferredInputDeviceID: preferredInputDeviceID,
-                effectiveInputDeviceID: Self.microphoneID,
-                effectiveInputName: "MacBook Pro Microphone",
-                inputTransport: .builtIn,
+                effectiveInputDeviceID: microphone.id,
+                effectiveInputName: microphone.name,
+                inputTransport: microphone.transport,
                 outputTransport: .builtIn,
                 nominalInputSampleRate: sampleRate,
                 inputChannelCount: 1,
                 standIn: nil,
-                inputIsSystemDefault: microphoneIsDefault
+                inputIsSystemDefault: index == 0 && microphoneIsDefault
             )
         )
     }
 
     func deviceID(forUID uid: String) -> AudioObjectID? {
-        uid == Self.microphoneID ? Self.microphoneObjectID : nil
+        microphones.first { $0.id == uid }?.objectID
     }
 
     func processIsRunningInput() -> Bool? {
@@ -88,21 +116,27 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
         onConfigurationChange: @escaping () -> Void
     ) throws -> AudioCaptureDriverStart {
         let sampleRate = sampleRate
+        let microphone = microphones.first { $0.objectID == inputDeviceID }?.id
         startedBackends.append(plan.backend)
+        startedMicrophones.append(microphone ?? "")
         if let status = failingBackends[plan.backend] {
             throw AudioCaptureServiceError.operationFailed("Start \(plan.backend.rawValue)", status)
         }
+        let silent = silentBackends.contains(plan.backend) || microphone.map(silentMicrophones.contains) == true
         let driver = ToneDriver(
             backend: plan.backend,
             sampleRate: sampleRate,
+            level: microphone.flatMap { levels[$0] } ?? level,
+            blocksPerTick: blocksPerTick,
             ring: ring,
-            onBlock: silentBackends.contains(plan.backend) ? nil : { [weak self] in self?.deliveredBlockCount += 1 }
+            onBlock: silent ? nil : { [weak self] in self?.deliveredBlockCount += 1 }
         )
         return AudioCaptureDriverStart(driver: driver, format: driver.format)
     }
 }
 
-/// An audio unit that writes a 220 Hz tone, 20 ms at a time, on its own thread.
+/// An audio unit that writes a 220 Hz tone, `blocksPerTick` blocks of 20 ms
+/// each 20 ms, on its own thread.
 private final class ToneDriver: AudioCaptureDriver {
     let backend: AudioCaptureBackend
     let format: AudioCaptureFormat
@@ -110,17 +144,19 @@ private final class ToneDriver: AudioCaptureDriver {
     private var timer: DispatchSourceTimer?
 
     /// With no `onBlock`, the unit starts but writes nothing.
-    init(backend: AudioCaptureBackend, sampleRate: Int, ring: OpaquePointer, onBlock: (() -> Void)?) {
+    init(backend: AudioCaptureBackend, sampleRate: Int, level: Float, blocksPerTick: Int, ring: OpaquePointer, onBlock: (() -> Void)?) {
         self.backend = backend
         format = AudioCaptureFormat(sampleRate: sampleRate, channelCount: 1)
         guard let onBlock else { return }
         let frames = sampleRate / 50
-        let block = (0 ..< frames).map { 0.3 * sinf(2 * .pi * 220 * Float($0) / Float(sampleRate)) }
+        let block = (0 ..< frames).map { level * sinf(2 * .pi * 220 * Float($0) / Float(sampleRate)) }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(20))
         timer.setEventHandler {
-            block.withUnsafeBufferPointer { _ = SuniyeAudioRingBufferWrite(ring, $0.baseAddress, frames) }
-            onBlock()
+            for _ in 0 ..< blocksPerTick {
+                block.withUnsafeBufferPointer { _ = SuniyeAudioRingBufferWrite(ring, $0.baseAddress, frames) }
+                onBlock()
+            }
         }
         self.timer = timer
         timer.resume()

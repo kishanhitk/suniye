@@ -51,6 +51,8 @@ final class MeetingFlowTests: XCTestCase {
     private var store: MeetingStore!
     private var you: PushSource!
     private var them: PushSource!
+    /// Replaces `you` as the "You" source of the next recordings.
+    private var youSource: MeetingAudioSource?
     private var host: FakeHost!
     private var engine: WordEngine!
     private var transcriptEngine: WordEngine!
@@ -102,7 +104,7 @@ final class MeetingFlowTests: XCTestCase {
     private func makeCoordinator() -> MeetingCoordinator {
         let environment = MeetingEnvironment(
             canRecordCallAudio: true,
-            makeSources: { [unowned self] _ in [.you: you, .them: them] },
+            makeSources: { [unowned self] _ in [.you: youSource ?? you, .them: them] },
             freeDiskBytes: { [unowned self] in freeBytes },
             callPlaysOnSpeakers: { [unowned self] in callOnSpeakers },
             makeMicrophoneUsers: { [unowned self] in microphone },
@@ -4868,6 +4870,356 @@ final class MeetingFlowTests: XCTestCase {
         return url
     }
 
+    // MARK: - Microphone follows the call
+
+    func testTheMicrophoneFollowsTheCallAppAfterThreeSilentMinutesAndUndoGoesBack() async throws {
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+
+        let judgedAt170 = await feed(170, you: roomNoise, through: 170, in: session)
+        let cardAt170 = coordinator.callCard
+        let judgedAt180 = await feed(10, you: roomNoise, through: 180, in: session)
+        let switched = await waitUntil { coordinator.callCard != nil }
+        let card = try XCTUnwrap(coordinator.callCard)
+        let banner = session.changedInput
+        await coordinator.undoMicrophoneSwitch(card: card)
+        let judgedAt400 = await feed(220, you: roomNoise, through: 400, in: session)
+
+        XCTAssertTrue(judgedAt170)
+        XCTAssertNil(cardAt170, "no switch before 3 minutes with no speech")
+        XCTAssertTrue(judgedAt180)
+        XCTAssertTrue(switched)
+        XCTAssertEqual(card, .microphoneSwitched(zoom, from: "Yeti", to: "MacBook Air Microphone", endsAt: clock + 20))
+        XCTAssertEqual(banner, "MacBook Air Microphone", "the page banner names the new microphone")
+        XCTAssertTrue(judgedAt400)
+        XCTAssertEqual(you.inputChoices, ["built-in", "yeti"], "Undo goes back to the first microphone, and the rule ends")
+        XCTAssertNil(coordinator.callCard)
+        await coordinator.stop()
+    }
+
+    func testUndoGoesBackToTheAutomaticMicrophoneChoice() async throws {
+        let (coordinator, session) = try await recordZoomCall(startChoice: nil)
+
+        _ = await feed(180, you: roomNoise, through: 180, in: session)
+        let switched = await waitUntil { coordinator.callCard != nil }
+        await coordinator.undoMicrophoneSwitch(card: try XCTUnwrap(coordinator.callCard))
+
+        XCTAssertTrue(switched)
+        XCTAssertEqual(you.inputChoices, ["built-in", nil], "the recording started with the automatic choice")
+        await coordinator.stop()
+    }
+
+    func testASilentMicrophoneAsksBeforeTheSwitch() async throws {
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+        you.candidates["airpods"] = MeetingInputCandidate(deviceID: "airpods", fromName: "Yeti", toName: "AirPods Pro")
+        you.answersSwitch = { _ in .switched(from: "Yeti", to: "AirPods Pro") }
+
+        _ = await feed(180, you: 0, through: 180, in: session)
+        let asked = await waitUntil { coordinator.callCard != nil }
+        let firstCard = try XCTUnwrap(coordinator.callCard)
+        microphone.inputDevices[zoom.bundleID] = ["airpods"]
+        await coordinator.switchMicrophone(card: firstCard)
+        let cardAfterMovedCall = coordinator.callCard
+        let choicesAfterMovedCall = you.inputChoices
+
+        let judgedAt350 = await feed(170, you: 0, through: 350, in: session)
+        let cardAt350 = coordinator.callCard
+        _ = await feed(10, you: 0, through: 360, in: session)
+        let askedAgain = await waitUntil { coordinator.callCard != nil }
+        let secondCard = try XCTUnwrap(coordinator.callCard)
+        await coordinator.switchMicrophone(card: secondCard)
+
+        XCTAssertTrue(asked)
+        XCTAssertEqual(firstCard, .microphoneOffer(zoom, from: "Yeti", to: "MacBook Air Microphone", deviceID: "built-in", endsAt: clock + 20))
+        XCTAssertNil(cardAfterMovedCall, "Switch closes the card")
+        XCTAssertEqual(choicesAfterMovedCall, [], "Zoom moved to another microphone, so Switch changes nothing")
+        XCTAssertTrue(judgedAt350)
+        XCTAssertNil(cardAt350, "the card counts the 3 minutes again from when it showed")
+        XCTAssertTrue(askedAgain)
+        XCTAssertEqual(secondCard, .microphoneOffer(zoom, from: "Yeti", to: "AirPods Pro", deviceID: "airpods", endsAt: clock + 20))
+        XCTAssertEqual(you.inputChoices, ["airpods"])
+        XCTAssertNil(coordinator.callCard, "Switch shows no second card")
+        XCTAssertEqual(session.changedInput, "AirPods Pro", "the page banner names the new microphone")
+        await coordinator.stop()
+    }
+
+    func testAFailedSwitchOnTheAskCardShowsAToastAndNotNowEndsTheRule() async throws {
+        var notices: [MeetingNotice] = []
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+        coordinator.onNotice = { notices.append($0) }
+        you.answersSwitch = { _ in .failed }
+
+        _ = await feed(180, you: 0, through: 180, in: session)
+        let asked = await waitUntil { coordinator.callCard != nil }
+        await coordinator.switchMicrophone(card: try XCTUnwrap(coordinator.callCard))
+        let noticesAfterFailure = notices
+        _ = await feed(180, you: 0, through: 360, in: session)
+        let askedAgain = await waitUntil { coordinator.callCard != nil }
+        coordinator.dismissMicrophoneCard(card: try XCTUnwrap(coordinator.callCard))
+        let judgedAt580 = await feed(220, you: 0, through: 580, in: session)
+
+        XCTAssertTrue(asked)
+        XCTAssertEqual(noticesAfterFailure, [.microphoneNotSwitched("MacBook Air Microphone")])
+        XCTAssertTrue(askedAgain)
+        XCTAssertTrue(judgedAt580)
+        XCTAssertNil(coordinator.callCard, "Not Now ends the rule for this recording")
+        XCTAssertEqual(you.inputChoices, ["built-in"])
+        await coordinator.stop()
+    }
+    func testSpeechOrAMuteHoldsTheMicrophoneCountAndAPauseClosesTheCard() async throws {
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+
+        _ = await feed(90, you: roomNoise, through: 90, in: session)
+        _ = await feed(10, you: 0.3, through: 100, in: session)
+        let judgedAt270 = await feed(170, you: roomNoise, through: 270, in: session)
+        let cardAfterSpeech = coordinator.callCard
+        coordinator.setMicrophoneMuted(true)
+        let judgedAt330 = await feed(60, you: roomNoise, through: 330, in: session)
+        let cardDuringMute = coordinator.callCard
+        coordinator.setMicrophoneMuted(false)
+        let judgedAt500 = await feed(170, you: roomNoise, through: 500, in: session)
+        let cardAfterMute = coordinator.callCard
+        _ = await feed(10, you: roomNoise, through: 510, in: session)
+        let switched = await waitUntil { coordinator.callCard != nil }
+        await coordinator.pause()
+
+        XCTAssertTrue(judgedAt270)
+        XCTAssertNil(cardAfterSpeech, "speech at 1:40 counts the 3 minutes from there")
+        XCTAssertTrue(judgedAt330)
+        XCTAssertNil(cardDuringMute, "no switch while the microphone is muted")
+        XCTAssertTrue(judgedAt500)
+        XCTAssertNil(cardAfterMute, "the count starts again when the mute ends")
+        XCTAssertTrue(switched)
+        XCTAssertEqual(you.inputChoices, ["built-in"])
+        XCTAssertNil(coordinator.callCard, "Pause closes the card")
+        await coordinator.stop()
+    }
+
+    func testNoSwitchWhenTheCallAppMicrophoneIsUnknownOrAmbiguousOrFails() async throws {
+        var notices: [MeetingNotice] = []
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+        coordinator.onNotice = { notices.append($0) }
+
+        microphone.inputDevices = [:]
+        let judgedUnknown = await feed(190, you: roomNoise, through: 190, in: session)
+        let choicesWhenUnknown = you.inputChoices
+        microphone.inputDevices = [zoom.bundleID: ["built-in", "airpods"]]
+        let judgedAmbiguous = await feed(10, you: roomNoise, through: 200, in: session)
+        let choicesWhenAmbiguous = you.inputChoices
+        microphone.inputDevices = [zoom.bundleID: ["airpods"]]
+        let judgedNoCandidate = await feed(10, you: roomNoise, through: 210, in: session)
+        let choicesWithNoCandidate = you.inputChoices
+        microphone.inputDevices = [zoom.bundleID: ["built-in"]]
+        you.answersSwitch = { _ in .failed }
+        let judgedFailure = await feed(10, you: roomNoise, through: 220, in: session)
+        let cardAfterFailure = coordinator.callCard
+        let choicesAfterFailure = you.inputChoices
+        you.candidates["airpods"] = MeetingInputCandidate(deviceID: "airpods", fromName: "Yeti", toName: "AirPods Pro")
+        you.answersSwitch = { _ in .switched(from: "Yeti", to: "AirPods Pro") }
+        microphone.inputDevices = [zoom.bundleID: ["airpods"]]
+        let switched = await waitUntil { coordinator.callCard != nil }
+
+        XCTAssertTrue(judgedUnknown)
+        XCTAssertEqual(choicesWhenUnknown, [], "Zoom's microphone is unknown")
+        XCTAssertTrue(judgedAmbiguous)
+        XCTAssertEqual(choicesWhenAmbiguous, [], "Zoom records from two microphones")
+        XCTAssertTrue(judgedNoCandidate)
+        XCTAssertEqual(choicesWithNoCandidate, [], "the capture cannot use Zoom's microphone")
+        XCTAssertTrue(judgedFailure)
+        XCTAssertEqual(choicesAfterFailure.first, "built-in")
+        XCTAssertNil(cardAfterFailure, "a failed switch shows no card")
+        XCTAssertEqual(notices, [], "and no toast")
+        XCTAssertTrue(switched, "a failed switch keeps the count, so a later microphone of the call follows at once")
+        XCTAssertEqual(coordinator.callCard, .microphoneSwitched(zoom, from: "Yeti", to: "AirPods Pro", endsAt: clock + 20))
+        await coordinator.stop()
+    }
+    func testACheckThatWaitsForTheCaptureSeesTheCallMoveAndTheCountStartAgain() async throws {
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+        you.holdsCandidate = "built-in"
+
+        you.push(tone(1, level: roomNoise).repeated(180))
+        them.push(tone(1, level: 0.3).repeated(180))
+        let firstWait = await waitUntil { you.candidateWaits }
+        microphone.inputDevices = [zoom.bundleID: ["airpods"]]
+        you.answerCandidate()
+        let judgedAfterMove = await waitUntil { session.microphoneCheckedThrough >= 180 * rate }
+        let choicesAfterMove = you.inputChoices
+        microphone.inputDevices = [zoom.bundleID: ["built-in"]]
+        let secondWait = await waitUntil { you.candidateWaits }
+        coordinator.setMicrophoneMuted(true)
+        coordinator.setMicrophoneMuted(false)
+        you.answerCandidate()
+        you.holdsCandidate = nil
+        let judgedAt190 = await feed(10, you: roomNoise, through: 190, in: session)
+
+        XCTAssertTrue(firstWait)
+        XCTAssertTrue(judgedAfterMove)
+        XCTAssertEqual(choicesAfterMove, [], "Zoom moved to another microphone while the capture answered")
+        XCTAssertTrue(secondWait)
+        XCTAssertTrue(judgedAt190)
+        XCTAssertEqual(you.inputChoices, [], "the mute ended while the capture answered, so the count starts again")
+        XCTAssertNil(coordinator.callCard)
+        await coordinator.stop()
+    }
+
+    func testTheSwitchCardWaitsBehindACardThatRanksHigherUntilItEnds() async throws {
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+
+        _ = await feed(180, you: roomNoise, through: 180, in: session)
+        let switched = await waitUntil { coordinator.callCard != nil }
+        let card = try XCTUnwrap(coordinator.callCard)
+        hold([], after: 1)
+        let callEnded = await waitUntil { if case .callEnded = coordinator.callCard { true } else { false } }
+        clock += 10
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let cardWhenTheCallCameBack = await waitUntil { coordinator.callCard == card }
+        hold([], after: 1)
+        let callEndedAgain = await waitUntil { if case .callEnded = coordinator.callCard { true } else { false } }
+        clock += 11
+        coordinator.keepRecording()
+
+        XCTAssertTrue(switched)
+        XCTAssertTrue(callEnded, "the call-ended card shows over the switch card")
+        XCTAssertTrue(cardWhenTheCallCameBack, "the switch card waited, and shows again inside its 20 s")
+        XCTAssertTrue(callEndedAgain)
+        XCTAssertNil(coordinator.callCard, "the switch card ended while it waited")
+        await coordinator.stop()
+    }
+
+    func testAPauseDuringASwitchKeepsTheOldMicrophone() async throws {
+        let hardware = meetingMicrophones(firstFrameDeadline: .seconds(5))
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+        microphone.inputDevices = [zoom.bundleID: [FakeMicrophoneHardware.microphoneID]]
+        let id = session.id
+
+        them.push(tone(1, level: 0.3).repeated(240))
+        let pending = await waitUntil { hardware.startedMicrophones.count == 2 }
+        await coordinator.pause()
+        try await coordinator.resume()
+        let reopened = await waitUntil { hardware.startedMicrophones.count >= 3 }
+        let cardAfterResume = coordinator.callCard
+        let triedAgain = await waitUntil { hardware.startedMicrophones.count == 4 }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let startsAfterStop = hardware.startedMicrophones.count
+
+        XCTAssertTrue(pending)
+        XCTAssertTrue(reopened)
+        XCTAssertEqual(
+            Array(hardware.startedMicrophones.prefix(3)),
+            ["yeti", FakeMicrophoneHardware.microphoneID, "yeti"],
+            "Pause cancels the switch, and Resume opens the first microphone"
+        )
+        XCTAssertNil(cardAfterResume, "a canceled switch shows no card")
+        XCTAssertTrue(triedAgain, "the canceled switch ended, and the count still holds, so the rule tries again")
+        XCTAssertTrue(finished)
+        XCTAssertEqual(startsAfterStop, 4, "Stop ends the switch that waits, and opens no microphone")
+    }
+    func testASwitchThatGetsNoFirstFrameKeepsRecordingTheOldMicrophone() async throws {
+        var notices: [MeetingNotice] = []
+        let hardware = meetingMicrophones(firstFrameDeadline: .milliseconds(100))
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+        microphone.inputDevices = [zoom.bundleID: [FakeMicrophoneHardware.microphoneID]]
+        coordinator.onNotice = { notices.append($0) }
+
+        them.push(tone(1, level: 0.3).repeated(240))
+        let judged = await waitUntil { session.microphoneCheckedThrough >= 240 * rate }
+
+        XCTAssertTrue(judged, "the first microphone records again after the failed switch")
+        XCTAssertEqual(
+            hardware.startedMicrophones,
+            ["yeti", FakeMicrophoneHardware.microphoneID, FakeMicrophoneHardware.microphoneID, "yeti"],
+            "both backends of the silent microphone fail, the first microphone opens again, and no switch is tried again"
+        )
+        XCTAssertNil(coordinator.callCard)
+        XCTAssertNil(session.failedTracks[.you])
+        XCTAssertEqual(notices, [], "a failed switch shows no toast, and the same microphone is no change")
+        await coordinator.stop()
+    }
+
+    func testASwitchThatOpensAnotherMicrophoneRecordsNoneOfIt() async throws {
+        let hardware = meetingMicrophones(firstFrameDeadline: .milliseconds(300))
+        hardware.microphones.insert(FakeMicrophoneHardware.Microphone(id: "airpods", name: "AirPods Pro", objectID: 75, transport: .bluetooth), at: 1)
+        hardware.levels["airpods"] = 0.9
+        let (coordinator, session) = try await recordZoomCall(startChoice: "yeti")
+        coordinator.updateSettings { $0.audioRetention = .sevenDays }
+        microphone.inputDevices = [zoom.bundleID: [FakeMicrophoneHardware.microphoneID]]
+        let id = session.id
+
+        them.push(tone(1, level: 0.3).repeated(240))
+        let attempted = await waitUntil { hardware.startedMicrophones.count == 2 }
+        hardware.microphones.removeAll { $0.id == FakeMicrophoneHardware.microphoneID }
+        let judged = await waitUntil { session.microphoneCheckedThrough >= 240 * rate }
+        let card = coordinator.callCard
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let file = try AVAudioFile(forReading: store.audioURL(.you, for: id))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let recorded = Array(UnsafeBufferPointer(start: buffer.floatChannelData?[0], count: Int(buffer.frameLength)))
+
+        XCTAssertTrue(attempted)
+        XCTAssertTrue(judged)
+        XCTAssertEqual(
+            hardware.startedMicrophones,
+            ["yeti", FakeMicrophoneHardware.microphoneID, "airpods", "yeti"],
+            "the fallback of the missing microphone opened AirPods, so the first microphone opens again"
+        )
+        XCTAssertNil(card)
+        XCTAssertTrue(finished)
+        XCTAssertGreaterThanOrEqual(recorded.count, 240 * rate)
+        XCTAssertLessThan(recorded.map(abs).max() ?? 0, 0.25, "no AirPods audio is in the recording")
+    }
+
+    private let roomNoise: Float = 0.05
+
+    /// "You" records the real capture on fake hardware that feeds 100 times
+    /// faster than real time: "yeti" hears room noise, and the built-in
+    /// microphone gives no audio.
+    private func meetingMicrophones(firstFrameDeadline: DispatchTimeInterval) -> FakeMicrophoneHardware {
+        let hardware = FakeMicrophoneHardware()
+        hardware.sampleRate = rate
+        hardware.level = roomNoise
+        hardware.blocksPerTick = 100
+        hardware.microphones.append(FakeMicrophoneHardware.Microphone(id: "yeti", name: "Yeti", objectID: 74, transport: .usb))
+        hardware.silentMicrophones = [FakeMicrophoneHardware.microphoneID]
+        youSource = MeetingMicCapture(
+            hardwareCatalog: hardware,
+            deviceMonitor: hardware,
+            driverFactory: hardware,
+            firstFrameDeadline: firstFrameDeadline,
+            uptime: { 1000 },
+            preferredInputDeviceID: "yeti"
+        )
+        return hardware
+    }
+
+    /// A recording of a Zoom call. "You" records `startChoice`, and Zoom
+    /// records from "built-in".
+    private func recordZoomCall(startChoice: String?) async throws -> (MeetingCoordinator, MeetingSession) {
+        host.meetingInputDeviceID = startChoice
+        microphone.inputDevices = [zoom.bundleID: ["built-in"]]
+        you.candidates = ["built-in": MeetingInputCandidate(deviceID: "built-in", fromName: "Yeti", toName: "MacBook Air Microphone")]
+        you.answersSwitch = { choice in
+            choice == "built-in" ? .switched(from: "Yeti", to: "MacBook Air Microphone") : .switched(from: "MacBook Air Microphone", to: "Yeti")
+        }
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        return (coordinator, try XCTUnwrap(coordinator.live))
+    }
+
+    /// `seconds` more of "You" at `level`, and speech on "Them". True when
+    /// the microphone check judged "You" through `through` seconds.
+    private func feed(_ seconds: Int, you level: Float, through: Int, in session: MeetingSession) async -> Bool {
+        you.push(level == 0 ? silence(Double(seconds)) : tone(1, level: level).repeated(seconds))
+        them.push(tone(1, level: 0.3).repeated(seconds))
+        return await waitUntil { session.microphoneCheckedThrough >= through * rate }
+    }
+
     // MARK: - Continue Recording
 
     func testContinueRecordingOfAMeetingWithAnOldSummaryShowsTheTranscriptChanged() async throws {
@@ -5299,6 +5651,14 @@ final class MeetingFlowTests: XCTestCase {
 
 // MARK: - Fakes
 
+private extension Array where Element == Float {
+    /// The samples `count` times in a row.
+    func repeated(_ count: Int) -> [Float] {
+        Array((0 ..< count).map { _ in self }.joined())
+    }
+}
+
+
 private final class PushSource: MeetingAudioSource, @unchecked Sendable {
     var onSamples: (([Float]) -> Void)?
     var onEvent: ((MeetingAudioSourceEvent) -> Void)?
@@ -5313,12 +5673,44 @@ private final class PushSource: MeetingAudioSource, @unchecked Sendable {
         }
     }
 
+    /// Inputs that `candidate` answers, by device ID.
+    @Locked var candidates: [String: MeetingInputCandidate] = [:]
+    /// A `candidate` read of this device waits for `answerCandidate()`.
+    @Locked var holdsCandidate: String?
+    @Locked private var heldCandidate: (() -> Void)?
+    @Locked var answersSwitch: (String?) -> MeetingInputSwitch = { _ in .failed }
+    /// The input choice of each switch, in order.
+    @Locked private(set) var inputChoices: [String?] = []
+
+    var candidateWaits: Bool {
+        heldCandidate != nil
+    }
+
     func stop() {
         stopCount += 1
     }
 
+    func answerCandidate() {
+        heldCandidate?()
+        heldCandidate = nil
+    }
+
     func push(_ samples: [Float]) {
         onSamples?(samples)
+    }
+
+    func candidate(_ deviceID: String, completion: @escaping @Sendable (MeetingInputCandidate?) -> Void) {
+        let answer = candidates[deviceID]
+        guard holdsCandidate == deviceID else {
+            completion(answer)
+            return
+        }
+        heldCandidate = { completion(answer) }
+    }
+
+    func useInput(_ choice: String?, completion: @escaping @Sendable (MeetingInputSwitch) -> Void) {
+        inputChoices.append(choice)
+        completion(answersSwitch(choice))
     }
 }
 
@@ -5326,9 +5718,7 @@ private final class PushSource: MeetingAudioSource, @unchecked Sendable {
 private final class FakeHost: MeetingHost {
     private(set) var idleCount = 0
 
-    var meetingInputDeviceID: String? {
-        nil
-    }
+    var meetingInputDeviceID: String?
 
     func requestMeetingMicrophoneAccess() async -> Bool {
         true
