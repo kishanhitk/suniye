@@ -62,7 +62,8 @@ final class ScreenCaptureKitWindows: MeetingScreenCapturing {
                 request.cancel()
             }
         } catch {
-            AppLogger.shared.log(.error, "snapshot text not read error=\(error.localizedDescription)")
+            let code = error as NSError
+            AppLogger.shared.log(.error, "snapshot text not read domain=\(code.domain) code=\(code.code) error=\(code.localizedDescription)")
             return ""
         }
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " / ")
