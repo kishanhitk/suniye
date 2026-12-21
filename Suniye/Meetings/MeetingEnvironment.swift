@@ -34,12 +34,15 @@ struct MeetingEnvironment {
     var openURL: @MainActor (URL) -> Bool
     /// Puts plain text on the clipboard.
     var copyText: @MainActor (String) -> Void
+    var screenCapture: MeetingScreenCapturing
     var now: () -> Date
     /// A clock that does not jump, for call detection.
     var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var liveCheckInterval: Duration = .seconds(5)
     /// The calendar is read again this often, and when it changes.
     var calendarRefreshInterval: Duration = .seconds(30)
+    /// A recording that takes snapshots captures the call window this often.
+    var snapshotInterval: Duration = .seconds(10)
     /// A recording stops after this much recorded time with no speech.
     var speechlessLimit: TimeInterval = 15 * 60
     var makeSpeechDetector: @Sendable () throws -> SpeechDetecting = { try SpeechDetector.bundled() }

@@ -68,6 +68,7 @@ final class MeetingFlowTests: XCTestCase {
     private var opensLinks = true
     private var copiedTexts: [String] = []
     private var analytics: SpyAnalytics!
+    private var screen: FakeScreenCapture!
     private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
     private var speechlessLimit: TimeInterval = 15 * 60
@@ -91,6 +92,7 @@ final class MeetingFlowTests: XCTestCase {
         calendar = FakeCalendar()
         reminders = FakeReminders()
         analytics = SpyAnalytics()
+        screen = FakeScreenCapture()
     }
 
     override func tearDown() async throws {
@@ -113,9 +115,11 @@ final class MeetingFlowTests: XCTestCase {
                 return opensLinks
             },
             copyText: { [unowned self] in copiedTexts.append($0) },
+            screenCapture: screen,
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
+            snapshotInterval: .milliseconds(20),
             speechlessLimit: speechlessLimit,
             makeSpeechDetector: { LoudSpeechDetector() },
             callCardDurations: cardDurations,
@@ -5107,6 +5111,515 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(newLineTime, 3_903, accuracy: 0.5, "the new line shows after the pause and the hour between the recordings")
         XCTAssertEqual(try XCTUnwrap(record.meetingLength), 306, accuracy: 0.5, "the length keeps the pause and leaves out the hour between")
         XCTAssertFalse(coordinator.hasPlayableAudio(record), "the new files do not cover the earlier part")
+    }
+
+    // MARK: - Snapshots
+
+    private static let slideA = "Quarterly roadmap review. The mobile team ships offline mode in March. The web team moves billing to the new provider by April. Support hires two people for the night shift, and marketing starts the spring campaign."
+    private static let slideB = "Hiring plan for next year. Engineering opens six roles in Berlin and London. Design adds one researcher. Finance approves travel budgets in January. Every manager writes goals before the offsite in February."
+
+    /// The captures from now on show `slides` in turn, each 10 s after the
+    /// one before, then fail.
+    private func show(_ slides: [String]) {
+        var queue = slides
+        screen.onCapture = { [unowned self] in
+            guard !queue.isEmpty else {
+                screen.shown = nil
+                return
+            }
+            clock += 10
+            screen.shown = queue.removeFirst()
+        }
+    }
+
+    /// Snapshots on, and a Zoom call window that the rule takes.
+    private func takeSnapshots(of coordinator: MeetingCoordinator) {
+        coordinator.setTakeSnapshots(true)
+        screen.windows = [FakeScreenCapture.window("Zoom Meeting ID: 812 334 2210")]
+    }
+
+    private func snapshotFilesExist(_ snapshots: [MeetingSnapshot], of id: UUID, in coordinator: MeetingCoordinator) -> Bool {
+        snapshots.allSatisfy { FileManager.default.fileExists(atPath: coordinator.snapshotImageURL($0.id, of: id).path) }
+    }
+
+    /// A recorded Zoom call that showed slide A and kept one snapshot of it.
+    private func meetingWithASnapshot(_ coordinator: MeetingCoordinator) async throws -> UUID {
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        show([Self.slideA, Self.slideA])
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        let kept = await waitUntil { await coordinator.snapshots(of: id).count == 1 }
+        XCTAssertTrue(kept)
+        await coordinator.stop()
+        return id
+    }
+
+    func testARecordedZoomCallKeepsOneSnapshotOfEachSlideThatStays() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        show([Self.slideA, Self.slideA, Self.slideB, Self.slideB, Self.slideA, Self.slideA])
+
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let shown = await waitUntil { self.screen.captures >= 7 }
+        await coordinator.stop()
+        let snapshots = await coordinator.snapshots(of: id)
+
+        XCTAssertTrue(shown)
+        XCTAssertEqual(snapshots.map(\.position), [10 * rate, 30 * rate], "a slide is kept at its second capture, and slide A only once")
+        XCTAssertTrue(try XCTUnwrap(snapshots.first).text.contains("offline"))
+        XCTAssertTrue(try XCTUnwrap(snapshots.last).text.contains("Hiring"))
+        XCTAssertTrue(snapshotFilesExist(snapshots, of: id, in: coordinator))
+    }
+
+    func testSnapshotsStartOffAndReadNothingOfTheScreenUntilTurnedOn() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        let offAtStart = !coordinator.settings.takeSnapshots
+        screen.windows = [FakeScreenCapture.window("Zoom Meeting")]
+        show([Self.slideA, Self.slideA])
+
+        await startAutomatically(coordinator)
+        try await Task.sleep(for: .milliseconds(300))
+        let callsWhileOff = screen.calls
+        coordinator.setTakeSnapshots(true)
+        let captured = await waitUntil { self.screen.captures >= 2 }
+        await coordinator.stop()
+        let relaunched = makeCoordinator()
+
+        XCTAssertTrue(offAtStart)
+        XCTAssertEqual(callsWhileOff, 0, "no access check, window list or capture while the setting is off")
+        XCTAssertTrue(captured, "a change of the setting applies to the recording that runs")
+        XCTAssertTrue(relaunched.settings.takeSnapshots, "the setting stays on after a relaunch")
+    }
+
+    func testARecordingWithoutScreenRecordingAccessReadsNoWindowAndNeverAsks() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        screen.access = false
+        takeSnapshots(of: coordinator)
+        let requestsAtTurnOn = screen.accessRequests
+
+        await startAutomatically(coordinator)
+        try await Task.sleep(for: .milliseconds(300))
+        let readsWithoutAccess = screen.windowReads
+        let checks = screen.accessChecks
+        screen.access = true
+        let read = await waitUntil { self.screen.windowReads > 0 }
+        await coordinator.stop()
+
+        XCTAssertEqual(readsWithoutAccess, 0)
+        XCTAssertGreaterThan(checks, 0)
+        XCTAssertEqual(requestsAtTurnOn, 1, "turning the setting on asks macOS for access")
+        XCTAssertTrue(read, "access that comes during the recording applies at the next capture")
+        XCTAssertEqual(screen.accessRequests, 1, "only the setting asks for access")
+    }
+
+    func testOnlyTheOneZoomCallWindowIsCapturedAndATeamsCallIsNotRead() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        takeSnapshots(of: coordinator)
+        let callsBeforeTeams = screen.calls
+        hold(holding(teams))
+        hold(holding(teams), after: 2)
+        let teamsRecords = await waitUntil { coordinator.live != nil }
+        try await Task.sleep(for: .milliseconds(300))
+        let teamsCalls = screen.calls - callsBeforeTeams
+        await coordinator.stop()
+        hold([], after: 1)
+
+        screen.windows = [FakeScreenCapture.window("Zoom Workplace", id: 1)]
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let zoomRecords = await waitUntil { coordinator.live != nil }
+        let listed = await waitUntil { self.screen.windowReads > 1 }
+        let capturesOfOtherWindow = screen.captures
+        screen.windows = [FakeScreenCapture.window("Zoom Meeting", id: 1), FakeScreenCapture.window("Zoom Meeting", id: 2)]
+        let readsBefore = screen.windowReads
+        let listedTwo = await waitUntil { self.screen.windowReads > readsBefore + 1 }
+        let capturesOfTwoWindows = screen.captures
+        screen.windows = [FakeScreenCapture.window("Zoom Meeting", id: 2)]
+        let captured = await waitUntil { self.screen.captures > 0 }
+        await coordinator.stop()
+
+        XCTAssertTrue(teamsRecords)
+        XCTAssertEqual(teamsCalls, 0, "an app with no title rule takes no snapshot")
+        XCTAssertTrue(zoomRecords)
+        XCTAssertTrue(listed)
+        XCTAssertEqual(capturesOfOtherWindow, 0, "a Zoom window that is not the call")
+        XCTAssertTrue(listedTwo)
+        XCTAssertEqual(capturesOfTwoWindows, 0, "two call windows: none")
+        XCTAssertTrue(captured)
+    }
+
+    func testAMeetCallInChromeIsCapturedOnlyWhileItsTabIsInFront() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        coordinator.setTakeSnapshots(true)
+        microphone.meetingBrowsers = [chrome.bundleID]
+        screen.windows = [FakeScreenCapture.window("Inbox - Gmail", of: chrome.bundleID)]
+
+        hold(holding(chrome))
+        hold(holding(chrome), after: 2)
+        let records = await waitUntil { coordinator.live != nil }
+        let listed = await waitUntil { self.screen.windowReads > 1 }
+        let capturesOfOtherTab = screen.captures
+        screen.windows = [FakeScreenCapture.window("Meet - abc-defg-hij", of: chrome.bundleID)]
+        let captured = await waitUntil { self.screen.captures > 0 }
+        await coordinator.stop()
+
+        XCTAssertTrue(records)
+        XCTAssertTrue(listed)
+        XCTAssertEqual(capturesOfOtherTab, 0)
+        XCTAssertTrue(captured)
+    }
+
+    func testAPauseStopsCapturesAndDropsACaptureThatItCut() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        var captures = 0
+        var release: CheckedContinuation<Void, Never>?
+        screen.onCapture = { [unowned self] in
+            captures += 1
+            if captures == 2 {
+                await withCheckedContinuation { release = $0 }
+            }
+            screen.shown = captures <= 2 ? Self.slideA : nil
+        }
+
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let held = await waitUntil { release != nil }
+        await coordinator.pause()
+        clock += 5
+        try await coordinator.resume()
+        release?.resume()
+        let goesOn = await waitUntil { self.screen.captures >= 3 }
+        await coordinator.pause()
+        try await Task.sleep(for: .milliseconds(50))
+        let readsAtPause = screen.windowReads
+        try await Task.sleep(for: .milliseconds(300))
+        let readsWhilePaused = screen.windowReads
+        try await coordinator.resume()
+        let readsAgain = await waitUntil { self.screen.windowReads > readsWhilePaused }
+        await coordinator.stop()
+        let snapshots = await coordinator.snapshots(of: id)
+
+        XCTAssertTrue(held)
+        XCTAssertTrue(goesOn)
+        XCTAssertEqual(snapshots, [], "the capture that a pause cut is dropped, so slide A never stayed for two captures")
+        XCTAssertEqual(readsWhilePaused, readsAtPause, "no capture while paused")
+        XCTAssertTrue(readsAgain)
+    }
+
+    func testASilentCallEndStopsCapturesUntilKeepRecording() async throws {
+        cardDurations.stop = 60
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        await startAutomatically(coordinator)
+        record(you: tone(2.5, level: 0.3) + silence(5.5), them: silence(8))
+        hold(holding(zoom), after: 8)
+        hold([MicrophoneUser(app: zoom, runsOutput: false)])
+        let read = await waitUntil { self.screen.windowReads > 0 }
+
+        let counting = await endSilentCall(coordinator)
+        try await Task.sleep(for: .milliseconds(50))
+        let readsAtEnd = screen.windowReads
+        try await Task.sleep(for: .milliseconds(300))
+        let readsAfterEnd = screen.windowReads
+        coordinator.keepRecording()
+        let readsAgain = await waitUntil { self.screen.windowReads > readsAfterEnd }
+        await coordinator.stop()
+
+        XCTAssertTrue(read)
+        XCTAssertTrue(counting)
+        XCTAssertEqual(readsAfterEnd, readsAtEnd, "no capture after the followed call ended")
+        XCTAssertTrue(readsAgain, "Keep Recording follows the call again")
+    }
+
+    func testASilentCallEndDeletesTheSnapshotsAfterItsLastSound() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        show([Self.slideB, Self.slideB])
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let first = await waitUntil { await coordinator.snapshots(of: id).count == 1 }
+
+        // Sound until 8 s, then none.
+        record(you: tone(2.5, level: 0.3) + silence(5.5), them: silence(8))
+        hold(holding(zoom), after: 8)
+        hold([MicrophoneUser(app: zoom, runsOutput: false)])
+        record(you: silence(12), them: silence(12))
+        hold([MicrophoneUser(app: zoom, runsOutput: false)], after: 12)
+        show([Self.slideA, Self.slideA])
+        let second = await waitUntil { await coordinator.snapshots(of: id).count == 2 }
+        let counting = await endSilentCall(coordinator)
+        await coordinator.stopEndedCall()
+        let snapshots = await coordinator.snapshots(of: id)
+
+        XCTAssertTrue(first)
+        XCTAssertTrue(second)
+        XCTAssertTrue(counting)
+        XCTAssertEqual(snapshots.map { $0.text.contains("Hiring") }, [true], "the snapshot after the call's last sound goes, the one before stays")
+        let folder = store.folder(for: id).appendingPathComponent("snapshots")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2, "one image and its entry")
+    }
+
+    func testCancelOnTheStartedCardDeletesTheSnapshots() async throws {
+        cardDurations.cancel = 60
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        show([Self.slideA, Self.slideA])
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let kept = await waitUntil { await coordinator.snapshots(of: id).count == 1 }
+
+        await coordinator.cancelAutomaticRecording()
+
+        XCTAssertTrue(kept)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(for: id).path), "the canceled meeting goes with its snapshots")
+    }
+
+    func testCancelOnAnAutomaticRecordingOfAPlannedEventDeletesItsSnapshotsAndKeepsTheNotes() async throws {
+        cardDurations.cancel = 60
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+        takeSnapshots(of: coordinator)
+        show([Self.slideA, Self.slideA])
+        await startAutomatically(coordinator)
+        let kept = await waitUntil { await coordinator.snapshots(of: planned).count == 1 }
+
+        await coordinator.cancelAutomaticRecording()
+        let notes = try await store.savedNotes(of: planned)
+
+        XCTAssertTrue(kept)
+        XCTAssertEqual(coordinator.record(planned)?.status, .planned)
+        XCTAssertEqual(notes, "- Release date")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(for: planned).appendingPathComponent("snapshots").path), "Cancel deletes the snapshots with the recording")
+    }
+
+    func testAPauseDuringATextRecognitionDropsItsText() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        var keptAtTheFourthCapture: Int?
+        screen.onCapture = { [unowned self] in
+            screen.shown = Self.slideA
+            if screen.captures == 4, let id = coordinator.live?.id {
+                keptAtTheFourthCapture = await coordinator.snapshots(of: id).count
+            }
+        }
+        var reads = 0
+        var release: CheckedContinuation<Void, Never>?
+        screen.onText = {
+            reads += 1
+            if reads == 2 {
+                await withCheckedContinuation { release = $0 }
+            }
+        }
+
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let held = await waitUntil { release != nil }
+        await coordinator.pause()
+        clock += 5
+        try await coordinator.resume()
+        release?.resume()
+        let kept = await waitUntil { await coordinator.snapshots(of: id).count == 1 }
+        await coordinator.stop()
+
+        XCTAssertTrue(held)
+        XCTAssertTrue(kept)
+        XCTAssertEqual(keptAtTheFourthCapture, 0, "the text read across the pause does not count as the first of two captures")
+    }
+
+    func testAPauseDuringTheWindowListTakesNoCapture() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        show([Self.slideA, Self.slideA])
+        var release: CheckedContinuation<Void, Never>?
+        screen.onWindows = { [unowned self] in
+            if screen.windowReads == 1 {
+                await withCheckedContinuation { release = $0 }
+            }
+        }
+
+        await startAutomatically(coordinator)
+        let held = await waitUntil { release != nil }
+        await coordinator.pause()
+        release?.resume()
+        try await Task.sleep(for: .milliseconds(200))
+        await coordinator.stop()
+
+        XCTAssertTrue(held)
+        XCTAssertEqual(screen.captures, 0, "the pause during the window list stops the capture")
+    }
+
+    func testStopDoesNotWaitForATextRecognitionAndItSavesNothing() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        show([Self.slideA, Self.slideA])
+        var reads = 0
+        var release: CheckedContinuation<Void, Never>?
+        screen.onText = {
+            reads += 1
+            if reads == 2 {
+                await withCheckedContinuation { release = $0 }
+            }
+        }
+
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let held = await waitUntil { release != nil }
+        await coordinator.stop()
+        release?.resume()
+        try await Task.sleep(for: .milliseconds(100))
+        let snapshots = await coordinator.snapshots(of: id)
+
+        XCTAssertTrue(held)
+        XCTAssertEqual(snapshots, [], "the recognition that ends after the stop saves nothing")
+    }
+
+    func testATabChangeDuringACaptureDropsIt() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        coordinator.setTakeSnapshots(true)
+        microphone.meetingBrowsers = [chrome.bundleID]
+        screen.windows = [FakeScreenCapture.window("Meet - abc-defg-hij", of: chrome.bundleID)]
+        screen.onCapture = { [unowned self] in
+            screen.shown = Self.slideA
+            if screen.captures == 2 {
+                screen.windows = [FakeScreenCapture.window("Inbox - Gmail", of: chrome.bundleID)]
+            }
+        }
+
+        hold(holding(chrome))
+        hold(holding(chrome), after: 2)
+        let records = await waitUntil { coordinator.live != nil }
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let changed = await waitUntil { self.screen.captures == 2 && self.screen.windowReads > 3 }
+        await coordinator.stop()
+        let snapshots = await coordinator.snapshots(of: id)
+
+        XCTAssertTrue(records)
+        XCTAssertTrue(changed)
+        XCTAssertEqual(snapshots, [], "the second capture of slide A shows another tab when it ends")
+    }
+
+    func testASlideWithOneChangedWordIsTheSameSlideAndTextNeeds25Words() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        let changed = Self.slideA.replacingOccurrences(of: "March", with: "May")
+        let short = "Team lunch moves to the big room on the third floor because the kitchen is closed for repairs until the end of next week"
+        show([Self.slideA, changed, short, short, short + " today", short + " today"])
+
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let shown = await waitUntil { self.screen.captures >= 7 }
+        await coordinator.stop()
+        let snapshots = await coordinator.snapshots(of: id)
+
+        XCTAssertTrue(shown)
+        XCTAssertEqual(MeetingTranscript.words(in: short).count, 24)
+        XCTAssertEqual(snapshots.map(\.text), [changed, short + " today"], "a text of 24 words is no slide; 25 words is")
+    }
+
+    func testTheSnapshotsMarkShowsWhileTheCallWindowIsCapturedAndGoesAtAPause() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        screen.onCapture = { [unowned self] in screen.shown = Self.slideA }
+
+        await startAutomatically(coordinator)
+        let shows = await waitUntil { coordinator.live?.snapshots?.isActive == true }
+        await coordinator.pause()
+        let afterPause = coordinator.live?.snapshots?.isActive
+        await coordinator.stop()
+
+        XCTAssertTrue(shows)
+        XCTAssertEqual(afterPause, false)
+    }
+
+    func testDeleteSnapshotRemovesItsFiles() async throws {
+        let coordinator = makeCoordinator()
+        let id = try await meetingWithASnapshot(coordinator)
+        let before = await coordinator.snapshots(of: id)
+        let snapshot = try XCTUnwrap(before.first)
+
+        try await coordinator.deleteSnapshot(snapshot.id, of: id)
+        let after = await coordinator.snapshots(of: id)
+
+        XCTAssertEqual(after, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: coordinator.snapshotImageURL(snapshot.id, of: id).path))
+        let folder = store.folder(for: id).appendingPathComponent("snapshots")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
+    func testTheTrashKeepsSnapshotsUntilTheMeetingIsDeleted() async throws {
+        let coordinator = makeCoordinator()
+        let id = try await meetingWithASnapshot(coordinator)
+        let done = await waitUntil { coordinator.record(id)?.status == .done }
+
+        try await coordinator.moveToTrash(id)
+        try await coordinator.restore(id)
+        let afterRestore = await coordinator.snapshots(of: id).count
+        try await coordinator.moveToTrash(id)
+        try await coordinator.deleteFromTrash(XCTUnwrap(coordinator.trashed.first))
+
+        XCTAssertTrue(done)
+        XCTAssertEqual(afterRestore, 1, "Restore brings the snapshots back")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(for: id).path))
+    }
+
+    func testKeepTranscriptsDeletesTheSnapshotsWithTheTranscript() async throws {
+        let old = try await finishedMeeting(status: .done, endedDaysAgo: 40)
+        try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "Old words."), to: old.id)
+        let coordinator = makeCoordinator()
+        let id = try await meetingWithASnapshot(coordinator)
+        let done = await waitUntil { coordinator.record(id)?.status == .done }
+
+        clock += 31 * 24 * 60 * 60
+        await coordinator.keepTranscripts(.thirtyDays)
+        let deleted = await waitUntil { coordinator.record(id)?.transcriptDeletedAt != nil && coordinator.record(old.id)?.transcriptDeletedAt != nil }
+
+        XCTAssertTrue(done)
+        XCTAssertTrue(deleted, "a meeting with no snapshots folder loses its transcript too")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(for: id).appendingPathComponent("snapshots").path))
     }
 
     private static let indexMarker = "zanzibarquokka"

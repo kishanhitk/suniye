@@ -110,7 +110,7 @@ enum MeetingTranscript {
         return Double(repeated) >= echoShare * Double(spoken.count)
     }
 
-    static func words(in text: String) -> [String] {
+    nonisolated static func words(in text: String) -> [String] {
         let tokenizer = NLTokenizer(unit: .word)
         tokenizer.string = text
         return tokenizer.tokens(for: text.startIndex ..< text.endIndex).map { text[$0].lowercased() }

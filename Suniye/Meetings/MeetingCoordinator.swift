@@ -245,6 +245,8 @@ final class MeetingSession {
     fileprivate(set) var transcript = MeetingLiveTranscript()
     /// Why the live transcript does not run: the transcript model did not load.
     fileprivate(set) var transcriptFailure: String?
+    /// Set when the recording follows a call whose window a snapshot can take.
+    fileprivate(set) var snapshots: MeetingSnapshotTaker?
 
     @ObservationIgnored fileprivate let recorder: MeetingRecorder
     @ObservationIgnored fileprivate let speech: MeetingSpeechWatch
@@ -411,6 +413,9 @@ final class MeetingCoordinator {
     var trashed: [MeetingRecord] {
         records.filter { $0.trashedAt != nil }.sorted { ($0.trashedAt ?? .distantPast) > ($1.trashedAt ?? .distantPast) }
     }
+
+    /// Goes up at each saved or deleted snapshot, so an open page reads them again.
+    private(set) var snapshotChanges = 0
     private(set) var live: MeetingSession? {
         didSet {
             if oldValue !== live {
@@ -1897,6 +1902,9 @@ final class MeetingCoordinator {
             closeCallCard()
         }
         detector.recordingStarted(call: callApp, service: service)
+        if let callApp, MeetingSnapshotRule.supports(callApp) {
+            startSnapshots(of: session, app: callApp)
+        }
         startPass(of: session)
         checkLive(session)
         // Only a rejoin continues a meeting with a call app.
@@ -1938,6 +1946,7 @@ final class MeetingCoordinator {
     func pause() async {
         guard let session = live, !session.isPaused, !session.isStopping else { return }
         session.recorder.pause()
+        session.snapshots?.clear()
         let now = wallSeconds(of: session)
         await update(session.id) {
             $0.pauses.append(MeetingPause(start: now))
@@ -2018,6 +2027,7 @@ final class MeetingCoordinator {
 
     /// Writes the transcript of a stopped recording.
     private func finishStopped(_ session: MeetingSession) async {
+        await session.snapshots?.finish()
         await trackLiveTranscript(of: session)
         await session.transcriber.endLive()
         if let callEnd = record(session.id)?.transcriptEnd {
@@ -2029,6 +2039,12 @@ final class MeetingCoordinator {
                 AppLogger.shared.log(.error, "meeting lines after the call end not dropped id=\(session.id.uuidString) error=\(error.localizedDescription)")
             }
             await store.cutAudio(of: session.id, afterSample: callEnd)
+            do {
+                try await store.deleteSnapshots(of: session.id, after: callEnd)
+                snapshotChanges += 1
+            } catch {
+                AppLogger.shared.log(.error, "meeting snapshots after the call end not deleted id=\(session.id.uuidString) error=\(error.localizedDescription)")
+            }
         }
         session.finish(.stop)
         await session.pass?.value
@@ -2058,6 +2074,7 @@ final class MeetingCoordinator {
         live = nil
         await session.transcriber.cancel()
         session.finish(.abandon)
+        await session.snapshots?.finish()
         AppLogger.shared.log(.info, "meeting stopped for quit id=\(session.id.uuidString)")
         trackEnd(of: session, atWallSeconds: end, reason: .quit)
         await trackLiveTranscript(of: session)
@@ -2140,6 +2157,7 @@ final class MeetingCoordinator {
         await session.transcriber.cancel()
         session.finish(.abandon)
         await session.silenceWrite?.value
+        await session.snapshots?.finish()
         // The answer goes first, so no Ask or Add to Notes writes one after
         // the queued writes end.
         asks.forget(session.id)
@@ -2953,6 +2971,7 @@ final class MeetingCoordinator {
         session.stopCut = cut
         session.recorder.stop()
         session.speech.stop()
+        session.snapshots?.cancel()
         liveCheck?.cancel()
         liveCheck = nil
         closeCards(where: \.isAboutTheRecording)
@@ -3592,6 +3611,54 @@ final class MeetingCoordinator {
             writeFailure = MeetingWriteFailure(meetingID: session.id, outOfSpace: outOfSpace)
             Task { await stop(outOfSpace ? .diskFull : .writeFailed) }
         }
+    }
+
+    private func startSnapshots(of session: MeetingSession, app: MeetingCallApp) {
+        let taker = MeetingSnapshotTaker(
+            meetingID: session.id,
+            app: app,
+            screen: environment.screenCapture,
+            store: store,
+            interval: environment.snapshotInterval,
+            moment: { [weak self, weak session] in
+                guard let self, let session, settings.takeSnapshots, live === session, !session.isPaused, !session.isStopping,
+                      detector.followedCall?.bundleID == app.bundleID else { return nil }
+                return MeetingSnapshotTaker.Moment(position: audioPosition(of: session), pauses: session.record.pauses.count)
+            },
+            saved: { [weak self] in self?.snapshotChanges += 1 }
+        )
+        session.snapshots = taker
+        taker.start()
+    }
+
+    var hasScreenRecordingAccess: Bool {
+        environment.screenCapture.hasAccess()
+    }
+
+    /// The only place that asks macOS for Screen Recording access.
+    func setTakeSnapshots(_ on: Bool) {
+        updateSettings { $0.takeSnapshots = on }
+        if on, !environment.screenCapture.hasAccess() {
+            environment.screenCapture.requestAccess()
+        }
+    }
+
+    func snapshots(of id: UUID) async -> [MeetingSnapshot] {
+        await store.snapshots(of: id)
+    }
+
+    nonisolated func snapshotImageURL(_ snapshotID: UUID, of id: UUID) -> URL {
+        store.snapshotImageURL(snapshotID, of: id)
+    }
+
+    /// The live recording forgets the snapshot first: a delete that fails
+    /// after the image is gone must not stop a capture of the same slide.
+    func deleteSnapshot(_ snapshotID: UUID, of id: UUID) async throws {
+        defer { snapshotChanges += 1 }
+        if live?.id == id {
+            live?.snapshots?.forget(snapshotID)
+        }
+        try await store.deleteSnapshot(snapshotID, of: id)
     }
 
     /// Every few seconds while the meeting records: stops it at the time

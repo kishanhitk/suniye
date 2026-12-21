@@ -266,12 +266,81 @@ func makeTestMeetingCoordinator(engine: TranscriptionServiceProtocol, root: URL,
             makeReminders: { FakeReminders() },
             openURL: { _ in true },
             copyText: { _ in },
+            screenCapture: FakeScreenCapture(),
             now: Date.init
         ),
         summaryAvailability: { _ in .unavailable },
         makeSummaryModel: { _ in nil },
         analytics: SpyAnalytics()
     )
+}
+
+/// The screen of a flow test: Screen Recording access, the open windows, and
+/// the image of each capture. It counts every call, so a test can show that
+/// nothing reads the screen.
+@MainActor
+final class FakeScreenCapture: MeetingScreenCapturing {
+    var access = true
+    var windows: [MeetingWindow] = []
+    /// The text in the call window: a capture shows it, and the text
+    /// recognition reads it back from that capture. Nil fails the capture.
+    var shown: String?
+    /// Runs inside each capture, before it reads `shown`.
+    var onCapture: (() async -> Void)?
+    /// Runs inside each window list, before it returns.
+    var onWindows: (() async -> Void)?
+    /// Runs inside each text recognition, before it returns.
+    var onText: (() async -> Void)?
+    private var captured: [(image: CGImage, text: String)] = []
+    private(set) var accessChecks = 0
+    private(set) var accessRequests = 0
+    private(set) var windowReads = 0
+    private(set) var captures = 0
+
+    var calls: Int {
+        accessChecks + accessRequests + windowReads + captures
+    }
+
+    func hasAccess() -> Bool {
+        accessChecks += 1
+        return access
+    }
+
+    func requestAccess() {
+        accessRequests += 1
+    }
+
+    func windows() async throws -> [MeetingWindow] {
+        windowReads += 1
+        await onWindows?()
+        return windows
+    }
+
+    func capture(_ windowID: UInt32, maxSize: Int) async throws -> CGImage? {
+        captures += 1
+        await onCapture?()
+        guard let shown, let image = Self.blankImage() else { return nil }
+        captured.append((image, shown))
+        return image
+    }
+
+    func text(in image: CGImage) async -> String {
+        await onText?()
+        return captured.first { $0.image === image }?.text ?? ""
+    }
+
+    static func window(_ title: String, of bundleID: String = MeetingSnapshotRule.zoomBundleID, id: UInt32 = 7) -> MeetingWindow {
+        MeetingWindow(id: id, bundleID: bundleID, title: title, layer: 0, frame: CGRect(x: 0, y: 0, width: 1280, height: 800), isOnScreen: true)
+    }
+
+    /// A new image for each capture, so `text(in:)` finds its text.
+    private static func blankImage() -> CGImage? {
+        let context = CGContext(
+            data: nil, width: 16, height: 9, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        return context?.makeImage()
+    }
 }
 
 /// The apps that hold the microphone, as Core Audio reports them.
@@ -281,6 +350,8 @@ final class FakeMicrophoneUsers: MicrophoneUserReading {
     var users: [MicrophoneUser] = []
     var onInputActivityChanged: (() -> Void)?
     var onRead: (() -> Void)?
+    /// Bundle IDs of the browsers with a window title that names a call.
+    var meetingBrowsers: Set<String> = []
 
     func startListening() {}
     func stopListening() {}
@@ -291,7 +362,7 @@ final class FakeMicrophoneUsers: MicrophoneUserReading {
     }
 
     func showsMeeting(_ browser: MeetingCallApp) -> Bool {
-        false
+        meetingBrowsers.contains(browser.bundleID)
     }
 
     /// What a Core Audio listener does when an input device starts or stops.

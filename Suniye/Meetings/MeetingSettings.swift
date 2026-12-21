@@ -81,6 +81,8 @@ struct MeetingSettings: Codable, Equatable, Sendable {
     var transcriptModel: ASRModelID?
     var audioRetention = MeetingAudioRetention.untilTranscript
     var transcriptRetention = MeetingTranscriptRetention.untilDeleted
+    /// A recording of a supported call keeps stills of its window.
+    var takeSnapshots = false
     var summaryModel = MeetingSummaryModelChoice.automatic
     /// The ChatGPT model for summaries; nil is the default model.
     var chatGPTModel: String?
@@ -126,6 +128,7 @@ struct MeetingSettings: Codable, Equatable, Sendable {
             .flatMap(MeetingAudioRetention.init(rawValue:)) ?? audioRetention
         transcriptRetention = try container.decodeIfPresent(String.self, forKey: .transcriptRetention)
             .flatMap(MeetingTranscriptRetention.init(rawValue:)) ?? transcriptRetention
+        takeSnapshots = try container.decodeIfPresent(Bool.self, forKey: .takeSnapshots) ?? takeSnapshots
         summaryModel = try container.decodeIfPresent(String.self, forKey: .summaryModel)
             .flatMap(MeetingSummaryModelChoice.init(rawValue:)) ?? summaryModel
         chatGPTModel = try container.decodeIfPresent(String.self, forKey: .chatGPTModel)

@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 /// Meetings on disk, one folder per meeting; docs/MEETINGS.md lists the
 /// files. Appends and small atomic writes keep a crash from losing more than
@@ -19,6 +21,7 @@ actor MeetingStore {
         case partialAudio
         /// The audio files hold `MeetingAudioFormat.maximumSamples`.
         case fullAudio
+        case unwritableImage
 
         var errorDescription: String? {
             switch self {
@@ -30,6 +33,8 @@ actor MeetingStore {
                 return "Some of this meeting’s audio is missing, so Suniye can’t add to it."
             case .fullAudio:
                 return "This meeting’s audio is too long to add to."
+            case .unwritableImage:
+                return "Suniye can’t save the snapshot."
             }
         }
     }
@@ -297,6 +302,105 @@ actor MeetingStore {
         return try? decoder.decode(MeetingSummarySource.self, from: data)
     }
 
+    // MARK: - Snapshots
+
+    nonisolated func snapshotImageURL(_ snapshotID: UUID, of id: UUID) -> URL {
+        snapshotsFolder(id).appendingPathComponent("\(snapshotID.uuidString.lowercased()).heic")
+    }
+
+    /// None when the record or the snapshots cannot be read.
+    func snapshots(of id: UUID) -> [MeetingSnapshot] {
+        do {
+            return try savedSnapshots(of: id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting snapshots not read id=\(id.uuidString) error=\(error.localizedDescription)")
+            return []
+        }
+    }
+
+    /// The snapshots of `id` in time order: each one whose image is on disk
+    /// and that is not after the call end of the record.
+    func savedSnapshots(of id: UUID) throws -> [MeetingSnapshot] {
+        guard let record = try savedRecord(id) else { return [] }
+        let cut = record.transcriptEnd
+        return try snapshotEntries(of: id)
+            .filter { snapshot in
+                cut.map { snapshot.position <= $0 } ?? true && fileManager.fileExists(atPath: snapshotImageURL(snapshot.id, of: id).path)
+            }
+            .sorted { ($0.position, $0.id.uuidString) < ($1.position, $1.id.uuidString) }
+    }
+
+    /// The image goes first, then its entry; a failed entry write deletes the
+    /// image. A meeting folder that is gone is not made again, so a late save
+    /// cannot bring back a deleted meeting.
+    func saveSnapshot(_ snapshot: MeetingSnapshot, image: CGImage, for id: UUID) throws {
+        guard fileManager.fileExists(atPath: folder(for: id).path) else {
+            throw StoreError.unknownMeeting(id)
+        }
+        let folder = snapshotsFolder(id)
+        if !fileManager.fileExists(atPath: folder.path) {
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: false)
+        }
+        let imageURL = snapshotImageURL(snapshot.id, of: id)
+        guard let destination = CGImageDestinationCreateWithURL(imageURL as CFURL, UTType.heic.identifier as CFString, 1, nil) else {
+            throw StoreError.unwritableImage
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+            try? fileManager.removeItem(at: imageURL)
+            throw StoreError.unwritableImage
+        }
+        do {
+            try encoder.encode(snapshot).write(to: snapshotEntryURL(snapshot.id, of: id), options: .atomic)
+        } catch {
+            try? fileManager.removeItem(at: imageURL)
+            throw error
+        }
+    }
+
+    func deleteSnapshot(_ snapshotID: UUID, of id: UUID) throws {
+        try removeIfPresent(snapshotImageURL(snapshotID, of: id))
+        try removeIfPresent(snapshotEntryURL(snapshotID, of: id))
+    }
+
+    func deleteSnapshots(of id: UUID) throws {
+        try removeIfPresent(snapshotsFolder(id))
+    }
+
+    /// Deletes the snapshots taken after the audio position `end`.
+    func deleteSnapshots(of id: UUID, after end: Int) throws {
+        for snapshot in try snapshotEntries(of: id) where snapshot.position > end {
+            try deleteSnapshot(snapshot.id, of: id)
+        }
+    }
+
+    /// Every entry, with or without its image. A missing folder has none. A
+    /// folder or file that cannot be read throws; an entry that does not
+    /// decode is left out.
+    private func snapshotEntries(of id: UUID) throws -> [MeetingSnapshot] {
+        let urls: [URL]
+        do {
+            urls = try fileManager.contentsOfDirectory(at: snapshotsFolder(id), includingPropertiesForKeys: nil)
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+        return try urls.filter { $0.pathExtension == "json" }.compactMap { url in
+            let data = try Data(contentsOf: url)
+            do {
+                return try decoder.decode(MeetingSnapshot.self, from: data)
+            } catch {
+                AppLogger.shared.log(.error, "meeting snapshot not read id=\(id.uuidString) file=\(url.lastPathComponent) error=\(error.localizedDescription)")
+                return nil
+            }
+        }
+    }
+
+    private func removeIfPresent(_ url: URL) throws {
+        do {
+            try fileManager.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {}
+    }
+
     func saveSummarySource(_ source: MeetingSummarySource, for id: UUID) throws {
         guard fileManager.fileExists(atPath: folder(for: id).path) else {
             throw StoreError.unknownMeeting(id)
@@ -372,10 +476,16 @@ actor MeetingStore {
         return audioTracks(of: id).isEmpty
     }
 
-    /// The draft goes first: while it is left, the transcript stays, so no
-    /// meeting counts as deleted with lines of it still on disk. True when
-    /// neither file is left.
+    /// The snapshots go first, then the draft: while the draft is left, the
+    /// transcript stays, so no meeting counts as deleted with lines of it
+    /// still on disk. True when no snapshot and neither file is left.
     func deleteTranscript(of id: UUID) -> Bool {
+        do {
+            try deleteSnapshots(of: id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting snapshots not deleted id=\(id.uuidString) error=\(error.localizedDescription)")
+            return false
+        }
         for file in [SegmentFile.draft, .transcript] {
             do {
                 try fileManager.removeItem(at: segmentsURL(id, file))
@@ -402,13 +512,16 @@ actor MeetingStore {
     }
 
     /// Readies the audio files of `id` for a recording that continues it
-    /// after the audio position `end`. With `transcriptEnd`, the kept files
-    /// are cut there first: a failed or interrupted cut can leave talk from
-    /// after the call. Every kept file is then made as long as the longest,
+    /// after the audio position `end`. With `transcriptEnd`, the snapshots and
+    /// the kept files are cut there first: a failed or interrupted cut can
+    /// leave talk or screens from after the call. Every kept file is then made as long as the longest,
     /// so all tracks start the new audio at the same position. On a failure
     /// the files go back to their lengths after that cut.
     func prepareContinuation(of id: UUID, tracks: [MeetingTrack], after end: Int) throws -> ContinuationAudio {
         guard let record = record(id) else { throw StoreError.unknownMeeting(id) }
+        if let callEnd = record.transcriptEnd {
+            try deleteSnapshots(of: id, after: callEnd)
+        }
         let kept = audioTracks(of: id)
         guard !kept.isEmpty else {
             return ContinuationAudio(audioStart: end, position: end, appends: false, lengths: [:])
@@ -484,7 +597,7 @@ actor MeetingStore {
             failure = error
         }
         let files = MeetingTrack.allCases.map { audioURL($0, for: id) }
-            + [segmentsURL(id, .transcript), segmentsURL(id, .draft), summaryURL(id), summarySourceURL(id), answerURL(id)]
+            + [segmentsURL(id, .transcript), segmentsURL(id, .draft), summaryURL(id), summarySourceURL(id), answerURL(id), snapshotsFolder(id)]
         for url in files where fileManager.fileExists(atPath: url.path) {
             do {
                 try fileManager.removeItem(at: url)
@@ -601,6 +714,14 @@ actor MeetingStore {
 
     private func summarySourceURL(_ id: UUID) -> URL {
         folder(for: id).appendingPathComponent("summary-source.json")
+    }
+
+    private nonisolated func snapshotsFolder(_ id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("snapshots", isDirectory: true)
+    }
+
+    private func snapshotEntryURL(_ snapshotID: UUID, of id: UUID) -> URL {
+        snapshotsFolder(id).appendingPathComponent("\(snapshotID.uuidString.lowercased()).json")
     }
 
     private func answerURL(_ id: UUID) -> URL {

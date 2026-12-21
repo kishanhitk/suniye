@@ -39,6 +39,7 @@ extension MeetingEnvironment {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString($0, forType: .string)
             },
+            screenCapture: ScreenCaptureKitWindows(),
             now: Date.init
         )
     }
