@@ -37,6 +37,7 @@
 //
 // MEETINGS (appended aliases, no slot moved; `source`, `reason`, `outcome`,
 // `action`, `kind`, `asr_model` and `duration_ms` use their existing slots):
+//   meeting_started     continued→blob15 (none, menu, rejoin)
 //   meeting_ended       tracks→blob15
 //   meeting_summarized  provider→blob16 (before the device chip; local_model,
 //                       apple_intelligence, chatgpt, api_endpoint), parts→double15,
@@ -104,7 +105,7 @@ const BLOB_FIELDS: StrPick[] = [
   str("insertion_method"),                        // blob12
   str("source"),                                  // blob13
   firstStr("reason", "stage", "step", "type", "backend", "arch"),   // blob14 - categorical detail A (+ device arch)
-  firstStr("code", "outcome", "advanced_by", "ended_by", "input_stand_in", "empty_reason", "action", "setting_double_tap", "tracks", "pause_decode"), // blob15 - categorical detail B (+ onboarding_step advanced_by, onboarding_outcome ended_by, feature use, meeting tracks, dictation pause_decode)
+  firstStr("code", "outcome", "advanced_by", "ended_by", "input_stand_in", "empty_reason", "action", "setting_double_tap", "tracks", "pause_decode", "continued"), // blob15 - categorical detail B (+ onboarding_step advanced_by, onboarding_outcome ended_by, feature use, meeting tracks, dictation pause_decode, meeting_started continued)
   firstStr("kind", "feature", "provider", "chip"), // blob16 (+ meeting_summarized provider, device chip)
   firstStr("model", "mac_model"),                 // blob17 (+ device mac_model)
   firstStr("from_version", "to_version", "os_version"),   // blob18 (+ device os_version)

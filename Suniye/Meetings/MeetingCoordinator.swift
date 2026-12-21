@@ -1881,7 +1881,9 @@ final class MeetingCoordinator {
         detector.recordingStarted(call: callApp, service: service)
         startPass(of: session)
         checkLive(session)
-        analytics.track(.meetingStarted(source: source))
+        // Only a rejoin continues a meeting with a call app.
+        let continued: MeetingContinued = continuation == nil ? .notContinued : callApp == nil ? .menu : .rejoin
+        analytics.track(.meetingStarted(source: source, continued: continued))
         AppLogger.shared.log(.info, "meeting started id=\(id.uuidString) source=\(source.rawValue) tracks=\(recorder.tracks.map(\.rawValue).joined(separator: ",")) continues=\(continuation != nil)")
     }
 

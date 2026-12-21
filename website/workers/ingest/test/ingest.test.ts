@@ -408,8 +408,10 @@ describe("buildDataPoint slot registry", () => {
   });
 
   test("meeting events map to typed slots", () => {
-    const started = buildDataPoint(event("meeting_started", { source: "automatic" }), b({ device }), "");
+    const started = buildDataPoint(event("meeting_started", { source: "automatic", continued: "rejoin" }), b({ device }), "");
     expect(started.blobs[12]).toBe("automatic"); // blob13 = source
+    expect(started.blobs[13]).toBe(device.arch);  // blob14 = device arch
+    expect(started.blobs[14]).toBe("rejoin");    // blob15 = continued
 
     const ended = buildDataPoint(event("meeting_ended", { duration_ms: 2_280_000, tracks: "you_them", reason: "call_ended" }), b({ device }), "");
     expect(ended.blobs[13]).toBe("call_ended"); // blob14 = reason (not device arch)

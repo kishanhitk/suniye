@@ -269,6 +269,13 @@ public enum MeetingSource: String, Sendable, CaseIterable {
     case manual, offer, automatic
 }
 
+/// What a meeting recording adds to: a new meeting, or a finished one
+/// through Continue Recording or a call that came back.
+public enum MeetingContinued: String, Sendable, CaseIterable {
+    case notContinued = "none"
+    case menu, rejoin
+}
+
 /// Why a meeting recording stopped.
 public enum MeetingStopReason: String, Sendable, CaseIterable {
     case user

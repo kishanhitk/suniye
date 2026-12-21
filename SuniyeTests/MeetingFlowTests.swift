@@ -2178,6 +2178,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
         XCTAssertEqual(lines.map(\.text), [longSentence, "We add the budget numbers next week."])
         XCTAssertEqual(coordinator.meetings.map(\.id), [id], "one meeting")
+        XCTAssertEqual(recordingEvents, ["started none", "ended", "started rejoin", "ended"])
         XCTAssertEqual(host.startErrors, [])
     }
 
@@ -2225,6 +2226,7 @@ final class MeetingFlowTests: XCTestCase {
         guard case .startedAutomatically(zoom, _) = cardOfTheNewMeeting else {
             return XCTFail("the new meeting shows its card, not \(String(describing: cardOfTheNewMeeting))")
         }
+        XCTAssertEqual(recordingEvents, ["started none", "ended", "started rejoin", "ended", "started none", "ended"])
     }
 
     func testAnOfferCountsTheTwoMinutesToTheClickOnRecord() async throws {
@@ -2380,6 +2382,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(newEvent, sync.id, "the new meeting links to the event of the rejoin, not to the review")
         XCTAssertEqual(after, before, "the earlier meeting stays as it was")
         XCTAssertEqual(host.startErrors, [])
+        XCTAssertEqual(recordingEvents, ["started none", "ended", "started none", "ended"], "the new meeting is not a continuation")
     }
 
     func testAnOfferAfterTheTwoMinutesNamesTheEventOfTheCall() async throws {
@@ -4721,6 +4724,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(requestsAfter, requestsBefore, "no summary runs by itself")
         XCTAssertEqual(notice, "The transcript changed after this summary.")
         XCTAssertEqual(try XCTUnwrap(record.meetingLength), 25, accuracy: 0.01, "the hour between the two recordings does not count")
+        XCTAssertEqual(recordingEvents, ["started none", "ended", "started menu", "ended"])
     }
 
     func testContinueRecordingAppendsToTheKeptAudioAndKeepsTheEarlierLines() async throws {
@@ -4955,6 +4959,22 @@ final class MeetingFlowTests: XCTestCase {
     private func ask(_ question: String, about id: UUID, in coordinator: MeetingCoordinator) async throws -> Bool {
         let record = try XCTUnwrap(coordinator.record(id))
         return coordinator.asks.ask(.question(question), about: record, segments: try await coordinator.transcript(of: id), notes: try await coordinator.notes(of: id))
+    }
+
+    /// The meeting_started and meeting_ended events in order, with the
+    /// `continued` value of each start.
+    private var recordingEvents: [String] {
+        analytics.trackedEvents.compactMap { event in
+            switch event.name {
+            case "meeting_started":
+                guard case let .label(continued)? = event.props["continued"] else { return "started" }
+                return "started \(continued)"
+            case "meeting_ended":
+                return "ended"
+            default:
+                return nil
+            }
+        }
     }
 
     /// An event of the Work calendar that starts `seconds` from now, with the
