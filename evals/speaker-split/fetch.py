@@ -211,7 +211,7 @@ def fetch_meeting(data, split, stream, meeting):
 
 def fetch_models(data):
     """`models.txt`: one `<path under models/> <url> <sha256>` line per file."""
-    models = os.path.join(data, "models")
+    models = os.path.abspath(os.path.join(data, "models"))
     with open(os.path.join(HERE, "models.txt"), encoding="utf-8") as f:
         entries = [line.split() for line in f if line.strip() and not line.startswith("#")]
     for name, url, digest in entries:
