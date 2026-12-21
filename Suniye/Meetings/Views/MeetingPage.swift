@@ -41,6 +41,7 @@ struct MeetingPage: View {
     @State private var holdsNotes = false
     @State private var holdsSummary = false
     @State private var notesUnreadable = false
+    @State private var snapshots: [MeetingSnapshot] = []
     @State private var transcriptReadFailure: String?
     /// The parts of the text that the user changed in this visit of the page.
     @State private var editedParts: Set<MeetingEditedText> = []
@@ -164,6 +165,13 @@ struct MeetingPage: View {
                 if !Task.isCancelled {
                     matches = found
                     matched = key
+                }
+            }
+            .task(id: snapshotsKey) {
+                guard snapshotsKey != nil else { return }
+                let read = await meetings.snapshots(of: id)
+                if !Task.isCancelled {
+                    snapshots = read
                 }
             }
             .task(id: id) {
@@ -383,13 +391,19 @@ struct MeetingPage: View {
                 }
             }
         case .notes:
-            if let notes {
-                MarkdownTextEditor(markdown: notes, documentID: "\(id.uuidString)-notes", isEditable: true, focusesOnOpen: true) { markdown, ended, base in
-                    meetings.notesDrafts.edit(id, markdown: markdown, base: base, ended: ended)
+            VStack(alignment: .leading, spacing: 16) {
+                if let notes {
+                    MarkdownTextEditor(markdown: notes, documentID: "\(id.uuidString)-notes", isEditable: true, focusesOnOpen: true) { markdown, ended, base in
+                        meetings.notesDrafts.edit(id, markdown: markdown, base: base, ended: ended)
+                    }
+                } else if notesUnreadable {
+                    Text("Couldn’t read the notes.")
+                        .foregroundStyle(MainWindowPalette.secondaryText)
+                        .frame(maxHeight: .infinity, alignment: .topLeading)
                 }
-            } else if notesUnreadable {
-                Text("Couldn’t read the notes.")
-                    .foregroundStyle(MainWindowPalette.secondaryText)
+                if !snapshots.isEmpty {
+                    MeetingSnapshotsView(meetings: meetings, actions: actions, id: id, snapshots: snapshots)
+                }
             }
         case .transcript:
             if let deleted = record.transcriptDeletedText {
@@ -431,6 +445,23 @@ struct MeetingPage: View {
         let status: MeetingStatus
         let transcribingAgain: Bool
         let deleted: Bool
+    }
+
+    /// A capture or a Delete Snapshot counts a change. The cut of a silent
+    /// call end moves the transcript's end, and Keep transcripts deletes.
+    private struct SnapshotsKey: Equatable {
+        let changes: Int
+        let transcriptEnd: Int?
+        let deleted: Bool
+    }
+
+    /// Nil while the notes are not on screen, so the page reads nothing.
+    private var snapshotsKey: SnapshotsKey? {
+        let showsNotes = live == nil ? tab == .notes : tab != .transcript
+        guard showsNotes else { return nil }
+        return meetings.record(id).map {
+            SnapshotsKey(changes: meetings.snapshotChanges, transcriptEnd: $0.transcriptEnd, deleted: $0.transcriptDeletedAt != nil)
+        }
     }
 
     /// The model of the meeting's summary, which answers its questions, as
@@ -720,6 +751,9 @@ private struct MeetingLiveMeta: View {
             track(.you, level: session.youLevel)
             if session.hasCallTrack {
                 track(.them, level: session.callAudioProblem == nil ? session.themLevel : 0)
+            }
+            if session.snapshots?.isActive == true {
+                Text("Snapshots")
             }
         }
         .font(AppTypography.body)

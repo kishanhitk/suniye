@@ -113,6 +113,16 @@ final class MeetingActions {
         }
     }
 
+    func deleteSnapshot(_ snapshotID: UUID, of id: UUID, meetings: MeetingCoordinator) {
+        Task {
+            do {
+                try await meetings.deleteSnapshot(snapshotID, of: id)
+            } catch {
+                failure = MeetingActionFailure(title: "Couldn’t delete the snapshot", message: error.localizedDescription)
+            }
+        }
+    }
+
     func moveToTrash(_ record: MeetingRecord, meetings: MeetingCoordinator) {
         Self.endEditing()
         Task {
