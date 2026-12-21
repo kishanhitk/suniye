@@ -1730,6 +1730,7 @@ final class MeetingCoordinator {
 
     private func startContinuation(of settled: MeetingRecord, source: MeetingSource, callApp: MeetingCallApp?) async throws {
         let id = settled.id
+        let oldSummarySource = await sourceForOldSummary(of: id)
         let earlier = try await store.savedSegments(of: id)
         let oldTimeline = MeetingTimeline(pauses: settled.pauses)
         let end = settled.endedAt.map { oldTimeline.audioSeconds(forWallSeconds: $0.timeIntervalSince(settled.startedAt)) } ?? 0
@@ -1786,6 +1787,13 @@ final class MeetingCoordinator {
             writeFailure = nil
         }
         closeCards { $0.isFewWords(about: id) }
+        if let oldSummarySource {
+            do {
+                try await store.saveSummarySource(oldSummarySource, for: id)
+            } catch {
+                AppLogger.shared.log(.error, "meeting summary source not saved id=\(id.uuidString) error=\(error.localizedDescription)")
+            }
+        }
     }
 
     /// Deletes the saved Ask answer of `id` that reads past `cut`, or that
@@ -3307,6 +3315,15 @@ final class MeetingCoordinator {
             modelWork.enqueue(id)
         }
         return fewWords
+    }
+
+    /// For a summary from before sources were stored: a source for the
+    /// transcript as it is now, so the page shows that the new lines changed
+    /// the summary. Nil when there is no summary or it has a source.
+    private func sourceForOldSummary(of id: UUID) async -> MeetingSummarySource? {
+        guard store.hasSummary(of: id), await store.summarySource(of: id) == nil,
+              let notes = try? await store.savedNotes(of: id), let lines = try? await transcript(of: id) else { return nil }
+        return MeetingSummarySource(unknownLinesUpToDateWith: notes, transcript: lines)
     }
 
     /// The summary stays as it is, and the Summary tab tells that the

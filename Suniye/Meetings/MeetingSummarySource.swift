@@ -22,6 +22,15 @@ struct MeetingSummarySource: Codable, Equatable, Sendable {
         transcriptDigest = MeetingTextDigest.transcript(transcript)
     }
 
+    /// For a summary from before sources were stored: no line counts as
+    /// written by the model, and the summary is up to date with `notes`, the
+    /// Markdown of the notes, and `transcript`.
+    init(unknownLinesUpToDateWith notes: String, transcript: [MeetingSegment]) {
+        written = []
+        notesDigest = MeetingTextDigest.notes(notes)
+        transcriptDigest = MeetingTextDigest.transcript(transcript)
+    }
+
     /// What changed after the summary: `notes` is the Markdown of the notes.
     func changes(notes: String, transcript: [MeetingSegment]) -> MeetingSummaryChanges {
         var changes: MeetingSummaryChanges = []

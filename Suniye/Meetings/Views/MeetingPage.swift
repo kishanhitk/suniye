@@ -27,7 +27,7 @@ struct MeetingPage: View {
     @State private var tab: MeetingTab
     @State private var actions = MeetingActions()
     @State private var segments: [MeetingSegment] = []
-    /// Nil for a summary that an older build wrote.
+    /// Nil for a summary that an older build wrote, until Continue Recording.
     @State private var summarySource: MeetingSummarySource?
     /// The matching transcript lines of each summary line that has some,
     /// for the transcript and the summary of `matched`.
@@ -538,7 +538,7 @@ struct MeetingPage: View {
     }
 
     /// Nil notes are not read yet, and a summary that an older build wrote
-    /// has no source: neither shows a change. A deleted transcript is no
+    /// has no source until Continue Recording: neither shows a change. A deleted transcript is no
     /// change of the transcript.
     private var summaryChanges: MeetingSummaryChanges {
         guard let summarySource, let notes, let record = meetings.record(id), hasFinalInput(record) else { return [] }

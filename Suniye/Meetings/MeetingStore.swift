@@ -290,7 +290,8 @@ actor MeetingStore {
         return MeetingCopySource(record: record, summary: summary, notes: notes, segments: MeetingTranscript.final(segments, of: record))
     }
 
-    /// Nil for a summary that an older build wrote, or that no model wrote.
+    /// Nil for a summary that an older build wrote, until Continue Recording
+    /// adds one, or that no model wrote.
     func summarySource(of id: UUID) -> MeetingSummarySource? {
         guard let data = try? Data(contentsOf: summarySourceURL(id)) else { return nil }
         return try? decoder.decode(MeetingSummarySource.self, from: data)

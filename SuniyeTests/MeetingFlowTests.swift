@@ -4870,6 +4870,36 @@ final class MeetingFlowTests: XCTestCase {
 
     // MARK: - Continue Recording
 
+    func testContinueRecordingOfAMeetingWithAnOldSummaryShowsTheTranscriptChanged() async throws {
+        useWords([0.3: longSentence, 0.4: "We add the budget numbers next week."])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        await coordinator.stop()
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+        // A summary written before summary sources were stored.
+        try FileManager.default.removeItem(at: store.folder(for: id).appendingPathComponent("summary-source.json"))
+        let sourceBefore = await coordinator.summarySource(of: id)
+
+        clock += 600
+        try await coordinator.continueRecording(id)
+        record(you: tone(2.5, level: 0.4) + silence(0.5), them: silence(3))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let after = try await coordinator.transcript(of: id)
+        let source = await coordinator.summarySource(of: id)
+        let notes = try await store.savedNotes(of: id)
+
+        XCTAssertTrue(summarized)
+        XCTAssertNil(sourceBefore)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(after.map(\.text), [longSentence, "We add the budget numbers next week."])
+        XCTAssertEqual(source?.changes(notes: notes, transcript: after).message, "The transcript changed after this summary.")
+        XCTAssertEqual(source?.written, [], "no line of the old summary counts as written by the model")
+    }
+
     func testContinueRecordingAddsNewLinesAfterTheOldOnesAndKeepsTheSummary() async throws {
         // "You" repeats "Them": on headphones that is a reply, not an echo.
         useWords([0.3: longSentence, 0.5: longSentence, 0.4: "We add the budget numbers next week."])
