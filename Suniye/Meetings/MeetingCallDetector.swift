@@ -78,9 +78,12 @@ final class MeetingCallDetector {
     }
 
     /// Reads now, as a timed read does: true when `app` holds the microphone
-    /// in a confirmed call that did not let go since its delay ended.
+    /// in a confirmed call that did not let go since its delay ended. During
+    /// a dictation it answers from the last read.
     func holdsConfirmedCall(_ app: MeetingCallApp) -> Bool {
-        read()
+        if !isDictating {
+            read()
+        }
         return watch.holdsConfirmedCall(app.bundleID)
     }
 
