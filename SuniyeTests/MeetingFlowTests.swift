@@ -4525,7 +4525,8 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.continueRecording(id)
         let youAtStart = try MeetingAudioFileReader.samples(at: store.audioURL(.you, for: id))
         let themLength = try MeetingAudioFileReader.sampleCount(at: store.audioURL(.them, for: id))
-        // On headphones, "You" saying what "Them" says is a reply.
+        // Now on headphones, but the earlier part played on speakers: "You"
+        // saying what "Them" says is still an echo.
         record(you: tone(2.5, level: 0.4) + silence(0.5), them: tone(2.5, level: 0.4) + silence(0.5))
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
@@ -4539,8 +4540,9 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(youAtStart.dropFirst(cut).allSatisfy { $0 == 0 }, "the talk after the call end goes")
         XCTAssertEqual(themLength, 3 * rate)
         XCTAssertTrue(finished)
-        XCTAssertEqual(after.map(\.text), ["We ship on Friday.", "Thursday at three works for us.", "Thursday at three works for us."])
-        XCTAssertEqual(Set(after.suffix(2).map(\.track)), [.you, .them])
+        XCTAssertEqual(after.map(\.text), ["We ship on Friday.", "Thursday at three works for us."])
+        XCTAssertEqual(after.last?.track, .them)
+        XCTAssertEqual(record.callPlayedOnSpeakers, true, "one echo rule covers the whole meeting when it is transcribed again")
         XCTAssertEqual(record.audioStart, 0)
         XCTAssertEqual(record.recordingStart, 3 * rate)
         XCTAssertEqual(youAfter.count, 6 * rate, "the new audio follows the earlier audio in the same file")

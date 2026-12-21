@@ -1737,7 +1737,9 @@ final class MeetingCoordinator {
         started.endedAt = nil
         started.transcriptEnd = nil
         started.transcriptFailure = nil
-        started.callPlayedOnSpeakers = environment.callPlaysOnSpeakers()
+        // One flag filters the echo of the whole meeting when it is
+        // transcribed again, and a missed echo is the larger error.
+        started.callPlayedOnSpeakers = settled.callPlayedOnSpeakers || environment.callPlaysOnSpeakers()
         started.audioStart = audio.audioStart
         started.recordingStart = audio.position
         do {
