@@ -104,7 +104,7 @@ When a call starts while a meeting records and its call goes on, the card asks "
 
 A recording that starts for a calendar event with a call link (from the reminder, Coming up, the event page or the menu bar) follows only a call of the event's call service, such as Zoom for a Zoom link, or a call in a browser. Another call asks with **Stop and Record**, as above.
 
-When the call that ended comes back while its card shows, the recording follows it and the card closes. The call must be of the same app, a call app or a browser whose window title names a call service, and not for another calendar event. The audio between the end and the return stays in the meeting.
+When the call that ended comes back while its card shows, the recording follows it and the card closes. The call must be of the same app, a call app or a browser whose window title names a call service, and not for another calendar event, by the rules below. The audio between the end and the return stays in the meeting.
 
 When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for sleep, a full disk, a write error or a quit shows no card for them.
 
@@ -112,7 +112,7 @@ A recording that stopped because its call ended (the countdown, **Stop Now** or 
 
 - The call is of the same app, a call app or a browser whose window title names a call service.
 - It starts 2 minutes or less after the end of the meeting: when Suniye sees the call, or when the offer card shows, the click on **Record**.
-- It is not for another calendar event. The event of the meeting counts while it runs, also when the next event starts nearer. Two events back to back stay two meetings.
+- It is not for another calendar event. The event of the meeting counts while it runs, also when the next event starts nearer. Two events back to back stay two meetings. Another event that has not started counts only when the call app runs its call link: a call that runs late into lunch is not for lunch.
 - The transcript of the meeting is finished. A summary that runs stops, and one summary covers both parts after the stop.
 
 With **Record Automatically** and the same event, the meeting continues with no card. In two cases the offer card shows, also with **Record Automatically**, and **Record** continues the meeting:

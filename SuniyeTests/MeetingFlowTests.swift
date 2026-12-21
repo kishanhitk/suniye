@@ -2466,14 +2466,15 @@ final class MeetingFlowTests: XCTestCase {
     func testAnUnansweredRejoinOfferStartsANewMeetingOnlyWithRecordAutomatically() async throws {
         let sync = calendarEvent("Weekly product sync", in: -60, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
         calendar.access = .granted
-        calendar.events = [sync]
+        let lunch = calendarEvent("Lunch", in: 600)
+        calendar.events = [sync, lunch]
         cardDurations.stop = 0.3
         cardDurations.offer = 0.3
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         coordinator.updateSettings { $0.calendarConnected = true }
         await coordinator.start()
-        let loaded = await waitUntil { coordinator.agenda.upcoming.count == 1 }
+        let loaded = await waitUntil { coordinator.agenda.upcoming.count == 2 }
         await startAutomatically(coordinator)
         let id = try XCTUnwrap(coordinator.live?.id)
         let firstEvent = coordinator.live?.record.event?.id
@@ -2503,6 +2504,7 @@ final class MeetingFlowTests: XCTestCase {
             return coordinator.live.map { $0.id != id } ?? false
         }
         let cardOfTheNewMeeting = coordinator.callCard
+        let eventOfTheNewMeeting = coordinator.live?.record.event
         await coordinator.stop()
 
         XCTAssertTrue(loaded)
@@ -2516,8 +2518,50 @@ final class MeetingFlowTests: XCTestCase {
         guard case .startedAutomatically(zoom, _) = cardOfTheNewMeeting else {
             return XCTFail("the new meeting shows its Cancel card, not \(String(describing: cardOfTheNewMeeting))")
         }
+        XCTAssertNil(eventOfTheNewMeeting, "the card named no event, so the new meeting is not for lunch")
         XCTAssertEqual(coordinator.meetings.count, 2)
         XCTAssertEqual(recordingEvents, ["started none", "ended", "started none", "ended"])
+    }
+
+    func testACallThatRunsLateIntoAnEventWithNoCallLinkAsksFirst() async throws {
+        useWords([0.3: longSentence, 0.4: "We add the budget numbers next week."])
+        let sync = calendarEvent("Weekly product sync", in: -60, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
+        let lunch = calendarEvent("Lunch", in: 600)
+        calendar.access = .granted
+        calendar.events = [sync, lunch]
+        cardDurations.stop = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let loaded = await waitUntil { coordinator.agenda.upcoming.count == 2 }
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let firstEvent = coordinator.live?.record.event?.id
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+
+        // The sync is over, and lunch starts in under 15 minutes.
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let card = coordinator.callCard
+        await coordinator.recordOfferedCall()
+        let continued = coordinator.live?.id
+        record(you: tone(2.5, level: 0.4) + silence(0.5), them: silence(3))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let lines = try await coordinator.transcript(of: id)
+
+        XCTAssertTrue(loaded)
+        XCTAssertEqual(firstEvent, sync.id)
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(card, .offer(zoom, event: nil, confirmed: true), "lunch has no Zoom link, so the call is not for lunch")
+        XCTAssertEqual(continued, id, "Record continues the meeting of the sync")
+        XCTAssertTrue(finished)
+        XCTAssertEqual(lines.map(\.text), [longSentence, "We add the budget numbers next week."])
+        XCTAssertEqual(coordinator.meetings.map(\.id), [id], "one meeting")
     }
 
     func testAnUnansweredStopAndRecordOfferRecordsNothingAfterTheRecordingStops() async throws {
@@ -2609,9 +2653,44 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(continued, id, "Record continues the meeting")
     }
 
+    func testACallBackDuringAnotherEventLinksThatEventAndNotTheNearerOneWithNoLink() async throws {
+        let sync = calendarEvent("Weekly product sync", in: -60, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
+        let review = calendarEvent("Design review", in: 20, minutes: 45)
+        let lunch = calendarEvent("Lunch", in: 120)
+        calendar.access = .granted
+        calendar.events = [sync, review, lunch]
+        cardDurations.stop = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let loaded = await waitUntil { coordinator.agenda.upcoming.count == 3 }
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        let firstEvent = coordinator.live?.record.event?.id
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+
+        // 70 s after the end: the sync is over, the review runs, and lunch
+        // starts nearer than the review started.
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let startedNew = await waitUntil { coordinator.live.map { $0.id != id } ?? false }
+        let newEvent = coordinator.live?.record.event?.id
+        await coordinator.stop()
+
+        XCTAssertTrue(loaded)
+        XCTAssertEqual(firstEvent, sync.id)
+        XCTAssertTrue(summarized)
+        XCTAssertTrue(startedNew, "an event that runs is another meeting, also with no call link")
+        XCTAssertEqual(newEvent, review.id, "lunch has not started and has no Zoom link, so it is not the event of the call")
+    }
+
     func testACallForTheNextEventStartsANewMeeting() async throws {
         let sync = calendarEvent("Weekly product sync", in: -30, minutes: 1.5, link: "https://us02web.zoom.us/j/8421")
-        let review = calendarEvent("Design review", in: 60, link: "https://us02web.zoom.us/j/9932")
+        let review = calendarEvent("Design review", in: 300, link: "https://us02web.zoom.us/j/9932")
         calendar.access = .granted
         calendar.events = [sync, review]
         cardDurations.stop = 0.3
@@ -2627,7 +2706,8 @@ final class MeetingFlowTests: XCTestCase {
         hold([], after: 1)
         let summarized = await waitUntil { coordinator.record(id)?.status == .done }
 
-        // 70 s after the end: the sync is over, and the review has started.
+        // 70 s after the end: the sync is over, and the review starts soon
+        // with a Zoom link.
         clock += 70
         hold(holding(zoom), after: 1)
         hold(holding(zoom), after: 2)

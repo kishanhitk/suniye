@@ -2214,10 +2214,15 @@ final class MeetingCoordinator {
         case let .callStarted(app, confirmed):
             guard !isStarting, settings.callStartAction != .doNothing, !settings.neverAskBundleIDs.contains(app.bundleID) else { return }
             guard live == nil, settings.callStartAction == .recordAutomatically, confirmed else { return offer(app, confirmed: confirmed) }
-            let event = agendaEvent(for: app, continuing: endedMeeting(of: app), in: agenda.upcoming)
+            let candidate = rejoinCandidate(of: app, confirmed: confirmed)
+            let event = agendaEvent(for: app, continuing: candidate, in: agenda.upcoming)
             switch rejoinDecision(for: app, confirmed: confirmed, event: event) {
-            case .startNew:
+            case .startNew where candidate == nil:
                 Task { await startAutomatically(app) }
+            case .startNew:
+                // The event that made this another meeting, as Record on the
+                // offer card links it.
+                Task { await startAutomatically(app, event: event, findsEvent: false) }
             case .ask:
                 offer(app, confirmed: confirmed, asksRejoin: true)
             case let .resume(record):
@@ -2274,13 +2279,16 @@ final class MeetingCoordinator {
     /// The event that a recording of a call of `app` that starts now links
     /// to. The event of `record`, a meeting that the call can continue, wins
     /// while it still takes a recording, also when the next event starts
-    /// nearer.
+    /// nearer. For a call that can continue `record`, an event that has not
+    /// started is its event only when the call app runs the event's call
+    /// link: meetings often run late into the next event.
     private func agendaEvent(for app: MeetingCallApp, continuing record: MeetingRecord?, in events: [MeetingEvent]) -> MeetingEvent? {
         let now = environment.now()
         if let linked = record?.event, let current = events.first(where: { $0.isSame(as: linked) }), current.takesRecording(startingAt: now) {
             return current
         }
-        return MeetingAgenda.event(for: now, callApp: app, in: events)
+        let candidates = record == nil ? events : events.filter { $0.start <= now || $0.callLink?.service.runs(in: app) == true }
+        return MeetingAgenda.event(for: now, callApp: app, in: candidates)
     }
 
     /// The meeting that stopped last because a call of `app` ended, 120 s or
@@ -2288,6 +2296,12 @@ final class MeetingCoordinator {
     private func endedMeeting(of app: MeetingCallApp) -> MeetingRecord? {
         guard let ended = callEndedMeeting, ended.app.bundleID == app.bundleID, let record = record(ended.id),
               let endedAt = record.endedAt, environment.now().timeIntervalSince(endedAt) <= Self.rejoinWindow else { return nil }
+        return record
+    }
+
+    /// The meeting that a call of `app` can continue.
+    private func rejoinCandidate(of app: MeetingCallApp, confirmed: Bool) -> MeetingRecord? {
+        guard confirmed, let record = endedMeeting(of: app), canContinue(record) else { return nil }
         return record
     }
 
@@ -2326,7 +2340,7 @@ final class MeetingCoordinator {
     /// resumes with no question: two calls of one app back to back, or a
     /// call after its event, may be two meetings.
     private func rejoinDecision(for app: MeetingCallApp, confirmed: Bool, event: MeetingEvent?) -> RejoinDecision {
-        guard confirmed, let record = endedMeeting(of: app), canContinue(record) else { return .startNew }
+        guard let record = rejoinCandidate(of: app, confirmed: confirmed) else { return .startNew }
         switch eventMatch(record, with: event) {
         case .same:
             return .resume(record)
@@ -2362,7 +2376,7 @@ final class MeetingCoordinator {
     /// one that records now, and takes the place of its reminder.
     private func offer(_ app: MeetingCallApp, confirmed: Bool, asksRejoin: Bool = false) {
         let recording = live?.record.event?.id
-        let event = agendaEvent(for: app, continuing: endedMeeting(of: app), in: agenda.upcoming.filter { $0.id != recording })
+        let event = agendaEvent(for: app, continuing: rejoinCandidate(of: app, confirmed: confirmed), in: agenda.upcoming.filter { $0.id != recording })
         if let event {
             closeCards { $0.isReminder(of: event.id) }
         }
