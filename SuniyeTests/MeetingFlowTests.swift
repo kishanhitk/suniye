@@ -5817,6 +5817,41 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(keptAtTheFourthCapture, 0, "the text read across the pause does not count as the first of two captures")
     }
 
+    func testASlowTextRecognitionHoldsTheNextCaptureUntilItEnds() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        takeSnapshots(of: coordinator)
+        var captureTimes: [ContinuousClock.Instant] = []
+        screen.onCapture = { [unowned self] in
+            captureTimes.append(.now)
+            screen.shown = Self.slideA
+        }
+        var release: CheckedContinuation<Void, Never>?
+        screen.onText = {
+            if release == nil {
+                await withCheckedContinuation { release = $0 }
+            }
+        }
+
+        await startAutomatically(coordinator)
+        let held = await waitUntil { release != nil }
+        let readsAtHold = screen.windowReads
+        try await Task.sleep(for: .milliseconds(200))
+        let capturesWhileHeld = screen.captures
+        let readsWhileHeld = screen.windowReads
+        release?.resume()
+        let goesOn = await waitUntil { captureTimes.count >= 4 }
+        await coordinator.stop()
+        let gaps = zip(captureTimes.dropFirst(), captureTimes.dropFirst(2)).map { $1 - $0 }
+
+        XCTAssertTrue(held)
+        XCTAssertEqual(capturesWhileHeld, 1, "no capture runs while the text of the last one is read, for 10 intervals")
+        XCTAssertEqual(readsWhileHeld, readsAtHold, "no window list runs either")
+        XCTAssertTrue(goesOn)
+        XCTAssertTrue(gaps.allSatisfy { $0 >= .milliseconds(20) }, "after the slow read, each capture waits a whole interval: \(gaps)")
+    }
+
     func testAPauseDuringTheWindowListTakesNoCapture() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
