@@ -54,6 +54,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case whenACallStarts
     case neverAskFor
     case transcriptModel
+    case takeSnapshots
     case summaryModel
     case defaultTemplate
     case summaryTemplates
@@ -135,6 +136,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "Never ask for"
         case .transcriptModel:
             return "Transcript model"
+        case .takeSnapshots:
+            return "Take snapshots of shared screens"
         case .summaryModel:
             return "Summary model"
         case .defaultTemplate:
@@ -214,12 +217,14 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return "\(AppIdentity.current.displayName) notices when a call app starts a call."
         case .transcriptModel:
             return "Writes the transcript after the recording stops. Dictation keeps its own model."
+        case .takeSnapshots:
+            return "Needs Screen Recording access. Snapshots stay with the meeting. Summaries on this Mac read their text."
         case .summaryModel:
             return "Writes the summary after the transcript. ChatGPT and API endpoint send the transcript and your notes to that service."
         case .keepMeetingAudio:
             return "Audio lets you play back and transcribe a meeting again. Keep transcripts deletes it with the transcript. A change applies the next time \(AppIdentity.current.displayName) opens or finishes a transcript."
         case .keepTranscripts:
-            return "Past this time, \(AppIdentity.current.displayName) deletes a meeting’s transcript. The summary and the notes stay. The audio of these meetings is deleted too."
+            return "Past this time, \(AppIdentity.current.displayName) deletes a meeting’s transcript and snapshots. The summary and the notes stay. The audio of these meetings is deleted too."
         case .keepAlive:
             return "Shorter frees memory sooner; the next dictation then waits for the model to load again."
         case .vocabulary:
@@ -296,6 +301,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return ["apps", "exclude", "ignore", "block"]
         case .transcriptModel:
             return ["meeting transcript", "asr", "transcription"] + Self.speechModelNames
+        case .takeSnapshots:
+            return ["screen", "screenshot", "slides", "screen recording", "zoom", "meet"]
         case .summaryModel:
             return ["ai", "llm", "chatgpt", "api", "openai"]
         case .defaultTemplate:
@@ -368,7 +375,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
             return .pane(.indicator)
         case .speechModel, .modelLanguages, .modelSpeed, .modelOnDisk, .modelStatus, .revealModelInFinder:
             return .pane(.speechModel)
-        case .calendar, .remindBeforeMeetings, .showNextMeetingInMenuBar, .whenACallStarts, .neverAskFor, .transcriptModel, .summaryModel, .defaultTemplate, .summaryTemplates,
+        case .calendar, .remindBeforeMeetings, .showNextMeetingInMenuBar, .whenACallStarts, .neverAskFor, .transcriptModel, .takeSnapshots, .summaryModel, .defaultTemplate, .summaryTemplates,
              .keepMeetingAudio, .keepTranscripts, .meetingFiles, .markdownCopy, .markdownCopyFolder:
             return .pane(.meetings)
         case .theme, .launchAtLogin, .shareAnonymousAnalytics, .whatWeCollect, .commandLineAccess, .version,

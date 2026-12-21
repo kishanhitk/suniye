@@ -1875,6 +1875,13 @@ final class AppState {
         ])
     }
 
+    func openScreenRecordingPrivacySettings() {
+        openSystemSettings(urlCandidates: [
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture",
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+        ])
+    }
+
     func openCalendarPrivacySettings() {
         openSystemSettings(urlCandidates: [
             "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Calendars",

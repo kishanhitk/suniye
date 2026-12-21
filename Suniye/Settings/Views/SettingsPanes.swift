@@ -476,7 +476,7 @@ struct GeneralSettingsPane: View {
 // MARK: - Shared pieces
 
 /// A problem in a section, with the action that fixes it.
-private struct SettingsWarningRow<Action: View>: View {
+struct SettingsWarningRow<Action: View>: View {
     let warning: String
     @ViewBuilder let action: Action
 

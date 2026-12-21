@@ -11,6 +11,8 @@ struct MeetingsSettingsPane: View {
     /// A Keep transcripts choice that deletes transcripts waits for the alert.
     @State private var transcriptDelete: TranscriptDelete?
     @State private var templates: [MeetingTemplate] = []
+    /// Read only while Take snapshots is on.
+    @State private var screenRecordingAccess = true
 
     /// Six sections: calendar, calls, models, templates, files, Markdown
     /// copy. Each sheet and load sits on the row that uses it, because a
@@ -65,6 +67,7 @@ struct MeetingsSettingsPane: View {
 
             SettingsSection {
                 MeetingTranscriptModelRow(appState: appState)
+                snapshotsRow
                 MeetingSummaryModelRow(appState: appState)
             }
 
@@ -155,7 +158,7 @@ struct MeetingsSettingsPane: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: { delete in
-                    Text("Transcripts written more than \(delete.retention.period ?? "") ago are deleted. The summaries and notes stay. The audio of these meetings is deleted too.")
+                    Text("Transcripts written more than \(delete.retention.period ?? "") ago are deleted, with their snapshots. The summaries and notes stay. The audio of these meetings is deleted too.")
                 }
 
                 ControlSettingRow(.meetingFiles, in: appState) {
@@ -226,6 +229,37 @@ struct MeetingsSettingsPane: View {
 
     private var meetings: MeetingCoordinator {
         appState.meetings
+    }
+
+    /// The access line shows only while the toggle is on, so the pane does
+    /// not read access while it is off. macOS gives no change event: the
+    /// pane reads it again when Suniye becomes active.
+    @ViewBuilder
+    private var snapshotsRow: some View {
+        ToggleSettingRow(
+            .takeSnapshots,
+            in: appState,
+            isOn: Binding(
+                get: { meetings.settings.takeSnapshots },
+                set: { on in
+                    meetings.setTakeSnapshots(on)
+                    readScreenRecordingAccess()
+                }
+            )
+        )
+        .onAppear(perform: readScreenRecordingAccess)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            readScreenRecordingAccess()
+        }
+        if meetings.settings.takeSnapshots, !screenRecordingAccess {
+            SettingsWarningRow(warning: "\(AppIdentity.current.displayName) can’t take snapshots without Screen Recording access.") {
+                Button("Open System Settings") { appState.openScreenRecordingPrivacySettings() }
+            }
+        }
+    }
+
+    private func readScreenRecordingAccess() {
+        screenRecordingAccess = !meetings.settings.takeSnapshots || meetings.hasScreenRecordingAccess
     }
 
     /// Connect Calendar before access, Open System Settings when access is
