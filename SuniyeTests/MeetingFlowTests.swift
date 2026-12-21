@@ -2482,10 +2482,14 @@ final class MeetingFlowTests: XCTestCase {
         hold([], after: 1)
         hold(holding(zoom), after: 10)
         hold(holding(zoom), after: 2)
+        let cardAfterTheReturn = coordinator.callCard
         try await Task.sleep(for: .milliseconds(700))
         let liveAfterTheCountdown = coordinator.live?.id
         await coordinator.stop()
 
+        if case .callEnded = cardAfterTheReturn {
+            XCTFail("the card closes when the call comes back")
+        }
         XCTAssertEqual(liveAfterTheCountdown, id, "the recording follows the call: a stop now would split the meeting, because it cannot continue before its transcript is written")
         XCTAssertEqual(coordinator.meetings.map(\.id), [id], "one meeting")
     }
