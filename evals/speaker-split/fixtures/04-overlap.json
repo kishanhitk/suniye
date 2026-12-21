@@ -1,0 +1,68 @@
+{
+ "name": "04-overlap",
+ "chunks": [
+  {
+   "start": 0,
+   "end": 7
+  },
+  {
+   "start": 7,
+   "end": 12
+  }
+ ],
+ "turns": [
+  {
+   "start": 0,
+   "end": 9,
+   "speaker": "A"
+  },
+  {
+   "start": 9,
+   "end": 12,
+   "speaker": "B"
+  }
+ ],
+ "expect": {
+  "lines": [
+   [
+    0,
+    7,
+    "A"
+   ],
+   [
+    7,
+    9,
+    "A"
+   ],
+   [
+    9,
+    12,
+    "B"
+   ]
+  ],
+  "wrong_time": [
+   0,
+   12
+  ],
+  "wrong_lines": [
+   0,
+   3
+  ],
+  "lost": [
+   0,
+   0
+  ]
+ },
+ "reference": [
+  {
+   "start": 0,
+   "end": 10,
+   "speaker": "A"
+  },
+  {
+   "start": 8,
+   "end": 12,
+   "speaker": "B"
+  }
+ ]
+}
