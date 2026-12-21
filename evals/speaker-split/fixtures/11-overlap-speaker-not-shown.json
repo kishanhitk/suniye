@@ -1,0 +1,49 @@
+{
+ "name": "11-overlap-speaker-not-shown",
+ "chunks": [
+  {
+   "start": 0,
+   "end": 10
+  }
+ ],
+ "turns": [
+  {
+   "start": 0,
+   "end": 10,
+   "speaker": "X"
+  }
+ ],
+ "expect": {
+  "lines": [
+   [
+    0,
+    10,
+    "X"
+   ]
+  ],
+  "wrong_time": [
+   0,
+   10
+  ],
+  "wrong_lines": [
+   0,
+   1
+  ],
+  "lost": [
+   0,
+   0
+  ]
+ },
+ "reference": [
+  {
+   "start": 0,
+   "end": 10,
+   "speaker": "A"
+  },
+  {
+   "start": 4,
+   "end": 6,
+   "speaker": "B"
+  }
+ ]
+}
