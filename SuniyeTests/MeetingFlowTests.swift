@@ -1,6 +1,7 @@
 import AVFoundation
 import SQLite3
 import SuniyeAnalytics
+import SwiftUI
 import XCTest
 @testable import Suniye
 
@@ -6784,6 +6785,59 @@ final class MeetingFlowTests: XCTestCase {
     /// The props of the last event with this name.
     private func event(_ name: String) -> [String: AnalyticsValue]? {
         analytics.trackedEvents.last { $0.name == name }?.props
+    }
+
+    /// The summary and the notes share `MarkdownTextEditor`; the transcript has its own text view.
+    func testTheFindItemOfTheAppMenuOpensTheFindBarOfTheEditorsAndTheTranscript() async throws {
+        let find = try XCTUnwrap(Self.menuItem(in: NSApp.mainMenu, key: "f", modifiers: .command), "no menu item has ⌘F")
+        let action = try XCTUnwrap(find.action)
+        let views: [(String, AnyView)] = [
+            ("Markdown editor", AnyView(MarkdownTextEditor(markdown: "- Bring the Ibex badge\n", documentID: "notes", isEditable: true))),
+            ("transcript", AnyView(MeetingTranscriptView(
+                lines: [MeetingTranscriptLine(id: UUID(), time: "00:05", kind: .speech(speaker: nil), text: "The Ibex badge is ready.")],
+                isEditable: true
+            ))),
+        ]
+        for (name, view) in views {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: view.frame(width: 480, height: 320))
+            // The editor turns the find bar on in a layout pass after its text view appears.
+            let ready = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return Self.textView(in: window.contentView)?.usesFindBar == true
+            }
+            XCTAssertTrue(ready, "the \(name) uses no find bar")
+            let textView = try XCTUnwrap(Self.textView(in: window.contentView), "no text view in the \(name)")
+            let container = try XCTUnwrap(textView.enclosingScrollView, "no scroll view around the \(name)")
+            XCTAssertFalse(container.isFindBarVisible, name)
+            XCTAssertTrue(textView.validateUserInterfaceItem(find), "the \(name) turns Find off")
+
+            XCTAssertTrue(NSApp.sendAction(action, to: textView, from: find), name)
+
+            XCTAssertTrue(container.isFindBarVisible, "the find bar of the \(name)")
+        }
+    }
+
+    private static func menuItem(in menu: NSMenu?, key: String, modifiers: NSEvent.ModifierFlags) -> NSMenuItem? {
+        for item in menu?.items ?? [] {
+            if item.keyEquivalent == key, item.keyEquivalentModifierMask == modifiers {
+                return item
+            }
+            if let found = menuItem(in: item.submenu, key: key, modifiers: modifiers) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private static func textView(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        if let textView = view as? NSTextView {
+            return textView
+        }
+        return view.subviews.lazy.compactMap { textView(in: $0) }.first
     }
 
     /// "card action" for each call card that closed.
