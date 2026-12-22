@@ -317,6 +317,8 @@ struct MeetingAnswerText: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextView, context: Context) -> CGSize? {
         guard let container = nsView.textContainer, let layout = nsView.layoutManager else { return nil }
         let width = proposal.width ?? 400
+        // SwiftUI also measures widths that the view does not get.
+        defer { container.containerSize.width = nsView.frame.width }
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
         return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
