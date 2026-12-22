@@ -2067,6 +2067,9 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.openEvent(review)
         let looked = try XCTUnwrap(coordinator.openMeetingID)
         await coordinator.unplan(looked)
+        let keptWhileOpen = coordinator.record(looked) != nil
+        coordinator.openMeetingID = nil
+        let gone = await waitUntil { coordinator.record(looked) == nil }
 
         await coordinator.startRecording(for: sync, joins: true)
         let live = coordinator.live?.record
@@ -2074,7 +2077,8 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(planned)?.status == .done }
 
-        XCTAssertNil(coordinator.record(looked), "a look at an event page leaves no meeting")
+        XCTAssertTrue(keptWhileOpen, "another section covers the page")
+        XCTAssertTrue(gone, "a look at an event page leaves no meeting")
         XCTAssertEqual(openedLinks, [URL(string: "https://us02web.zoom.us/j/8421")!])
         XCTAssertEqual(live?.id, planned, "the recording takes the record of the notes")
         XCTAssertEqual(live?.title, "Weekly product sync")
@@ -2146,6 +2150,7 @@ final class MeetingFlowTests: XCTestCase {
         let linked = coordinator.lastTimeMeeting(for: followUp, planID: plan)
         _ = await coordinator.notesDrafts.open(plan)
         coordinator.notesDrafts.close(plan)
+        coordinator.openMeetingID = nil
         await coordinator.unplan(plan)
         let keptOnClose = coordinator.record(plan)?.followUpOf
 
@@ -7274,6 +7279,7 @@ final class MeetingFlowTests: XCTestCase {
         _ = await coordinator.notesDrafts.open(planned)
         coordinator.notesDrafts.edit(planned, markdown: notes, base: "", ended: true)
         coordinator.notesDrafts.close(planned)
+        coordinator.openMeetingID = nil
         await coordinator.unplan(planned)
         return planned
     }

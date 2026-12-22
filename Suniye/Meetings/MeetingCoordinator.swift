@@ -484,8 +484,16 @@ final class MeetingCoordinator {
     /// list-text read that began before does not cache, and the list reads
     /// its text again.
     private(set) var listTextRevision = 0
-    /// The meeting that the Meetings section shows; nil shows the list.
-    var openMeetingID: UUID?
+    /// The meeting that the Meetings section shows; nil shows the list. It
+    /// stays while another section covers the page. An event page that
+    /// closes then is not on screen, so it cannot call `unplan` itself.
+    var openMeetingID: UUID? {
+        didSet {
+            if let oldValue, oldValue != openMeetingID, record(oldValue)?.status == .planned, !notesDrafts.isHeld(oldValue) {
+                Task { await unplan(oldValue) }
+            }
+        }
+    }
     /// The tab that the next meeting page opens on; nil for its default.
     var openMeetingTab: MeetingTab?
     /// What the Meetings list shows. It stays while a meeting page is open.
@@ -1642,14 +1650,14 @@ final class MeetingCoordinator {
         records.insert(record, at: records.firstIndex { $0.startedAt < record.startedAt } ?? records.endIndex)
     }
 
-    /// The event page went away: a planned record with no notes goes too,
-    /// unless a page or a starting recording holds it, or it has a
-    /// follow-up link and Coming up shows its event or the calendar's
-    /// answer is not known yet.
+    /// The event page closed or left the screen: a planned record with no
+    /// notes goes, unless its page is still open, a page or a starting
+    /// recording holds it, or it has a follow-up link and Coming up shows
+    /// its event or the calendar's answer is not known yet.
     func unplan(_ id: UUID) async {
         await textSaves.finish(id)
         guard (try? await store.savedNotes(of: id))?.allSatisfy(\.isWhitespace) == true,
-              id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
+              id != openMeetingID, id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
               plan.followUpOf == nil || agenda.knowsUpcoming && !comingUpShows(plan) else { return }
         records.removeAll { $0.id == id }
         do {
