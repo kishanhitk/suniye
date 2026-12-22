@@ -94,11 +94,11 @@ Suniye finds a call from the apps that hold the microphone:
 - **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording. When the recording took the notes of a calendar event, the event and its notes stay. A call that continues a meeting of the same calendar event (see below) shows no card. When the call lets go of the microphone before the recording starts, nothing records and no alert shows.
 - **Do Nothing**: no offer and no automatic start. A meeting that records still follows its call: the call-ended card and the no-sound warning work as with the other choices.
 
-**Never ask for** lists the apps that get no offer.
+**Never ask for** lists the apps that get no offer and no automatic start.
 
 A call ends when the call app releases the microphone, or holds it with its audio output off for 2 minutes. Then a card shows:
 
-- A recording that started by itself: "Recording stops in 30 s." with **Stop Now** and **Keep Recording**. With no click, it stops after 30 s. It keeps nothing after the moment the call ended.
+- A recording that started by itself: "Recording stops in 30 s." with **Stop Now** and **Keep Recording**. With no click, it stops after 30 s. It keeps at most a few seconds after the call ended. A call that leaves the microphone during a dictation counts as ended when the dictation ends.
 - A recording that you started: "Suniye is still recording." with **Stop Recording** and **Keep Recording**. The recording goes on until you choose. **Stop Recording** stops it at that moment and keeps the talk after the call.
 
 When a call starts while a meeting records and its call goes on, the card asks "Record this Microsoft Teams call?" (or names its event), "This stops the recording of Weekly product sync.", with **Stop and Record** and **Keep Recording**, and no ··· menu. It asks also with **Record Automatically**, and does not show with **Do Nothing**. **Stop and Record** stops the recording, which gets its transcript and summary, and records the new call. The new recording links to the event that the card names, or to none. When the new recording cannot start, a call that waited for the stop gets its card.
@@ -128,6 +128,17 @@ With **Record Automatically**, when nobody answers this card in 20 s, the call g
 With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. When the meeting cannot continue, for example because some of its audio is missing, the call gets a new meeting. Every other stop, another recording, a sleep and a quit end this.
 
 Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay or a call waits for a start or a stop, and every 5 s otherwise. It opens no audio device.
+
+### No sound from the call
+
+When the "Them" track of a recording that follows a call gets no sound (below about -60 dBFS) for 2 minutes while the meeting is not paused, a banner shows above the tabs of the meeting page, and the pill shows a warning triangle in place of the level meter or the crossed microphone:
+
+- The track had sound before: "Call audio stopped", "No sound from the call since 00:08." with the recorded time from which no sound came (after **Resume**, the time of the resume), and **Restart Call Audio**.
+- The track never had sound: "No sound from the call for 2 minutes", "If people are talking, Suniye may need permission to record system audio.", and **Open System Settings**, which opens Screen & System Audio Recording.
+
+When the meeting page is not on screen in Suniye, a toast with the recorded time shows too: "Call audio stopped" with **Restart Call Audio**, or "No sound from the call" with **Open Meeting**.
+
+The recording goes on. The banner goes when sound comes back, or when the call audio starts again after **Restart Call Audio**. It can show with the call-ended card.
 
 ## Calendar
 
@@ -199,6 +210,15 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 - In a 1:1 calendar meeting (one other person) with a call track, the first name of the other person replaces "Them": the transcript, Copy, Export, the command line and the summary. Group calls keep "Them".
 - An imported transcript keeps the names of its file (see [Transcript files](#transcript-files)).
+
+## Pause
+
+- The pill (**Pause**), the menu bar (**Pause Recording**) or the meeting page (**Pause**). The button then says **Resume** (**Resume Recording** in the menu bar).
+- A pause stops both tracks. Talk during the pause is not recorded and is not in the transcript. The audio files hold no paused time, and `meeting.json` keeps each pause with its start and end.
+- While paused, the pill shows a pause icon in place of the level meter, the menu bar shows "Paused · 00:30", and the list row shows "Paused". The recorded time does not count.
+- A pause closes the cards about the microphone ("Switched to …" and "No sound from …"). The no-sound warning does not count during a pause, and its 2 minutes start again at **Resume**.
+- When no track can start again, **Resume** keeps the meeting paused.
+- A call that ends during a pause gets its call-ended card. A stop during a pause ends the pause at the end of the meeting.
 
 ## Stop
 
