@@ -362,7 +362,7 @@ While the audio is on the Mac and covers the whole meeting, **Transcribe Again�
 | ChatGPT | Your ChatGPT plan, default GPT-6.1 Sol | OpenAI |
 | API endpoint | The Magic Format endpoint and key, with a model ID for summaries | That service |
 
-- A hosted model (ChatGPT, API endpoint) gets the transcript text and your notes, and your questions about the meeting. It never gets audio.
+- A hosted model (ChatGPT, API endpoint) gets the transcripts, your notes, the titles and dates of the meetings, and your questions about them. It never gets audio.
 - Suniye uses a hosted model only after you choose it and agree in its sheet. Automatic never uses one.
 - A hosted model writes the summary from the whole transcript in one request, for a meeting up to about 4 hours of talk. A longer one goes to notes on parts first.
 - A dictation does not stop a hosted summary.
@@ -537,6 +537,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - Suniye finds that line on the Mac, among the lines that the model read: the line at the model's time when it shares words with the sentence, else the line that shares most of the sentence's words. Such a line shares at least two words, or the only one when the sentence has one; verbs such as "is" and "will" do not count. When no line shares its words, such as for an English answer about talk in Hindi, it is the line at the model's time. A fact from your notes, a fact about the meeting itself, such as its date, a line that starts a list, and a sentence with no such line show with no time. When the answer and the line at the model's time are in different languages, a fact from your notes keeps that time, because the line can hold the same fact. A line that is too short to tell its language counts as the language of the talk. The line can also be about something else. A time at which no line starts never shows.
 - An answer of a model on the Mac has at most 400 tokens, also in **Ask your meetings**. When this limit cuts an answer of the local model, its whole sentences stay and the cut one goes. Apple Intelligence gives no sign of the cut, so its cut sentence shows. A reply with no sentence is a failure: "The model wrote nothing."
 - One Ask runs at a time. **Cancel** or Esc stops it. A new Ask of another meeting or of **Ask your meetings** also stops it. A stopped Ask gives its question back to its field, also when you open its page later. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
+- A long answer scrolls in its card. Some lines of the page above the card stay in view.
 - **Copy** copies the answer with its times. **Add to Notes** adds it, under its question, at the end of your notes.
 - The page keeps the last answer of each meeting in `answer.json` until the close button or a new Ask. When your notes or the transcript change after it, the page says "Your notes changed after this answer.", "The transcript changed after this answer." or "Your notes and the transcript changed after this answer.", with **Ask Again**.
 - When Suniye cannot write or remove `answer.json`, the page says "Couldn’t save this answer." or "Couldn’t remove the last answer.", with **Try Again**.

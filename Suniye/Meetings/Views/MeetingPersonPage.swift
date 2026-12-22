@@ -28,10 +28,12 @@ struct MeetingPersonPage: View {
                 actionItems
                 meetingList
             }
+            .aboveMeetingAsk()
             MeetingLibraryAsk(meetings: meetings, appState: appState, scope: scope, placeholder: "Ask about \(name)")
                 .id(scope)
                 .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
                 .padding(.bottom, AppMetrics.detailPaddingBottom)
+                .layoutPriority(1)
         }
         .meetingActionDialogs(actions, meetings: meetings)
         .task(id: ListTextLoad(value: meetingIDs, revision: meetings.listTextRevision)) {
