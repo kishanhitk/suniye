@@ -4158,20 +4158,57 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testTheOverviewParagraphDropsItsHeadingWord() async throws {
-        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
+        await summaryModel.answerOverview(with: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
+        let (coordinator, id) = try await summarizedMeeting()
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertEqual(summary, "## Overview\nThe team agreed that the Summary page ships on Friday.\n\n## Decisions\n- Ship on Friday", "a model told to write no headings keeps the heading word on the line; a later line keeps its first word")
     }
 
     func testAParagraphThatStartsWithTheOtherParagraphNameKeepsIt() async throws {
-        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nSummary API changes ship on Friday.")
+        await summaryModel.answerOverview(with: "Title: Release plan\n\nSummary API changes ship on Friday.")
+        let (coordinator, id) = try await summarizedMeeting()
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertEqual(summary, "## Overview\nSummary API changes ship on Friday.\n\n## Decisions\n- Ship on Friday", "the template names the paragraph Overview, so Summary is a word of the paragraph")
     }
 
-    private func writtenSummary(afterOverview answer: String) async throws -> String? {
+    func testAFailedTitleRequestKeepsTheItemsOfTheSummary() async throws {
+        await summaryModel.failOverview(with: .truncated)
+        let (coordinator, id) = try await summarizedMeeting()
+        let summary = try await coordinator.summary(of: id)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        let overview = try XCTUnwrap(zip(kinds, inputs).first { $0.0 == .overview }?.1)
+
+        XCTAssertEqual(summary, "## Decisions\n- Ship on Friday", "the items stay; the summary has no title and no paragraph")
+        XCTAssertEqual(coordinator.record(id)?.titleSource, .placeholder)
+        XCTAssertTrue(overview.contains("- Under Overview, write two or three sentences"), "the request keeps the template's guide for the paragraph")
+        XCTAssertFalse(overview.contains("## Action items"), "with the whole template, a model writes the whole summary again")
+
+        let customer = MeetingTemplate(id: "customer", name: "Customer", sections: """
+        ## Summary
+        One sentence for the customer.
+        ## Decisions
+        Under Summary, name the customer.
+        Under Summary of decisions, list each decision.
+        """)
+        let opened = await coordinator.templates.templates()
+        try await coordinator.saveTemplates(opened + [customer], since: opened)
+        await coordinator.regenerate(id, templateID: customer.id)
+        let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
+        let customerInputs = await summaryModel.inputs
+        let customerKinds = await summaryModel.kinds
+        let customerOverview = try XCTUnwrap(Array(zip(customerKinds, customerInputs)).last { $0.0 == .overview }?.1)
+
+        XCTAssertTrue(rewritten)
+        XCTAssertTrue(customerOverview.contains("- One sentence for the customer.\n- Under Summary, name the customer."), "the lines under the paragraph heading, then its Under line")
+        XCTAssertFalse(customerOverview.contains("Summary of decisions"), "a line about another name is no guide")
+    }
+
+    /// A one-line meeting whose summary is done.
+    private func summarizedMeeting() async throws -> (MeetingCoordinator, UUID) {
         engine = WordEngine(words: [0.3: longSentence])
-        await summaryModel.answerOverview(with: answer)
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         try await coordinator.startMeeting(source: .manual)
@@ -4180,8 +4217,8 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        XCTAssertTrue(finished)
-        return try await coordinator.summary(of: id)
+        XCTAssertTrue(finished, "the summary is written, not failed")
+        return (coordinator, id)
     }
 
     func testAPartLabelThatTheModelCopiesIsNoItem() async throws {
@@ -6010,7 +6047,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     /// One for each answer request, in order.
     private var answers: [String] = []
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
-    private var overviewAnswer = "Title: Release plan\nThe team agreed to ship on Friday."
+    private var overviewAnswer: Result<String, MeetingSummaryError> = .success("Title: Release plan\nThe team agreed to ship on Friday.")
 
     init(writesWholeSummary: Bool = false) {
         self.writesWholeSummary = writesWholeSummary
@@ -6038,7 +6075,11 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     }
 
     func answerOverview(with answer: String) {
-        overviewAnswer = answer
+        overviewAnswer = .success(answer)
+    }
+
+    func failOverview(with failure: MeetingSummaryFailure) {
+        overviewAnswer = .failure(.failed(failure))
     }
 
     func failSearchWords(with failure: MeetingSummaryFailure) {
@@ -6103,7 +6144,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             }
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
-            return overviewAnswer
+            return try overviewAnswer.get()
         case .summary, .join:
             return summaryAnswer
         case .searchWords:

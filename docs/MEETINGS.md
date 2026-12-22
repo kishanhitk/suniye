@@ -397,6 +397,15 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - Hosted models are not measured: they need a user account.
 - An Ask on Apple Intelligence fails with "This meeting is too long to ask about." when the notes pass about 5,000 words. This is computed, not measured: the request may use 0.9 × (8,192 − 300) = 7,102 tokens; the rules and the question use about 250; English is about 1.3 tokens a word.
 
+22 Dec 2026, 21 real conversations: 8 public meetings (QMSum, 19 to 96 minutes), 8 written calls, and 5 short talks, General template, context 16,384 tokens.
+
+| Model | Summaries (before / after) | Overview words, median / most |
+|---|---|---|
+| The local model | 17 / 21 | 33 / 51 |
+| Apple Intelligence | 21 / 21 | 46 / 145 |
+
+- "Before" is `0a13235a`: the overview request held the whole template, and the local model failed with "The model stopped before it finished." on 4 conversations of 20 to 96 minutes.
+
 18 Dec 2026, memory and time with a transcript, Asks and dictations at the same time, on an Apple M5 with 24 GB and macOS 27.2.1. Dictation model Parakeet TDT 0.6B v3; transcript model Cohere Transcribe 2 on the GPU; the local model on llama-server. A transcript pass over a 60-minute meeting stands in for the live transcript: it decodes the same pieces with the same engine, faster than real time. During the pass, 6 Asks on a 45-minute transcript ran, each with a 5.8 s dictation 2 s after it started. Samples every 250 ms; GB is 1024³ bytes.
 
 | Measure | Models loaded, no recording | During the transcript pass, with Asks and dictations |
@@ -418,7 +427,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - You can rename and edit a built-in template. **Reset to Default** brings back its shipped name and text.
 - When you delete the template that is the **Default template**, General is the default again. Automatic stays.
 - A template's "## " headings are the sections of the summary. A section named Overview or Summary is a short paragraph; every other section is a list.
-- On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the overview. No last step can drop an item.
+- On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the paragraph section (Overview or Summary), from the items. The request asks for one paragraph of at most 60 words, and it holds only the template lines about that section: the lines that start with "Under <name>,", and the lines under its heading when another heading comes after them. With the whole template, the local model wrote the whole summary again and stopped at its limit. No last step can drop an item: when the title and the overview fail, the summary has the items with no title and no overview.
 - The built-in sections (Decisions, Action items, Dates and numbers, Open questions) have fixed rules for what goes in them. A template that you wrote or edited goes to each part as a guide to its sections.
 - On the Mac, an item under **Open questions** stays only when the transcript sentence with its words holds a "?". The lines of your notes stay. A hosted model's open questions are not checked.
   - A question that speech to text writes without "?" does not show under Open questions.
