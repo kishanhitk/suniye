@@ -1,0 +1,24 @@
+Priya: Hello everyone. This is the launch call for the new booking app.
+Daniel: Hi Priya. I have the numbers from the test group.
+Priya: Good. Please start with the numbers, then we talk about the date.
+Daniel: Forty two people used the app for one week. Thirty eight of them made a booking without help.
+Priya: That is better than I expected. What went wrong for the other four?
+Daniel: They did not find the payment button, because it is below the fold on small phones.
+Priya: So we move the payment button to the top of the page. Can you do that this week?
+Daniel: Yes. I will move the payment button by Thursday.
+Priya: Thank you. The second topic is the price. We talked about nine euros and about twelve euros.
+Daniel: The test group was fine with nine euros. Nobody wanted to pay twelve.
+Priya: Then we decide on nine euros a month, and the first month is free.
+Daniel: Agreed. I will update the price page tomorrow.
+Priya: The third topic is the launch date. Marketing needs two weeks after the payment fix.
+Daniel: Then the fourteenth of March is the first possible day.
+Priya: Let us take the seventeenth of March, because that is a Tuesday and the support team is complete.
+Daniel: The seventeenth of March works for me.
+Priya: One risk is left. The translation for Portugal is not ready.
+Daniel: We can launch in Germany and Spain first, and add Portugal in April.
+Priya: Good idea. We launch in Germany and Spain first. I will tell the team in Lisbon today.
+Daniel: Do we need a new help page for the free month?
+Priya: Yes. Maria writes the help page, and she sends it to us on Monday.
+Daniel: Then I have everything I need.
+Priya: Great. The next call is on Friday at ten. Thank you, Daniel.
+Daniel: Thank you. Talk to you on Friday.
