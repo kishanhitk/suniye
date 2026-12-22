@@ -4884,21 +4884,17 @@ extension AppState: MeetingHost {
     /// A recording meeting stops and saves before the app quits, and the
     /// next launch shows it with Finish Transcript. A quit from the user asks
     /// first; a logout, restart or shutdown does not, so it never blocks one.
-    /// The text that a meeting page has not saved yet is saved first.
+    /// The text that a meeting page has not saved yet is saved first, and
+    /// each save that failed is tried once more.
     func terminateReplyForMeeting() -> NSApplication.TerminateReply {
         MeetingActions.endEditing()
-        let isRecording = meetings.live != nil
-        guard isRecording || !meetings.textSaves.isIdle || meetings.summaryDrafts.hasUnsavedText else { return .terminateNow }
-        if isRecording, !Self.systemIsQuittingApps() {
+        guard meetings.needsQuitWork else { return .terminateNow }
+        if meetings.live != nil, !Self.systemIsQuittingApps() {
             NSApp.activate(ignoringOtherApps: true)
             guard MeetingQuitAlert.make().runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         }
         Task {
-            meetings.summaryDrafts.saveAllUnsaved()
-            await meetings.textSaves.finish()
-            if isRecording {
-                await meetings.stopForQuit()
-            }
+            await meetings.prepareForQuit()
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

@@ -57,6 +57,11 @@ final class MeetingTextSaves {
         waiting.isEmpty && running.isEmpty
     }
 
+    /// The last save of a part failed, and no later save of it worked.
+    var hasFailures: Bool {
+        !failures.isEmpty
+    }
+
     /// A save of this part of the meeting waits or runs.
     func hasWork(_ part: MeetingTextPart, of meetingID: UUID) -> Bool {
         let key = Key(meetingID: meetingID, part: part)
@@ -146,9 +151,18 @@ final class MeetingTextSaves {
         }
     }
 
-    /// The meeting is deleted: its failed saves are not retried.
-    func forget(_ meetingID: UUID) {
-        failures = failures.filter { $0.key.meetingID != meetingID }
+    /// Saves each part whose last save failed again. Call it when no save
+    /// waits or runs, so no older text lands after a newer save.
+    func retryFailures() {
+        for (key, failed) in failures {
+            save(key.part, of: key.meetingID, save: failed.save)
+        }
+    }
+
+    /// The meeting is deleted: its failed saves are not retried, except the
+    /// failed save of `kept`.
+    func forget(_ meetingID: UUID, except kept: MeetingTextPart? = nil) {
+        failures = failures.filter { $0.key.meetingID != meetingID || $0.key.part == kept }
     }
 
     /// Returns when no save waits or runs: a quit.

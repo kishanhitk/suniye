@@ -234,6 +234,8 @@ After the stop, when the final transcript has fewer than 20 words and the meetin
 
 After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag and its first saved line, or "No transcript yet." when no line was saved. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
+When Suniye cannot write the record of a meeting, for example on a full disk, the page keeps the change: the end time, the status or the title. The next record write of any meeting saves it, and so does a quit. A crash before then loses it, and the next launch shows the meeting with **Finish Transcript**. At a quit, Suniye also tries each failed save of a title, notes or a transcript edit once more. When that fails again, the quit goes on.
+
 ## Continue Recording
 
 **Continue Recording**, in the ··· menu of a meeting and in the context menu of its row, records new audio into the meeting.
