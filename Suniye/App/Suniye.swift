@@ -12,6 +12,8 @@ struct SuniyeApp: App {
             EmptyView()
         }
         .commands {
+            TextEditingCommands()
+
             // Replaces the item of the empty Settings scene above: Settings is
             // part of the main window.
             CommandGroup(replacing: .appSettings) {
