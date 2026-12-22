@@ -40,6 +40,9 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
     nonisolated let readsWholeTranscript: Bool
     nonisolated let addsToAnswers: Bool
     private(set) var calls: [(request: MeetingSummaryRequest, reply: String?)] = []
+    /// The reply to a search words request in place of the model's, so that
+    /// a run can use the words of another run.
+    private(set) var searchWords: String?
 
     init(model: MeetingSummaryModel) {
         self.model = model
@@ -56,6 +59,10 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
     }
 
     func generate(_ request: MeetingSummaryRequest) async throws -> String {
+        if request.kind == .searchWords, let searchWords {
+            calls.append((request, searchWords))
+            return searchWords
+        }
         do {
             let reply = try await model.generate(request)
             calls.append((request, reply))
@@ -68,5 +75,9 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
 
     func clear() {
         calls = []
+    }
+
+    func setSearchWords(_ words: String?) {
+        searchWords = words
     }
 }
