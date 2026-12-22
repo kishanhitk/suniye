@@ -834,6 +834,11 @@ final class MeetingFlowTests: XCTestCase {
         let segments = try await coordinator.transcript(of: release.id)
         XCTAssertEqual(revealed?.segment(in: segments)?.text, "We ship the Android release on Thursday.", "the page shows the cited line")
         XCTAssertNil(coordinator.takeReveal(for: budget.id))
+
+        coordinator.openMeeting(at: cite)
+        coordinator.openMeetingID = nil
+        coordinator.openMeetingID = release.id
+        XCTAssertNil(coordinator.takeReveal(for: release.id), "the page closed before its transcript showed")
     }
 
     func testAskYourMeetingsWithNoFinishedMeetingAsksNoModel() async throws {
@@ -2067,6 +2072,9 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.openEvent(review)
         let looked = try XCTUnwrap(coordinator.openMeetingID)
         await coordinator.unplan(looked)
+        let keptWhileOpen = coordinator.record(looked) != nil
+        coordinator.openMeetingID = nil
+        let gone = await waitUntil { coordinator.record(looked) == nil }
 
         await coordinator.startRecording(for: sync, joins: true)
         let live = coordinator.live?.record
@@ -2074,7 +2082,8 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(planned)?.status == .done }
 
-        XCTAssertNil(coordinator.record(looked), "a look at an event page leaves no meeting")
+        XCTAssertTrue(keptWhileOpen, "another section covers the page")
+        XCTAssertTrue(gone, "a look at an event page leaves no meeting")
         XCTAssertEqual(openedLinks, [URL(string: "https://us02web.zoom.us/j/8421")!])
         XCTAssertEqual(live?.id, planned, "the recording takes the record of the notes")
         XCTAssertEqual(live?.title, "Weekly product sync")
@@ -2082,6 +2091,31 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.meetings.filter { $0.id == planned }.count, 1)
         let notes = try await store.savedNotes(of: planned)
         XCTAssertEqual(notes, "- Release date")
+    }
+
+    func testAnEventKeepsItsNotesWhenTheirFirstSaveFails() async throws {
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, people: ["Priya Shah"])
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        try await coordinator.openEvent(sync)
+        let opened = try XCTUnwrap(coordinator.openMeetingID)
+
+        try makeReadOnly(opened)
+        let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+        let kept = coordinator.record(planned)?.status
+        let reopened = await coordinator.notesDrafts.open(planned)
+        coordinator.notesDrafts.close(planned)
+        try makeWritable(planned)
+        await coordinator.prepareForQuit()
+
+        XCTAssertEqual(planned, opened)
+        XCTAssertEqual(kept, .planned)
+        XCTAssertEqual(reopened, "- Release date", "the page shows them again")
+        let notes = try await store.savedNotes(of: planned)
+        XCTAssertEqual(notes, "- Release date", "the quit saves them again")
     }
 
     func testTheEventPageShowsTheOpenItemsAndQuestionsOfTheLastMeetingOfItsSeries() async throws {
@@ -2146,6 +2180,7 @@ final class MeetingFlowTests: XCTestCase {
         let linked = coordinator.lastTimeMeeting(for: followUp, planID: plan)
         _ = await coordinator.notesDrafts.open(plan)
         coordinator.notesDrafts.close(plan)
+        coordinator.openMeetingID = nil
         await coordinator.unplan(plan)
         let keptOnClose = coordinator.record(plan)?.followUpOf
 
@@ -7274,6 +7309,7 @@ final class MeetingFlowTests: XCTestCase {
         _ = await coordinator.notesDrafts.open(planned)
         coordinator.notesDrafts.edit(planned, markdown: notes, base: "", ended: true)
         coordinator.notesDrafts.close(planned)
+        coordinator.openMeetingID = nil
         await coordinator.unplan(planned)
         return planned
     }
