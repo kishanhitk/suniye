@@ -178,6 +178,7 @@ struct MeetingAnswerResult: Sendable {
         /// The words found the line: no time of the reply led to one that
         /// shares them.
         case placedByWords(MeetingAnswer.Cite)
+        /// Or from `MeetingAskFacts`.
         case fromNotes
         case noLine
 
@@ -250,6 +251,7 @@ struct MeetingAnswerCheck {
     private let read: [Int]
     private let transcript: MeetingTerms
     private let notes: MeetingTerms
+    private let facts: MeetingTerms
     private let relevance: MeetingAnswerRelevance
     private let tagger = MeetingTerms.tagger()
 
@@ -260,6 +262,7 @@ struct MeetingAnswerCheck {
         self.read = read
         transcript = MeetingTerms(lines: input.lines.map(\.text))
         notes = MeetingTerms(lines: input.notes)
+        facts = MeetingTerms(lines: [input.facts.text])
         relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
     }
 
@@ -284,7 +287,7 @@ struct MeetingAnswerCheck {
         /// Of the sentence.
         let terms: Set<String>
         let outcome: MeetingAnswerResult.Outcome
-        /// A line or a note shares words with the sentence.
+        /// A line, a note or `MeetingAskFacts` shares words with the sentence.
         let isSupported: Bool
     }
 
@@ -297,17 +300,20 @@ struct MeetingAnswerCheck {
         // "You have to do the following:" holds no fact.
         guard !sentence.text.hasSuffix(":") else { return Source(terms: terms, outcome: .noLine, isSupported: false) }
         let note = notes.best(for: terms, in: notes.lines.indices)?.share ?? 0
+        let fact = facts.best(for: terms, in: facts.lines.indices)?.share ?? 0
         let line = transcript.best(for: terms, in: read)
         // A small model often cites the "Yes." after the line.
-        if let line, line.share >= note {
+        if let line, line.share >= max(note, fact) {
             return Source(terms: terms, outcome: .placedByWords(MeetingAnswer.Cite(lines[line.index])), isSupported: true)
         }
-        // It writes a time after a fact of the notes too.
-        if note > 0 {
+        // It writes a time after a fact of the notes too, and the first
+        // line's time after a fact about the meeting itself.
+        let cited = named.lazy.compactMap(\.first).first
+        if note > 0 || (fact > 0 && (cited ?? 0) == 0) {
             return Source(terms: terms, outcome: .fromNotes, isSupported: true)
         }
         // An English sentence about a Hindi line shares no words with it.
-        guard let cited = named.lazy.compactMap(\.first).first else { return Source(terms: terms, outcome: .noLine, isSupported: false) }
+        guard let cited else { return Source(terms: terms, outcome: .noLine, isSupported: false) }
         return Source(terms: terms, outcome: .cited(MeetingAnswer.Cite(lines[cited]), moved: false), isSupported: line != nil)
     }
 }

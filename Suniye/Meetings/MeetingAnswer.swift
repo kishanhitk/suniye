@@ -19,7 +19,38 @@ struct MeetingAskLine: Equatable, Sendable {
     }
 }
 
+/// What the page shows about the meeting itself.
+struct MeetingAskFacts: Equatable, Sendable {
+    let title: String
+    let startedAt: Date
+    /// Nil while the meeting records.
+    let length: TimeInterval?
+    /// The names of the event's people without the user. Only a model on the
+    /// Mac may read them.
+    var invited: [String]
+
+    /// Sentences: a small model copies "Date: ..." lines as they are.
+    var text: String {
+        let date = DateFormatter()
+        date.locale = Locale(identifier: "en_US_POSIX")
+        date.dateFormat = "EEEE, d MMMM yyyy, 'at' h:mm a"
+        var text = "The meeting is called \"\(title)\". It started on \(date.string(from: startedAt))"
+        if let length {
+            text += ", and took \(MeetingDurationText.text(length))"
+        }
+        text += "."
+        if !invited.isEmpty {
+            let more = invited.count - Self.shownInvited
+            text += " Invited: " + invited.prefix(Self.shownInvited).joined(separator: ", ") + (more > 0 ? " and \(more) more." : ".")
+        }
+        return text
+    }
+
+    private static let shownInvited = 20
+}
+
 struct MeetingAskInput: Sendable {
+    var facts: MeetingAskFacts
     /// In time order.
     let lines: [MeetingAskLine]
     /// The plain lines of the user's notes.
@@ -34,6 +65,12 @@ extension MeetingAskInput {
         let timeline = MeetingTimeline(pauses: record.pauses)
         let labels = record.speakerLabels
         self.init(
+            facts: MeetingAskFacts(
+                title: record.title,
+                startedAt: record.startedAt,
+                length: record.meetingLength,
+                invited: record.event?.others.map(\.name) ?? []
+            ),
             lines: segments.map { segment in
                 MeetingAskLine(
                     meetingID: record.id,
@@ -341,11 +378,15 @@ struct MeetingAnswerPrompt {
         let length = addsToAnswers
             ? "A question about one fact needs one sentence. Other questions need at most 5 short sentences."
             : "Write at most 5 short sentences."
-        let sources = hasNotes ? "the transcript and the user's notes" : "the transcript"
+        let sources = hasNotes ? "the transcript, the facts in <meeting> and the user's notes" : "the transcript and the facts in <meeting>"
         return MeetingSummaryRequest(
             kind: .answer,
             instructions: "You answer a question about a meeting.",
             input: """
+            <meeting>
+            \(input.facts.text)
+            </meeting>
+
             \(transcript)\(notes)
 
             Question: \(question)
@@ -354,7 +395,7 @@ struct MeetingAnswerPrompt {
             - Answer only from \(sources). Do not guess.
             - Answer the question directly and stop. \(length) Use a list when the answer has more than 2 items.
             - When the question asks for advice, your view or a text such as an email, write it from what was said in the meeting.
-            - After each fact, write the time of its transcript line in square brackets, as the line shows it: [mm:ss].\(hasNotes ? " A fact from the notes gets no brackets." : "")
+            - After each fact, write the time of its transcript line in square brackets, as the line shows it: [mm:ss]. A fact from <meeting>\(hasNotes ? " or the notes" : "") gets no brackets.
             \(speakerRules)
             - Write the answer in the language of the question.
             - When the meeting does not answer the question, write only: \(Self.notSaid)

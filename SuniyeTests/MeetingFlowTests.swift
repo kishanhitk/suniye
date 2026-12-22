@@ -1091,6 +1091,7 @@ final class MeetingFlowTests: XCTestCase {
             "This meeting does not say. The transcript does not say.",
             "This meeting does not say. You meet again next week at the same time [01:30].",
             "This meeting does not say. Marta owns the rollout [01:30].",
+            "This meeting does not say. The meeting is called \"Meeting\".",
         ]
         await summaryModel.answerQuestions(with: refusals)
         let coordinator = makeCoordinator()
@@ -1181,6 +1182,23 @@ final class MeetingFlowTests: XCTestCase {
         )
     }
 
+    func testAFactAboutTheMeetingItselfShowsWithNoTime() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["This was Release sync, and it took 30 minutes [00:15]. Release sync goes on in seven days [01:30]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What was this meeting?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(
+            coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds),
+            [nil, 90],
+            "a small model writes the first line's time after such a fact; a sentence about a line can hold the title too"
+        )
+    }
+
     func testAnAskBeforeTheFirstWordsOfARecordingRunsNoModel() async throws {
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -1194,6 +1212,33 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.answers[session.id]?.answer, MeetingAnswer(sentences: []))
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "a model can make up an answer from an empty transcript")
+    }
+
+    func testOnlyAModelOnTheMacReadsWhomTheEventInvites() async throws {
+        let meeting = try await transcribedMeeting()
+        let release = calendarEvent("Release sync", in: -3_600, people: ["Priya Shah", "Arjun Rao"])
+        _ = try await store.update(meeting.id) { $0.event = release }
+        let answer = "The meeting is called Release sync."
+        await summaryModel.answerQuestions(with: [answer])
+        await hostedSummaryModel.answerQuestions(with: [answer])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("Who was in this meeting?", about: meeting.id, in: coordinator)
+        let onTheMac = await waitUntil { coordinator.asks.answers[meeting.id]?.engine.isOnDevice == true }
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await ask("Who was in this meeting?", about: meeting.id, in: coordinator)
+        let hosted = await waitUntil { coordinator.asks.answers[meeting.id]?.engine == .apiEndpoint }
+
+        XCTAssertTrue(onTheMac && hosted)
+        let local = await summaryModel.inputs
+        let sent = await hostedSummaryModel.inputs
+        for input in [local.last, sent.last] {
+            XCTAssertEqual(input?.contains("The meeting is called \"Release sync\""), true)
+            XCTAssertEqual(input?.contains("took 30 min."), true)
+        }
+        XCTAssertEqual(local.last?.contains("Invited: Priya Shah, Arjun Rao."), true, "the user is not in the list")
+        XCTAssertEqual(sent.last?.contains("Arjun"), false, "the consent text for a hosted model names no people")
     }
 
     func testAnEmptyReplyIsAFailureAndNoAnswer() async throws {

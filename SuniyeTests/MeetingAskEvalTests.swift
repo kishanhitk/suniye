@@ -14,6 +14,7 @@ final class MeetingAskEvalTests: XCTestCase {
         struct Segment: Decodable {
             let track: MeetingTrack
             let audioStart: Int
+            let audioEnd: Int
             let text: String
         }
 
@@ -24,6 +25,10 @@ final class MeetingAskEvalTests: XCTestCase {
 
         let name: String
         let notes: String
+        let title: String?
+        /// "2025-12-19 15:00", in the time zone of the Mac.
+        let start: String?
+        let invited: [String]?
         let notSaid: String
         let questions: [Question]
         let segments: [Segment]
@@ -102,6 +107,12 @@ final class MeetingAskEvalTests: XCTestCase {
                 }
                 let hasCallTrack = segments.contains { $0.track == .them }
                 let input = MeetingAskInput(
+                    facts: MeetingAskFacts(
+                        title: meeting.title ?? MeetingRecord.defaultTitle,
+                        startedAt: try Self.date(meeting.start ?? "2025-12-11 10:00"),
+                        length: segments.last.map { Double($0.audioEnd) / Double(MeetingAudioFormat.sampleRate) },
+                        invited: meeting.invited ?? []
+                    ),
                     lines: lines,
                     notes: MarkdownPlainText.lines(of: meeting.notes, headings: true),
                     speakerLabels: hasCallTrack ? .call(them: MeetingTrack.them.speakerLabel) : nil
@@ -162,6 +173,14 @@ final class MeetingAskEvalTests: XCTestCase {
         for run in runs {
             try encoder.encode(run).write(to: outputURL.appendingPathComponent("ask-\(run.meeting)-\(modelName).json"))
         }
+    }
+
+    private static func date(_ text: String) throws -> Date {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        guard let date = formatter.date(from: text) else { throw EvalError(description: "\(text) is no start") }
+        return date
     }
 
     /// The sentence with its time before its end mark, as the page shows it.
