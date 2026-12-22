@@ -1340,6 +1340,10 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertTrue(answered)
         XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [])
+        XCTAssertEqual(
+            coordinator.asks.answers[meeting.id]?.emptyText,
+            "No answer found. Suniye read only part of the transcript. Try other words."
+        )
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [.searchWords, .answer])
     }

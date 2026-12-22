@@ -227,9 +227,15 @@ struct MeetingAnswerResult: Sendable {
     /// Empty when the source lacks the answer.
     let sentences: [Sentence]
     let unreadableTimes: Int
+    /// Of an Ask of one meeting: the model read only some lines of the
+    /// transcript.
+    var isFromPart = false
 
     var answer: MeetingAnswer {
-        MeetingAnswer(sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, start: $0.start) })
+        MeetingAnswer(
+            sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, start: $0.start) },
+            isFromPart: isFromPart
+        )
     }
 }
 
@@ -237,7 +243,7 @@ extension MeetingAnswerResult {
     /// `outcome`: of each sentence and its position, nil when the answer
     /// leaves the sentence out. The first sentence that stays on a line of
     /// the reply starts that line.
-    init(_ reply: MeetingReply, outcome: (Int, MeetingReply.Sentence) -> Outcome?) {
+    init(_ reply: MeetingReply, isFromPart: Bool = false, outcome: (Int, MeetingReply.Sentence) -> Outcome?) {
         var sentences: [Sentence] = []
         var start = MeetingAnswer.Sentence.Start.line
         for (index, sentence) in reply.sentences.enumerated() {
@@ -248,7 +254,7 @@ extension MeetingAnswerResult {
             sentences.append(Sentence(text: sentence.text, outcome: outcome, start: start))
             start = .sameLine
         }
-        self.init(sentences: sentences, unreadableTimes: reply.unreadableTimes)
+        self.init(sentences: sentences, unreadableTimes: reply.unreadableTimes, isFromPart: isFromPart)
     }
 }
 
@@ -292,7 +298,7 @@ struct MeetingAnswerCheck {
         // it before facts beside the question.
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && relevance.isShared(by: $0.terms) }
         let isRefusal = Self.isNotSaid(reply.sentences[0].text) && !isAnswered
-        return MeetingAnswerResult(reply) { index, _ in isRefusal ? nil : sources[index]?.outcome }
+        return MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in isRefusal ? nil : sources[index]?.outcome }
     }
 
     /// The result of a reply to `answerAfterRefusal`, nil when the model
@@ -304,7 +310,7 @@ struct MeetingAnswerCheck {
         let reply = try MeetingReply(MeetingAnswerPrompt.answers(in: reply))
         let sources = sources(of: reply, read: read)
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
-        let result = MeetingAnswerResult(reply) { index, _ in sources[index]?.outcome }
+        let result = MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in sources[index]?.outcome }
         return isAnswered && !Self.isRefusal(result) ? result : nil
     }
 

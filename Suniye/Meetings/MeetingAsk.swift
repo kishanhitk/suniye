@@ -142,7 +142,12 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable, MeetingAskReading {
     /// What the page shows for an answer with no sentence. An Ask while the
     /// meeting records can come before the first transcript line.
     var emptyText: String {
-        cutoff != nil && readThrough == nil ? "Nothing is transcribed yet. Ask again in a moment." : MeetingAnswerPrompt.notSaid
+        if cutoff != nil, readThrough == nil {
+            return "Nothing is transcribed yet. Ask again in a moment."
+        }
+        return answer.isFromPart == true
+            ? "No answer found. Suniye read only part of the transcript. Try other words."
+            : MeetingAnswerPrompt.notSaid
     }
 
     /// What changed after the answer. A line that a cite cannot find any

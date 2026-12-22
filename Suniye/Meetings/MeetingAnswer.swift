@@ -145,8 +145,11 @@ struct MeetingAnswer: Codable, Equatable, Sendable {
         let start: Start
     }
 
-    /// Empty when the meeting does not say.
+    /// Empty when the model found no answer.
     let sentences: [Sentence]
+    /// The model read only some lines of the transcript. Nil in an answer of
+    /// an earlier version.
+    var isFromPart: Bool?
 }
 
 enum MeetingAnswerError: Error, Equatable {
