@@ -70,7 +70,7 @@ final class MeetingFlowTests: XCTestCase {
     private var opensLinks = true
     private var copiedTexts: [String] = []
     private var analytics: SpyAnalytics!
-    private var uptime: TimeInterval = 1000
+    @Locked private var uptime: TimeInterval = 1000
     private var cardDurations = MeetingCallCard.Durations()
     private var speechlessLimit: TimeInterval = 15 * 60
     private var summaryAvailability = MeetingSummaryAvailability.ready(.localModel)
@@ -2097,6 +2097,67 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(host.startErrors, [])
         XCTAssertEqual(coordinator.record(first)?.callAppBundleID, zoom.bundleID)
         await coordinator.stop()
+    }
+
+    func testNoSoundFromTheCallForTwoMinutesWarnsAndSoundEndsTheWarning() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let session = try XCTUnwrap(coordinator.live)
+
+        uptime += 119
+        try await Task.sleep(for: .milliseconds(1200))
+        let problemBeforeTheLimit = session.callAudioProblem
+        uptime += 1
+        let warned = await waitUntil { session.callAudioProblem != nil }
+        let problem = session.callAudioProblem
+        them.push(tone(1, level: 0.3))
+        let cleared = await waitUntil { session.callAudioProblem == nil }
+
+        XCTAssertNil(problemBeforeTheLimit)
+        XCTAssertTrue(warned)
+        XCTAssertEqual(problem, .neverHeard)
+        XCTAssertEqual(notices, [.callAudioNeverHeard])
+        XCTAssertTrue(cleared, "call sound ends the warning")
+        await coordinator.stop()
+    }
+
+    func testRestartCallAudioStartsTheCallTrackAgainAfterItsSoundStopped() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let session = try XCTUnwrap(coordinator.live)
+        let id = session.id
+        uptime += 5
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+
+        uptime += 120
+        let warned = await waitUntil { session.callAudioProblem != nil }
+        let problem = session.callAudioProblem
+        coordinator.restartCallAudio()
+        let restarted = await waitUntil { session.callAudioProblem == nil }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .noSpeech }
+
+        XCTAssertTrue(warned)
+        XCTAssertEqual(problem, .stopped(since: 5))
+        XCTAssertEqual(notices.first, .callAudioStopped)
+        XCTAssertTrue(restarted, "the call track starts again and the warning goes")
+        XCTAssertEqual(them.stopCount, 2, "the restart and the stop")
+        XCTAssertEqual(them.startCount, 2, "the start and the restart")
+        XCTAssertTrue(finished, "three words get no summary")
+        let segments = try await store.savedSegments(of: id)
+        XCTAssertEqual(segments.map(\.text), ["Them speaks here."])
     }
 
     func testKeepRecordingFollowsTheCallThatWaits() async throws {

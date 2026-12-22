@@ -1687,7 +1687,8 @@ final class MeetingCoordinator {
         let startChoice = host?.meetingInputDeviceID
         let recorder = MeetingRecorder(
             sources: environment.makeSources(startChoice),
-            audioURL: { [store] in store.audioURL($0, for: id) }
+            audioURL: { [store] in store.audioURL($0, for: id) },
+            uptime: environment.uptime
         )
         var record = MeetingRecord(
             id: id,
@@ -1813,7 +1814,8 @@ final class MeetingCoordinator {
             sources: environment.makeSources(startChoice).filter { settled.tracks.contains($0.key) },
             audioURL: { [store] in store.audioURL($0, for: id) },
             firstPosition: audio.position,
-            appends: audio.appends
+            appends: audio.appends,
+            uptime: environment.uptime
         )
         let continuation = MeetingContinuation(earlier: MeetingTranscript.final(earlier, of: settled), keepsSummary: store.hasSummary(of: id))
         var record = self.record(id) ?? started

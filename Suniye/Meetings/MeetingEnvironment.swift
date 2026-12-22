@@ -35,7 +35,7 @@ struct MeetingEnvironment {
     /// Puts plain text on the clipboard.
     var copyText: @MainActor (String) -> Void
     var now: () -> Date
-    /// A clock that does not jump, for call detection.
+    /// A clock that does not jump, for call detection and the recorder.
     var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var liveCheckInterval: Duration = .seconds(5)
     /// The calendar is read again this often, and when it changes.
