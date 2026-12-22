@@ -204,12 +204,15 @@ struct MeetingAnswerRelevance {
     private static let meetingWords: Set<String> = ["meeting", "call"]
 
     private let wanted: Set<String>
-    /// The question names no subject.
-    private let isBroad: Bool
+    /// All terms of the question.
+    private let asked: Set<String>
+    /// The question names no subject, so each fact of the meeting is about it.
+    let isBroad: Bool
 
     init(question: String, searchWords: String, tagger: NLTagger) {
         let frame = NLLanguageRecognizer.dominantLanguage(for: question) == .english ? Self.frameWords : []
-        let own = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false).subtracting(frame)
+        asked = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false)
+        let own = asked.subtracting(frame)
         wanted = own.union(MeetingTerms.terms(in: searchWords, tagger: tagger, keepsAuxiliaries: false).subtracting(frame))
         isBroad = own.isSubset(of: Self.meetingWords)
     }
@@ -217,6 +220,14 @@ struct MeetingAnswerRelevance {
     /// A fact of the meeting with these terms is about the question.
     func isShared(by terms: Set<String>) -> Bool {
         isBroad || !wanted.subtracting(Self.meetingWords).isDisjoint(with: terms)
+    }
+
+    /// A line or a note with the terms `fact` is about the question and holds
+    /// a term that `answer` adds to it. The agenda item "Board meeting" is not
+    /// an answer to "Who presents at the board meeting?", and it does not say
+    /// that Marta does.
+    func isAnswer(_ answer: Set<String>, from fact: Set<String>, speaker: Set<String> = []) -> Bool {
+        isShared(by: fact) && !answer.subtracting(asked).isDisjoint(with: fact.union(speaker))
     }
 }
 
@@ -308,7 +319,6 @@ extension MeetingAnswerResult {
 /// `MeetingAnswerPrompt.notSaid`.
 struct MeetingAnswerCheck {
     private let lines: [MeetingAskLine]
-    private let read: [Int]
     private let question: String
     private let transcript: MeetingTerms
     private let notes: MeetingTerms
@@ -316,11 +326,9 @@ struct MeetingAnswerCheck {
     private let relevance: MeetingAnswerRelevance
     private let tagger = MeetingTerms.tagger()
 
-    /// `read`: the transcript lines that the model read. `searchWords`: ""
-    /// when the Ask did not need them.
-    init(_ input: MeetingAskInput, read: [Int], question: String, searchWords: String) {
+    /// `searchWords`: "" when the Ask did not need them.
+    init(_ input: MeetingAskInput, question: String, searchWords: String) {
         lines = input.lines
-        self.read = read
         self.question = question
         transcript = MeetingTerms(lines: input.lines.map(\.text))
         notes = MeetingTerms(lines: input.notes)
@@ -328,16 +336,45 @@ struct MeetingAnswerCheck {
         relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
     }
 
-    func result(of reply: String) throws -> MeetingAnswerResult {
+    /// A model that refuses gets a second request, but not for "What did we
+    /// decide?" about a part of the transcript: the part often holds no answer,
+    /// and `resultAfterRefusal` takes any line of it for one.
+    func asksAgain(about part: MeetingAnswerPrompt.Part) -> Bool {
+        if case .whole = part { return true }
+        return !relevance.isBroad
+    }
+
+    /// `read`: the transcript lines that the model read.
+    func result(of reply: String, read: [Int]) throws -> MeetingAnswerResult {
         let reply = try MeetingReply(reply)
-        // With the question: "Marta." alone reads as Catalan.
-        let replyLanguage = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
-        let sources = reply.sentences.map { Self.isNotSaid($0.text) ? nil : source(of: $0, replyLanguage: replyLanguage) }
+        let sources = sources(of: reply, read: read)
         // Some models write the phrase before a good answer, and some write
         // it before facts beside the question.
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && relevance.isShared(by: $0.terms) }
         let isRefusal = Self.isNotSaid(reply.sentences[0].text) && !isAnswered
         return MeetingAnswerResult(reply) { index, _ in isRefusal ? nil : sources[index]?.outcome }
+    }
+
+    /// The result of a reply to `answerAfterRefusal`, nil when the model
+    /// refuses again. When no line answers, a small model copies a line
+    /// beside the question and answers from it, often with the words of the
+    /// question. So the text behind the answer must be about the question
+    /// too, and hold what the answer adds to it.
+    func resultAfterRefusal(of reply: String, read: [Int]) throws -> MeetingAnswerResult? {
+        let reply = try MeetingReply(MeetingAnswerPrompt.answers(in: reply))
+        let sources = sources(of: reply, read: read)
+        let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
+        let result = MeetingAnswerResult(reply) { index, _ in sources[index]?.outcome }
+        return isAnswered && !Self.isRefusal(result) ? result : nil
+    }
+
+    /// The model says that the meeting does not answer the question, with the
+    /// phrase or in its own words: "The transcript does not say who owns it."
+    /// A sentence with "and" or "but" can hold a fact too.
+    static func isRefusal(_ result: MeetingAnswerResult) -> Bool {
+        guard result.sentences.count == 1 else { return result.sentences.isEmpty }
+        let text = result.sentences[0].text.lowercased()
+        return text.contains(refusal) && !text.contains(/\b(?:and|but)\b/)
     }
 
     /// The phrase of the prompt, also as a small model varies it. It must be
@@ -348,7 +385,7 @@ struct MeetingAnswerCheck {
     }
 
     /// Of a line, or of all the talk when the line is too short to tell it.
-    private func language(at line: Int) -> NLLanguage? {
+    private func language(at line: Int, read: [Int]) -> NLLanguage? {
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(lines[line].text)
         return recognizer.languageHypotheses(withMaximum: 1).first { $0.value >= 0.9 }?.key
@@ -363,34 +400,59 @@ struct MeetingAnswerCheck {
         /// counts only for a sentence that shows no time: the title shares
         /// words with many sentences.
         let isSupported: Bool
+        /// By one of the lines, or the note, that share words with the
+        /// sentence. `outcome` names only one of them.
+        let isAnswer: Bool
     }
 
-    private func source(of sentence: MeetingReply.Sentence, replyLanguage: NLLanguage?) -> Source {
+    /// Nil for the phrase.
+    private func sources(of reply: MeetingReply, read: [Int]) -> [Source?] {
+        // With the question: "Marta." alone reads as Catalan.
+        let replyLanguage = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
+        return reply.sentences.map { Self.isNotSaid($0.text) ? nil : source(of: $0, read: read, replyLanguage: replyLanguage) }
+    }
+
+    private func source(of sentence: MeetingReply.Sentence, read: [Int], replyLanguage: NLLanguage?) -> Source {
         let terms = MeetingTerms.terms(in: sentence.text, tagger: tagger)
         let named = sentence.times.map { time in read.filter { lines[$0].seconds == time.seconds } }
-        if let line = named.lazy.compactMap({ transcript.best(for: terms, in: $0)?.index }).first {
-            return Source(terms: terms, outcome: .cited(MeetingAnswer.Cite(lines[line]), moved: false), isSupported: true)
-        }
-        // "You have to do the following:" holds no fact.
-        guard !sentence.text.hasSuffix(":") else { return Source(terms: terms, outcome: .noLine, isSupported: false) }
-        let note = notes.best(for: terms, in: notes.lines.indices)?.share ?? 0
-        let fact = facts.best(for: terms, in: facts.lines.indices)?.share ?? 0
+        let timed = named.compactMap { transcript.best(for: terms, in: $0)?.index }
         // Without the auxiliary verbs: "Where is the release?" is not the
         // line of "The release is planned for Tuesday."
         let content = MeetingTerms.terms(in: sentence.text, tagger: tagger, keepsAuxiliaries: false)
         let line = transcript.best(for: terms, in: read.filter { content.intersection(transcript.lines[$0]).count >= min(2, content.count) })
+        let bestNote = notes.best(for: terms, in: notes.lines.indices)
+        let isAnswer = (timed + [line?.index].compactMap { $0 }).contains {
+            relevance.isAnswer(content, from: transcript.lines[$0], speaker: MeetingTerms.terms(in: lines[$0].speaker ?? "", tagger: tagger))
+        } || bestNote.map { relevance.isAnswer(content, from: notes.lines[$0.index]) } ?? false
+        func source(_ outcome: MeetingAnswerResult.Outcome, isSupported: Bool = true) -> Source {
+            Source(terms: terms, outcome: outcome, isSupported: isSupported, isAnswer: isAnswer)
+        }
+
+        if let line = timed.first {
+            return source(.cited(MeetingAnswer.Cite(lines[line]), moved: false))
+        }
+        // "You have to do the following:" holds no fact.
+        guard !sentence.text.hasSuffix(":") else { return source(.noLine, isSupported: false) }
+        let note = bestNote?.share ?? 0
+        let fact = facts.best(for: terms, in: facts.lines.indices)?.share ?? 0
         // A small model often cites the "Yes." after the line.
         if let line, line.share >= max(note, fact) {
-            return Source(terms: terms, outcome: .placedByWords(MeetingAnswer.Cite(lines[line.index])), isSupported: true)
+            return source(.placedByWords(MeetingAnswer.Cite(lines[line.index])))
         }
         // It writes a time after a fact of the notes too, and the first
         // line's time after a fact about the meeting itself. An English
         // sentence shares no words with its Hindi line, so there the time
         // tells the line.
-        if let cited = named.lazy.compactMap(\.first).first, note == 0 || language(at: cited) != replyLanguage, fact <= note || cited > 0 {
-            return Source(terms: terms, outcome: .cited(MeetingAnswer.Cite(lines[cited]), moved: false), isSupported: line != nil || note > 0)
+        if let cited = named.lazy.compactMap(\.first).first, note == 0 || language(at: cited, read: read) != replyLanguage, fact <= note || cited > 0 {
+            return source(.cited(MeetingAnswer.Cite(lines[cited]), moved: false), isSupported: line != nil || note > 0)
         }
         let isSupported = note > 0 || fact > 0
-        return Source(terms: terms, outcome: isSupported ? .fromNotes : .noLine, isSupported: isSupported)
+        return source(isSupported ? .fromNotes : .noLine, isSupported: isSupported)
     }
+
+    /// A match runs a further request, which can replace the answer. So this
+    /// pattern is narrower than the one of Ask your meetings, where a match
+    /// removes a sentence. "They did not have approval." and "The fee was not
+    /// specified in the contract." are answers.
+    private static let refusal = /\b(?:the|this|your) (?:transcript|meeting|conversation|notes) (?:does|do|did)(?: not|n['\u{2019}]t)(?: \w+ly)? (?:say|mention|specify|state)\b|^it (?:is|was)(?: not|n['\u{2019}]t)(?: \w+ly)? (?:said|mentioned|specified|stated)\b/
 }

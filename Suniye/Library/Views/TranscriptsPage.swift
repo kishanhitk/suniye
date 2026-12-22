@@ -52,8 +52,19 @@ struct TranscriptsPage: View {
         .onTapGesture {
             clearSelection()
         }
-        .onKeyPress(keys: ["f", "c"]) { press in
-            handleCommandKey(press)
+        .background {
+            // A key equivalent, so the Find item of the Edit menu does not take ⌘F.
+            Button("Find in Transcripts") {
+                isSearchFocused = true
+            }
+            .keyboardShortcut("f", modifiers: .command)
+            .focusable(false)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .onKeyPress(keys: ["c"]) { press in
+            copySelectedTranscript(press)
         }
         .onKeyPress(.escape) {
             guard !searchText.isEmpty || selectedID != nil || isSearchFocused else {
@@ -267,26 +278,14 @@ struct TranscriptsPage: View {
         }
     }
 
-    private func handleCommandKey(_ press: KeyPress) -> KeyPress.Result {
-        guard press.modifiers.contains(.command) else {
+    private func copySelectedTranscript(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.contains(.command), let selectedResult else {
             return .ignored
         }
-        switch press.key {
-        case "f":
-            isSearchFocused = true
-            return .handled
-        case "c":
-            guard let selectedResult else {
-                return .ignored
-            }
-            guard appState.copyText(selectedResult.text) else {
-                return .handled
-            }
+        if appState.copyText(selectedResult.text) {
             AccessibilityNotification.Announcement("Copied").post()
-            return .handled
-        default:
-            return .ignored
         }
+        return .handled
     }
 }
 

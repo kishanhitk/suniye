@@ -1,6 +1,7 @@
 import AVFoundation
 import SQLite3
 import SuniyeAnalytics
+import SwiftUI
 import XCTest
 @testable import Suniye
 
@@ -59,6 +60,8 @@ final class MeetingFlowTests: XCTestCase {
     private var transcriptEngineError: Error?
     private var summaryModel: GatedSummaryModel!
     private var hostedSummaryModel: GatedSummaryModel!
+    /// Set by `useAPIEndpoint`, in place of `hostedSummaryModel`.
+    private var apiSummaryModel: APIEndpointMeetingSummaryModel?
     private var clock: Date!
     private var freeBytes: Int64 = 10_000_000_000
     private var callOnSpeakers = false
@@ -70,7 +73,8 @@ final class MeetingFlowTests: XCTestCase {
     private var opensLinks = true
     private var copiedTexts: [String] = []
     private var analytics: SpyAnalytics!
-    private var uptime: TimeInterval = 1000
+    @Locked private var uptime: TimeInterval = 1000
+    private var screenLocked = false
     private var cardDurations = MeetingCallCard.Durations()
     private var speechlessLimit: TimeInterval = 15 * 60
     private var summaryAvailability = MeetingSummaryAvailability.ready(.localModel)
@@ -118,6 +122,8 @@ final class MeetingFlowTests: XCTestCase {
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
+            screenIsLocked: { [unowned self] in screenLocked },
+            screenLockCheckInterval: .milliseconds(20),
             speechlessLimit: speechlessLimit,
             makeSpeechDetector: { LoudSpeechDetector() },
             callCardDurations: cardDurations,
@@ -137,7 +143,7 @@ final class MeetingFlowTests: XCTestCase {
             },
             environment: environment,
             summaryAvailability: { [unowned self] choice in choice == .automatic ? summaryAvailability : .ready(.apiEndpoint) },
-            makeSummaryModel: { [unowned self] engine in engine.isOnDevice ? summaryModel : hostedSummaryModel },
+            makeSummaryModel: { [unowned self] engine in engine.isOnDevice ? summaryModel : apiSummaryModel ?? hostedSummaryModel },
             analytics: analytics
         )
         coordinator.host = host
@@ -406,12 +412,16 @@ final class MeetingFlowTests: XCTestCase {
         let next = makeCoordinator()
         next.speechModelChanged(.parakeetV3)
         await next.start()
+        let status = next.record(session.id)?.status
+        let row = try await next.listText(for: session.id).snippet(for: XCTUnwrap(status))
         next.finishTranscript(session.id)
         let finished = await waitUntil { next.record(session.id)?.status == .done }
         let segments = try await store.savedSegments(of: session.id)
         let decodes = await engine.calls
 
         XCTAssertTrue(shown)
+        XCTAssertEqual(status, .notTranscribed)
+        XCTAssertEqual(row, longSentence, "the list row shows the first saved line")
         XCTAssertTrue(finished)
         XCTAssertEqual(segments.map(\.text), [longSentence])
         XCTAssertEqual(decodes, 1, "Finish Transcript starts after the stored line")
@@ -628,6 +638,129 @@ final class MeetingFlowTests: XCTestCase {
             [300, nil],
             "no time leads to a line that the model did not read"
         )
+    }
+
+    func testAnAskThatTheModelRefusesRunsOnceMoreAndShowsOnlyAnAnswerAboutTheQuestion() async throws {
+        let refusal = "This meeting does not say."
+        let line = "Nobody really knows who signs off on the Tallinn launch."
+        let meeting = try await transcribedMeeting([(.them, line), (.you, "The office manager is on vacation until Monday.")])
+        let replies: [(first: String, second: String, sentences: [String], times: [Int?])] = [
+            (refusal, "Line: [00:15] Others: \(line)\nAnswer: Nobody really knows who signs off [00:15].", ["Nobody really knows who signs off."], [15]),
+            (
+                "The transcript does not say who approves it.",
+                "Line: \(line) [00:15] Answer:\n- Nobody knows who signs off\n\nLine: The office manager is away.\nAnswer: The office manager is on vacation until Monday.",
+                ["Nobody knows who signs off", "The office manager is on vacation until Monday."],
+                [15, 30]
+            ),
+            (refusal, "Line: Answer: \(line)\nAnswer: Nobody knows who signs off.", ["Nobody knows who signs off."], [15]),
+            (refusal, "Line: Tallinn: the office manager\nAnswer: The office manager.", ["The office manager."], [30]),
+            (refusal, "Line: Book the large room for the offsite\nAnswer: The release approver books the large room for the offsite.", [], []),
+            (refusal, "Line: Release in Tallinn\nAnswer: Release in Tallinn", [], []),
+            (refusal, "Line: The office manager is on vacation until Monday.\nAnswer: Marta approves the release in Tallinn [00:30].", [], []),
+            (refusal, "Line: Release sync\nAnswer: The release sync approves it.", [], []),
+            (refusal, "Line: \(line) [00:15]\nAnswer: \(refusal)", [], []),
+            (refusal, "Line: \(line) [00:15]\nAnswer: The transcript does not say who approves the Tallinn launch [00:15].", [], []),
+            (refusal, "Line: \(line)", [], []),
+            ("The transcript does not say who approves it.", "Line: \(line)\nAnswer: \(refusal)", ["The transcript does not say who approves it."], [nil]),
+        ]
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let segments = try await coordinator.transcript(of: meeting.id)
+        let notes = "## Release in Tallinn\n- Tallinn: the office manager\n- Book the large room for the offsite"
+
+        for reply in replies {
+            await summaryModel.answerQuestions(with: [reply.first, reply.second])
+            XCTAssertTrue(coordinator.asks.ask(.question("Who approves the release in Tallinn?"), about: meeting, segments: segments, notes: notes))
+            let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            let sentences = coordinator.asks.answers[meeting.id]?.answer.sentences
+            XCTAssertEqual(sentences?.map(\.text), reply.sentences, reply.second)
+            XCTAssertEqual(sentences?.map(\.cite?.seconds), reply.times, reply.second)
+        }
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, replies.flatMap { _ in [.answer, .answer] })
+    }
+
+    func testAnAskThatTheModelRefusesTwiceReadsTheOtherLinesOfTheQuestion() async throws {
+        let talk = Self.longTalk(242, saying: "Falcon goes with the release.", at: 122).enumerated().map { index, line in
+            index.isMultiple(of: 3) ? (line.0, line.1 + " The release.") : line
+        }
+        let meeting = try await transcribedMeeting(talk)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let seconds: [Result<String, MeetingSummaryError>] = [
+            .success("Line: Point 1.\nAnswer: This meeting does not say."),
+            .success("Line: Point 1. and so on"),
+            .failure(.failed(.truncated)),
+        ]
+        for second in seconds {
+            await summaryModel.answerQuestions(with: [
+                .success("This meeting does not say."),
+                second,
+                .success("Line: Falcon goes with the release. [30:30]\nAnswer: Falcon goes with it [30:30]."),
+            ])
+            try await ask("What name does the release have?", about: meeting.id, in: coordinator)
+            let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds), [1_830])
+            let kinds = await summaryModel.kinds.suffix(4)
+            XCTAssertEqual(Array(kinds), [.searchWords, .answer, .answer, .answer])
+            let points = await summaryModel.inputs.suffix(3).map(Self.points)
+            XCTAssertGreaterThan(points[0].count, 20)
+            XCTAssertEqual(points[1], points[0])
+            XCTAssertGreaterThan(points[2].count, 20)
+            XCTAssertTrue(Set(points[2]).isDisjoint(with: points[0]), "the third request holds only lines that the first two did not hold")
+        }
+    }
+
+    func testAnAskAboutNotesAloneRunsOnceMoreAfterARefusal() async throws {
+        let meeting = try await transcribedMeeting([])
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: Marta owns the Tallinn launch\nAnswer: Marta owns it."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.asks.ask(.question("Who is responsible for the Tallinn launch?"), about: meeting, segments: [], notes: "- Marta owns the Tallinn launch"))
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Marta owns it."])
+    }
+
+    func testAFailureAfterARefusalEndsTheAskWithItsCause() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: [.success("This meeting does not say."), .failure(.failed(.timeout))])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("Who owns the Android release?", about: meeting.id, in: coordinator)
+        let failed = await waitUntil { coordinator.asks.failures[meeting.id]?.error == .failed(.timeout) }
+
+        XCTAssertTrue(failed)
+        XCTAssertNil(coordinator.asks.answers[meeting.id])
+    }
+
+    func testAHostedModelThatRefusesGetsNoSecondRequest() async throws {
+        let question = "When do we ship the Android release?"
+        let release = "We ship the Android release on Thursday."
+        let short = try await transcribedMeeting()
+        let tooLongForOneRequest = try await transcribedMeeting(Self.longTalk(242, saying: release, at: 20))
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+
+        for meeting in [short, tooLongForOneRequest] {
+            await hostedSummaryModel.answerQuestions(with: ["This meeting does not say.", "Line: …\nAnswer: \(release)"])
+            try await ask(question, about: meeting.id, in: coordinator)
+            let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [])
+        }
+        let kinds = await hostedSummaryModel.kinds
+        XCTAssertEqual(kinds, [.answer, .searchWords, .answer])
     }
 
     func testAnAskThatFindsNoLineInALongMeetingReadsItsEnd() async throws {
@@ -1051,6 +1184,21 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(email.recipients.map(\.address), ["Priya.Shah@Northwind.dev", "arjun@acme.co.uk"], "the user gets no chip")
     }
 
+    func testAFirstLaunchWithNoMeetingOpensTheSearchIndexWithNoError() async throws {
+        let log = AppLogger.shared.logFileURL
+        AppLogger.shared.flush()
+        let before = try Data(contentsOf: log).count
+        let coordinator = makeCoordinator()
+
+        await coordinator.start()
+        await coordinator.index.wait(through: 1)
+        AppLogger.shared.flush()
+        let logged = try String(decoding: Data(contentsOf: log).dropFirst(before), as: UTF8.self)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: indexFile.path), "the index opened")
+        XCTAssertFalse(logged.contains("meeting index"), logged)
+    }
+
     func testAskYourMeetingsAfterALaunchCitesTheTranscriptOnDisk() async throws {
         let release = try await transcribedMeeting()
         let first = makeCoordinator()
@@ -1210,11 +1358,11 @@ final class MeetingFlowTests: XCTestCase {
             "This meeting does not say. The release is blocked [01:30].",
             "This meeting does not say. The meeting is called \"Meeting\".",
         ]
-        await summaryModel.answerQuestions(with: refusals)
         let coordinator = makeCoordinator()
         await coordinator.start()
 
         for refusal in refusals {
+            await summaryModel.answerQuestions(with: [refusal, "Line: …\nAnswer: \(refusal)"])
             try await ask("Who owns the Android release in this meeting?", about: meeting.id, in: coordinator)
             let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
 
@@ -1229,6 +1377,8 @@ final class MeetingFlowTests: XCTestCase {
         let meeting = try await transcribedMeeting()
         let replies: [(text: String, sentences: [String], times: [Int?])] = [
             ("Nobody mentioned the web.", ["Nobody mentioned the web."], [nil]),
+            ("They did not have approval for the web release.", ["They did not have approval for the web release."], [nil]),
+            ("The fee was not specified in the contract.", ["The fee was not specified in the contract."], [nil]),
             (
                 "The transcript does not mention a date for the web and confirms that the Android release ships on Thursday [00:45].",
                 ["The transcript does not mention a date for the web and confirms that the Android release ships on Thursday."],
@@ -1245,11 +1395,11 @@ final class MeetingFlowTests: XCTestCase {
                 [45, 15]
             ),
         ]
-        await summaryModel.answerQuestions(with: replies.map(\.text))
         let coordinator = makeCoordinator()
         await coordinator.start()
 
         for reply in replies {
+            await summaryModel.answerQuestions(with: [reply.text, "Line: …\nAnswer: The Android release ships on Thursday [00:45]."])
             try await ask("When does the web release ship?", about: meeting.id, in: coordinator)
             let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
 
@@ -1258,6 +1408,8 @@ final class MeetingFlowTests: XCTestCase {
             XCTAssertEqual(sentences?.map(\.text), reply.sentences)
             XCTAssertEqual(sentences?.map(\.cite?.seconds), reply.times)
         }
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, replies.map { _ in .answer })
     }
 
     func testABroadQuestionShowsTheFactsAfterThePhrase() async throws {
@@ -1275,6 +1427,36 @@ final class MeetingFlowTests: XCTestCase {
             ["We ship the Android release on Thursday."],
             "each fact is about a question that names no subject"
         )
+    }
+
+    func testABroadQuestionThatTheModelRefusesShowsAnySecondAnswerFromTheMeeting() async throws {
+        let meeting = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (second, sentences) in [("We ship on Thursday.", ["We ship on Thursday."]), ("The release sync was short.", [])] {
+            await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: …\nAnswer: \(second)"])
+            try await ask("What did we decide?", about: meeting.id, in: coordinator)
+            let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), sentences)
+        }
+    }
+
+    func testABroadQuestionAboutALongMeetingGetsNoSecondRequest() async throws {
+        let meeting = try await transcribedMeeting(Self.longTalk(242, saying: "We ship the Android release on Thursday.", at: 20))
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: …\nAnswer: We ship on Thursday."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [])
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.searchWords, .answer])
     }
 
     func testAFactFromTheNotesShowsWithNoTime() async throws {
@@ -1413,6 +1595,55 @@ final class MeetingFlowTests: XCTestCase {
         }
         XCTAssertEqual(local.last?.contains("Invited: Priya Shah, Arjun Rao."), true, "the user is not in the list")
         XCTAssertEqual(sent.last?.contains("Arjun"), false, "the consent text for a hosted model names no people")
+    }
+
+    func testAnAskThroughTheAPIEndpointGoesOnlyToTheHostThatTheUserAgreedTo() async throws {
+        let question = "When do we ship the Android release?"
+        let release = "We ship the Android release on Thursday."
+        let meeting = try await transcribedMeeting(Self.longTalk(242, saying: release, at: 20))
+        let coordinator = try await useAPIEndpoint("https://provider.example/v1/chat/completions", key: "sk-flow", model: "vendor/model")
+        let endpoint = ChatEndpoint(reply: "You ship the Android release on Thursday [05:00].")
+
+        try await ask(question, about: meeting.id, in: coordinator)
+        _ = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        let answer = coordinator.asks.answers[meeting.id]
+        coordinator.updateSettings { $0.apiSummaryAgreedHost = "api.example.com" }
+        try await ask(question, about: meeting.id, in: coordinator)
+        let refused = await waitUntil { coordinator.asks.failures[meeting.id]?.error == .failed(.notSetUp) }
+
+        XCTAssertEqual(answer?.answer.sentences.map(\.cite?.seconds), [300])
+        XCTAssertTrue(refused)
+        XCTAssertEqual(endpoint.requests.count, 1, "no text goes to a host without the user's agreement")
+        let request = try XCTUnwrap(endpoint.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://provider.example/v1/chat/completions")
+        XCTAssertEqual(request.authorization, "Bearer sk-flow")
+        XCTAssertEqual(Set(request.body.keys), ["model", "messages"], "reasoning models refuse a temperature, and an output limit counts their reasoning")
+        XCTAssertEqual(request.body["model"] as? String, "vendor/model")
+        let instructions = try XCTUnwrap(request.content(of: "system"))
+        XCTAssertFalse(instructions.isEmpty)
+        XCTAssertFalse(instructions.contains(release), "the transcript is no instruction")
+        let sent = try XCTUnwrap(request.content(of: "user"))
+        XCTAssertTrue(sent.contains(question))
+        XCTAssertTrue(sent.contains(release))
+        XCTAssertEqual(Self.points(in: sent), (1 ... 242).filter { $0 != 20 }, "a hosted model reads the whole transcript")
+    }
+
+    func testAFailureOfTheAPIEndpointSaysItsCause() async throws {
+        let meeting = try await transcribedMeeting()
+        let coordinator = try await useAPIEndpoint("https://openrouter.ai/api/v1/chat/completions", key: "sk-flow", model: "vendor/model")
+        let replies: [(status: Int, reply: String, finishReason: String, cause: MeetingSummaryFailure)] = [
+            (401, "No auth credentials found", "stop", .keyRejected),
+            (429, "Rate limit exceeded", "stop", .serviceError),
+            (200, "We ship the Android", "length", .truncated),
+        ]
+
+        for reply in replies {
+            _ = ChatEndpoint(reply: reply.reply, finishReason: reply.finishReason, statusCode: reply.status)
+            try await ask("When do we ship?", about: meeting.id, in: coordinator)
+            let failed = await waitUntil { coordinator.asks.failures[meeting.id]?.error == .failed(reply.cause) }
+
+            XCTAssertTrue(failed, "\(reply.cause), not \(String(describing: coordinator.asks.failures[meeting.id]?.error))")
+        }
     }
 
     func testAnEmptyReplyIsAFailureAndNoAnswer() async throws {
@@ -2018,6 +2249,40 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.openMeetingID, planned, "the event page opens the same notes")
     }
 
+    func testACancelOfAPlannedEventKeepsOnlyTheFailedNotesSaveForTheQuit() async throws {
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+        await startAutomatically(coordinator)
+        XCTAssertEqual(coordinator.live?.id, planned)
+
+        try makeReadOnly(planned)
+        coordinator.textSaves.save(.title, of: planned) {
+            try await coordinator.rename(planned, to: "Pricing call")
+        }
+        _ = await coordinator.notesDrafts.open(planned)
+        coordinator.notesDrafts.edit(planned, markdown: "- Release date\n- Ship on Friday", base: "- Release date", ended: true)
+        await coordinator.textSaves.finish(planned)
+        let titleFailed = coordinator.textSaves.failure(.title, of: planned) != nil
+        let notesFailed = coordinator.textSaves.failure(.notes, of: planned) != nil
+        try makeWritable(planned)
+        await coordinator.cancelAutomaticRecording()
+        await coordinator.prepareForQuit()
+        let saved = try await recordOnDisk(planned)
+        let notes = try await MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true)).savedNotes(of: planned)
+
+        XCTAssertTrue(titleFailed)
+        XCTAssertTrue(notesFailed)
+        XCTAssertEqual(saved?.status, .planned)
+        XCTAssertEqual(saved?.title, "Weekly product sync", "the quit does not give the event the title of the canceled recording")
+        XCTAssertEqual(notes, "- Release date\n- Ship on Friday", "the event keeps the notes typed during the recording")
+    }
+
     func testARecordingAfterACancelOfTheSameEventKeepsItsTranscriptPassUntilItsTranscriptIsWritten() async throws {
         let earlier = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 0)
         let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
@@ -2517,6 +2782,439 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.live?.record.callAppBundleID, teams.bundleID, "of two calls that waited, the newest records")
         XCTAssertEqual(host.startErrors, [])
         XCTAssertEqual(coordinator.record(first)?.callAppBundleID, zoom.bundleID)
+        await coordinator.stop()
+    }
+
+    func testTheRecordingStopsAtFourHoursWithItsTranscriptAndTheCallThatWaitedRecords() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let first = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+
+        clock += 4 * 60 * 60 - 1
+        try await Task.sleep(for: .milliseconds(100))
+        let recordsBeforeTheLimit = coordinator.live?.id == first
+        clock += 1
+        let started = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
+        let finished = await waitUntil { coordinator.record(first)?.status == .done }
+
+        XCTAssertTrue(recordsBeforeTheLimit, "the recording goes on until four hours")
+        XCTAssertTrue(started, "the call that waited records after the stop")
+        XCTAssertEqual(coordinator.live?.record.callAppBundleID, faceTime.bundleID)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(notices.filter { $0 == .stoppedAtTimeLimit(first, after: 4 * 60 * 60) }.count, 1)
+        let segments = try await store.savedSegments(of: first)
+        XCTAssertEqual(segments.map(\.text), [longSentence], "the stopped recording keeps its transcript")
+        XCTAssertEqual(analytics.trackedEvents.first { $0.name == "meeting_ended" }?.props["reason"], .label("time_limit"))
+        await coordinator.stop()
+    }
+
+    func testSleepStopsTheRecordingAndTheWakeShowsItAndRecordsTheCallThatWaited() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+        let cardBeforeSleep = coordinator.callCard
+
+        await coordinator.systemWillSleep()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        try await Task.sleep(for: .milliseconds(200))
+        let cardAfterSleep = coordinator.callCard
+        let recordsAfterSleep = coordinator.live != nil
+        let noticesAtSleep = sleepNotices(notices)
+        hold(holding(faceTime), after: 60)
+        coordinator.systemDidWake()
+        let faceTimeRecords = await waitUntil { coordinator.live?.record.callAppBundleID == faceTime.bundleID }
+
+        guard case .callEnded(zoom, silent: false, _, stopsAt: .some) = cardBeforeSleep else {
+            return XCTFail("the recording counts down after Zoom left, not \(String(describing: cardBeforeSleep))")
+        }
+        XCTAssertTrue(finished, "the recording that sleep stopped gets its transcript and summary")
+        let segments = try await store.savedSegments(of: id)
+        XCTAssertEqual(segments.map(\.text), [longSentence])
+        XCTAssertNil(cardAfterSleep, "sleep closes the countdown and shows no card")
+        XCTAssertFalse(recordsAfterSleep, "the FaceTime call that waited does not record before the wake")
+        XCTAssertEqual(noticesAtSleep, [], "the notice waits for the wake")
+        XCTAssertTrue(faceTimeRecords, "after the wake the call that waited records")
+        XCTAssertEqual(sleepNotices(notices), [id], "the wake says that the sleep stopped the recording")
+        XCTAssertEqual(analytics.trackedEvents.first { $0.name == "meeting_ended" }?.props["reason"], .label("sleep"))
+        await coordinator.stop()
+    }
+
+    func testACallThatHoldsTheMicrophoneThroughASleepAsksAfterTheWake() async throws {
+        try await assertTheCallAfterAWake(.ask, letsGoAtTheSleep: false)
+    }
+
+    func testACallThatTakesTheMicrophoneAgainAfterAWakeAsksOnce() async throws {
+        try await assertTheCallAfterAWake(.ask, letsGoAtTheSleep: true)
+    }
+
+    func testACallThatHoldsTheMicrophoneThroughASleepRecordsAutomaticallyAfterTheWake() async throws {
+        try await assertTheCallAfterAWake(.recordAutomatically, letsGoAtTheSleep: false)
+    }
+
+    func testACallThatTakesTheMicrophoneAgainAfterAWakeRecordsAutomaticallyOnce() async throws {
+        try await assertTheCallAfterAWake(.recordAutomatically, letsGoAtTheSleep: true)
+    }
+
+    func testACallWhoseOfferTheUserClosedGetsNoCardAfterTheWake() async throws {
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let offered = await waitUntil { if case .offer(zoom, _, _) = coordinator.callCard { true } else { false } }
+        coordinator.declineOffer()
+
+        await coordinator.systemWillSleep()
+        uptime += 60
+        let read = await wakeAndRead(coordinator)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(200))
+
+        XCTAssertTrue(offered)
+        XCTAssertTrue(read)
+        XCTAssertNil(coordinator.callCard, "Not Now holds across the sleep")
+        XCTAssertNil(coordinator.live)
+    }
+
+    func testARecordingThatTheUserStoppedBeforeTheSleepGivesNothingAfterTheWake() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+
+        await coordinator.systemWillSleep()
+        uptime += 60
+        let read = await wakeAndRead(coordinator)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(200))
+
+        XCTAssertTrue(finished)
+        XCTAssertTrue(read)
+        XCTAssertNil(coordinator.callCard, "the user stopped the recording of this call")
+        XCTAssertNil(coordinator.live)
+        XCTAssertEqual(sleepNotices(notices), [])
+    }
+
+    func testAWakeOnTheLockScreenWaitsForTheUnlock() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let first = try XCTUnwrap(coordinator.live?.id)
+
+        await coordinator.systemWillSleep()
+        screenLocked = true
+        hold([], after: 1)
+        coordinator.systemDidWake()
+        hold(holding(zoom), after: 60)
+        hold(holding(zoom), after: 2)
+        hold(holding(faceTime, zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(200))
+        let recordsOnTheLockScreen = coordinator.live != nil
+        let noticesOnTheLockScreen = sleepNotices(notices)
+        screenLocked = false
+        let recordsAfterTheUnlock = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
+
+        XCTAssertFalse(recordsOnTheLockScreen, "no call records on the lock screen: Zoom took the microphone again, and FaceTime is new")
+        XCTAssertEqual(noticesOnTheLockScreen, [])
+        XCTAssertTrue(recordsAfterTheUnlock)
+        XCTAssertEqual(sleepNotices(notices), [first])
+        await coordinator.stop()
+    }
+
+    func testARejoinOfferAtTheSleepRecordsTheCallAfterTheUnlock() async throws {
+        cardDurations.stop = 0.3
+        cardDurations.offer = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+
+        await coordinator.systemWillSleep()
+        let cardAtTheSleep = coordinator.callCard
+        screenLocked = true
+        coordinator.systemDidWake()
+        try await Task.sleep(for: .milliseconds(600))
+        let recordsOnTheLockScreen = coordinator.live != nil
+        screenLocked = false
+        let recordsAfterTheUnlock = await waitUntil { coordinator.live.map { $0.id != id } ?? false }
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(offered, .offer(zoom, event: nil, confirmed: true), "Record Automatically asks about the rejoin")
+        XCTAssertNil(cardAtTheSleep, "the offer closes at the sleep")
+        XCTAssertFalse(recordsOnTheLockScreen)
+        XCTAssertTrue(recordsAfterTheUnlock, "the call that the offer asked about records after the unlock, as a new meeting")
+        XCTAssertEqual(coordinator.meetings.count, 2)
+        guard case .startedAutomatically(zoom, _) = coordinator.callCard else {
+            return XCTFail("the new recording shows its Cancel card, not the offer again")
+        }
+        await coordinator.stop()
+    }
+
+    func testAnOfferDuringARecordingThatFollowsNoCallAsksAgainAfterTheWake() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        let review = calendarEvent("Design review", in: 0, link: "https://meet.google.com/abc-defg-hij")
+        try await coordinator.startMeeting(source: .manual, event: review)
+        let first = try XCTUnwrap(coordinator.live?.id)
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+
+        await coordinator.systemWillSleep()
+        let cardAtTheSleep = coordinator.callCard
+        uptime += 60
+        let read = await wakeAndRead(coordinator)
+        let asksAgain = await waitUntil { coordinator.callCard?.offeredCall == zoom }
+
+        XCTAssertEqual(offered?.offeredCall, zoom, "the recording of the Google Meet event asks about the Zoom call")
+        XCTAssertNil(cardAtTheSleep?.offeredCall, "the offer closes at the sleep")
+        XCTAssertTrue(read)
+        XCTAssertTrue(asksAgain, "the Zoom call asks again after the wake")
+        XCTAssertNil(coordinator.live)
+        XCTAssertEqual(coordinator.meetings.map(\.id), [first])
+    }
+
+    func testARejoinStartThatASleepForgetsRecordsANewMeetingAfterAWakeWithNoPassword() async throws {
+        cardDurations.stop = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+        host.holdsAccess = true
+        let record = Task { await coordinator.recordOfferedCall() }
+        let startWaits = await waitUntil { host.waitsForAccess }
+
+        await coordinator.systemWillSleep()
+        let read = await wakeAndRead(coordinator)
+        host.answerAccess(true)
+        await record.value
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(offered, .offer(zoom, event: nil, confirmed: true), "Record Automatically asks about the rejoin")
+        XCTAssertTrue(startWaits)
+        XCTAssertTrue(read)
+        XCTAssertNotEqual(coordinator.live?.id, nil, "the call records after the sleep forgot the meeting")
+        XCTAssertNotEqual(coordinator.live?.id, id, "a new meeting")
+        XCTAssertEqual(coordinator.meetings.count, 2)
+        XCTAssertEqual(host.startErrors, [], "no alert")
+        await coordinator.stop()
+    }
+
+    func testAnAutomaticStartThatTheSleepStopsRecordsTheCallAfterTheUnlock() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        host.holdsAccess = true
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let startWaits = await waitUntil { host.waitsForAccess }
+
+        await coordinator.systemWillSleep()
+        host.answerAccess(true)
+        screenLocked = true
+        coordinator.systemDidWake()
+        hold(holding(zoom), after: 60)
+        try await Task.sleep(for: .milliseconds(200))
+        let recordsOnTheLockScreen = coordinator.live != nil
+        screenLocked = false
+        let recordsAfterTheUnlock = await waitUntil { coordinator.live?.record.callAppBundleID == zoom.bundleID }
+
+        XCTAssertTrue(startWaits)
+        XCTAssertFalse(recordsOnTheLockScreen, "the sleep stops the start")
+        XCTAssertTrue(recordsAfterTheUnlock, "the call gets its recording after the unlock")
+        XCTAssertEqual(coordinator.meetings.count, 1)
+        XCTAssertEqual(host.startErrors, [], "no alert")
+        await coordinator.stop()
+    }
+
+    func testARecordingThatIsPausedAtTheSleepStartsNoRecordingAfterTheWake() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        await coordinator.pause()
+
+        await coordinator.systemWillSleep()
+        uptime += 60
+        let read = await wakeAndRead(coordinator)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(200))
+
+        XCTAssertTrue(read)
+        XCTAssertNil(coordinator.live, "the user paused for this talk")
+        XCTAssertEqual(coordinator.meetings.count, 1)
+        XCTAssertEqual(sleepNotices(notices), [id], "the notice still shows")
+    }
+
+    func testASecondSleepBeforeTheUnlockShowsTheNoticeOnceAtTheNextUnlock() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        await coordinator.systemWillSleep()
+        screenLocked = true
+        coordinator.systemDidWake()
+        try await Task.sleep(for: .milliseconds(100))
+        await coordinator.systemWillSleep()
+        screenLocked = false
+        uptime += 60
+        try await Task.sleep(for: .milliseconds(100))
+        let noticesWhileAsleep = sleepNotices(notices)
+        let cardWhileAsleep = coordinator.callCard
+        screenLocked = true
+        coordinator.systemDidWake()
+        try await Task.sleep(for: .milliseconds(100))
+        let noticesBeforeTheUnlock = sleepNotices(notices)
+        screenLocked = false
+        let asked = await waitUntil { if case .offer(zoom, _, _) = coordinator.callCard { true } else { false } }
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(noticesWhileAsleep, [], "the second sleep ends the wait of the first wake")
+        XCTAssertNil(cardWhileAsleep?.offeredCall)
+        XCTAssertEqual(noticesBeforeTheUnlock, [])
+        XCTAssertTrue(asked, "the call that goes on asks at the unlock")
+        XCTAssertEqual(sleepNotices(notices), [id], "one notice")
+    }
+
+    func testNoSoundFromTheCallForTwoMinutesWarnsAndSoundEndsTheWarning() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let session = try XCTUnwrap(coordinator.live)
+
+        uptime += 119
+        try await Task.sleep(for: .milliseconds(1200))
+        let problemBeforeTheLimit = session.callAudioProblem
+        uptime += 1
+        let warned = await waitUntil { session.callAudioProblem != nil }
+        let problem = session.callAudioProblem
+        them.push(tone(1, level: 0.3))
+        let cleared = await waitUntil { session.callAudioProblem == nil }
+
+        XCTAssertNil(problemBeforeTheLimit)
+        XCTAssertTrue(warned)
+        XCTAssertEqual(problem, .neverHeard)
+        XCTAssertEqual(notices, [.callAudioNeverHeard])
+        XCTAssertTrue(cleared, "call sound ends the warning")
+        await coordinator.stop()
+    }
+
+    func testRestartCallAudioStartsTheCallTrackAgainAfterItsSoundStopped() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let session = try XCTUnwrap(coordinator.live)
+        let id = session.id
+        uptime += 5
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+
+        uptime += 120
+        let warned = await waitUntil { session.callAudioProblem != nil }
+        let problem = session.callAudioProblem
+        coordinator.restartCallAudio()
+        let restarted = await waitUntil { session.callAudioProblem == nil }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .noSpeech }
+
+        XCTAssertTrue(warned)
+        XCTAssertEqual(problem, .stopped(since: 5))
+        XCTAssertEqual(notices.first, .callAudioStopped)
+        XCTAssertTrue(restarted, "the call track starts again and the warning goes")
+        XCTAssertEqual(them.stopCount, 2, "the restart and the stop")
+        XCTAssertEqual(them.startCount, 2, "the start and the restart")
+        XCTAssertTrue(finished, "three words get no summary")
+        let segments = try await store.savedSegments(of: id)
+        XCTAssertEqual(segments.map(\.text), ["Them speaks here."])
+    }
+
+    func testARecordingDoesNotStartWithLessThanOneGigabyteFree() async throws {
+        freeBytes = 999_999_999
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+
+        var manualError: Error?
+        do {
+            try await coordinator.startMeeting(source: .manual)
+        } catch {
+            manualError = error
+        }
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let callRefused = await waitUntil { host.startErrors.count == 1 }
+        freeBytes = 1_000_000_000
+        try await coordinator.startMeeting(source: .manual)
+        let recordsWithRoom = coordinator.live != nil
+
+        XCTAssertEqual(manualError?.localizedDescription, "Not enough free space to record a meeting.")
+        XCTAssertTrue(callRefused)
+        XCTAssertEqual(host.startErrors, ["Not enough free space to record a meeting."], "the automatic start shows the same alert")
+        XCTAssertTrue(recordsWithRoom, "one gigabyte free is enough")
+        XCTAssertEqual(coordinator.meetings.count, 1, "a refused start writes no meeting")
         await coordinator.stop()
     }
 
@@ -3376,6 +4074,72 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testThePageOffersNoPlayerForAudioThatGoesWhenThePassEnds() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe2 }
+        await transcriptEngine.holdUnloads()
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        them.push(silence(3))
+        let stopping = Task { await coordinator.stop() }
+        let final = await waitUntil { coordinator.record(id)?.status.hasFinalTranscript == true }
+        let offered = try coordinator.hasPlayableAudio(XCTUnwrap(coordinator.record(id)))
+        if offered {
+            // The player bar opens the audio when the page shows it.
+            coordinator.playback.open(id)
+        }
+        let audioDuringPass = !store.audioTracks(of: id).isEmpty
+        await transcriptEngine.releaseUnloads()
+        await stopping.value
+        let deleted = await waitUntil { store.audioTracks(of: id).isEmpty }
+
+        XCTAssertTrue(final)
+        XCTAssertTrue(audioDuringPass, "the pass still holds the audio")
+        XCTAssertFalse(offered, "Until the Transcript Is Ready: no player for audio that goes when the pass ends")
+        XCTAssertTrue(deleted)
+        XCTAssertNil(coordinator.playback.meetingID)
+    }
+
+    func testACheckKeepsAudioThatPlaysAndClosesAPlayerThatDoesNot() async throws {
+        let paused = try await finishedMeeting(status: .done, endedDaysAgo: 6)
+        let playing = try await finishedMeeting(status: .done, endedDaysAgo: 8)
+        // Older, so the check gets to it after the meeting that plays.
+        let older = try await finishedMeeting(status: .done, endedDaysAgo: 9)
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.audioRetention = .thirtyDays }
+        await coordinator.start()
+        coordinator.updateSettings { $0.audioRetention = .sevenDays }
+        let expired = try XCTUnwrap(coordinator.record(older.id))
+        let expiredPlays = coordinator.hasPlayableAudio(expired)
+        let expiredTranscribesAgain = coordinator.canTranscribeAgain(expired)
+        func importTranscript(_ name: String) throws {
+            try coordinator.importFile(transcriptFile(name, "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nWe ship on Friday.\n"))
+        }
+
+        coordinator.playback.open(playing.id)
+        coordinator.playback.play()
+        try importTranscript("sync.vtt")
+        let firstCheckEnded = await waitUntil { store.audioTracks(of: older.id).isEmpty }
+        let playingAudioLeft = !store.audioTracks(of: playing.id).isEmpty
+        let stillPlaying = coordinator.playback.isPlaying && coordinator.playback.meetingID == playing.id
+        coordinator.playback.open(paused.id)
+        clock += 2 * 24 * 60 * 60
+        let offeredWhileOpen = try coordinator.hasPlayableAudio(XCTUnwrap(coordinator.record(paused.id)))
+        try importTranscript("review.vtt")
+        let pausedDeleted = await waitUntil { store.audioTracks(of: paused.id).isEmpty }
+
+        XCTAssertFalse(expiredPlays, "no player for audio that the next check deletes")
+        XCTAssertTrue(expiredTranscribesAgain, "Transcribe Again reads the audio while it is on the Mac")
+        XCTAssertTrue(firstCheckEnded)
+        XCTAssertTrue(playingAudioLeft, "the audio that plays stays until the next check")
+        XCTAssertTrue(stillPlaying)
+        XCTAssertTrue(offeredWhileOpen, "an open player stays until a check")
+        XCTAssertTrue(pausedDeleted, "an open player that does not play keeps no audio")
+        XCTAssertNil(coordinator.playback.meetingID)
+    }
+
     func testAMeetingPastKeepTranscriptsLosesItsTranscriptAndKeepsTheSummaryAndNotes() async throws {
         let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 20)
         try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "We ship the Android release on Thursday."), to: meeting.id)
@@ -3686,6 +4450,97 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(asked, "the notes are enough for a summary")
         XCTAssertTrue(inputs.contains { $0.contains("Ask legal about the pricing copy.") }, "the notes typed just before the stop reach the summary")
         XCTAssertTrue(finished)
+    }
+
+    func testAStopThatCannotWriteItsRecordIsSavedAtTheQuit() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        let id = try await stopWithAReadOnlyFolder(coordinator, title: "Budget review")
+        let shown = coordinator.record(id)
+        let onDiskAtTheStop = try await recordOnDisk(id)
+
+        try makeWritable(id)
+        let needsQuitWork = coordinator.needsQuitWork
+        await coordinator.prepareForQuit()
+        let saved = try await recordOnDisk(id)
+        store = MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true))
+        let next = makeCoordinator()
+        await next.start()
+
+        XCTAssertEqual(shown?.status, .noSpeech)
+        XCTAssertNotNil(shown?.endedAt)
+        XCTAssertEqual(onDiskAtTheStop?.status, .recording, "the folder took no write")
+        XCTAssertNil(onDiskAtTheStop?.endedAt)
+        XCTAssertTrue(needsQuitWork)
+        XCTAssertEqual(saved?.title, "Budget review")
+        XCTAssertEqual(saved?.status, .noSpeech)
+        XCTAssertEqual(saved?.endedAt?.timeIntervalSince1970 ?? 0, shown?.endedAt?.timeIntervalSince1970 ?? -1, accuracy: 0.01)
+        XCTAssertEqual(next.record(id)?.status, .noSpeech, "the launch finds a finished meeting, not one that a quit stopped")
+    }
+
+    func testARecordWriteOfAnotherMeetingSavesAStopThatCouldNotBeWritten() async throws {
+        let other = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        let id = try await stopWithAReadOnlyFolder(coordinator, title: "Budget review")
+
+        try makeWritable(id)
+        let beforeTheRename = try await recordOnDisk(id)
+        try await coordinator.rename(other.id, to: "Release sync, week 2")
+        let saved = try await recordOnDisk(id)
+
+        XCTAssertEqual(beforeTheRename?.status, .recording)
+        XCTAssertEqual(saved?.status, .noSpeech, "the rename of the other meeting writes this one too")
+        XCTAssertNotNil(saved?.endedAt)
+        XCTAssertEqual(saved?.title, "Budget review")
+    }
+
+    func testARenameAfterAStopThatCouldNotBeWrittenKeepsTheEnd() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        let id = try await stopWithAReadOnlyFolder(coordinator, title: "Budget review")
+        var renameFailed = false
+        do {
+            try await coordinator.rename(id, to: "Budget review draft")
+        } catch {
+            renameFailed = true
+        }
+
+        try makeWritable(id)
+        try await coordinator.rename(id, to: "Budget review, final")
+        let saved = try await recordOnDisk(id)
+
+        XCTAssertTrue(renameFailed)
+        XCTAssertEqual(saved?.title, "Budget review, final")
+        XCTAssertEqual(saved?.status, .noSpeech, "the rename starts from the record that memory shows")
+        XCTAssertNotNil(saved?.endedAt)
+    }
+
+    func testNotesThatCouldNotBeSavedAreSavedAtTheQuit() async throws {
+        let meeting = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        _ = await coordinator.notesDrafts.open(meeting.id)
+        try makeReadOnly(meeting.id)
+        coordinator.notesDrafts.edit(meeting.id, markdown: "Ask legal about the pricing copy.", base: "", ended: true)
+        await coordinator.textSaves.finish(meeting.id)
+        let failed = coordinator.textSaves.failure(.notes, of: meeting.id) != nil
+        let idle = coordinator.textSaves.isIdle
+        let notesAtTheFailure = try await store.savedNotes(of: meeting.id)
+        let needsQuitWork = coordinator.needsQuitWork
+
+        try makeWritable(meeting.id)
+        await coordinator.prepareForQuit()
+        let saved = try await MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true)).savedNotes(of: meeting.id)
+
+        XCTAssertTrue(failed)
+        XCTAssertTrue(idle)
+        XCTAssertEqual(notesAtTheFailure, "")
+        XCTAssertTrue(needsQuitWork, "a failed save alone keeps the quit waiting")
+        XCTAssertEqual(saved, "Ask legal about the pricing copy.")
+        XCTAssertNil(coordinator.textSaves.failure(.notes, of: meeting.id))
+        XCTAssertFalse(coordinator.needsQuitWork)
     }
 
     func testSummarizeAgainFailsWhenItCannotReadTheTranscriptAndKeepsTheSummary() async throws {
@@ -4579,20 +5434,57 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testTheOverviewParagraphDropsItsHeadingWord() async throws {
-        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
+        await summaryModel.answerOverview(with: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
+        let (coordinator, id) = try await summarizedMeeting()
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertEqual(summary, "## Overview\nThe team agreed that the Summary page ships on Friday.\n\n## Decisions\n- Ship on Friday", "a model told to write no headings keeps the heading word on the line; a later line keeps its first word")
     }
 
     func testAParagraphThatStartsWithTheOtherParagraphNameKeepsIt() async throws {
-        let summary = try await writtenSummary(afterOverview: "Title: Release plan\n\nSummary API changes ship on Friday.")
+        await summaryModel.answerOverview(with: "Title: Release plan\n\nSummary API changes ship on Friday.")
+        let (coordinator, id) = try await summarizedMeeting()
+        let summary = try await coordinator.summary(of: id)
 
         XCTAssertEqual(summary, "## Overview\nSummary API changes ship on Friday.\n\n## Decisions\n- Ship on Friday", "the template names the paragraph Overview, so Summary is a word of the paragraph")
     }
 
-    private func writtenSummary(afterOverview answer: String) async throws -> String? {
+    func testAFailedTitleRequestKeepsTheItemsOfTheSummary() async throws {
+        await summaryModel.failOverview(with: .truncated)
+        let (coordinator, id) = try await summarizedMeeting()
+        let summary = try await coordinator.summary(of: id)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        let overview = try XCTUnwrap(zip(kinds, inputs).first { $0.0 == .overview }?.1)
+
+        XCTAssertEqual(summary, "## Decisions\n- Ship on Friday", "the items stay; the summary has no title and no paragraph")
+        XCTAssertEqual(coordinator.record(id)?.titleSource, .placeholder)
+        XCTAssertTrue(overview.contains("- Under Overview, write two or three sentences"), "the request keeps the template's guide for the paragraph")
+        XCTAssertFalse(overview.contains("## Action items"), "with the whole template, a model writes the whole summary again")
+
+        let customer = MeetingTemplate(id: "customer", name: "Customer", sections: """
+        ## Summary
+        One sentence for the customer.
+        ## Decisions
+        Under Summary, name the customer.
+        Under Summary of decisions, list each decision.
+        """)
+        let opened = await coordinator.templates.templates()
+        try await coordinator.saveTemplates(opened + [customer], since: opened)
+        await coordinator.regenerate(id, templateID: customer.id)
+        let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
+        let customerInputs = await summaryModel.inputs
+        let customerKinds = await summaryModel.kinds
+        let customerOverview = try XCTUnwrap(Array(zip(customerKinds, customerInputs)).last { $0.0 == .overview }?.1)
+
+        XCTAssertTrue(rewritten)
+        XCTAssertTrue(customerOverview.contains("- One sentence for the customer.\n- Under Summary, name the customer."), "the lines under the paragraph heading, then its Under line")
+        XCTAssertFalse(customerOverview.contains("Summary of decisions"), "a line about another name is no guide")
+    }
+
+    /// A one-line meeting whose summary is done.
+    private func summarizedMeeting() async throws -> (MeetingCoordinator, UUID) {
         engine = WordEngine(words: [0.3: longSentence])
-        await summaryModel.answerOverview(with: answer)
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         try await coordinator.startMeeting(source: .manual)
@@ -4601,8 +5493,8 @@ final class MeetingFlowTests: XCTestCase {
 
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .done }
-        XCTAssertTrue(finished)
-        return try await coordinator.summary(of: id)
+        XCTAssertTrue(finished, "the summary is written, not failed")
+        return (coordinator, id)
     }
 
     func testAPartLabelThatTheModelCopiesIsNoItem() async throws {
@@ -4627,6 +5519,54 @@ final class MeetingFlowTests: XCTestCase {
         - March 14
         - 1 of 1 vendors agreed
         """, "the request names its only part \"1 of 1\"; an item with more words stays")
+    }
+
+    func testAnItemThatSaysASectionHasNothingIsNoItem() async throws {
+        await summaryModel.answerItems(part: """
+        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates
+        Action items: No tasks were assigned.; None: none
+        Dates and numbers: no; No blockers or concerns were raised.; No dates/numbers were mentioned.
+        """, notes: "")
+        let (coordinator, id) = try await summarizedMeeting()
+
+        let summary = try await coordinator.summary(of: id)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Decisions
+        - No decision about the budget yet
+        - No decision on the dates
+        """, "an item of empty words goes with its section; an item with a fact stays")
+    }
+
+    func testAHostedSummaryLeavesOutAnItemThatSaysASectionHasNothing() async throws {
+        await hostedSummaryModel.answerSummary(with: """
+        Release plan
+        ## Overview
+        Ship on Friday.
+
+        ## Decisions
+        - Nothing was decided.
+        - No decision on the dates
+
+        ## Action items
+        1. No tasks were assigned.
+        - [ ] No questions were asked.
+        """)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, "## Overview\nShip on Friday.\n\n## Decisions\n- No decision on the dates", "a numbered item and a task line of empty words go too")
     }
 
     func testAnOpenQuestionCanGoOnIntoTheNextSegmentOfItsTurn() async throws {
@@ -5311,6 +6251,11 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(asked.contains("[00:40] Priya Shah: We ship the Android release on Thursday."), asked)
         XCTAssertTrue(asked.contains("[00:44] Speaker: The Android release notes go out on Friday."), "a line with no name is \"Speaker\"")
 
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: We ship the Android release on Thursday.\nAnswer: Priya ships the Android release [00:40]."])
+        try await ask("Who ships the Android release?", about: card.id, in: coordinator)
+        let named = await waitUntil { coordinator.asks.answers[card.id]?.answer.sentences.first?.text == "Priya ships the Android release." }
+        XCTAssertTrue(named, "a line says the name of its speaker")
+
         await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [1 00:40]."])
         XCTAssertTrue(coordinator.askAllMeetings(.question("When do we ship the Android release?")))
         let libraryAnswered = await waitUntil { coordinator.asks.libraryAnswer != nil }
@@ -5760,6 +6705,57 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertLessThan(recorded.map(abs).max() ?? 0, 0.25, "no AirPods audio is in the recording")
     }
 
+    func testAClosedLidWithADisplayMovesYouToTheDisplayMicrophone() async throws {
+        let hardware = FakeMicrophoneHardware()
+        hardware.sampleRate = rate
+        hardware.blocksPerTick = 100
+        hardware.levels[FakeMicrophoneHardware.microphoneID] = 0
+        hardware.microphones.append(FakeMicrophoneHardware.Microphone(id: "display", name: "Studio Display Microphone", objectID: 76, transport: .usb))
+        @Locked var micUptime: TimeInterval = 1000
+        @Locked var clockReads = 0
+        youSource = MeetingMicCapture(
+            hardwareCatalog: hardware,
+            deviceMonitor: hardware,
+            driverFactory: hardware,
+            firstFrameDeadline: .seconds(2),
+            uptime: {
+                clockReads += 1
+                return micUptime
+            },
+            preferredInputDeviceID: nil
+        )
+        var notices: [MeetingNotice] = []
+        let coordinator = makeCoordinator()
+        coordinator.onNotice = { notices.append($0) }
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.audioRetention = .sevenDays }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        // The capture reads the clock when it opens, and then for each block of zeros.
+        let zeros = await waitUntil { clockReads >= 10 }
+        hardware.microphones.removeAll { $0.id == FakeMicrophoneHardware.microphoneID }
+        micUptime += MeetingMicCapture.digitalSilenceLimit
+        let moved = await waitUntil { hardware.startedMicrophones.count == 2 }
+        let delivered = hardware.deliveredBlockCount
+        let fed = await waitUntil { hardware.deliveredBlockCount >= delivered + 200 }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let file = try AVAudioFile(forReading: store.audioURL(.you, for: id))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let recorded = Array(UnsafeBufferPointer(start: buffer.floatChannelData?[0], count: Int(buffer.frameLength)))
+
+        XCTAssertTrue(zeros)
+        XCTAssertTrue(moved, "ten seconds of exact zeros check the microphone choice again")
+        XCTAssertTrue(fed)
+        XCTAssertEqual(hardware.startedMicrophones, [FakeMicrophoneHardware.microphoneID, "display"])
+        XCTAssertTrue(finished)
+        XCTAssertGreaterThan(recorded.map(abs).max() ?? 0, 0.2, "the You track records the display microphone")
+        XCTAssertEqual(notices.first, .microphoneChanged("Studio Display Microphone"))
+        XCTAssertFalse(notices.contains { if case .trackFailed = $0 { true } else { false } }, "the track did not fail")
+    }
+
     private let roomNoise: Float = 0.05
 
     /// "You" records the real capture on fake hardware that feeds 100 times
@@ -6131,6 +7127,36 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    /// A manual recording named `title` with silent tracks stops while its
+    /// folder is read-only, so the store cannot write its end.
+    private func stopWithAReadOnlyFolder(_ coordinator: MeetingCoordinator, title: String) async throws -> UUID {
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        try await coordinator.rename(id, to: title)
+        record(you: silence(3), them: silence(3))
+        try makeReadOnly(id)
+        await coordinator.stop()
+        return id
+    }
+
+    /// The record as the next launch reads it: from the disk, with a store
+    /// of its own.
+    private func recordOnDisk(_ id: UUID) async throws -> MeetingRecord? {
+        try await MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true)).savedRecord(id)
+    }
+
+    /// The meeting folder takes no new file, so each atomic write in it
+    /// fails. The audio files that are open keep their writes.
+    private func makeReadOnly(_ id: UUID) throws {
+        let folder = store.folder(for: id)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+    }
+
+    private func makeWritable(_ id: UUID) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: store.folder(for: id).path)
+    }
+
     /// Records the same length of audio on both tracks, and the clock moves
     /// with it.
     private func record(you youSamples: [Float], them themSamples: [Float]) {
@@ -6144,6 +7170,25 @@ final class MeetingFlowTests: XCTestCase {
     private func useWords(_ words: [Float: String]) {
         engine = WordEngine(words: words)
         transcriptEngine = WordEngine(words: words)
+    }
+
+    /// A started coordinator whose summary model is the API endpoint of
+    /// Settings: the app's own model and client, and `ChatEndpoint` replies.
+    private func useAPIEndpoint(_ address: String, key: String, model: String) async throws -> MeetingCoordinator {
+        let url = try XCTUnwrap(URL(string: address))
+        let settings = MeetingSettingsStore(userDefaults: defaults)
+        let client = ChatCompletionClient(session: URLSession(configuration: StubURLProtocol.sessionConfiguration()))
+        apiSummaryModel = APIEndpointMeetingSummaryModel(client: client) {
+            APIEndpointSummarySetup(settings: settings.load(), endpointURL: url, apiKey: key)
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.updateSettings {
+            $0.summaryModel = .apiEndpoint
+            $0.apiSummaryModelID = model
+            $0.apiSummaryAgreedHost = url.host
+        }
+        return coordinator
     }
 
     /// Asks as the meeting page asks: from its transcript and its notes.
@@ -6220,9 +7265,134 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(started, "Record Automatically starts the recording")
     }
 
+    /// A Zoom call records, the Mac sleeps for a minute, and the call goes
+    /// on after the wake: the user gets one offer card or one new recording.
+    private func assertTheCallAfterAWake(_ action: MeetingCallStartAction, letsGoAtTheSleep: Bool, line: UInt = #line) async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        if action == .ask {
+            hold(holding(zoom))
+            hold(holding(zoom), after: 2)
+            await coordinator.recordOfferedCall()
+        } else {
+            await startAutomatically(coordinator)
+        }
+        let first = try XCTUnwrap(coordinator.live?.id, line: line)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+
+        await coordinator.systemWillSleep()
+        uptime += 60
+        if letsGoAtTheSleep {
+            hold([])
+            let read = await wakeAndRead(coordinator)
+            hold(holding(zoom))
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertTrue(read, line: line)
+            XCTAssertNil(coordinator.callCard, "a call that took the microphone again waits for its delay", line: line)
+            XCTAssertEqual(coordinator.meetings.count, 1, line: line)
+            hold(holding(zoom), after: 2)
+        } else {
+            coordinator.systemDidWake()
+        }
+        let answered = await waitUntil {
+            switch action {
+            case .ask:
+                if case .offer(zoom, _, _) = coordinator.callCard { true } else { false }
+            case .recordAutomatically:
+                coordinator.live.map { $0.id != first } ?? false
+            case .doNothing:
+                false
+            }
+        }
+        if action == .ask {
+            coordinator.declineOffer()
+        }
+        hold(holding(zoom), after: 2)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(100))
+        let firstFinished = await waitUntil { coordinator.record(first)?.status == .done }
+
+        XCTAssertTrue(answered, "after the wake the call that goes on gets \(action == .ask ? "the offer card" : "a new recording"), not \(String(describing: coordinator.callCard))", line: line)
+        let showsTheCancelCard = if case .startedAutomatically(zoom, _) = coordinator.callCard { true } else { false }
+        XCTAssertTrue(action == .ask ? coordinator.callCard == nil : showsTheCancelCard, "one card, not \(String(describing: coordinator.callCard))", line: line)
+        XCTAssertEqual(coordinator.meetings.count, action == .ask ? 1 : 2, "one new recording at most", line: line)
+        XCTAssertTrue(firstFinished, "the recording that the sleep stopped keeps its transcript", line: line)
+        await coordinator.stop()
+    }
+
+    /// Wakes the coordinator with the screen unlocked, and waits for the
+    /// first read of the call apps after it.
+    private func wakeAndRead(_ coordinator: MeetingCoordinator) async -> Bool {
+        var reads = 0
+        microphone.onRead = { reads += 1 }
+        coordinator.systemDidWake()
+        let read = await waitUntil { reads > 0 }
+        microphone.onRead = nil
+        return read
+    }
+
+    /// The meetings of the "stopped because the Mac went to sleep" notices.
+    private func sleepNotices(_ notices: [MeetingNotice]) -> [UUID] {
+        notices.compactMap { if case let .stoppedBySleep(id) = $0 { id } else { nil } }
+    }
+
     /// The props of the last event with this name.
     private func event(_ name: String) -> [String: AnalyticsValue]? {
         analytics.trackedEvents.last { $0.name == name }?.props
+    }
+
+    /// The summary and the notes share `MarkdownTextEditor`; the transcript has its own text view.
+    func testTheFindItemOfTheAppMenuOpensTheFindBarOfTheEditorsAndTheTranscript() async throws {
+        let find = try XCTUnwrap(Self.menuItem(in: NSApp.mainMenu, key: "f", modifiers: .command), "no menu item has ⌘F")
+        let action = try XCTUnwrap(find.action)
+        let views: [(String, AnyView)] = [
+            ("Markdown editor", AnyView(MarkdownTextEditor(markdown: "- Bring the Ibex badge\n", documentID: "notes", isEditable: true))),
+            ("transcript", AnyView(MeetingTranscriptView(
+                lines: [MeetingTranscriptLine(id: UUID(), time: "00:05", kind: .speech(speaker: nil), text: "The Ibex badge is ready.")],
+                isEditable: true
+            ))),
+        ]
+        for (name, view) in views {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: view.frame(width: 480, height: 320))
+            // The editor turns the find bar on in a layout pass after its text view appears.
+            let ready = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return Self.textView(in: window.contentView)?.usesFindBar == true
+            }
+            XCTAssertTrue(ready, "the \(name) uses no find bar")
+            let textView = try XCTUnwrap(Self.textView(in: window.contentView), "no text view in the \(name)")
+            let container = try XCTUnwrap(textView.enclosingScrollView, "no scroll view around the \(name)")
+            XCTAssertFalse(container.isFindBarVisible, name)
+            XCTAssertTrue(textView.validateUserInterfaceItem(find), "the \(name) turns Find off")
+
+            XCTAssertTrue(NSApp.sendAction(action, to: textView, from: find), name)
+
+            XCTAssertTrue(container.isFindBarVisible, "the find bar of the \(name)")
+        }
+    }
+
+    private static func menuItem(in menu: NSMenu?, key: String, modifiers: NSEvent.ModifierFlags) -> NSMenuItem? {
+        for item in menu?.items ?? [] {
+            if item.keyEquivalent == key, item.keyEquivalentModifierMask == modifiers {
+                return item
+            }
+            if let found = menuItem(in: item.submenu, key: key, modifiers: modifiers) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private static func textView(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        if let textView = view as? NSTextView {
+            return textView
+        }
+        return view.subviews.lazy.compactMap { textView(in: $0) }.first
     }
 
     /// "card action" for each call card that closed.
@@ -6381,6 +7551,7 @@ private actor WordEngine: TranscriptionServiceProtocol {
     private(set) var waiting = false
     private(set) var canceled = 0
     private var isOpen = true
+    private var unloadsWait = false
     private let words: [Float: String]
 
     init(words: [Float: String]) {
@@ -6397,7 +7568,19 @@ private actor WordEngine: TranscriptionServiceProtocol {
 
     func loadModel(config: RecognizerConfig) async throws {}
 
+    /// An unload waits until `releaseUnloads`.
+    func holdUnloads() {
+        unloadsWait = true
+    }
+
+    func releaseUnloads() {
+        unloadsWait = false
+    }
+
     func unloadModel() async {
+        while unloadsWait {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
         unloads += 1
     }
 
@@ -6449,9 +7632,9 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var partItems: String?
     private var notesItems: String?
     /// One for each answer request, in order.
-    private var answers: [String] = []
+    private var answers: [Result<String, MeetingSummaryError>] = []
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
-    private var overviewAnswer = "Title: Release plan\nThe team agreed to ship on Friday."
+    private var overviewAnswer: Result<String, MeetingSummaryError> = .success("Title: Release plan\nThe team agreed to ship on Friday.")
 
     init(readsWholeTranscript: Bool = false) {
         self.readsWholeTranscript = readsWholeTranscript
@@ -6471,6 +7654,10 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     }
 
     func answerQuestions(with answers: [String]) {
+        self.answers = answers.map { .success($0) }
+    }
+
+    func answerQuestions(with answers: [Result<String, MeetingSummaryError>]) {
         self.answers = answers
     }
 
@@ -6479,7 +7666,11 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     }
 
     func answerOverview(with answer: String) {
-        overviewAnswer = answer
+        overviewAnswer = .success(answer)
+    }
+
+    func failOverview(with failure: MeetingSummaryFailure) {
+        overviewAnswer = .failure(.failed(failure))
     }
 
     func failSearchWords(with failure: MeetingSummaryFailure) {
@@ -6544,13 +7735,13 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             }
             return request.input.contains("\nDone:") ? "Done: Shipped the beta" : "Decisions: Ship on Friday"
         case .overview:
-            return overviewAnswer
+            return try overviewAnswer.get()
         case .summary, .join:
             return summaryAnswer
         case .searchWords:
             return searchWords
         case .answer:
-            return answers.isEmpty ? "" : answers.removeFirst()
+            return answers.isEmpty ? "" : try answers.removeFirst().get()
         case .followUpEmail:
             return emailReply
         }

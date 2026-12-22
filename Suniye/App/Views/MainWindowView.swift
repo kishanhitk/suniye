@@ -97,6 +97,9 @@ struct MainWindowView: View {
                                 isSelected: navigation.selection == section,
                                 accessory: section.sidebarAccessory(appState)
                             ) {
+                                if section == .meetings, navigation.selection == .meetings {
+                                    appState.meetings.showList()
+                                }
                                 open(section == .settings ? .settings() : .section(section))
                             }
                             .accessibilityIdentifier(section.accessibilityIdentifier)

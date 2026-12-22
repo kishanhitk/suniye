@@ -1911,6 +1911,7 @@ final class AppState {
     func handleSystemDidWake() {
         audioCaptureService.handleSystemWake()
         microphone.refreshInputDevices()
+        meetings.systemDidWake()
     }
 
     func refreshLaunchAtLoginStatus() {
@@ -4883,21 +4884,17 @@ extension AppState: MeetingHost {
     /// A recording meeting stops and saves before the app quits, and the
     /// next launch shows it with Finish Transcript. A quit from the user asks
     /// first; a logout, restart or shutdown does not, so it never blocks one.
-    /// The text that a meeting page has not saved yet is saved first.
+    /// The text that a meeting page has not saved yet is saved first, and
+    /// each save that failed is tried once more.
     func terminateReplyForMeeting() -> NSApplication.TerminateReply {
         MeetingActions.endEditing()
-        let isRecording = meetings.live != nil
-        guard isRecording || !meetings.textSaves.isIdle || meetings.summaryDrafts.hasUnsavedText else { return .terminateNow }
-        if isRecording, !Self.systemIsQuittingApps() {
+        guard meetings.needsQuitWork else { return .terminateNow }
+        if meetings.live != nil, !Self.systemIsQuittingApps() {
             NSApp.activate(ignoringOtherApps: true)
             guard MeetingQuitAlert.make().runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         }
         Task {
-            meetings.summaryDrafts.saveAllUnsaved()
-            await meetings.textSaves.finish()
-            if isRecording {
-                await meetings.stopForQuit()
-            }
+            await meetings.prepareForQuit()
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -5007,6 +5004,8 @@ extension AppState: MeetingHost {
         case let .stoppedByWriteError(id):
             guard id != pageOnScreen else { return }
             showMeetingStopped(id, message: "Recording stopped because the audio could not be saved")
+        case let .stoppedBySleep(id):
+            showMeetingStopped(id, message: "Recording stopped because the Mac went to sleep")
         case let .summaryReady(id):
             guard id != pageOnScreen else { return }
             learningToastPresenter.show(message: "Summary ready", detail: nil, actionTitle: "Open") { [weak self] in
@@ -5061,7 +5060,7 @@ extension AppState: MeetingHost {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                Task { await self.meetings.stop(.sleep) }
+                Task { await self.meetings.systemWillSleep() }
             }
         }
     }

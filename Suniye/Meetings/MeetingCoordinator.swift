@@ -52,6 +52,11 @@ enum MeetingCallCard: Equatable {
         }
     }
 
+    /// The call that an offer asks to record.
+    var offeredCall: MeetingCallApp? {
+        if case let .offer(app, _, _) = self { app } else { nil }
+    }
+
     /// A card about the input of the "You" track.
     var isAboutTheMicrophone: Bool {
         switch self {
@@ -182,6 +187,8 @@ enum MeetingNotice: Equatable {
     case stoppedAtTimeLimit(UUID, after: TimeInterval)
     case stoppedWithoutSpeech(UUID, after: TimeInterval)
     case stoppedByDiskFull(UUID)
+    /// At the wake after the sleep that stopped the recording.
+    case stoppedBySleep(UUID)
     case stoppedByWriteError(UUID)
     case summaryReady(UUID)
     case transcribedAgain(UUID)
@@ -593,6 +600,10 @@ final class MeetingCoordinator {
     /// that the call-ended card named. A recording that starts and a sleep
     /// forget it.
     @ObservationIgnored private var callEndedMeeting: (id: UUID, app: MeetingCallApp)?
+    /// The recording that a sleep stopped, for the notice after the wake.
+    @ObservationIgnored private var sleepStoppedMeeting: UUID?
+    /// After a wake: waits for the unlock.
+    @ObservationIgnored private var unlockWait: Task<Void, Never>?
     /// The offer that Record Automatically shows in place of a rejoin. An
     /// offer never waits, so the newest offer is the one that shows.
     @ObservationIgnored private var rejoinOffer: MeetingCallCard?
@@ -788,6 +799,16 @@ final class MeetingCoordinator {
     func openPerson(_ key: String) {
         openMeetingID = nil
         listScope = .person(key)
+    }
+
+    /// Closes the pages that are over the list of meetings: a meeting, an
+    /// event, the People page, a person and a company.
+    func showList() {
+        openMeetingID = nil
+        switch listScope {
+        case .people, .person, .company: listScope = .all
+        case .all, .openActionItems, .trash, .folder: break
+        }
     }
 
     /// Adds the address of each attendee that `events` mark as the user. The
@@ -1696,7 +1717,8 @@ final class MeetingCoordinator {
         let startChoice = host?.meetingInputDeviceID
         let recorder = MeetingRecorder(
             sources: environment.makeSources(startChoice),
-            audioURL: { [store] in store.audioURL($0, for: id) }
+            audioURL: { [store] in store.audioURL($0, for: id) },
+            uptime: environment.uptime
         )
         var record = MeetingRecord(
             id: id,
@@ -1822,7 +1844,8 @@ final class MeetingCoordinator {
             sources: environment.makeSources(startChoice).filter { settled.tracks.contains($0.key) },
             audioURL: { [store] in store.audioURL($0, for: id) },
             firstPosition: audio.position,
-            appends: audio.appends
+            appends: audio.appends,
+            uptime: environment.uptime
         )
         let continuation = MeetingContinuation(earlier: MeetingTranscript.final(earlier, of: settled), keepsSummary: store.hasSummary(of: id))
         var record = self.record(id) ?? started
@@ -1841,7 +1864,7 @@ final class MeetingCoordinator {
         } catch {
             var failure = error
             do {
-                _ = try await store.update(id) { $0.takeRecordingState(of: settled) }
+                _ = try await store.update(id, keepsFailedChange: true) { $0.takeRecordingState(of: settled) }
             } catch {
                 AppLogger.shared.log(.error, "meeting continuation not undone id=\(id.uuidString) error=\(error.localizedDescription)")
                 failure = error
@@ -2055,7 +2078,12 @@ final class MeetingCoordinator {
     /// or a stop already runs. `startsAnother` is true when a new recording
     /// starts at once.
     private func endRecording(_ reason: MeetingStopReason, endingAt cut: Date?, startsAnother: Bool = false) async -> MeetingSession? {
-        guard let session = beginStop(endingAt: cut) else { return nil }
+        // A paused recording gives no call back: a new recording would
+        // record the talk that the user paused for.
+        guard let session = beginStop(endingAt: cut, keepsCallForWake: reason == .sleep && live?.isPaused == false) else { return nil }
+        if reason == .sleep {
+            sleepStoppedMeeting = session.id
+        }
         callEndedMeeting = reason == .callEnded && !startsAnother ? session.endedCall.map { (session.id, $0) } : nil
         let now = wallSeconds(of: session)
         let end = cut.map { min(now, max(0, $0.timeIntervalSince(session.record.startedAt))) } ?? now
@@ -2126,6 +2154,69 @@ final class MeetingCoordinator {
         live?.recorder.restartCallAudio()
     }
 
+    /// Sleep stops the recording and saves it, and call detection waits
+    /// for the unlock. A wake that still waits for the unlock waits for the
+    /// next wake. An offer would end on its timer during the sleep: it
+    /// closes with no answer, and its call starts again after the unlock
+    /// when the stop gives no other call back.
+    func systemWillSleep() async {
+        unlockWait?.cancel()
+        unlockWait = nil
+        let offered = callCard?.offeredCall
+        if offered != nil {
+            closeCallCard()
+            rejoinOffer = nil
+        }
+        detector.systemWillSleep(offered: offered)
+        await stop(.sleep)
+    }
+
+    /// Once the screen is unlocked after a wake: the notice of the recording
+    /// that the sleep stopped, and its call starts again when it goes on.
+    /// Nobody sees a card or a recording that starts on the lock screen.
+    func systemDidWake() {
+        unlockWait?.cancel()
+        let interval = environment.screenLockCheckInterval
+        unlockWait = Task { [weak self] in
+            while self?.environment.screenIsLocked() == true {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled else { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.unlockWait = nil
+            self.userReturnedAfterSleep()
+        }
+    }
+
+    private func userReturnedAfterSleep() {
+        if let id = sleepStoppedMeeting {
+            sleepStoppedMeeting = nil
+            if record(id) != nil {
+                onNotice?(.stoppedBySleep(id))
+            }
+        }
+        detector.systemDidWake()
+    }
+
+    /// A quit must wait for `prepareForQuit()`: something records, a text
+    /// save waits, runs or failed, a summary edit is not saved, or a record
+    /// write failed.
+    var needsQuitWork: Bool {
+        live != nil || !textSaves.isIdle || textSaves.hasFailures || summaryDrafts.hasUnsavedText || store.hasUnsaved
+    }
+
+    /// Saves the text that the user typed, retries each save that failed
+    /// once, stops the recording, and writes the records whose write failed.
+    /// A save that fails again is lost: the quit goes on.
+    func prepareForQuit() async {
+        summaryDrafts.saveAllUnsaved()
+        await textSaves.finish()
+        textSaves.retryFailures()
+        await textSaves.finish()
+        await stopForQuit()
+        await store.saveUnsaved()
+    }
+
     /// Before the app quits: stops the recording and saves it. The next
     /// launch shows it with Finish Transcript.
     func stopForQuit() async {
@@ -2150,15 +2241,21 @@ final class MeetingCoordinator {
     /// The audio is on the Mac, the transcript is final, and no new
     /// transcript is being written for the meeting.
     func canTranscribeAgain(_ record: MeetingRecord) -> Bool {
-        hasPlayableAudio(record) && transcriptPasses[record.id] == nil && continuingID != record.id
+        hasWholeAudio(record) && transcriptPasses[record.id] == nil && continuingID != record.id
     }
 
     /// The transcript is final, and audio on the Mac starts at the start of
     /// the meeting: play and Transcribe Again read the files from there. A
     /// continuation that found no audio starts files that cover only the
     /// new part.
-    func hasPlayableAudio(_ record: MeetingRecord) -> Bool {
+    func hasWholeAudio(_ record: MeetingRecord) -> Bool {
         audioOnMac.contains(record.id) && record.status.hasFinalTranscript && record.audioStart == 0
+    }
+
+    /// The page shows no player for audio that the next check deletes; audio
+    /// that is open in the player stays playable until then.
+    func hasPlayableAudio(_ record: MeetingRecord) -> Bool {
+        hasWholeAudio(record) && (!audioExpired(record) || playback.meetingID == record.id)
     }
 
     /// Writes the transcript again from the kept audio, with the transcript
@@ -2222,6 +2319,9 @@ final class MeetingCoordinator {
         // the queued writes end.
         asks.forget(session.id)
         await textSaves.finish(session.id)
+        // The planned record that comes back keeps its notes, not the title
+        // or the text of the recording.
+        textSaves.forget(session.id, except: session.plan == nil ? nil : .notes)
         do {
             try await store.discardRecording(session.id, restoring: session.plan)
         } catch {
@@ -2491,8 +2591,12 @@ final class MeetingCoordinator {
     private func rejoin(_ id: UUID, app: MeetingCallApp, source: MeetingSource) async -> Bool {
         do {
             try await continueMeeting(id, source: source, callApp: app)
+        } catch MeetingStartError.rejoinGone where detector.isAsleep {
+            detector.postponeCall(app)
+        } catch MeetingStartError.rejoinGone where callEndedMeeting?.id != id {
+            return false
         } catch MeetingStartError.rejoinGone {
-            AppLogger.shared.log(.info, "meeting rejoin stopped: the call let go or a sleep forgot the meeting id=\(id.uuidString)")
+            AppLogger.shared.log(.info, "meeting rejoin stopped: the call let go id=\(id.uuidString)")
         } catch {
             AppLogger.shared.log(.error, "meeting rejoin failed id=\(id.uuidString) error=\(error.localizedDescription)")
             return false
@@ -2537,6 +2641,8 @@ final class MeetingCoordinator {
     private func startForCall(_ app: MeetingCallApp, source: MeetingSource, event: MeetingEvent? = nil, findsEvent: Bool = true) async {
         do {
             try await startMeeting(source: source, callApp: app, event: event, findsEvent: findsEvent)
+        } catch MeetingStartError.callGone where detector.isAsleep {
+            detector.postponeCall(app)
         } catch MeetingStartError.callGone {
             AppLogger.shared.log(.info, "meeting start stopped: the call let go of the microphone app=\(app.bundleID)")
         } catch {
@@ -3066,7 +3172,7 @@ final class MeetingCoordinator {
 
     /// The live meeting with its capture stopped, marked so that a second
     /// stop does nothing; nil when nothing records or a stop already runs.
-    private func beginStop(endingAt cut: Date? = nil) -> MeetingSession? {
+    private func beginStop(endingAt cut: Date? = nil, keepsCallForWake: Bool = false) -> MeetingSession? {
         guard let session = live, !session.isStopping else { return nil }
         session.isStopping = true
         session.stopCut = cut
@@ -3075,7 +3181,7 @@ final class MeetingCoordinator {
         liveCheck?.cancel()
         liveCheck = nil
         closeCards(where: \.isAboutTheRecording)
-        detector.recordingStopped()
+        detector.recordingStopped(keepsCallForWake: keepsCallForWake)
         return session
     }
 
@@ -3584,18 +3690,17 @@ final class MeetingCoordinator {
 
     /// Deletes the audio whose time is over. A meeting with no final
     /// transcript keeps its audio for Finish Transcript, and a meeting in a
-    /// pass or with its audio open in the player keeps it until the next
-    /// check.
+    /// pass or whose audio plays keeps it until the next check. A player that
+    /// is open and does not play closes first.
     private func deleteExpiredAudio() async {
-        let now = environment.now()
         // Each record is read when the loop gets to it: a continuation can
         // start during an await of the loop.
         for id in records.map(\.id) {
-            guard let record = record(id), audioOnMac.contains(id), record.status.hasFinalTranscript,
-                  transcriptPasses[id] == nil, playback.meetingID != id, !summaryDrafts.isReserved(id) else { continue }
-            if let days = settings.audioRetention.days,
-               now < (record.endedAt ?? record.startedAt).addingTimeInterval(TimeInterval(days) * 24 * 60 * 60) {
-                continue
+            guard let record = record(id), audioOnMac.contains(id), record.status.hasFinalTranscript, audioExpired(record),
+                  transcriptPasses[id] == nil, !summaryDrafts.isReserved(id) else { continue }
+            if playback.meetingID == id {
+                guard !playback.isPlaying else { continue }
+                playback.close(id)
             }
             // Off the list before the await, so no pass starts on audio that goes.
             audioOnMac.remove(record.id)
@@ -3603,6 +3708,12 @@ final class MeetingCoordinator {
                 audioOnMac.insert(record.id)
             }
         }
+    }
+
+    /// Keep meeting audio has no time left for the audio of `record`.
+    private func audioExpired(_ record: MeetingRecord) -> Bool {
+        guard let days = settings.audioRetention.days else { return true }
+        return environment.now() >= (record.endedAt ?? record.startedAt).addingTimeInterval(TimeInterval(days) * 24 * 60 * 60)
     }
 
     /// A pass from the audio files in `store`, on the engine of `model`. A
@@ -3863,7 +3974,7 @@ final class MeetingCoordinator {
             apply(record)
         }
         do {
-            _ = try await store.update(id, change)
+            _ = try await store.update(id, keepsFailedChange: true, change)
         } catch {
             AppLogger.shared.log(.error, "meeting not saved id=\(id.uuidString) error=\(error.localizedDescription)")
             throw error

@@ -94,11 +94,11 @@ Suniye finds a call from the apps that hold the microphone:
 - **Record Automatically**: the recording starts, and the card shows **Cancel** for 5 s. Cancel deletes the recording. When the recording took the notes of a calendar event, the event and its notes stay. A call that continues a meeting of the same calendar event (see below) shows no card. When the call lets go of the microphone before the recording starts, nothing records and no alert shows.
 - **Do Nothing**: no offer and no automatic start. A meeting that records still follows its call: the call-ended card and the no-sound warning work as with the other choices.
 
-**Never ask for** lists the apps that get no offer.
+**Never ask for** lists the apps that get no offer and no automatic start.
 
 A call ends when the call app releases the microphone, or holds it with its audio output off for 2 minutes. Then a card shows:
 
-- A recording that started by itself: "Recording stops in 30 s." with **Stop Now** and **Keep Recording**. With no click, it stops after 30 s. It keeps nothing after the moment the call ended.
+- A recording that started by itself: "Recording stops in 30 s." with **Stop Now** and **Keep Recording**. With no click, it stops after 30 s. It keeps at most a few seconds after the call ended. A call that leaves the microphone during a dictation counts as ended when the dictation ends.
 - A recording that you started: "Suniye is still recording." with **Stop Recording** and **Keep Recording**. The recording goes on until you choose. **Stop Recording** stops it at that moment and keeps the talk after the call.
 
 When a call starts while a meeting records and its call goes on, the card asks "Record this Microsoft Teams call?" (or names its event), "This stops the recording of Weekly product sync.", with **Stop and Record** and **Keep Recording**, and no ··· menu. It asks also with **Record Automatically**, and does not show with **Do Nothing**. **Stop and Record** stops the recording, which gets its transcript and summary, and records the new call. The new recording links to the event that the card names, or to none. When the new recording cannot start, a call that waited for the stop gets its card.
@@ -109,7 +109,7 @@ A recording that starts for a calendar event with a call link (from the reminder
 
 When the call that ended comes back while its card shows, the recording follows it and the card closes. The call must be of the same app, a call app or a browser whose window title names a call service, and not for another calendar event, by the rules below. The audio between the end and the return stays in the meeting.
 
-When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for sleep, a full disk, a write error or a quit shows no card for them.
+When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for a full disk, a write error or a quit shows no card for them. After a stop for sleep, the newest of these calls gets its card or its recording after the wake, unless the recording was paused (see [Stop](#stop)).
 
 A recording that stopped because its call ended (the countdown, **Stop Now** or **Stop Recording**) continues when the same call comes back:
 
@@ -128,6 +128,17 @@ With **Record Automatically**, when nobody answers this card in 20 s, the call g
 With **Ask**, **Record** on the offer card continues the meeting. When the call lets go of the microphone before the recording starts, nothing records and the meeting does not change. When the meeting cannot continue, for example because some of its audio is missing, the call gets a new meeting. Every other stop, another recording, a sleep and a quit end this.
 
 Call detection reads the Core Audio process list. It reads nothing while no input device runs, nothing during a dictation, every second while an app waits for its delay or a call waits for a start or a stop, and every 5 s otherwise. It opens no audio device.
+
+### No sound from the call
+
+When the "Them" track of a recording that follows a call gets no sound (below about -60 dBFS) for 2 minutes while the meeting is not paused, a banner shows above the tabs of the meeting page, and the pill shows a warning triangle in place of the level meter or the crossed microphone:
+
+- The track had sound before: "Call audio stopped", "No sound from the call since 00:08." with the recorded time from which no sound came (after **Resume**, the time of the resume), and **Restart Call Audio**.
+- The track never had sound: "No sound from the call for 2 minutes", "If people are talking, Suniye may need permission to record system audio.", and **Open System Settings**, which opens Screen & System Audio Recording.
+
+When the meeting page is not on screen in Suniye, a toast with the recorded time shows too: "Call audio stopped" with **Restart Call Audio**, or "No sound from the call" with **Open Meeting**.
+
+The recording goes on. The banner goes when sound comes back, or when the call audio starts again after **Restart Call Audio**. It can show with the call-ended card.
 
 ## Calendar
 
@@ -200,19 +211,30 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 - In a 1:1 calendar meeting (one other person) with a call track, the first name of the other person replaces "Them": the transcript, Copy, Export, the command line, the summary and an Ask. Group calls keep "Them"; the model of an Ask about one meeting reads "Others".
 - An imported transcript keeps the names of its file (see [Transcript files](#transcript-files)).
 
+## Pause
+
+- The pill (**Pause**), the menu bar (**Pause Recording**) or the meeting page (**Pause**). The button then says **Resume** (**Resume Recording** in the menu bar).
+- A pause stops both tracks. Talk during the pause is not recorded and is not in the transcript. The audio files hold no paused time, and `meeting.json` keeps each pause with its start and end.
+- While paused, the pill shows a pause icon in place of the level meter, the menu bar shows "Paused · 00:30", and the list row shows "Paused". The recorded time does not count.
+- A pause closes the cards about the microphone ("Switched to …" and "No sound from …"). The no-sound warning does not count during a pause, and its 2 minutes start again at **Resume**.
+- When no track can start again, **Resume** keeps the meeting paused.
+- A call that ends during a pause gets its call-ended card. A stop during a pause ends the pause at the end of the meeting.
+
 ## Stop
 
 - The pill, the menu bar or the meeting page: **Stop**.
 - The call-ended card.
 - 15 minutes with no speech on any track. The speech detector checks the audio in 10 s windows. Then a card says "No speech for 15 min" and "Recording stops in 30 s.", with **Stop Now** and **Keep Recording**. With no click, the recording stops after 30 s. **Keep Recording** counts the 15 minutes again from then. Speech during the 30 s closes the card. While the call-ended card counts down to its own stop, no card shows. The card shows over the call-ended card of a recording that you started, and that card comes back after it.
 - 4 hours of recorded time.
-- Sleep, or a closed lid with no external display.
+- Sleep, or a closed lid with no external display. When the screen is unlocked after the wake, a toast says "Recording stopped because the Mac went to sleep", with **Open Meeting**. A call that goes on then gets its card or its recording, as a new meeting: the newest call that waited for the stop, or else the call that the recording followed. A call whose card you closed, the call of a recording that you stopped, and the call of a recording that was paused at the sleep get nothing. A card that asks to record a call closes at the sleep, and its call gets its card or its recording after the unlock, unless the call that the recording followed, or a call that waited for its stop, comes back instead. Call detection does not run from the sleep to the unlock: no card shows and no call starts a recording on the lock screen, so the seconds of the call before the unlock are not recorded. With no password after sleep, this happens at the wake.
 - A full disk.
 - **Quit Suniye** asks first: "Quitting stops the recording. Finish the transcript when you open Suniye again." A logout, restart or shutdown stops and saves with no question.
 
 After the stop, when the final transcript has fewer than 20 words and the meeting has no notes (notes that Suniye cannot read count as notes), a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Move to Trash**. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
 
-After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
+After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag and its first saved line, or "No transcript yet." when no line was saved. A transcript that a quit or a crash cut short shows **Finish Transcript**.
+
+When Suniye cannot write the record of a meeting, for example on a full disk, the page keeps the change: the end time, the status or the title. The next record write of any meeting saves it, and so does a quit. A crash before then loses it, and the next launch shows the meeting with **Finish Transcript**. At a quit, Suniye also tries each failed save of a title, notes or a transcript edit once more. When that fails again, the quit goes on.
 
 ## Continue Recording
 
@@ -293,15 +315,16 @@ Measured on an M5 on 8 Dec 2026 (GPU rows: 11 Dec 2026) with the same meeting by
 - **7 Days** or **30 Days**: the audio goes that long after the end of the meeting.
 - **Keep transcripts** deletes the audio with the transcript, also before this time.
 
-Suniye checks at launch, after each transcript and after each import, with no timer. A change of the setting applies at the next check, so a wrong click deletes nothing at once. A meeting with no finished transcript keeps its audio for **Finish Transcript**, and the meeting whose audio plays keeps it until the next check. A meeting in the Trash keeps its audio as this setting says. **Empty Trash** and **Delete Immediately** delete the audio at once.
+Suniye checks at launch, after each transcript and after each import, with no timer. A change of the setting applies at the next check, so a wrong click deletes nothing at once. A meeting with no finished transcript keeps its audio for **Finish Transcript**, and the meeting whose audio plays keeps it until the next check. An open player that does not play closes, and the audio goes. A meeting in the Trash keeps its audio as this setting says. **Empty Trash** and **Delete Immediately** delete the audio at once.
 
 ### Play
 
-While the audio is on the Mac, covers the whole meeting and the transcript is finished, the Transcript tab has a player above the lines: play or pause, a position bar, and the time as the lines show it.
+While the audio is on the Mac, covers the whole meeting, the transcript is finished and **Keep meeting audio** still keeps the audio, the Transcript tab has a player above the lines: play or pause, a position bar, and the time as the lines show it.
 
 - A click on the time of a line plays from there. Space plays and pauses while no text that you can edit has the keyboard.
 - The lines that play get a light band: two lines when two people talk at once, and between lines the line that started last. The transcript scrolls to the band until you scroll; play, a click on a time or a move of the position bar starts it again.
 - The playback pauses when you open another tab or start a dictation, and it does not start again by itself. It stops when you leave the meeting page, when a recording starts and when you move the meeting to the Trash. Play is off while a meeting or a dictation records.
+- A player that is open stays until you leave the page, a recording starts or the next check, also when **Keep meeting audio** no longer keeps the audio.
 - The audio files hold no paused time: the playback goes from the moment of a pause to the moment of the resume, and the time jumps by the length of the pause.
 - Playback only sends sound to the output and opens no input, so call detection does not see it.
 
@@ -397,6 +420,15 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - Hosted models are not measured: they need a user account.
 - An Ask on Apple Intelligence fails with "This meeting is too long to ask about." when the notes pass about 4,700 words. This is computed, not measured: the request may use 0.9 × (8,192 − 400) = 7,012 tokens; the rules, the facts about the meeting and the question use about 400, and the transcript lines at least 500; English is about 1.3 tokens a word.
 
+22 Dec 2026, 21 real conversations: 8 public meetings (QMSum, 19 to 96 minutes), 8 written calls, and 5 short talks, General template, context 16,384 tokens.
+
+| Model | Summaries (before / after) | Overview words, median / most |
+|---|---|---|
+| The local model | 17 / 21 | 33 / 51 |
+| Apple Intelligence | 21 / 21 | 46 / 145 |
+
+- "Before" is `0a13235a`: the overview request held the whole template, and the local model failed with "The model stopped before it finished." on 4 conversations of 20 to 96 minutes.
+
 18 Dec 2026, memory and time with a transcript, Asks and dictations at the same time, on an Apple M5 with 24 GB and macOS 27.2.1. Dictation model Parakeet TDT 0.6B v3; transcript model Cohere Transcribe 2 on the GPU; the local model on llama-server. A transcript pass over a 60-minute meeting stands in for the live transcript: it decodes the same pieces with the same engine, faster than real time. During the pass, 6 Asks on a 45-minute transcript ran, each with a 5.8 s dictation 2 s after it started. Samples every 250 ms; GB is 1024³ bytes.
 
 | Measure | Models loaded, no recording | During the transcript pass, with Asks and dictations |
@@ -418,7 +450,8 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - You can rename and edit a built-in template. **Reset to Default** brings back its shipped name and text.
 - When you delete the template that is the **Default template**, General is the default again. Automatic stays.
 - A template's "## " headings are the sections of the summary. A section named Overview or Summary is a short paragraph; every other section is a list.
-- On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the overview. No last step can drop an item.
+- An item that only says that its section has nothing is no item, such as "None.", "No decisions were made." or "No dates or numbers were mentioned.". It starts with "no", "none", "nothing", "not" or "n/a", and every other word is a word of the section's name, of a built-in section, or a word such as "were", "made" or "mentioned". "No decision about the budget yet" stays.
+- On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the paragraph section (Overview or Summary), from the items. The request asks for one paragraph of at most 60 words, and it holds only the template lines about that section: the lines that start with "Under <name>,", and the lines under its heading when another heading comes after them. With the whole template, the local model wrote the whole summary again and stopped at its limit. No last step can drop an item: when the title and the overview fail, the summary has the items with no title and no overview.
 - The built-in sections (Decisions, Action items, Dates and numbers, Open questions) have fixed rules for what goes in them. A template that you wrote or edited goes to each part as a guide to its sections.
 - On the Mac, an item under **Open questions** stays only when the transcript sentence with its words holds a "?". The lines of your notes stay. A hosted model's open questions are not checked.
   - A question that speech to text writes without "?" does not show under Open questions.
@@ -489,7 +522,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
   - A transcript line must share 2 words with the summary line, or 1 when the summary line has only 1 word. A word in more than 2 transcript lines, and in more than half of them, does not count.
   - A rare word weighs more than a common word. The shared words must hold at least a quarter of the summary line's weight. The 3 lines with the most weight show.
 - A line with no matching transcript lines has no button.
-- While the meeting audio is on the Mac, **Play** and a line's time play the audio from that line on the Transcript tab. Without the audio, **Play** does not show, and a line's time shows that line in the transcript.
+- While the Transcript tab has a player (see [Play](#play)), **Play** and a line's time play the audio from that line on the Transcript tab. Without it, **Play** does not show, and a line's time shows that line in the transcript.
 - **Show in Transcript** opens the Transcript tab, marks the matching lines and scrolls to the first one. The mark stays until the audio plays or moves.
 
 ## Ask
@@ -498,6 +531,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The model of **Summary model** reads the transcript and your notes, and it decides if they answer the question. When they do not, the answer is "This meeting does not say.", or the model says it in its own words.
 - The model also gets the title, the date and the length of the meeting. A model on the Mac also gets the names of the people whom the calendar event invites, up to 20. A hosted model does not get this list.
 - A model on the Mac reads the whole transcript of about 25 minutes of talk. Of a longer one it reads the lines that share words with the question, or with search words that it writes for the question, up to about 7 minutes of talk. When no line does, it reads the end of the transcript. So an answer about a long meeting can leave something out. A hosted model reads the whole transcript.
+- When a model on the Mac says that the meeting does not answer the question, Suniye asks it once more with the same lines, and the model first copies the line that comes closest to an answer. When that gives no answer about a long meeting, Suniye asks with other lines that share words with the question. A request that does not fit the model's context does not run. Suniye shows such an answer only when a transcript line or a note behind it shares a word with the question or with the search words, and holds a word that the answer adds to the question. The name of the line's speaker counts as a word of the line. Else the first answer stays. For a question that names no subject, such as "What did we decide?", the line or note needs no word of the question. When the model reads only a part of a long meeting, such a question gets no second request. A hosted model gets one request for the answer.
 - A sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
 - Suniye finds that line on the Mac, among the lines that the model read: the line at the model's time when it shares words with the sentence, else the line that shares most of the sentence's words. Such a line shares at least two words, or the only one when the sentence has one; verbs such as "is" and "will" do not count. When no line shares its words, such as for an English answer about talk in Hindi, it is the line at the model's time. A fact from your notes, a fact about the meeting itself, such as its date, a line that starts a list, and a sentence with no such line show with no time. When the answer and the line at the model's time are in different languages, a fact from your notes keeps that time, because the line can hold the same fact. A line that is too short to tell its language counts as the language of the talk. The line can also be about something else. A time at which no line starts never shows.
 - An answer of a model on the Mac has at most 400 tokens, also in **Ask your meetings**. When this limit cuts an answer of the local model, its whole sentences stay and the cut one goes. Apple Intelligence gives no sign of the cut, so its cut sentence shows. A reply with no sentence is a failure: "The model wrote nothing."
@@ -629,6 +663,7 @@ Ask your meetings, 22 Dec 2026, on 8 calls of one team over 9 days, with their s
 - A person's page: the address, the company and the count; the open action items of every meeting with the person; their live recording, their events of today and tomorrow, then their meetings, newest first; and **Ask about** the person. A company's page is the same for the people of the company. Upcoming events do not count.
 - **Ask about** asks the finished meetings of the person or company, as **Ask your meetings** does. Each list and page keeps its own typed question. The last answer or failure shows only on the list or page that asked it, and a new Ask on any list or page replaces it. One Ask runs at a time: a new Ask on another page stops the Ask that works, and its question goes back to the field of its own page. **Try Again** asks the meetings of its page as they are then.
 - In the "With" line of a meeting or event page, a click shows every name; the name of a person who has a page opens it. A meeting or event page opened from a person or company page goes back to it ("‹ Priya Shah"). A person who is in no recorded meeting shows as plain text.
+- A click on the selected **Meetings** row in the sidebar closes the open page (a meeting, an event, People, a person or a company) and shows the list of meetings.
 - Nothing comes from outside the Mac.
 
 ## Markdown copy
@@ -650,7 +685,8 @@ Ask your meetings, 22 Dec 2026, on 8 calls of one team over 9 days, with their s
 
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.
 - A transcript line: click its text to edit it; its time and speaker stay. Return or Esc ends the edit. A line that you empty goes when the edit ends. ⌘Z undoes typing while the page is open.
-- The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists, `- [ ]` tasks. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list. ⌘F opens the find bar.
+- The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists, `- [ ]` tasks. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list.
+- With the caret or a selection in the summary, the notes or the transcript, **Edit → Find** (⌘F) opens its find bar. ⌘G and ⇧⌘G go to the next and the previous match.
 - A link or a web address in the summary or the notes opens in the browser when you click it, also while you edit. A click at its first or last letter puts the caret next to it.
 - While a transcript or a summary is written, the transcript and the summary cannot be edited.
 - The Notes tab puts the caret in the notes when it opens, also while the meeting records. The notes can be edited at all times. An empty Notes tab shows the empty editor.

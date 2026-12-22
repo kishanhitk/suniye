@@ -100,6 +100,10 @@ struct MicrophoneUser: Equatable, Sendable {
 ///   stop the recording and record it.
 /// - A call that the coordinator cannot take now starts again at the next
 ///   read, with the recording state of that read (`postponeCall`).
+/// - After a sleep, the wake starts one call again while it goes on: the
+///   newest call that waited for the stop of the sleep, or else the call
+///   that the recording followed, or else the call of the offer that the
+///   sleep closed.
 /// - After the followed call ended, a call that starts waits for the
 ///   recording to stop, unless the user keeps the recording or the
 ///   coordinator follows it (`followWaitingCall`): then the recording
@@ -154,6 +158,8 @@ struct MeetingCallWatch {
     private var silentEndReported = false
     /// The followed call ended, and the user did not keep the recording.
     private var followedCallEnded = false
+    /// The call that starts again after the wake (`systemDidWake()`).
+    private var callAfterWake: String?
 
     /// True while an app holds the microphone.
     var isWatching: Bool {
@@ -175,6 +181,7 @@ struct MeetingCallWatch {
     /// follows a call of `service` that goes on, or of any service.
     mutating func recordingStarted(call: MeetingCallApp?, service: MeetingCallService?, at now: TimeInterval) -> [Event] {
         isRecording = true
+        callAfterWake = nil
         followedService = service
         followedCallEnded = false
         stopWaiting()
@@ -189,7 +196,12 @@ struct MeetingCallWatch {
         return [.followed(first.app)]
     }
 
-    mutating func recordingStopped() {
+    /// With `keepsCallForWake`, the newest waiting call, or else the
+    /// followed call, replaces the offered call of the sleep.
+    mutating func recordingStopped(keepsCallForWake: Bool = false) {
+        if keepsCallForWake, let call = newestWaitingCall?.app ?? followedCall {
+            callAfterWake = call.bundleID
+        }
         isRecording = false
         recordedCall = nil
         followedService = nil
@@ -240,6 +252,23 @@ struct MeetingCallWatch {
     mutating func postponeCall(_ app: MeetingCallApp) {
         guard holders[app.bundleID]?.isCall == true else { return }
         holders[app.bundleID]?.startsAgain = true
+    }
+
+    /// Before the stop of the sleep.
+    mutating func systemWillSleep(offered: MeetingCallApp?) {
+        if let offered {
+            callAfterWake = offered.bundleID
+        }
+    }
+
+    /// The call that the sleep kept starts again at the next read when it
+    /// still holds the microphone. The other calls stop waiting.
+    mutating func systemDidWake() {
+        guard let id = callAfterWake else { return }
+        callAfterWake = nil
+        stopWaiting()
+        guard holders[id]?.isCall == true else { return }
+        holders[id]?.startsAgain = true
     }
 
     /// For a detector that stops reading: the next read starts every timer

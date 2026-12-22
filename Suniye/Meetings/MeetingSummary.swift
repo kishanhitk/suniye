@@ -383,7 +383,7 @@ actor MeetingSummaryWriter {
         }
         let items = MeetingSummaryItems.join(found, sections: lists)
         guard items.values.contains(where: { !$0.isEmpty }) else { return nil }
-        let overview = try await overview(of: items, sections: lists, input: input, paragraph: layout.paragraph, context: context)
+        let overview = try await overview(of: items, sections: lists, layout: layout, context: context)
         var blocks: [String] = []
         for section in sections {
             if section == layout.paragraph {
@@ -440,24 +440,27 @@ actor MeetingSummaryWriter {
 
     /// The title, and the paragraph when the template has one, from the
     /// joined items. When they do not all fit, each section gives its first
-    /// items; when one item of each section does not fit either, the summary
-    /// has no title and no paragraph.
+    /// items; when one item of each section does not fit either, or the
+    /// request fails, the summary has no title and no paragraph.
     private func overview(
         of items: [String: [String]],
         sections: [String],
-        input: MeetingSummaryInput,
-        paragraph: String?,
+        layout: MeetingSummaryLayout,
         context: Int
     ) async throws -> (title: String?, paragraph: String) {
         let room = budget(context: context, output: Self.overviewOutputTokens)
         var shown = items
-        var request = MeetingSummaryPrompt.overview(items: shown, sections: sections, template: input.template, paragraph: paragraph)
+        var request = MeetingSummaryPrompt.overview(items: shown, sections: sections, layout: layout)
         while try await tokens(in: request.text) > room, let longest = shown.values.map(\.count).max(), longest > 1 {
             shown = shown.mapValues { Array($0.prefix(max(1, $0.count / 2))) }
-            request = MeetingSummaryPrompt.overview(items: shown, sections: sections, template: input.template, paragraph: paragraph)
+            request = MeetingSummaryPrompt.overview(items: shown, sections: sections, layout: layout)
         }
         guard try await tokens(in: request.text) <= room else { return (nil, "") }
-        return MeetingSummaryText.overview(try await run(request), heading: paragraph)
+        do {
+            return MeetingSummaryText.overview(try await run(request), heading: layout.paragraph)
+        } catch MeetingSummaryError.failed {
+            return (nil, "")
+        }
     }
 
     // MARK: - Whole
@@ -748,13 +751,17 @@ enum MeetingSummaryPrompt {
         )
     }
 
-    /// The title line and, with `paragraph`, the paragraph of the summary.
-    static func overview(items: [String: [String]], sections: [String], template: MeetingTemplate, paragraph: String?) -> MeetingSummaryRequest {
+    /// The title line and, when the layout has one, the paragraph of the
+    /// summary. Of the template, the request holds only the paragraph guide:
+    /// with the whole template, a model writes the whole summary.
+    static func overview(items: [String: [String]], sections: [String], layout: MeetingSummaryLayout) -> MeetingSummaryRequest {
         let notes = sections.compactMap { section in
             items[section].flatMap { $0.isEmpty ? nil : "\(section): \($0.joined(separator: "; "))" }
         }
-        let task = paragraph.map { "- Then write the text of the \"\($0)\" section, as the template says, as one paragraph. Stop after it." }
-            ?? "- Write only the title line."
+        let task = layout.paragraph.map { name in
+            (["- Then write the \"\(name)\" section as one paragraph of at most 60 words. Stop after it."] + layout.paragraphGuide.map { "- \($0)" })
+                .joined(separator: "\n")
+        } ?? "- Write only the title line."
         return MeetingSummaryRequest(
             kind: .overview,
             instructions: "You write the title of a meeting from notes on it.",
@@ -762,8 +769,6 @@ enum MeetingSummaryPrompt {
             <meeting_notes>
             \(notes.joined(separator: "\n"))
             </meeting_notes>
-
-            \(templateBlock(template))
 
             Rules:
             - Start with one line: "Title: " and a short title for the meeting, at most 8 words.
@@ -869,6 +874,12 @@ enum MeetingSummaryPrompt {
 struct MeetingSummaryLayout: Equatable, Sendable {
     let sections: [String]
     let paragraph: String?
+    /// The template lines between the paragraph heading and the next
+    /// heading, but not "Under <another heading>," lines, then the lines that
+    /// start with "Under", the paragraph name and a comma, such as "Under
+    /// Overview, write two or three sentences". After the last heading, the
+    /// lines are about the whole summary.
+    let paragraphGuide: [String]
 
     static let paragraphNames = ["overview", "summary"]
     /// The section of the lines of the notes that fit no other section.
@@ -887,17 +898,34 @@ struct MeetingSummaryLayout: Equatable, Sendable {
     /// Nil for a template with no list section, or with two sections of one
     /// name: code reads the items by section name.
     init?(template: MeetingTemplate) {
-        let headings = template.sections.components(separatedBy: .newlines)
+        let lines = template.sections.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("## ") }
-            .map { String($0.dropFirst(3)).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+        let headings = lines.compactMap(Self.heading)
         let paragraph = headings.first { Self.paragraphNames.contains($0.lowercased()) }
         guard headings.contains(where: { $0 != paragraph }),
               Set(headings.map { $0.lowercased() }).count == headings.count
         else { return nil }
         sections = headings
         self.paragraph = paragraph
+        paragraphGuide = paragraph.map { name in
+            let others = headings.filter { $0 != name }
+            let after = lines.drop { Self.heading($0) != name }.dropFirst()
+            let block = after.prefix { Self.heading($0) == nil }
+            let underHeading = block.count < after.count
+                ? block.filter { line in !line.isEmpty && !others.contains { Self.isGuide(line, for: $0) } }
+                : []
+            return underHeading + lines.filter { Self.isGuide($0, for: name) && !underHeading.contains($0) }
+        } ?? []
+    }
+
+    private static func isGuide(_ line: String, for section: String) -> Bool {
+        line.lowercased().hasPrefix("under \(section.lowercased()),")
+    }
+
+    private static func heading(_ line: String) -> String? {
+        guard line.hasPrefix("## ") else { return nil }
+        let name = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
     }
 }
 
@@ -1160,33 +1188,50 @@ enum MeetingSummaryText {
             .map { block in
                 guard let heading = block.heading else { return block }
                 let topic = heading.dropFirst(3).trimmingCharacters(in: .whitespaces)
-                return (heading, block.lines.filter { !saysNothing($0.hasPrefix("- ") ? String($0.dropFirst(2)) : $0, about: topic) })
+                return (heading, block.lines.filter { !saysNothing(MeetingActionItems.itemText($0) ?? $0, about: topic) })
             }
             .filter { !$0.lines.isEmpty }
             .map { block in ([block.heading].compactMap { $0 } + block.lines).joined(separator: "\n") }
             .joined(separator: "\n\n")
     }
 
-    /// "None noted." in any section, or "No action items." or "No action
-    /// items were discussed." in the "Action items" section.
+    /// An item that says that its section has nothing, such as "None.", "No
+    /// decisions were made." or "No dates or numbers were mentioned.": its
+    /// first word is one of `emptyLeads`, and each other word is a word of the
+    /// section's name or of `emptyWords`. "No decision about the budget yet"
+    /// says something.
     static func saysNothing(_ item: String, about section: String) -> Bool {
-        let text = item.trimmingCharacters(in: CharacterSet(charactersIn: " .")).lowercased()
-        if text.isEmpty || emptyPhrases.contains(text) {
-            return true
-        }
-        let none = "no \(section.lowercased())"
-        guard text.hasPrefix(none) else { return false }
-        let rest = text.dropFirst(none.count).trimmingCharacters(in: .whitespaces)
-        return rest.isEmpty || emptyTails.contains(rest)
+        let words = checkWords(item)
+        guard let first = words.first else { return true }
+        guard emptyLeads.contains(first) else { return false }
+        let topic = Set(checkWords(section))
+        return words.dropFirst().allSatisfy { emptyWords.contains($0) || topic.contains($0) }
     }
 
-    private static let emptyPhrases: Set<String> = [
-        "none", "none noted", "none mentioned", "none discussed", "none raised",
-        "nothing", "nothing noted", "n/a", "not applicable", "not discussed",
-    ]
-    private static let emptyTails: Set<String> = [
-        "discussed", "noted", "mentioned", "raised", "were discussed", "were noted", "were mentioned", "were raised",
-    ]
+    /// Lowercased words; "n/a" reads as "none", and "follow-up" is one word.
+    private static func checkWords(_ text: String) -> [String] {
+        text.lowercased()
+            .replacingOccurrences(of: #"\bn/a\b"#, with: "none", options: .regularExpression)
+            .split { !($0.isLetter || $0.isNumber || $0 == "-") }
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "-")) }
+            .filter { !$0.isEmpty }
+    }
+
+    private static let emptyLeads: Set<String> = ["no", "none", "nothing", "not"]
+    /// `emptyLeads`, the words of the built-in section names and the other
+    /// words that models use for a section, verbs that report nothing, and
+    /// words that add no fact.
+    private static let emptyWords = Set(MeetingTemplate.builtIn.compactMap(MeetingSummaryLayout.init).flatMap(\.sections).flatMap(checkWords))
+        .union(emptyLeads)
+        .union([
+            "decision", "task", "tasks", "action", "actions", "item", "date", "number", "question", "step",
+            "update", "blocker", "concern", "strength", "answer", "follow-up", "follow-ups",
+            "was", "were", "is", "are", "been", "made", "assigned", "mentioned", "discussed", "agreed", "upon",
+            "raised", "noted", "given", "identified", "set", "reached", "listed", "found", "said", "decided", "asked",
+            "in", "or", "and", "any", "the", "this", "yet",
+            "specific", "further", "other", "formal", "important", "applicable",
+            "meeting", "part", "transcript", "agreement",
+        ])
 }
 
 extension MeetingRecord {
