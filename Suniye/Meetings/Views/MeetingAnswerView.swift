@@ -73,7 +73,7 @@ struct MeetingAskPanel: View {
     private func answer(_ saved: MeetingSavedAnswer) -> some View {
         MeetingAskCard(title: saved.request.title, close: { asks.close(record.id) }) {
             if saved.answer.sentences.isEmpty {
-                Text(MeetingAnswerPrompt.notSaid)
+                Text(saved.emptyText)
                 if case let .question(question) = saved.request, let askAllMeetings {
                     Button("Ask All Meetings") { askAllMeetings(question) }
                 }

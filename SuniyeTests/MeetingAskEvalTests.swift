@@ -14,6 +14,7 @@ final class MeetingAskEvalTests: XCTestCase {
         struct Segment: Decodable {
             let track: MeetingTrack
             let audioStart: Int
+            let audioEnd: Int
             let text: String
         }
 
@@ -24,6 +25,10 @@ final class MeetingAskEvalTests: XCTestCase {
 
         let name: String
         let notes: String
+        let title: String?
+        /// "2025-12-19 15:00", in the time zone of the Mac.
+        let start: String?
+        let invited: [String]?
         let notSaid: String
         let questions: [Question]
         let segments: [Segment]
@@ -43,14 +48,10 @@ final class MeetingAskEvalTests: XCTestCase {
         /// its line, or the "does not say" line.
         let answer: String?
         let raw: String?
-        let searchWords: String?
         let error: String?
         let seconds: Double
         /// The tokens of the answer request.
         let promptTokens: Int?
-        /// The start, in samples, of each transcript line in the request.
-        let keptStarts: [Int]
-        let totalLines: Int
         /// The times of the lines that the kept sentences cite.
         let cites: [String]
         let sentences: [Sentence]
@@ -104,10 +105,17 @@ final class MeetingAskEvalTests: XCTestCase {
                 let lines = segments.map {
                     MeetingAskLine(meetingID: meetingID, id: UUID(), track: $0.track, audioStart: $0.audioStart, seconds: $0.audioStart / MeetingAudioFormat.sampleRate, speaker: $0.track.speakerLabel, text: $0.text)
                 }
+                let hasCallTrack = segments.contains { $0.track == .them }
                 let input = MeetingAskInput(
+                    facts: MeetingAskFacts(
+                        title: meeting.title ?? MeetingRecord.defaultTitle,
+                        startedAt: try Self.date(meeting.start ?? "2025-12-11 10:00"),
+                        length: segments.last.map { Double($0.audioEnd) / Double(MeetingAudioFormat.sampleRate) },
+                        invited: meeting.invited ?? []
+                    ),
                     lines: lines,
                     notes: MarkdownPlainText.lines(of: meeting.notes, headings: true),
-                    speakerLabels: .call(them: MeetingTrack.them.speakerLabel)
+                    speakerLabels: hasCallTrack ? .call(them: MeetingTrack.them.speakerLabel) : nil
                 )
                 var answers: [Answer] = []
                 for question in meeting.questions {
@@ -122,8 +130,6 @@ final class MeetingAskEvalTests: XCTestCase {
                     let seconds = (ContinuousClock.now - started) / .seconds(1)
                     let calls = await model.calls
                     let request = calls.last { $0.request.kind == .answer }
-                    let keptStarts = zip(lines, segments).filter { request?.request.input.contains($0.0.prompt) == true }.map(\.1.audioStart)
-                    let searchWords = calls.first { $0.request.kind == .searchWords }?.reply
                     var promptTokens: Int?
                     if let request {
                         promptTokens = try await appModel.tokens(in: request.request.text)
@@ -134,16 +140,12 @@ final class MeetingAskEvalTests: XCTestCase {
                             question: question.id,
                             answer: result.answer.sentences.isEmpty ? meeting.notSaid : result.answer.sentences.map(Self.shown).joined(separator: " "),
                             raw: request?.reply,
-                            searchWords: searchWords,
                             error: nil,
                             seconds: seconds,
                             promptTokens: promptTokens,
-                            keptStarts: keptStarts,
-                            totalLines: lines.count,
                             cites: result.answer.sentences.compactMap { $0.cite?.time },
                             sentences: result.sentences.map { sentence in
-                                let cite = sentence.kept?.cite
-                                return Sentence(text: sentence.text, outcome: sentence.outcome.logName, cite: cite?.time, citeStart: cite?.audioStart)
+                                Sentence(text: sentence.text, outcome: sentence.outcome.logName, cite: sentence.cite?.time, citeStart: sentence.cite?.audioStart)
                             },
                             unreadableTimes: result.unreadableTimes
                         ))
@@ -152,12 +154,9 @@ final class MeetingAskEvalTests: XCTestCase {
                             question: question.id,
                             answer: nil,
                             raw: request?.reply,
-                            searchWords: searchWords,
                             error: String(describing: error),
                             seconds: seconds,
                             promptTokens: promptTokens,
-                            keptStarts: keptStarts,
-                            totalLines: lines.count,
                             cites: [],
                             sentences: [],
                             unreadableTimes: 0
@@ -174,6 +173,14 @@ final class MeetingAskEvalTests: XCTestCase {
         for run in runs {
             try encoder.encode(run).write(to: outputURL.appendingPathComponent("ask-\(run.meeting)-\(modelName).json"))
         }
+    }
+
+    private static func date(_ text: String) throws -> Date {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        guard let date = formatter.date(from: text) else { throw EvalError(description: "\(text) is no start") }
+        return date
     }
 
     /// The sentence with its time before its end mark, as the page shows it.

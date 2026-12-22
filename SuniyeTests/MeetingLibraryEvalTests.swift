@@ -146,7 +146,7 @@ final class MeetingLibraryEvalTests: XCTestCase {
                     read: result.read.compactMap { nameOf[$0] }.sorted(),
                     seconds: (ContinuousClock.now - started) / .seconds(1),
                     sentences: result.result.sentences.map { sentence in
-                        let cite = sentence.kept?.cite
+                        let cite = sentence.cite
                         return Sentence(text: sentence.text, outcome: sentence.outcome.logName, meeting: cite.flatMap { nameOf[$0.meetingID] }, cite: cite?.time, citeStart: cite?.audioStart)
                     }
                 ))

@@ -33,7 +33,8 @@ struct APIEndpointMeetingSummaryModel: MeetingSummaryModel {
     /// Read for each request, so a change in Settings counts at once.
     let setup: () async -> APIEndpointSummarySetup?
 
-    var writesWholeSummary: Bool { true }
+    var readsWholeTranscript: Bool { true }
+    var addsToAnswers: Bool { false }
 
     func contextTokens() async -> Int {
         MeetingSummaryWriter.hostedContextTokens

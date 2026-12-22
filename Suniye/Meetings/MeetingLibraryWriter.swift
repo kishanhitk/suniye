@@ -24,10 +24,10 @@ struct MeetingLibraryResult: Sendable {
     var lines: [UUID: String] = [:]
 }
 
-/// Answers a question across the finished meetings: the index finds the lines that share the question's
-/// terms or its search words, code keeps the best ones with the lines
-/// around them, and the model answers from them. Each cite names its
-/// meeting by its number in the prompt.
+/// Answers a question across the finished meetings: the index finds the lines
+/// that share the question's terms or its search words, code keeps the best
+/// ones with the lines around them, and the model answers from them. Each
+/// cite names its meeting by its number in the prompt.
 actor MeetingLibraryWriter {
     /// Lines before and after a found line that the model also reads.
     static let linesBefore = 2
@@ -96,26 +96,21 @@ actor MeetingLibraryWriter {
             AppLogger.shared.log(.info, "meeting library ask found no lines meetings=\(meetings.count)")
             return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), read: [])
         }
-        let groups = try await select(ranked, prompt: prompt, meetings: byID, room: min(MeetingAnswerWriter.maximumTranscriptTokens, budget - required), budget: budget)
+        let groups = try await select(ranked, prompt: prompt, meetings: byID, room: min(MeetingAnswerWriter.maximumFoundTokens, budget - required), budget: budget)
         guard !groups.isEmpty else { throw MeetingAnswerError.meetingTooLong }
         let read = Set(groups.map(\.meeting.id))
         guard await selected(read) else { throw CancellationError() }
 
         let reply = try await model.reply(to: prompt.request(meetings: groups))
         let lines = groups.flatMap(\.askLines)
-        let transcript = MeetingTerms(lines: lines.map(\.text))
-        let all = Array(lines.indices)
-        let check = MeetingAnswerCheck(
+        let terms = MeetingTerms(lines: lines.map(\.text))
+        let check = MeetingLibraryCheck(
             lines: lines,
-            transcript: transcript,
-            kept: all,
-            candidates: MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
-                .lines(all, of: transcript.lines, counts: counts),
-            notes: MeetingTerms(lines: []),
-            noteCandidates: [],
+            terms: terms,
+            candidates: MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger).lines(of: terms, counts: counts),
             meetings: Dictionary(uniqueKeysWithValues: groups.enumerated().map { ($0.offset + 1, $0.element.meeting.id) })
         )
-        let result = check.result(of: reply)
+        let result = try check.result(of: reply)
         AppLogger.shared.log(.info, "meeting library ask answered meetings=\(groups.count) of=\(meetings.count) lines=\(lines.count) kept=\(result.answer.sentences.count)")
         return MeetingLibraryResult(
             result: result,
@@ -125,9 +120,8 @@ actor MeetingLibraryWriter {
     }
 
     /// The found lines that score at least `MeetingLineSearch.cutoff` of the
-    /// best one, as the windows of a meeting Ask, best first: by score, then
-    /// the lines of meetings in the time that the question names, then in
-    /// the index's order.
+    /// best one, best first: by score, then the lines of meetings in the time
+    /// that the question names, then in the index's order.
     private func rank(_ found: [MeetingIndex.Candidates.Found], named: Set<UUID>) -> [MeetingIndexLine] {
         let best = found.map(\.score).max() ?? 0
         return found.enumerated()
@@ -152,7 +146,7 @@ actor MeetingLibraryWriter {
         var kept = MeetingLineSearch.fit(windows, room: room) { Int((Double($0.text.count + 12) * tokensPerCharacter).rounded(.up)) }
         while !kept.isEmpty {
             let groups = Self.groups(Set(kept.joined()), meetings: meetings)
-            if try await model.tokens(in: MeetingLibraryPrompt.transcript(groups, now: prompt.now, calendar: prompt.calendar)) <= MeetingAnswerWriter.maximumTranscriptTokens,
+            if try await model.tokens(in: MeetingLibraryPrompt.transcript(groups, now: prompt.now, calendar: prompt.calendar)) <= MeetingAnswerWriter.maximumFoundTokens,
                try await model.tokens(in: prompt.request(meetings: groups).text) <= budget {
                 return groups
             }

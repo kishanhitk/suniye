@@ -8,7 +8,8 @@ struct ChatGPTMeetingSummaryModel: MeetingSummaryModel {
     /// The model that the user chose, read for each request.
     let model: () -> String
 
-    var writesWholeSummary: Bool { true }
+    var readsWholeTranscript: Bool { true }
+    var addsToAnswers: Bool { false }
 
     func contextTokens() async -> Int {
         MeetingSummaryWriter.hostedContextTokens

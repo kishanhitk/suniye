@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// The local model as a summary model. It takes the client that Magic Format
 /// uses, so both run on one llama-server.
@@ -8,6 +9,9 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
     static let generationFloorSeconds = 120.0
 
     let client: LocalGemmaLlamaCppClient
+
+    var readsWholeTranscript: Bool { false }
+    var addsToAnswers: Bool { false }
 
     func contextTokens() async -> Int {
         LocalGemmaDefaults.contextSize
@@ -35,8 +39,13 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
                 inputCharacterCount: request.text.count
             )
         )
+        let reply = switch request.kind {
         // Search words that the output limit cut are still search words.
-        let text = LocalGemmaPostProcessor.sanitize(request.kind == .searchWords ? result.text : try result.untruncatedText)
+        case .searchWords: result.text
+        case .answer: try result.wholeSentences
+        default: try result.untruncatedText
+        }
+        let text = LocalGemmaPostProcessor.sanitize(reply)
         guard !text.isEmpty else {
             throw LLMPostProcessorError.emptyOutput
         }
@@ -51,6 +60,22 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
             return .greedy
         case .summary, .part, .join, .userNotes, .overview:
             return .greedyWithoutRepeats
+        }
+    }
+}
+
+private extension ChatCompletionResult {
+    /// `text` without the sentence that the output limit cut. Throws when
+    /// the text has no other sentence.
+    var wholeSentences: String {
+        get throws {
+            guard finishReason == Self.lengthStop else { return text }
+            let tokenizer = NLTokenizer(unit: .sentence)
+            tokenizer.string = text
+            guard let last = tokenizer.tokens(for: text.startIndex ..< text.endIndex).last, last.lowerBound > text.startIndex else {
+                return try untruncatedText
+            }
+            return String(text[..<last.lowerBound])
         }
     }
 }

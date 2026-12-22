@@ -74,7 +74,7 @@ Suniye does not tell the other people in a call that you record it. Some places 
 - The meeting has the file name as its title, without an Otter "_otter_ai" ending, until the summary gives one. Its date is the file's creation date, else its modification date. It lasts until the last line ends.
 - The transcript, Copy, Export, the Markdown copy, Ask and the command line show the speaker names of the file. A line with no name in a file with names shows "Speaker". A file with no names shows no names. A calendar event link does not change the names.
 - The meeting has no audio: no play and no **Transcribe Again…**. Suniye runs no transcript model. The summary runs as after a recording; a file with fewer than 25 words gets no summary.
-- Ask: retrieval, relevance and the citation check read the spoken text only, not the names. "What did Priya say?" can find no lines.
+- Ask: the model reads the names. The search in a long meeting and in **Ask your meetings**, and the times of an answer, use the spoken text only, so "What did Priya say?" can find no lines.
 - A file that cannot be imported shows the toast with "Suniye couldn’t find a transcript with times in this file." (no timed line, text that is not UTF-8 or UTF-16, or a file larger than 32 MB) or "The file is longer than 4 hours." (the last line ends after 4 hours).
 - Not read: Granola CSV and text without times.
 
@@ -208,7 +208,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 ### Speaker names
 
-- In a 1:1 calendar meeting (one other person) with a call track, the first name of the other person replaces "Them": the transcript, Copy, Export, the command line and the summary. Group calls keep "Them".
+- In a 1:1 calendar meeting (one other person) with a call track, the first name of the other person replaces "Them": the transcript, Copy, Export, the command line, the summary and an Ask. Group calls keep "Them"; the model of an Ask about one meeting reads "Others".
 - An imported transcript keeps the names of its file (see [Transcript files](#transcript-files)).
 
 ## Pause
@@ -379,7 +379,7 @@ API endpoint:
 - The endpoint and the key are the ones of Magic Format (**Edit Endpoint…**). The model ID is for summaries only.
 - You agree for one endpoint host. After a change of the host, open the sheet and agree again.
 - A free Gemini API key lets Google use the text to train its models. Use a paid key for meetings.
-- A local server (Ollama, LM Studio) with a small context can cut a long transcript with no error. Suniye plans a hosted request for a context of 128,000 tokens.
+- A local server (Ollama, LM Studio) with a small context can cut a long transcript with no error, in a summary and in an Ask. Suniye plans a hosted request for a context of 128,000 tokens.
 
 When Suniye cannot read the transcript, a summary or **Regenerate** fails with "Suniye can’t read the transcript. Your notes are saved." and **Try Again**, and the saved summary stays on disk. No model runs.
 
@@ -416,7 +416,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The heading of the notes is a summary line in no run.
 - Seconds are the range over 2 or 3 runs on a loaded Mac; the ranges of the two versions overlap.
 - Hosted models are not measured: they need a user account.
-- An Ask on Apple Intelligence fails with "This meeting is too long to ask about." when the notes pass about 5,000 words. This is computed, not measured: the request may use 0.9 × (8,192 − 300) = 7,102 tokens; the rules and the question use about 250; English is about 1.3 tokens a word.
+- An Ask on Apple Intelligence fails with "This meeting is too long to ask about." when the notes pass about 4,700 words. This is computed, not measured: the request may use 0.9 × (8,192 − 400) = 7,012 tokens; the rules, the facts about the meeting and the question use about 400, and the transcript lines at least 500; English is about 1.3 tokens a word.
 
 18 Dec 2026, memory and time with a transcript, Asks and dictations at the same time, on an Apple M5 with 24 GB and macOS 27.2.1. Dictation model Parakeet TDT 0.6B v3; transcript model Cohere Transcribe 2 on the GPU; the local model on llama-server. A transcript pass over a 60-minute meeting stands in for the live transcript: it decodes the same pieces with the same engine, faster than real time. During the pass, 6 Asks on a 45-minute transcript ran, each with a 5.8 s dictation 2 s after it started. Samples every 250 ms; GB is 1024³ bytes.
 
@@ -516,9 +516,12 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 ## Ask
 
 - A finished meeting's page has **Ask about this meeting** under its tabs. ⌘J puts the cursor in it. Return asks.
-- The answer uses the transcript and your notes. It runs on the model of **Summary model**.
-- Each sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
-- Suniye checks each sentence on the Mac. A sentence that no transcript line or note line supports does not show. When no sentence is left, the answer is "This meeting does not say."
+- The model of **Summary model** reads the transcript and your notes, and it decides if they answer the question. When they do not, the answer is "This meeting does not say.", or the model says it in its own words.
+- The model also gets the title, the date and the length of the meeting. A model on the Mac also gets the names of the people whom the calendar event invites, up to 20. A hosted model does not get this list.
+- A model on the Mac reads the whole transcript of about 25 minutes of talk. Of a longer one it reads the lines that share words with the question, or with search words that it writes for the question, up to about 7 minutes of talk. When no line does, it reads the end of the transcript. So an answer about a long meeting can leave something out. A hosted model reads the whole transcript.
+- A sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
+- Suniye finds that line on the Mac, among the lines that the model read: the line at the model's time when it shares words with the sentence, else the line that shares most of the sentence's words. When no line shares its words, such as for an English answer about talk in Hindi, it is the line at the model's time. A fact from your notes, a fact about the meeting itself, such as its date, a line that starts a list, and a sentence with no such line show with no time. A time that the model made up never shows.
+- An answer of a model on the Mac has at most 400 tokens, also in **Ask your meetings**. When this limit cuts an answer of the local model, its whole sentences stay and the cut one goes. Apple Intelligence gives no sign of the cut, so its cut sentence shows. A reply with no sentence is a failure: "The model wrote nothing."
 - One Ask runs at a time. **Cancel** or Esc stops it. A new Ask of another meeting or of **Ask your meetings** also stops it. A stopped Ask gives its question back to its field, also when you open its page later. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
 - **Copy** copies the answer with its times. **Add to Notes** adds it, under its question, at the end of your notes.
 - The page keeps the last answer of each meeting in `answer.json` until the close button or a new Ask. When your notes or the transcript change after it, the page says "Your notes changed after this answer.", "The transcript changed after this answer." or "Your notes and the transcript changed after this answer.", with **Ask Again**.
@@ -541,6 +544,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - While a meeting records, **Ask about this meeting so far** is under the notes and the live transcript. ⌘J puts the cursor in it.
 - An Ask reads the lines that the live transcript shows when you ask, and your notes. Its times are the times of the live transcript.
+- Before the first line of the transcript, the answer is "Nothing is transcribed yet. Ask again in a moment."
 - Click a time to show its line on the Transcript tab. No audio plays while the meeting records. New lines do not scroll the tab until you scroll to its end.
 - During the countdown after a call ends, an Ask reads only the lines that end by the call's end.
 - A call that goes silent ends where its sound stopped. When the stop cuts the recording there, an Ask that read a later line stops, and its answer goes.
