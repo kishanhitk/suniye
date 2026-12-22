@@ -109,7 +109,7 @@ A recording that starts for a calendar event with a call link (from the reminder
 
 When the call that ended comes back while its card shows, the recording follows it and the card closes. The call must be of the same app, a call app or a browser whose window title names a call service, and not for another calendar event, by the rules below. The audio between the end and the return stays in the meeting.
 
-When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for sleep, a full disk, a write error or a quit shows no card for them.
+When a call starts while the call-ended card of another call shows, the recording does not follow the new call, and the new call's card (or its automatic start) waits until the recording stops. When more than one call waits, only the newest gets its card or its recording. **Keep Recording** makes the recording follow the newest of these calls instead, and no card shows for them. A stop for a full disk, a write error or a quit shows no card for them. After a stop for sleep, the newest of these calls gets its card or its recording after the wake, unless the recording was paused (see [Stop](#stop)).
 
 A recording that stopped because its call ended (the countdown, **Stop Now** or **Stop Recording**) continues when the same call comes back:
 
@@ -206,7 +206,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 - The call-ended card.
 - 15 minutes with no speech on any track. The speech detector checks the audio in 10 s windows. Then a card says "No speech for 15 min" and "Recording stops in 30 s.", with **Stop Now** and **Keep Recording**. With no click, the recording stops after 30 s. **Keep Recording** counts the 15 minutes again from then. Speech during the 30 s closes the card. While the call-ended card counts down to its own stop, no card shows. The card shows over the call-ended card of a recording that you started, and that card comes back after it.
 - 4 hours of recorded time.
-- Sleep, or a closed lid with no external display.
+- Sleep, or a closed lid with no external display. When the screen is unlocked after the wake, a toast says "Recording stopped because the Mac went to sleep", with **Open Meeting**. A call that goes on then gets its card or its recording, as a new meeting: the newest call that waited for the stop, or else the call that the recording followed. A call whose card you closed, the call of a recording that you stopped, and the call of a recording that was paused at the sleep get nothing. A card that asks to record a call closes at the sleep, and its call gets its card or its recording after the unlock, unless the call that the recording followed, or a call that waited for its stop, comes back instead. Call detection does not run from the sleep to the unlock: no card shows and no call starts a recording on the lock screen, so the seconds of the call before the unlock are not recorded. With no password after sleep, this happens at the wake.
 - A full disk.
 - **Quit Suniye** asks first: "Quitting stops the recording. Finish the transcript when you open Suniye again." A logout, restart or shutdown stops and saves with no question.
 

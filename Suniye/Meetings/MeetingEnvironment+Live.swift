@@ -39,7 +39,13 @@ extension MeetingEnvironment {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString($0, forType: .string)
             },
-            now: Date.init
+            now: Date.init,
+            screenIsLocked: {
+                // No documented API tells the lock state. A missing key reads
+                // as unlocked, so a renamed key only ends the wait.
+                guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+                return (session["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue ?? false
+            }
         )
     }
 }
