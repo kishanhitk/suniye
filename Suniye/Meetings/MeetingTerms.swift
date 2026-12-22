@@ -92,8 +92,9 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
     /// The lowercased base forms of the words, without pronouns, articles,
     /// prepositions and other function words; a language that the tagger
     /// does not know keeps its words as they are. `keepsAuxiliaries` false
-    /// is for the terms of a question: in a claim an auxiliary verb carries
-    /// meaning ("can" against "cannot").
+    /// is for a search: two texts are not about the same thing because both
+    /// hold "is". In a claim an auxiliary verb carries meaning ("can" against
+    /// "cannot").
     static func terms(in text: String, tagger: NLTagger, keepsAuxiliaries: Bool = true) -> Set<String> {
         tagger.string = text
         var terms = Set<String>()

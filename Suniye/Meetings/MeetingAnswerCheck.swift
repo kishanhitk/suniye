@@ -301,7 +301,10 @@ struct MeetingAnswerCheck {
         guard !sentence.text.hasSuffix(":") else { return Source(terms: terms, outcome: .noLine, isSupported: false) }
         let note = notes.best(for: terms, in: notes.lines.indices)?.share ?? 0
         let fact = facts.best(for: terms, in: facts.lines.indices)?.share ?? 0
-        let line = transcript.best(for: terms, in: read)
+        // Without the auxiliary verbs: "Where is the release?" is not the
+        // line of "The release is planned for Tuesday."
+        let content = MeetingTerms.terms(in: sentence.text, tagger: tagger, keepsAuxiliaries: false)
+        let line = transcript.best(for: terms, in: read.filter { content.intersection(transcript.lines[$0]).count >= min(2, content.count) })
         // A small model often cites the "Yes." after the line.
         if let line, line.share >= max(note, fact) {
             return Source(terms: terms, outcome: .placedByWords(MeetingAnswer.Cite(lines[line.index])), isSupported: true)

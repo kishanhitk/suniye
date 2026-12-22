@@ -1184,6 +1184,28 @@ final class MeetingFlowTests: XCTestCase {
         )
     }
 
+    func testALineThatSharesOneWordAndAnAuxiliaryVerbDoesNotMoveATime() async throws {
+        let meeting = try await transcribedMeeting([
+            (.them, "Where is the release?"),
+            (.you, "The tests run today."),
+            (.them, "Tuesday, if they finish the review."),
+            (.you, "Tuesday works for me."),
+        ])
+        await summaryModel.answerQuestions(with: ["The release is planned for Tuesday [00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("When does it ship?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(
+            coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds),
+            [45],
+            "the first line shares only \"is\" and \"release\" with the sentence"
+        )
+    }
+
     func testAFactAboutTheMeetingItselfShowsWithNoTime() async throws {
         let meeting = try await transcribedMeeting()
         await summaryModel.answerQuestions(with: ["This was Release sync, and it took 30 minutes [00:15]. Release sync goes on in seven days [01:30]."])
