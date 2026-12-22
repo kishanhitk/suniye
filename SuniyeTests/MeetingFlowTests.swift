@@ -1360,6 +1360,7 @@ final class MeetingFlowTests: XCTestCase {
             ("This meeting does not say.\n- We ship the Android release on Thursday [00:45, 01:30].", ["We ship the Android release on Thursday."], [45]),
             ("This meeting does not say. The Android release ships on Thursday [01:30].", ["The Android release ships on Thursday."], [45]),
             ("The pricing copy is not ready [01:00]. The pricing copy is not ready [01:15].", ["The pricing copy is not ready."], [60]),
+            ("- We ship the Android release on Thursday [mm:ss] [00:45]\n- Legal approved the pricing copy [meeting]. [end of notes]", ["We ship the Android release on Thursday", "Legal approved the pricing copy."], [45, 75]),
             (
                 "you ship the Android release on Thursday. [00:45] they approved 400 dollars for the video [00:15].",
                 ["You ship the Android release on Thursday.", "They approved 400 dollars for the video."],

@@ -57,7 +57,7 @@ struct MeetingReply {
     /// `loose`: the times of a line with no sentence. `isItem`: the line is
     /// a list item.
     private static func parse(_ line: String) -> (sentences: [(text: String, times: [Time])], loose: [Time], unreadable: Int, isItem: Bool) {
-        var rest = Substring(line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces))
+        var rest = Substring(line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "").trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
         if let mark {
             rest = rest[mark.range.upperBound...]
@@ -124,6 +124,9 @@ struct MeetingReply {
     /// bracket that does not close, only the times. Also a time that no clock
     /// shows, such as "14:201": it never shows as text.
     private static let marker = /[\s,]*\[([^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
+    /// Words of the prompt that a model writes as the source of a sentence. The
+    /// "[Meeting]" of an email is a placeholder, and it stays.
+    private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/
     /// Apple's model starts sentences with these words of the prompt as the
     /// prompt writes them, and the tokenizer finds no sentence that starts in
     /// lower case.
