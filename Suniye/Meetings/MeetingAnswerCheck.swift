@@ -249,6 +249,7 @@ extension MeetingAnswerResult {
 struct MeetingAnswerCheck {
     private let lines: [MeetingAskLine]
     private let read: [Int]
+    private let question: String
     private let transcript: MeetingTerms
     private let notes: MeetingTerms
     private let facts: MeetingTerms
@@ -260,6 +261,7 @@ struct MeetingAnswerCheck {
     init(_ input: MeetingAskInput, read: [Int], question: String, searchWords: String) {
         lines = input.lines
         self.read = read
+        self.question = question
         transcript = MeetingTerms(lines: input.lines.map(\.text))
         notes = MeetingTerms(lines: input.notes)
         facts = MeetingTerms(lines: [input.facts.text])
@@ -268,7 +270,9 @@ struct MeetingAnswerCheck {
 
     func result(of reply: String) throws -> MeetingAnswerResult {
         let reply = try MeetingReply(reply)
-        let sources = reply.sentences.map { Self.isNotSaid($0.text) ? nil : source(of: $0) }
+        // With the question: "Marta." alone reads as Catalan.
+        let replyLanguage = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
+        let sources = reply.sentences.map { Self.isNotSaid($0.text) ? nil : source(of: $0, replyLanguage: replyLanguage) }
         // Some models write the phrase before a good answer, and some write
         // it before facts beside the question.
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && relevance.isShared(by: $0.terms) }
@@ -283,15 +287,25 @@ struct MeetingAnswerCheck {
         [MeetingAnswerPrompt.notSaid, "The meeting does not say.", "The meeting did not say.", "The transcript does not say."].contains { MeetingReply.says($0, sentence) }
     }
 
+    /// Of a line, or of all the talk when the line is too short to tell it.
+    private func language(at line: Int) -> NLLanguage? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(lines[line].text)
+        return recognizer.languageHypotheses(withMaximum: 1).first { $0.value >= 0.9 }?.key
+            ?? NLLanguageRecognizer.dominantLanguage(for: read.map { lines[$0].text }.joined(separator: "\n"))
+    }
+
     private struct Source {
         /// Of the sentence.
         let terms: Set<String>
         let outcome: MeetingAnswerResult.Outcome
-        /// A line, a note or `MeetingAskFacts` shares words with the sentence.
+        /// A line or a note shares words with the sentence. `MeetingAskFacts`
+        /// counts only for a sentence that shows no time: the title shares
+        /// words with many sentences.
         let isSupported: Bool
     }
 
-    private func source(of sentence: MeetingReply.Sentence) -> Source {
+    private func source(of sentence: MeetingReply.Sentence, replyLanguage: NLLanguage?) -> Source {
         let terms = MeetingTerms.terms(in: sentence.text, tagger: tagger)
         let named = sentence.times.map { time in read.filter { lines[$0].seconds == time.seconds } }
         if let line = named.lazy.compactMap({ transcript.best(for: terms, in: $0)?.index }).first {
@@ -310,13 +324,13 @@ struct MeetingAnswerCheck {
             return Source(terms: terms, outcome: .placedByWords(MeetingAnswer.Cite(lines[line.index])), isSupported: true)
         }
         // It writes a time after a fact of the notes too, and the first
-        // line's time after a fact about the meeting itself.
-        let cited = named.lazy.compactMap(\.first).first
-        if note > 0 || (fact > 0 && (cited ?? 0) == 0) {
-            return Source(terms: terms, outcome: .fromNotes, isSupported: true)
+        // line's time after a fact about the meeting itself. An English
+        // sentence shares no words with its Hindi line, so there the time
+        // tells the line.
+        if let cited = named.lazy.compactMap(\.first).first, note == 0 || language(at: cited) != replyLanguage, fact <= note || cited > 0 {
+            return Source(terms: terms, outcome: .cited(MeetingAnswer.Cite(lines[cited]), moved: false), isSupported: line != nil || note > 0)
         }
-        // An English sentence about a Hindi line shares no words with it.
-        guard let cited else { return Source(terms: terms, outcome: .noLine, isSupported: false) }
-        return Source(terms: terms, outcome: .cited(MeetingAnswer.Cite(lines[cited]), moved: false), isSupported: line != nil)
+        let isSupported = note > 0 || fact > 0
+        return Source(terms: terms, outcome: isSupported ? .fromNotes : .noLine, isSupported: isSupported)
     }
 }

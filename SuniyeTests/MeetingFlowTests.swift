@@ -1092,6 +1092,7 @@ final class MeetingFlowTests: XCTestCase {
             "This meeting does not say. The transcript does not say.",
             "This meeting does not say. You meet again next week at the same time [01:30].",
             "This meeting does not say. Marta owns the rollout [01:30].",
+            "This meeting does not say. The release is blocked [01:30].",
             "This meeting does not say. The meeting is called \"Meeting\".",
         ]
         await summaryModel.answerQuestions(with: refusals)
@@ -1163,24 +1164,58 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAFactFromTheNotesShowsWithNoTime() async throws {
         let meeting = try await transcribedMeeting()
-        await summaryModel.answerQuestions(with: ["Marta approved 400 dollars for the video [00:15]. We ship the Android release on Thursday [00:45]."])
+        await summaryModel.answerQuestions(with: [
+            "Marta approved 400 dollars for the video [00:15]. We ship the Android release on Thursday [00:45].",
+            "Marta [00:15].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let segments = try await coordinator.transcript(of: meeting.id)
+        let asks: [(question: String, seconds: [Int?])] = [("What did Marta approve?", [nil, 45]), ("Who approved the video?", [nil])]
+
+        for (question, seconds) in asks {
+            XCTAssertTrue(coordinator.asks.ask(
+                .question(question),
+                about: meeting,
+                segments: segments,
+                notes: "- Video: 400 dollars, approved by Marta\n- Android release on Thursday"
+            ))
+            let answered = await waitUntil { coordinator.asks.answers[meeting.id]?.request == .question(question) }
+
+            XCTAssertTrue(answered)
+            XCTAssertEqual(
+                coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds),
+                seconds,
+                "a small model writes a time after a fact of the notes too"
+            )
+        }
+    }
+
+    func testAnEnglishAnswerAboutAHindiCallKeepsItsTimesWhenTheNotesHoldItsFacts() async throws {
+        let meeting = try await transcribedMeeting([
+            (.them, "रिफंड का फैसला हम शुक्रवार को करेंगे।"),
+            (.you, "ठीक है, मैं आज शाम तक फेल हुए ऑर्डर की सूची भेज दूँगा।"),
+            (.them, "और नया डैशबोर्ड प्रिया बना रही है।"),
+            (.you, "We still have to look at the design of the settings page."),
+        ])
+        await summaryModel.answerQuestions(with: ["This meeting does not say. The refund decision is on Friday [00:15]. Priya builds the new dashboard [00:45]. The budget is 400 dollars [01:00]."])
         let coordinator = makeCoordinator()
         await coordinator.start()
         let segments = try await coordinator.transcript(of: meeting.id)
 
         XCTAssertTrue(coordinator.asks.ask(
-            .question("What did Marta approve?"),
+            .question("When do we decide about the refund?"),
             about: meeting,
             segments: segments,
-            notes: "- Video: 400 dollars, approved by Marta\n- Android release on Thursday"
+            notes: "- Refund decision on Friday\n- Priya: new dashboard\n- Budget: 400 dollars"
         ))
         let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
 
         XCTAssertTrue(answered)
         XCTAssertEqual(
             coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds),
-            [nil, 45],
-            "a small model writes a time after a fact of the notes too"
+            [15, 45, nil],
+            "an English sentence shares no words with its Hindi line, so its time tells the line; an English line would share them"
         )
     }
 
