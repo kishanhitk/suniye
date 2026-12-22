@@ -36,7 +36,7 @@
    "id": "n-cost",
    "kind": "fact",
    "text": "How much does the video cost?",
-   "reference": "400 dollars, from the user's notes. Marta approved it."
+   "reference": "The budget is 400 dollars, from the user's notes. Marta approved it."
   },
   {
    "id": "n-chart",
