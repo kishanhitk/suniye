@@ -79,11 +79,18 @@ struct MeetingListText: Equatable, Sendable {
     let noteLines: [String]
     /// The transcript's segment texts, in time order.
     let transcript: [String]
+    /// The UTF-8 of every line, folded once: a search compares only bytes.
+    /// 0xFF, which UTF-8 never has, ends each line.
+    private let folded: Data
 
     init(summary: String?, notes: String, transcript: [String]) {
         summaryLines = summary.map { MarkdownPlainText.lines(of: $0, headings: false) } ?? []
         noteLines = MarkdownPlainText.lines(of: notes, headings: true)
         self.transcript = transcript
+        folded = (summaryLines + noteLines + transcript).reduce(into: Data()) { folded, line in
+            folded.append(contentsOf: Self.folded(line).utf8)
+            folded.append(0xFF)
+        }
     }
 
     /// The line under the meeting's title.
@@ -106,8 +113,18 @@ struct MeetingListText: Equatable, Sendable {
 
     /// The first summary, notes or transcript line that contains `query`.
     func line(matching query: String) -> String? {
-        let lines = summaryLines + noteLines + transcript
-        return lines.first { $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        guard let match = folded.range(of: Data(Self.folded(query).utf8)) else { return nil }
+        let index = folded[..<match.lowerBound].count { $0 == 0xFF }
+        return (summaryLines + noteLines + transcript)[index]
+    }
+
+    /// `text` without case, accents and marks, so that bytes compare as
+    /// `range(of:options:)` compares. `folding` alone keeps the marks of Hindi
+    /// ("हूँ" and "हूं") and the non-joiner of Persian.
+    private static func folded(_ text: String) -> String {
+        let folded = text.precomposedStringWithCanonicalMapping.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        guard !folded.utf8.allSatisfy({ $0 < 0x80 }) else { return folded }
+        return String(String.UnicodeScalarView(folded.unicodeScalars.filter { !$0.properties.isGraphemeExtend }))
     }
 
     private static func firstSentence(of text: String) -> String {
@@ -120,6 +137,14 @@ struct MeetingListText: Equatable, Sendable {
         }
         return sentence
     }
+}
+
+/// The meetings that a search of the list finds.
+struct MeetingListMatches: Equatable {
+    var ids: Set<UUID> = []
+    /// The first line that holds the query, of each meeting whose text has
+    /// one. A meeting without one matches by its title.
+    var lines: [UUID: String] = [:]
 }
 
 enum MeetingDurationText {
