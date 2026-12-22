@@ -102,23 +102,10 @@ final class MeetingAskEvalTests: XCTestCase {
         var runs: [Run] = []
         do {
             for meeting in meetings {
-                let meetingID = UUID()
-                let segments = meeting.segments.sorted { $0.audioStart < $1.audioStart }
-                let lines = segments.map {
-                    MeetingAskLine(meetingID: meetingID, id: UUID(), track: $0.track, audioStart: $0.audioStart, seconds: $0.audioStart / MeetingAudioFormat.sampleRate, speaker: $0.track.speakerLabel, text: $0.text)
-                }
-                let hasCallTrack = segments.contains { $0.track == .them }
-                let input = MeetingAskInput(
-                    facts: MeetingAskFacts(
-                        title: meeting.title ?? MeetingRecord.defaultTitle,
-                        startedAt: try Self.date(meeting.start ?? "2025-12-11 10:00"),
-                        length: segments.last.map { Double($0.audioEnd) / Double(MeetingAudioFormat.sampleRate) },
-                        invited: meeting.invited ?? []
-                    ),
-                    lines: lines,
-                    notes: MarkdownPlainText.lines(of: meeting.notes, headings: true),
-                    speakerLabels: hasCallTrack ? .call(them: MeetingTrack.them.speakerLabel) : nil
-                )
+                let segments = MeetingTranscript.ordered(meeting.segments.map {
+                    MeetingSegment(id: UUID(), track: $0.track, audioStart: $0.audioStart, audioEnd: $0.audioEnd, text: $0.text)
+                })
+                let input = MeetingAskInput(segments: segments, record: try Self.record(of: meeting, segments: segments), notes: meeting.notes)
                 var answers: [Answer] = []
                 for question in meeting.questions {
                     await model.clear()
@@ -178,6 +165,37 @@ final class MeetingAskEvalTests: XCTestCase {
         for run in runs {
             try encoder.encode(run).write(to: outputURL.appendingPathComponent("ask-\(run.meeting)-\(modelName).json"))
         }
+    }
+
+    /// The meeting as the app records it. With `invited`, it has a calendar
+    /// event, so the other person of a call of two speaks with their name.
+    private static func record(of meeting: Meeting, segments: [MeetingSegment]) throws -> MeetingRecord {
+        let title = meeting.title ?? MeetingRecord.defaultTitle
+        let start = try date(meeting.start ?? "2025-12-11 10:00")
+        let end = segments.map(\.audioEnd).max().map { start.addingTimeInterval(Double($0) / Double(MeetingAudioFormat.sampleRate)) }
+        var record = MeetingRecord(
+            title: title,
+            startedAt: start,
+            tracks: segments.contains { $0.track == .them } ? [.you, .them] : [.you],
+            endedAt: end,
+            status: .done,
+            templateID: "general"
+        )
+        if let invited = meeting.invited, !invited.isEmpty {
+            record.event = MeetingEvent(
+                id: MeetingEventID(identifier: meeting.name, start: start),
+                seriesID: nil,
+                calendarID: "eval",
+                title: title,
+                end: end ?? start,
+                isAllDay: false,
+                isDeclined: false,
+                attendees: invited.map { MeetingAttendee(name: $0, email: nil, isMe: false) },
+                location: nil,
+                callLink: nil
+            )
+        }
+        return record
     }
 
     private static func date(_ text: String) throws -> Date {

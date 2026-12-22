@@ -57,13 +57,14 @@ Times in brackets such as [04:05] do not count for the score. Reply with JSON on
 def grade(meeting: dict, answers: dict[str, dict[str, dict]], work: Path) -> list[dict]:
     """`answers`: for each system, its answer to each question ID."""
     order = random.Random(meeting["name"])
-    transcript = "\n".join(f"{'Me' if s['track'] == 'you' else 'Them'}: {s['text']}" for s in meeting["segments"])
+    segments = sorted(meeting["segments"], key=lambda s: (s["audioStart"], s["track"] == "you"))
+    transcript = "\n".join(f"{'Me' if s['track'] == 'you' else 'Them'}: {s['text']}" for s in segments)
     if meeting["notes"]:
         transcript += f"\n</transcript>\n\nThe notes that the user typed:\n<notes>\n{meeting['notes']}\n</notes>"
     else:
         transcript += "\n</transcript>"
     start = datetime.strptime(meeting["start"], "%Y-%m-%d %H:%M")
-    minutes = max(1, int(meeting["segments"][-1]["audioEnd"] / SAMPLE_RATE / 60 + 0.5))
+    minutes = max(1, int(max(s["audioEnd"] for s in segments) / SAMPLE_RATE / 60 + 0.5))
     facts = f"Title: {meeting['title']}\nStart: {start:%A, %d %B %Y, %H:%M}\nLength: {minutes} min\nInvited: {', '.join(meeting['invited']) or '(no calendar event)'}"
     prompt, systems, failed = [RUBRIC, f"<meeting>\n{facts}\n</meeting>", f"<transcript>\n{transcript}"], {}, []
     for question in meeting["questions"]:
