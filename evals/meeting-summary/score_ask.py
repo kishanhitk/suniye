@@ -84,9 +84,10 @@ def main() -> None:
     meetings = {path.stem: json.loads(path.read_text()) for path in sorted(MEETINGS.glob("*.json"))}
     runs = []
     for folder in (a for a in sys.argv[1:] if not a.startswith("--")):
-        for path in sorted(Path(folder).glob("ask-*.json")):
-            run = json.loads(path.read_text())
-            runs.append((run, score(run, meetings[run["meeting"]])))
+        for name, meeting in meetings.items():
+            for path in Path(folder).glob(f"ask-{name}-*.json"):
+                run = json.loads(path.read_text())
+                runs.append((run, score(run, meeting)))
     runs.sort(key=lambda item: (item[0]["model"], item[0]["meeting"]))
     print("| Model | Meeting | Plain | Reworded | With its time | Notes | No answer | False no answer | Errors | Median s | Slowest s |")
     print("|---|---|---|---|---|---|---|---|---|---|---|")
