@@ -1,4 +1,5 @@
 import SuniyeAnalytics
+import SwiftUI
 import XCTest
 @testable import Suniye
 
@@ -338,6 +339,62 @@ final class DictationFlowTests: XCTestCase {
             app.stubEngine.decodedSeconds[0] + 1,
             "the second decode starts at the start of the dictation"
         )
+    }
+
+    /// The Find item of the Edit menu has ⌘F too, and the window's key equivalents run before the menu's.
+    func testCommandFOnTheTranscriptsPagePutsTheFocusInTheSearch() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        await app.dictate(saying: "Book the Ibex room for Friday.")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: TranscriptsPage(appState: app.appState, onNavigate: { _ in }).frame(width: 720, height: 600))
+        var search: NSTextField?
+        await waitUntil {
+            window.contentView?.layoutSubtreeIfNeeded()
+            search = Self.field(placeholder: "Search transcripts", in: window.contentView)
+            return search != nil
+        }
+        let searchHasFocus = { (window.firstResponder as? NSText)?.delegate === search }
+        func key(_ characters: String, _ code: UInt16, _ modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            )!
+        }
+        let commandF = key("f", 3, .command)
+        XCTAssertFalse(searchHasFocus())
+
+        XCTAssertTrue(window.performKeyEquivalent(with: commandF))
+        await waitUntil { searchHasFocus() }
+
+        app.focusedApp.setClipboard("Before the copy")
+        window.sendEvent(key("\t", 48))
+        await waitUntil { !searchHasFocus() }
+        // SwiftUI moves its focus to the list a moment after the key view; with one row, the keys can repeat.
+        await waitUntil {
+            if app.focusedApp.clipboard == "Book the Ibex room for Friday." {
+                return true
+            }
+            window.sendEvent(key(String(UnicodeScalar(UInt16(NSDownArrowFunctionKey))!), 125))
+            window.sendEvent(key("\r", 36))
+            return false
+        }
+
+        XCTAssertTrue(window.performKeyEquivalent(with: commandF), "with a row selected")
+        await waitUntil { searchHasFocus() }
+
+        XCTAssertTrue(window.performKeyEquivalent(with: commandF), "with the focus in the search")
+        XCTAssertTrue(searchHasFocus())
+    }
+
+    private static func field(placeholder: String, in view: NSView?) -> NSTextField? {
+        guard let view else { return nil }
+        if let field = view as? NSTextField, field.placeholderString == placeholder {
+            return field
+        }
+        return view.subviews.lazy.compactMap { field(placeholder: placeholder, in: $0) }.first
     }
 
     /// The pause decode fields of the last dictation_completed event.

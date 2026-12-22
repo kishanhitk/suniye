@@ -62,6 +62,12 @@ actor MeetingStore {
     /// write changed.
     nonisolated let changes: AsyncStream<UUID>
     private let changed: AsyncStream<UUID>.Continuation
+    /// Records whose change memory shows, but whose write failed. A read
+    /// gets them first, and a later write saves them.
+    private var unsaved: [UUID: MeetingRecord] = [:] {
+        didSet { unsavedFlag.wrappedValue = !unsaved.isEmpty }
+    }
+    private nonisolated let unsavedFlag = Locked(wrappedValue: false)
     private let fileManager = FileManager.default
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
@@ -85,6 +91,11 @@ actor MeetingStore {
     /// from `startedAt`.
     private static let dateStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
+    /// A record write failed, and no later write saved it.
+    nonisolated var hasUnsaved: Bool {
+        unsavedFlag.wrappedValue
+    }
+
     nonisolated func folder(for id: UUID) -> URL {
         rootDirectory.appendingPathComponent(id.uuidString.lowercased(), isDirectory: true)
     }
@@ -96,6 +107,7 @@ actor MeetingStore {
     func create(_ record: MeetingRecord) throws {
         try fileManager.createDirectory(at: folder(for: record.id), withIntermediateDirectories: true)
         try save(record)
+        saveUnsaved()
     }
 
     private func save(_ record: MeetingRecord) throws {
@@ -103,19 +115,44 @@ actor MeetingStore {
             throw StoreError.unknownMeeting(record.id)
         }
         try encoder.encode(record).write(to: recordURL(record.id), options: .atomic)
+        unsaved[record.id] = nil
         changed.yield(record.id)
     }
 
     /// Reads, changes and writes the record in one step, so two writers
-    /// cannot lose each other's change.
+    /// cannot lose each other's change. With `keepsFailedChange`, a failed
+    /// write keeps the changed record for the next write: for a change that
+    /// memory already shows.
     @discardableResult
-    func update(_ id: UUID, _ change: (inout MeetingRecord) -> Void) throws -> MeetingRecord {
+    func update(_ id: UUID, keepsFailedChange: Bool = false, _ change: (inout MeetingRecord) -> Void) throws -> MeetingRecord {
         guard var record = record(id) else {
             throw StoreError.unknownMeeting(id)
         }
         change(&record)
-        try save(record)
+        do {
+            try save(record)
+        } catch {
+            if keepsFailedChange {
+                unsaved[id] = record
+            }
+            throw error
+        }
+        saveUnsaved()
         return record
+    }
+
+    /// Writes each record that a failed write kept. A record that fails
+    /// again stays kept; a meeting whose folder is gone drops it.
+    func saveUnsaved() {
+        for record in unsaved.values {
+            do {
+                try save(record)
+            } catch StoreError.unknownMeeting {
+                unsaved[record.id] = nil
+            } catch {
+                AppLogger.shared.log(.error, "meeting still not saved id=\(record.id.uuidString) error=\(error.localizedDescription)")
+            }
+        }
     }
 
     func record(_ id: UUID) -> MeetingRecord? {
@@ -126,6 +163,9 @@ actor MeetingStore {
     /// cannot be read.
     func savedRecord(_ id: UUID) throws -> MeetingRecord? {
         guard fileManager.fileExists(atPath: folder(for: id).path) else { return nil }
+        if let kept = unsaved[id] {
+            return kept
+        }
         return try decoder.decode(MeetingRecord.self, from: Data(contentsOf: recordURL(id)))
     }
 
@@ -476,11 +516,15 @@ actor MeetingStore {
     /// folder; without, the whole meeting goes. Every file is tried, and the
     /// first failure is thrown.
     func discardRecording(_ id: UUID, restoring plan: MeetingRecord?) throws {
-        guard let plan else { return try delete(id) }
+        guard let plan else {
+            unsaved[id] = nil
+            return try delete(id)
+        }
         var failure: Error?
         do {
             try save(plan)
         } catch {
+            unsaved[id] = plan
             failure = error
         }
         let files = MeetingTrack.allCases.map { audioURL($0, for: id) }
@@ -499,8 +543,10 @@ actor MeetingStore {
 
     func delete(_ id: UUID) throws {
         let url = folder(for: id)
-        guard fileManager.fileExists(atPath: url.path) else { return }
-        try fileManager.removeItem(at: url)
+        if fileManager.fileExists(atPath: url.path) {
+            try fileManager.removeItem(at: url)
+        }
+        unsaved[id] = nil
     }
 
     /// Deletes the meeting only while its record is in the Trash since

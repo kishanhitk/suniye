@@ -348,7 +348,7 @@ struct MeetingAnswerText: NSViewRepresentable {
                 time[.link] = Coordinator.url(citeIndex)
                 time[.toolTip] = line
             }
-            text.append(NSAttributedString(string: "\u{2009}\(label(cite))\u{2009}", attributes: time))
+            text.append(NSAttributedString(string: "\u{202F}\(label(cite))\u{202F}", attributes: time))
             text.append(NSAttributedString(string: end, attributes: plain))
             citeIndex += 1
         }

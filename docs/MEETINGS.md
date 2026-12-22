@@ -234,6 +234,8 @@ After the stop, when the final transcript has fewer than 20 words and the meetin
 
 After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag and its first saved line, or "No transcript yet." when no line was saved. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
+When Suniye cannot write the record of a meeting, for example on a full disk, the page keeps the change: the end time, the status or the title. The next record write of any meeting saves it, and so does a quit. A crash before then loses it, and the next launch shows the meeting with **Finish Transcript**. At a quit, Suniye also tries each failed save of a title, notes or a transcript edit once more. When that fails again, the quit goes on.
+
 ## Continue Recording
 
 **Continue Recording**, in the ··· menu of a meeting and in the context menu of its row, records new audio into the meeting.
@@ -448,6 +450,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - You can rename and edit a built-in template. **Reset to Default** brings back its shipped name and text.
 - When you delete the template that is the **Default template**, General is the default again. Automatic stays.
 - A template's "## " headings are the sections of the summary. A section named Overview or Summary is a short paragraph; every other section is a list.
+- An item that only says that its section has nothing is no item, such as "None.", "No decisions were made." or "No dates or numbers were mentioned.". It starts with "no", "none", "nothing", "not" or "n/a", and every other word is a word of the section's name, of a built-in section, or a word such as "were", "made" or "mentioned". "No decision about the budget yet" stays.
 - On the Mac, the transcript is read in parts of at most about 4,000 tokens. The model gets each part with a request for at most three items for each section, and it sorts the lines of your notes into the sections. Suniye joins the items in meeting order, your notes first, and drops exact repeats; the model then writes only the title and the paragraph section (Overview or Summary), from the items. The request asks for one paragraph of at most 60 words, and it holds only the template lines about that section: the lines that start with "Under <name>,", and the lines under its heading when another heading comes after them. With the whole template, the local model wrote the whole summary again and stopped at its limit. No last step can drop an item: when the title and the overview fail, the summary has the items with no title and no overview.
 - The built-in sections (Decisions, Action items, Dates and numbers, Open questions) have fixed rules for what goes in them. A template that you wrote or edited goes to each part as a guide to its sections.
 - On the Mac, an item under **Open questions** stays only when the transcript sentence with its words holds a "?". The lines of your notes stay. A hosted model's open questions are not checked.
@@ -528,6 +531,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The model of **Summary model** reads the transcript and your notes, and it decides if they answer the question. When they do not, the answer is "This meeting does not say.", or the model says it in its own words.
 - The model also gets the title, the date and the length of the meeting. A model on the Mac also gets the names of the people whom the calendar event invites, up to 20. A hosted model does not get this list.
 - A model on the Mac reads the whole transcript of about 25 minutes of talk. Of a longer one it reads the lines that share words with the question, or with search words that it writes for the question, up to about 7 minutes of talk. When no line does, it reads the end of the transcript. So an answer about a long meeting can leave something out. A hosted model reads the whole transcript.
+- When a model on the Mac says that the meeting does not answer the question, Suniye asks it once more with the same lines, and the model first copies the line that comes closest to an answer. When that gives no answer about a long meeting, Suniye asks with other lines that share words with the question. A request that does not fit the model's context does not run. Suniye shows such an answer only when a transcript line or a note behind it shares a word with the question or with the search words, and holds a word that the answer adds to the question. The name of the line's speaker counts as a word of the line. Else the first answer stays. For a question that names no subject, such as "What did we decide?", the line or note needs no word of the question. When the model reads only a part of a long meeting, such a question gets no second request. A hosted model gets one request for the answer.
 - A sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
 - Suniye finds that line on the Mac, among the lines that the model read: the line at the model's time when it shares words with the sentence, else the line that shares most of the sentence's words. Such a line shares at least two words, or the only one when the sentence has one; verbs such as "is" and "will" do not count. When no line shares its words, such as for an English answer about talk in Hindi, it is the line at the model's time. A fact from your notes, a fact about the meeting itself, such as its date, a line that starts a list, and a sentence with no such line show with no time. When the answer and the line at the model's time are in different languages, a fact from your notes keeps that time, because the line can hold the same fact. A line that is too short to tell its language counts as the language of the talk. The line can also be about something else. A time at which no line starts never shows.
 - An answer of a model on the Mac has at most 400 tokens, also in **Ask your meetings**. When this limit cuts an answer of the local model, its whole sentences stay and the cut one goes. Apple Intelligence gives no sign of the cut, so its cut sentence shows. A reply with no sentence is a failure: "The model wrote nothing."
@@ -562,25 +566,57 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 ### Measured answers
 
-19 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)), on the models of [Measured limits](#measured-limits).
+22 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)), on the models of [Measured limits](#measured-limits).
 
-- Meetings: A and B of [Measured limits](#measured-limits), and C-45, a third fact set that the tuning of the answer rules did not use.
-- Questions: A and B have 6 plain and 6 reworded questions for each meeting. C-45 has 4 plain and 8 reworded questions. "None" and "near" questions have no answer in the meeting.
-- A matched answer holds the expected words of the fact and cites the fact's line. The scorer does not read the meaning: the Osaka and dark mode claims below are matched answers.
+229 questions about 17 meetings of 24 seconds to 64 minutes: 13 calls and talks that we wrote, and 4 public recordings. A second model graded each answer with the whole transcript. It did not know which version wrote the answer. A good answer gets 2 or 3 of 3 points: it is right, but with 2 points it misses an important part or a part is unclear. It can also hold a false claim: the last column counts those.
 
-| Model | Matched answers: A and B | Matched answers: C-45 | "Does not say" when the meeting does not say | Median seconds |
+| Model | Version | Broad question: good answer | Topic or fact: good answer | About the meeting itself: good answer | Text or view: good answer | Not in the meeting: says so | Says "does not say", but the meeting answers | Answers with a false claim |
+|---|---|---|---|---|---|---|---|---|
+| The local model | v0.0.104 | 13 of 76 | 46 of 90 | 0 of 10 | 1 of 9 | 37 of 44 | 88 of 185 | 12 of 229 |
+| The local model | v0.0.106 | 54 of 76 | 78 of 90 | 8 of 10 | 9 of 9 | 32 of 44 | 3 of 185 | 42 of 229 |
+| Apple Intelligence | v0.0.104 | 11 of 76 | 43 of 90 | 0 of 10 | 0 of 9 | 37 of 44 | 107 of 185 | 11 of 229 |
+| Apple Intelligence | v0.0.106 | 40 of 76 | 67 of 90 | 8 of 10 | 0 of 9 | 34 of 44 | 5 of 185 | 90 of 229 |
+
+- Good answers of v0.0.106 by length, broad questions, then topic or fact:
+
+  | Length | The local model | Apple Intelligence |
+  |---|---|---|
+  | Up to 5 minutes, 10 meetings | 36 of 43, 53 of 58 | 26 of 43, 47 of 58 |
+  | 5 to 25 minutes, 4 meetings | 8 of 15, 19 of 24 | 7 of 15, 16 of 24 |
+  | 25 to 64 minutes, 3 meetings | 10 of 18, 6 of 8 | 7 of 18, 4 of 8 |
+
+- More than half of the false claims name the wrong person, mostly for a task or a statement: 23 of 42 for the local model, 53 of 90 for Apple Intelligence. Example: "You will send the list", when the other person sends it.
+- Times, a sample of 204 sentences with a time for each model, graded by the second model: the line says the sentence for 178 (the local model) and 134 (Apple Intelligence), it is about it for 25 and 67, and it is about something else for 1 and 3.
+- "Text or view" is a request such as "Write a follow-up email." or "What are the risks?".
+- Seconds for an answer on an Apple M5 with 24 GB and no other work, 41 questions with each model, median, then the slowest:
+
+  | Length | The local model | Apple Intelligence |
+  |---|---|---|
+  | 5 minutes | 1.7, 5.2 | 3.1, 13.8 |
+  | 20 minutes | 2.7, 8.8 | 17.7, 35.1 |
+  | 64 minutes | 4.2, 7.8 | 6.4, 15.9 |
+
+  The server of the local model keeps the last prompt, so a second question about the same meeting is faster. Apple Intelligence gets a new session for each question. Both models read only a part of the 64-minute meeting.
+
+Planted facts, on meetings A and B of [Measured limits](#measured-limits), and C-45, a third fact set. A and B have 6 plain and 6 reworded questions for each meeting. C-45 has 4 plain and 8 reworded questions. A matched answer holds the expected words of the fact and cites the fact's line.
+
+| Model | Version | Matched answers: A and B | Matched answers: C-45 | "Does not say" when the meeting does not say |
 |---|---|---|---|---|
-| The local model | 42 of 48 | 10 of 12 | 13 of 20 | 1.1-2.1 |
-| Apple Intelligence | 40 of 48 | 9 of 12 | 13 of 20 | 1.5-2.7 |
+| The local model | v0.0.104 | 42 of 48 | 10 of 12 | 13 of 20 |
+| The local model | v0.0.106 | 44 of 48 | 10 of 12 | 11 of 20 |
+| Apple Intelligence | v0.0.104 | 40 of 48 | 9 of 12 | 13 of 20 |
+| Apple Intelligence | v0.0.106 | 40 of 48 | 11 of 12 | 17 of 20 |
 
-Ask your meetings, on A-45 and B-45 with two short meetings, one this month and one last month:
+Ask your meetings, v0.0.106, on A-45 and B-45 with two short meetings, one this month and one last month:
 
-| Model | Matched answers, in the fact's meeting | Date questions | "Your meetings do not say" when they do not | Median seconds |
-|---|---|---|---|---|
-| The local model | 20 of 24 | 2 of 2 | 7 of 8 | 0.9 |
-| Apple Intelligence | 19 of 24 | 2 of 2 | 7 of 8 | 1.2 |
+| Model | Matched answers, in the fact's meeting | Date questions | "Your meetings do not say" when they do not |
+|---|---|---|---|
+| The local model | 19 of 24 | 2 of 2 | 7 of 8 |
+| Apple Intelligence | 19 of 24 | 2 of 2 | 7 of 8 |
 
-- Answers with a time that say the opposite of their line, read by hand: Apple 3 of 59 in a meeting Ask and 1 of 23 in Ask your meetings. The local model: 0 of 63 and 0 of 23.
+- v0.0.104 had the same numbers, except 20 of 24 for the local model.
+
+- 19 Dec 2026, before v0.0.104: answers with a time that say the opposite of their line, read by hand: Apple 3 of 59 in a meeting Ask and 1 of 23 in Ask your meetings. The local model: 0 of 63 and 0 of 23.
   - The line "we still do not know if the Osaka office needs its own instance" became "still does not need its own instance".
   - The line "we are not shipping dark mode this quarter" became "did not move out this quarter", in both kinds of Ask.
   - The line "nobody has checked yet whether the Lisbon team needs a separate VPN" became "needs a separate VPN".
@@ -662,7 +698,8 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.
 - A transcript line: click its text to edit it; its time and speaker stay. Return or Esc ends the edit. A line that you empty goes when the edit ends. ⌘Z undoes typing while the page is open.
-- The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists, `- [ ]` tasks. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list. ⌘F opens the find bar.
+- The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists, `- [ ]` tasks. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list.
+- With the caret or a selection in the summary, the notes or the transcript, **Edit → Find** (⌘F) opens its find bar. ⌘G and ⇧⌘G go to the next and the previous match.
 - A link or a web address in the summary or the notes opens in the browser when you click it, also while you edit. A click at its first or last letter puts the caret next to it.
 - While a transcript or a summary is written, the transcript and the summary cannot be edited.
 - The Notes tab puts the caret in the notes when it opens, also while the meeting records. The notes can be edited at all times. An empty Notes tab shows the empty editor.
@@ -710,4 +747,4 @@ An import works in `meetings/.imports/<meeting id>/` until its transcript is don
 - An index file from an earlier version is cleaned once at launch: a merge, then VACUUM. VACUUM needs free disk of up to twice the file. When it fails, Suniye logs the index size and the free space and tries again at the next launch.
 - During each write, SQLite keeps the original pages in a journal file next to the index and deletes that file at the end. Like every deleted file, its disk space follows macOS rules for freed space.
 
-**Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.
+**Settings → Meetings → Meeting files** shows the size of the meeting files and **Show in Finder**.

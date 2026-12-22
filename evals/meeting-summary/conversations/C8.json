@@ -1,0 +1,1337 @@
+{
+ "name": "C8",
+ "title": "Duplicate jobs review",
+ "start": "2025-12-15 16:00",
+ "invited": [
+  "Priya Shah",
+  "Arjun Rao",
+  "Marcus Weber",
+  "Tom Becker"
+ ],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "b0",
+   "kind": "broad",
+   "text": "What was this meeting about?",
+   "reference": "The review of the duplicate jobs outage on Thursday: the timeline, the causes, and the actions."
+  },
+  {
+   "id": "b1",
+   "kind": "broad",
+   "text": "What did we decide?",
+   "reference": "Keep the batching (no rollback). Timeout back to 15 seconds this evening at six. A key on every save as hotfix 2.3.2 on Thursday the 18th. A duplicate-rate alert. Rules for database changes and a revert test. A free month for Brightway and Northside, and the Coolair pilot free through January."
+  },
+  {
+   "id": "b2",
+   "kind": "broad",
+   "text": "What do I have to do?",
+   "reference": "Decide by tomorrow whether to email the other 31 customers, and tell Marcus."
+  },
+  {
+   "id": "f3",
+   "kind": "fact",
+   "text": "What caused the duplicates?",
+   "reference": "The batching change cut the phone's timeout from 15 to 5 seconds. At the morning peak the server took 6 to 8 seconds, so phones sent the batch again, and with no key the server saved the jobs twice."
+  },
+  {
+   "id": "f4",
+   "kind": "fact",
+   "text": "When did it start and stop?",
+   "reference": "Deploy at 9:30; duplicates from about 9:40 to 12:50, about three hours."
+  },
+  {
+   "id": "f5",
+   "kind": "fact",
+   "text": "How many jobs and customers were affected?",
+   "reference": "1,840 duplicate jobs at 37 customers; 212 at Coolair."
+  },
+  {
+   "id": "f6",
+   "kind": "fact",
+   "text": "How did we find out?",
+   "reference": "Lena from Coolair called Marcus at 10:55; Marcus posted in the support channel at 11:05. No alert fired."
+  },
+  {
+   "id": "f7",
+   "kind": "fact",
+   "text": "Why did the first rollback fail?",
+   "reference": "The change added a required batch id column, so the old version could not save. Arjun wrote the revert by hand; the second rollback worked at 12:40."
+  },
+  {
+   "id": "f8",
+   "kind": "fact",
+   "text": "How was the data cleaned up?",
+   "reference": "On Friday Arjun's script merged 1,826 duplicates; Tom fixed the other 14 by hand by about six."
+  },
+  {
+   "id": "f9",
+   "kind": "fact",
+   "text": "Who builds the duplicate alert, and by when?",
+   "reference": "Priya, by Friday the 19th, with Arjun's query."
+  },
+  {
+   "id": "n10",
+   "kind": "absent",
+   "text": "What does a status page cost?",
+   "reference": "Not discussed."
+  },
+  {
+   "id": "n11",
+   "kind": "absent",
+   "text": "Who was the support person on Thursday?",
+   "reference": "Not said: only that support was one person."
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "When was this meeting?",
+   "reference": "Monday, 15 December 2025, at 4:00 PM."
+  }
+ ],
+ "segments": [
+  {
+   "track": "you",
+   "audioStart": 8000,
+   "audioEnd": 281760,
+   "text": "Okay, let's start. Thanks for joining. So this is the review of Thursday. The duplicate jobs. I want to be clear at the start, this is not about whose fault it is. I want to understand what happened, why it took three hours, and what we change."
+  },
+  {
+   "track": "them",
+   "audioStart": 287360,
+   "audioEnd": 308640,
+   "text": "Yeah. Agreed."
+  },
+  {
+   "track": "you",
+   "audioStart": 314240,
+   "audioEnd": 394400,
+   "text": "Priya, do you want to walk us through the timeline? Then we go to the why."
+  },
+  {
+   "track": "them",
+   "audioStart": 400000,
+   "audioEnd": 686560,
+   "text": "Sure. I wrote it down, so, I'll read it and people correct me. Thursday morning, around nine thirty, we deployed two point three point one. The main change in that was the sync queue. The batching. Instead of the phone sending each change on its own, it groups them and sends them together."
+  },
+  {
+   "track": "them",
+   "audioStart": 690560,
+   "audioEnd": 729440,
+   "text": "Every few seconds, or when there are ten changes."
+  },
+  {
+   "track": "them",
+   "audioStart": 733440,
+   "audioEnd": 827840,
+   "text": "Right. And that had been in testing for two weeks, it looked good. It cut the data use a lot."
+  },
+  {
+   "track": "them",
+   "audioStart": 831840,
+   "audioEnd": 884000,
+   "text": "About forty percent less data, and the battery was better too."
+  },
+  {
+   "track": "them",
+   "audioStart": 888000,
+   "audioEnd": 1103360,
+   "text": "Then, from about nine forty, phones started sending the same jobs twice. We know that now, we didn't know it then. Nobody noticed. And the first time we heard about it was, Marcus, you got the call?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1107360,
+   "audioEnd": 1178880,
+   "text": "I did. Lena from Coolair rang me. I think it was ten forty five."
+  },
+  {
+   "track": "them",
+   "audioStart": 1182880,
+   "audioEnd": 1212320,
+   "text": "I have ten fifty five."
+  },
+  {
+   "track": "them",
+   "audioStart": 1216320,
+   "audioEnd": 1395840,
+   "text": "Ten fifty five, you're right, I looked at my phone after. She said her technicians were seeing their jobs twice, and some of the office people were assigning the same job to two technicians."
+  },
+  {
+   "track": "you",
+   "audioStart": 1401440,
+   "audioEnd": 1475200,
+   "text": "Which is the worst part, actually. Two people drove to the same house."
+  },
+  {
+   "track": "them",
+   "audioStart": 1480800,
+   "audioEnd": 1644960,
+   "text": "Two people drove to the same house, yes, at least once. She wasn't angry, she was, she was more confused. She thought it was something on their side."
+  },
+  {
+   "track": "them",
+   "audioStart": 1648960,
+   "audioEnd": 1715840,
+   "text": "So Marcus posted in the support channel at, eleven oh five."
+  },
+  {
+   "track": "them",
+   "audioStart": 1719840,
+   "audioEnd": 1732320,
+   "text": "Yes."
+  },
+  {
+   "track": "them",
+   "audioStart": 1736320,
+   "audioEnd": 1868800,
+   "text": "And I saw it at about eleven twenty. I was in another meeting, I only saw it when I came out. That's fifteen minutes I'm not proud of."
+  },
+  {
+   "track": "you",
+   "audioStart": 1874400,
+   "audioEnd": 1926080,
+   "text": "That's not on you, the channel is not an alert."
+  },
+  {
+   "track": "them",
+   "audioStart": 1931680,
+   "audioEnd": 2105120,
+   "text": "No, but still. Then I pulled in Arjun, and we started looking. At first we thought it was Coolair only. Because they're the big pilot, they have the most phones in basements."
+  },
+  {
+   "track": "them",
+   "audioStart": 2109120,
+   "audioEnd": 2248000,
+   "text": "And it wasn't. I ran a query at, I think, eleven thirty five, and it was everywhere. Every customer that had phones updated to two point three point one."
+  },
+  {
+   "track": "them",
+   "audioStart": 2252000,
+   "audioEnd": 2312800,
+   "text": "How many was it, in the end? The customers."
+  },
+  {
+   "track": "them",
+   "audioStart": 2316800,
+   "audioEnd": 2386080,
+   "text": "Thirty seven customers. And one thousand eight hundred and forty duplicate jobs."
+  },
+  {
+   "track": "them",
+   "audioStart": 2390080,
+   "audioEnd": 2402400,
+   "text": "Wow."
+  },
+  {
+   "track": "them",
+   "audioStart": 2406400,
+   "audioEnd": 2438400,
+   "text": "Coolair alone had two hundred and twelve."
+  },
+  {
+   "track": "you",
+   "audioStart": 2444000,
+   "audioEnd": 2479840,
+   "text": "Okay. Keep going, Priya."
+  },
+  {
+   "track": "them",
+   "audioStart": 2485440,
+   "audioEnd": 2595840,
+   "text": "Then Arjun found the cause at around eleven fifty. Arjun, you explain it, you understand it better than me."
+  },
+  {
+   "track": "them",
+   "audioStart": 2599840,
+   "audioEnd": 2837120,
+   "text": "Okay. So. The batching change also changed the timeout. When the phone sends a batch, it waits for the server to say okay. Before, it waited fifteen seconds. In the batching change, it was five seconds. Because, the idea was, batches are small, the server answers fast."
+  },
+  {
+   "track": "them",
+   "audioStart": 2841120,
+   "audioEnd": 2908640,
+   "text": "And in testing the server always answered in, like, one second."
+  },
+  {
+   "track": "them",
+   "audioStart": 2912640,
+   "audioEnd": 3075200,
+   "text": "In testing, yes. But Thursday morning, between nine and twelve, that's the peak. Every technician is starting their day. The server was taking six, seven, sometimes eight seconds to answer."
+  },
+  {
+   "track": "you",
+   "audioStart": 3080800,
+   "audioEnd": 3124800,
+   "text": "So the phone gives up at five seconds."
+  },
+  {
+   "track": "them",
+   "audioStart": 3130400,
+   "audioEnd": 3347040,
+   "text": "The phone gives up at five, and sends the batch again. But the first one had actually worked, it was just slow. So the server gets the same jobs twice and saves them twice. Because, and this is the real problem, the server had no way to know it's the same save."
+  },
+  {
+   "track": "them",
+   "audioStart": 3351040,
+   "audioEnd": 3367840,
+   "text": "No key."
+  },
+  {
+   "track": "them",
+   "audioStart": 3371840,
+   "audioEnd": 3451040,
+   "text": "No key. Nothing that says, this is the same change as before. So, duplicates."
+  },
+  {
+   "track": "you",
+   "audioStart": 3456640,
+   "audioEnd": 3519360,
+   "text": "Okay. And then why did it take until, when did it stop?"
+  },
+  {
+   "track": "them",
+   "audioStart": 3524960,
+   "audioEnd": 3581280,
+   "text": "Twelve fifty. The duplicates stopped at twelve fifty."
+  },
+  {
+   "track": "you",
+   "audioStart": 3586880,
+   "audioEnd": 3689120,
+   "text": "So we knew the cause at eleven fifty and it stopped an hour later. What happened in that hour?"
+  },
+  {
+   "track": "them",
+   "audioStart": 3694720,
+   "audioEnd": 3806080,
+   "text": "The rollback. We decided to roll back to two point three point zero at about twelve. And the rollback failed."
+  },
+  {
+   "track": "them",
+   "audioStart": 3810080,
+   "audioEnd": 4020160,
+   "text": "It failed because the batching change also had a database change. A new column, batch id. And it was required. Not null. The old version doesn't know that column, so when we rolled back, every save from the old version failed."
+  },
+  {
+   "track": "you",
+   "audioStart": 4025760,
+   "audioEnd": 4073920,
+   "text": "Oh. So for a moment, it was worse."
+  },
+  {
+   "track": "them",
+   "audioStart": 4079520,
+   "audioEnd": 4291200,
+   "text": "For about five minutes, nobody could save anything. Then we put the new version back. And then I had to write the revert for the database change, by hand, test it on a copy, and then we rolled back again. That second rollback worked at twelve forty."
+  },
+  {
+   "track": "them",
+   "audioStart": 4295200,
+   "audioEnd": 4369760,
+   "text": "And the phones took another ten minutes to pick it up. So, twelve fifty."
+  },
+  {
+   "track": "you",
+   "audioStart": 4375360,
+   "audioEnd": 4437920,
+   "text": "Okay. And the rollback script, we never tested it before?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4443520,
+   "audioEnd": 4529920,
+   "text": "We tested the deploy. Not the rollback. Honestly, we never test the rollback."
+  },
+  {
+   "track": "you",
+   "audioStart": 4535520,
+   "audioEnd": 4623520,
+   "text": "Right. Okay. And then the cleanup. The duplicates, how did we fix the data?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4629120,
+   "audioEnd": 4827680,
+   "text": "Friday. I wrote a script that finds pairs. Same technician, same customer, same changes, within a minute. It merged them. It handled almost all of them. One thousand eight hundred and twenty six."
+  },
+  {
+   "track": "them",
+   "audioStart": 4831680,
+   "audioEnd": 4868960,
+   "text": "And the other fourteen were mine."
+  },
+  {
+   "track": "them",
+   "audioStart": 4872960,
+   "audioEnd": 5011040,
+   "text": "Fourteen it couldn't merge, because someone had already edited one of the two copies. So, two different versions, which one is right? The script can't know."
+  },
+  {
+   "track": "them",
+   "audioStart": 5015040,
+   "audioEnd": 5199680,
+   "text": "So I went through them one by one on Friday afternoon. Called a couple of the offices, actually, to ask which version was right. All done by, about six on Friday."
+  },
+  {
+   "track": "you",
+   "audioStart": 5205280,
+   "audioEnd": 5252960,
+   "text": "Thanks Tom. That's a lot of boring work."
+  },
+  {
+   "track": "them",
+   "audioStart": 5258560,
+   "audioEnd": 5284320,
+   "text": "It was very boring."
+  },
+  {
+   "track": "you",
+   "audioStart": 5289920,
+   "audioEnd": 5744000,
+   "text": "Okay. So that's what happened. Let me say it back. Deploy at nine thirty. Duplicates from nine forty. First call from a customer at ten fifty five. We find the cause at eleven fifty. A rollback fails because of the database change. A second rollback works at twelve forty, duplicates stop at twelve fifty. Cleanup Friday, one thousand eight hundred and twenty six merged by the script, fourteen by hand. Is that right?"
+  },
+  {
+   "track": "them",
+   "audioStart": 5749600,
+   "audioEnd": 5763840,
+   "text": "That's right."
+  },
+  {
+   "track": "them",
+   "audioStart": 5767840,
+   "audioEnd": 5775200,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 5780800,
+   "audioEnd": 6084640,
+   "text": "Okay. Now, the why. I see, um, I see three things. One, the timeout, five seconds. Two, no key, so the server can't tell a retry from a new save. Three, we didn't know. A customer told us, an hour and a quarter after it started. Is there a fourth?"
+  },
+  {
+   "track": "them",
+   "audioStart": 6090240,
+   "audioEnd": 6186240,
+   "text": "The rollback. That's the fourth. If the rollback had worked at twelve, we save forty minutes."
+  },
+  {
+   "track": "you",
+   "audioStart": 6191840,
+   "audioEnd": 6423040,
+   "text": "Yes. Four. Okay. Let's take them one by one. The batching itself. My first thought, honestly, when this happened, was, let's just remove the batching. Go back to the old queue. It worked for two years."
+  },
+  {
+   "track": "them",
+   "audioStart": 6428640,
+   "audioEnd": 6463520,
+   "text": "That's what I thought on Thursday too."
+  },
+  {
+   "track": "you",
+   "audioStart": 6469120,
+   "audioEnd": 6514880,
+   "text": "So, should we? Roll it back for good?"
+  },
+  {
+   "track": "them",
+   "audioStart": 6520480,
+   "audioEnd": 6544960,
+   "text": "Can I argue against that?"
+  },
+  {
+   "track": "you",
+   "audioStart": 6550560,
+   "audioEnd": 6560800,
+   "text": "Please."
+  },
+  {
+   "track": "them",
+   "audioStart": 6566400,
+   "audioEnd": 6725600,
+   "text": "The batching is not the problem. The batching is good. Forty percent less data, the battery. The technicians on old phones, the battery is a real complaint, Marcus you've heard that."
+  },
+  {
+   "track": "them",
+   "audioStart": 6729600,
+   "audioEnd": 6792640,
+   "text": "I hear it every week. Their phones die at three in the afternoon."
+  },
+  {
+   "track": "them",
+   "audioStart": 6796640,
+   "audioEnd": 7005760,
+   "text": "The problem is that a retry can create a duplicate. And that was true before the batching too. With the old queue, with fifteen seconds, it almost never happened. But it could. On a slow day, on a bad network, it could. We just didn't see it."
+  },
+  {
+   "track": "them",
+   "audioStart": 7009760,
+   "audioEnd": 7145600,
+   "text": "Actually, that's true. I've seen, a few times this year, a job twice. I thought it was the office clicking twice."
+  },
+  {
+   "track": "them",
+   "audioStart": 7149600,
+   "audioEnd": 7280800,
+   "text": "It probably wasn't. So, if we go back to the old queue, we still have the bug. Just rarer. If we add a key, the bug is gone with either queue."
+  },
+  {
+   "track": "them",
+   "audioStart": 7284800,
+   "audioEnd": 7343200,
+   "text": "Okay, so you're saying keep the batching, add the key."
+  },
+  {
+   "track": "them",
+   "audioStart": 7347200,
+   "audioEnd": 7550880,
+   "text": "Keep the batching. Add a key to every save. The phone makes a unique key for each change, and the server remembers the keys it has seen. If the same key comes again, the server says, okay, I already have it, and doesn't save it again."
+  },
+  {
+   "track": "you",
+   "audioStart": 7556480,
+   "audioEnd": 7582880,
+   "text": "How long does that take?"
+  },
+  {
+   "track": "them",
+   "audioStart": 7588480,
+   "audioEnd": 7664480,
+   "text": "The basic version, on the phone and the server, a few days. I could have it ready by Thursday."
+  },
+  {
+   "track": "you",
+   "audioStart": 7670080,
+   "audioEnd": 7705600,
+   "text": "This Thursday? The eighteenth?"
+  },
+  {
+   "track": "them",
+   "audioStart": 7711200,
+   "audioEnd": 7739040,
+   "text": "The eighteenth. As a hotfix."
+  },
+  {
+   "track": "them",
+   "audioStart": 7743040,
+   "audioEnd": 7759520,
+   "text": "And until then?"
+  },
+  {
+   "track": "them",
+   "audioStart": 7763520,
+   "audioEnd": 7887520,
+   "text": "Until then, we put the timeout back to fifteen seconds. That's one line. That brings us back to how it was before. We can do that today."
+  },
+  {
+   "track": "you",
+   "audioStart": 7893120,
+   "audioEnd": 8057760,
+   "text": "Okay. I like that. I was going to say roll back the batching, but I think Arjun is right. If the bug was there before, removing the batching only hides it."
+  },
+  {
+   "track": "them",
+   "audioStart": 8063360,
+   "audioEnd": 8105600,
+   "text": "I agree. I'm changing my mind too."
+  },
+  {
+   "track": "you",
+   "audioStart": 8111200,
+   "audioEnd": 8273280,
+   "text": "So, decision. We keep the batching. Timeout back to fifteen seconds today. The key on every save, as a hotfix, Thursday the eighteenth. Arjun."
+  },
+  {
+   "track": "them",
+   "audioStart": 8278879,
+   "audioEnd": 8286240,
+   "text": "Yes."
+  },
+  {
+   "track": "them",
+   "audioStart": 8290240,
+   "audioEnd": 8461600,
+   "text": "I want to test the key with a slow server. Like, really slow. Not one second like in testing. I can make the test server wait ten seconds on purpose."
+  },
+  {
+   "track": "you",
+   "audioStart": 8467200,
+   "audioEnd": 8529120,
+   "text": "Yes, please. That's exactly the test we didn't have."
+  },
+  {
+   "track": "them",
+   "audioStart": 8534720,
+   "audioEnd": 8643040,
+   "text": "I'll add it to the test plan. Slow server, ten seconds, and the phone losing network in the middle."
+  },
+  {
+   "track": "you",
+   "audioStart": 8648640,
+   "audioEnd": 8761920,
+   "text": "Good. Okay, number three. We didn't know. Priya, why didn't anything fire? We have alerts."
+  },
+  {
+   "track": "them",
+   "audioStart": 8767520,
+   "audioEnd": 9108960,
+   "text": "We have alerts on errors. When saves fail, when the server is down, when it's slow. Thursday, the server was slow, but not slow enough for the alert. The alert is at ten seconds. And the saves, they didn't fail. Every save worked. Twice. So, from the server's view, everything was great. Lots of successful saves."
+  },
+  {
+   "track": "you",
+   "audioStart": 9114560,
+   "audioEnd": 9163520,
+   "text": "Twice as many saves, and nobody noticed."
+  },
+  {
+   "track": "them",
+   "audioStart": 9169120,
+   "audioEnd": 9238560,
+   "text": "Not twice, but, yes, a lot more than a normal Thursday."
+  },
+  {
+   "track": "them",
+   "audioStart": 9242560,
+   "audioEnd": 9302240,
+   "text": "We could alert on that. On the number of saves. If it jumps."
+  },
+  {
+   "track": "them",
+   "audioStart": 9306240,
+   "audioEnd": 9360640,
+   "text": "That's noisy though. Monday mornings are always a jump."
+  },
+  {
+   "track": "them",
+   "audioStart": 9364640,
+   "audioEnd": 9536640,
+   "text": "Then on duplicates directly. Same technician, same job, same change, within a minute. That's the script I wrote for the cleanup. If that number is above, I don't know, ten in an hour, alert."
+  },
+  {
+   "track": "them",
+   "audioStart": 9540640,
+   "audioEnd": 9616640,
+   "text": "That I like. That's a real signal. On a normal day, it should be zero."
+  },
+  {
+   "track": "you",
+   "audioStart": 9622240,
+   "audioEnd": 9688640,
+   "text": "Okay. So an alert on the duplicate rate. Who's doing it?"
+  },
+  {
+   "track": "them",
+   "audioStart": 9694240,
+   "audioEnd": 9704000,
+   "text": "Hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 9708000,
+   "audioEnd": 9721280,
+   "text": "I'm doing the key."
+  },
+  {
+   "track": "them",
+   "audioStart": 9725280,
+   "audioEnd": 9764160,
+   "text": "I'm not the right person for alerts."
+  },
+  {
+   "track": "you",
+   "audioStart": 9769760,
+   "audioEnd": 9835360,
+   "text": "Priya, can you take the alert? It's your team's monitoring."
+  },
+  {
+   "track": "them",
+   "audioStart": 9840960,
+   "audioEnd": 9974880,
+   "text": "Yeah, okay. I'll take it. I'll use Arjun's query. I can have it this week, but probably after the key, so Friday."
+  },
+  {
+   "track": "you",
+   "audioStart": 9980480,
+   "audioEnd": 10016640,
+   "text": "Friday the nineteenth. Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 10022240,
+   "audioEnd": 10062720,
+   "text": "Can I add something to the we didn't know part?"
+  },
+  {
+   "track": "you",
+   "audioStart": 10068320,
+   "audioEnd": 10078560,
+   "text": "Sure."
+  },
+  {
+   "track": "them",
+   "audioStart": 10084160,
+   "audioEnd": 10292480,
+   "text": "Lena called me. My mobile. Not support. If she hadn't had my number, she would have emailed support, and support on Thursday was one person, and the email would have sat there. We were lucky she called me."
+  },
+  {
+   "track": "you",
+   "audioStart": 10298080,
+   "audioEnd": 10381760,
+   "text": "That's a good point. A customer has no fast way to tell us something is broken."
+  },
+  {
+   "track": "them",
+   "audioStart": 10387360,
+   "audioEnd": 10459360,
+   "text": "Right. Even a status page, or a phone number that rings someone."
+  },
+  {
+   "track": "them",
+   "audioStart": 10463360,
+   "audioEnd": 10533600,
+   "text": "A phone number that rings someone is a whole on call thing. We don't have that."
+  },
+  {
+   "track": "you",
+   "audioStart": 10539200,
+   "audioEnd": 10728960,
+   "text": "We don't, and I don't want to build that in a week. But let's write it down as a problem. Marcus, can you think about what the simplest version is? Not now, in January."
+  },
+  {
+   "track": "them",
+   "audioStart": 10734560,
+   "audioEnd": 10753120,
+   "text": "I can do that."
+  },
+  {
+   "track": "you",
+   "audioStart": 10758720,
+   "audioEnd": 10858880,
+   "text": "Okay. Number four. The rollback. Arjun, you said the database change made the rollback fail."
+  },
+  {
+   "track": "them",
+   "audioStart": 10864480,
+   "audioEnd": 10988960,
+   "text": "Yes. Any time we add a required column, the old version can't work with the new database. And we do that, maybe once a month."
+  },
+  {
+   "track": "them",
+   "audioStart": 10992960,
+   "audioEnd": 11167360,
+   "text": "The fix is a rule. Every database change has to work with the version before it. So, first you add the column as optional, you deploy, and only later you make it required."
+  },
+  {
+   "track": "them",
+   "audioStart": 11171360,
+   "audioEnd": 11256480,
+   "text": "Two steps. And every change has a revert script, and we test the revert before the deploy. On a copy."
+  },
+  {
+   "track": "you",
+   "audioStart": 11262080,
+   "audioEnd": 11293760,
+   "text": "That sounds like a checklist."
+  },
+  {
+   "track": "them",
+   "audioStart": 11299360,
+   "audioEnd": 11361920,
+   "text": "It's a checklist. For every deploy with a database change."
+  },
+  {
+   "track": "you",
+   "audioStart": 11367520,
+   "audioEnd": 11383360,
+   "text": "Who writes it?"
+  },
+  {
+   "track": "them",
+   "audioStart": 11388960,
+   "audioEnd": 11425280,
+   "text": "I can, but I'm doing the alert."
+  },
+  {
+   "track": "you",
+   "audioStart": 11430880,
+   "audioEnd": 11440480,
+   "text": "Arjun?"
+  },
+  {
+   "track": "them",
+   "audioStart": 11446080,
+   "audioEnd": 11459520,
+   "text": "I'm doing the key."
+  },
+  {
+   "track": "you",
+   "audioStart": 11465120,
+   "audioEnd": 11564160,
+   "text": "I know, I know. Okay, Tom, could you? It's partly a test thing. Testing the revert."
+  },
+  {
+   "track": "them",
+   "audioStart": 11569760,
+   "audioEnd": 11669760,
+   "text": "The testing part, yes. But the database rules, I don't know them well enough to write them."
+  },
+  {
+   "track": "them",
+   "audioStart": 11673760,
+   "audioEnd": 11844000,
+   "text": "Okay, let's do it like this. Arjun writes the rules, it's half a page. Tom adds the revert test to the release checklist. After the key, so next week."
+  },
+  {
+   "track": "them",
+   "audioStart": 11848000,
+   "audioEnd": 11908960,
+   "text": "Half a page, okay. Next week. Monday the twenty second."
+  },
+  {
+   "track": "them",
+   "audioStart": 11912960,
+   "audioEnd": 11969280,
+   "text": "And I'll put the revert test in the checklist the same day."
+  },
+  {
+   "track": "you",
+   "audioStart": 11974880,
+   "audioEnd": 12030720,
+   "text": "Okay. Good. Now, customers. Marcus."
+  },
+  {
+   "track": "them",
+   "audioStart": 12036320,
+   "audioEnd": 12249600,
+   "text": "Yes. So, six customers called us or emailed. Coolair, Brightway Plumbing, Northside Heating, and three small ones. All six have heard from me, I called each of them on Friday after the cleanup."
+  },
+  {
+   "track": "you",
+   "audioStart": 12255200,
+   "audioEnd": 12277440,
+   "text": "How did they take it?"
+  },
+  {
+   "track": "them",
+   "audioStart": 12283040,
+   "audioEnd": 12561280,
+   "text": "Mostly fine. Northside was the most upset, they had a technician go to a house that didn't need him. A wasted morning. Brightway, fine. Coolair, Lena was fine, but she said, and I'm quoting, if this happens with forty technicians, it's a different conversation."
+  },
+  {
+   "track": "you",
+   "audioStart": 12566880,
+   "audioEnd": 12584640,
+   "text": "That's fair."
+  },
+  {
+   "track": "them",
+   "audioStart": 12590240,
+   "audioEnd": 12754080,
+   "text": "The question I have is the other thirty one. They had duplicates too, our cleanup fixed them, but they never called. Some of them maybe never noticed. Do we tell them?"
+  },
+  {
+   "track": "them",
+   "audioStart": 12758080,
+   "audioEnd": 12818400,
+   "text": "If they didn't notice, and it's fixed, do we need to?"
+  },
+  {
+   "track": "them",
+   "audioStart": 12822400,
+   "audioEnd": 12946240,
+   "text": "I think we should. If they find out later, from a technician who says, oh yeah, that Thursday, it looks like we hid it."
+  },
+  {
+   "track": "them",
+   "audioStart": 12950240,
+   "audioEnd": 13101760,
+   "text": "But if we email thirty one customers about a problem they didn't see, we create a problem. Some of them will ask for a call, and we spend the week on calls."
+  },
+  {
+   "track": "them",
+   "audioStart": 13105760,
+   "audioEnd": 13125760,
+   "text": "That's the job though."
+  },
+  {
+   "track": "you",
+   "audioStart": 13131360,
+   "audioEnd": 13175360,
+   "text": "Hmm. I see both. I'm not sure."
+  },
+  {
+   "track": "them",
+   "audioStart": 13180960,
+   "audioEnd": 13288800,
+   "text": "Could we only tell the ones with more than a few? Like, if you had one duplicate, it doesn't matter."
+  },
+  {
+   "track": "them",
+   "audioStart": 13292800,
+   "audioEnd": 13336960,
+   "text": "Then where's the line? Ten? Twenty?"
+  },
+  {
+   "track": "you",
+   "audioStart": 13342560,
+   "audioEnd": 13465920,
+   "text": "Let me think about it. I don't want to decide that in this call. I'll decide by tomorrow, and I'll tell Marcus."
+  },
+  {
+   "track": "them",
+   "audioStart": 13471520,
+   "audioEnd": 13546240,
+   "text": "Okay. But tomorrow, because the longer we wait, the worse it looks."
+  },
+  {
+   "track": "you",
+   "audioStart": 13551840,
+   "audioEnd": 13648480,
+   "text": "Tomorrow. Promise. Then there's the credit question. Marcus, you wanted to give something?"
+  },
+  {
+   "track": "them",
+   "audioStart": 13654080,
+   "audioEnd": 13701440,
+   "text": "I wanted to give everyone affected a free month."
+  },
+  {
+   "track": "you",
+   "audioStart": 13707040,
+   "audioEnd": 13747840,
+   "text": "Thirty seven customers, a free month."
+  },
+  {
+   "track": "them",
+   "audioStart": 13753440,
+   "audioEnd": 13772800,
+   "text": "I know it's a lot."
+  },
+  {
+   "track": "you",
+   "audioStart": 13778400,
+   "audioEnd": 13968800,
+   "text": "It's a lot. And most of them didn't notice. I don't want to pay for a problem people didn't have. What about the ones that were really hit? A lot of duplicates, or a wasted visit."
+  },
+  {
+   "track": "them",
+   "audioStart": 13974400,
+   "audioEnd": 14096320,
+   "text": "Then, Coolair, Brightway and Northside. They're the three with over a hundred duplicates. And Northside had the wasted visit."
+  },
+  {
+   "track": "you",
+   "audioStart": 14101920,
+   "audioEnd": 14164800,
+   "text": "Okay. A free month for those three. Not for everyone."
+  },
+  {
+   "track": "them",
+   "audioStart": 14170400,
+   "audioEnd": 14229920,
+   "text": "I can live with that. Coolair is still on the free pilot though."
+  },
+  {
+   "track": "you",
+   "audioStart": 14235520,
+   "audioEnd": 14325600,
+   "text": "Then for Coolair, we extend the free pilot by a month. Through the end of January."
+  },
+  {
+   "track": "them",
+   "audioStart": 14331200,
+   "audioEnd": 14369280,
+   "text": "That works. Lena will like that."
+  },
+  {
+   "track": "you",
+   "audioStart": 14374880,
+   "audioEnd": 14560160,
+   "text": "Okay. So, credit, a free month for Brightway and Northside, and Coolair gets the pilot free through January. And the email to the other customers, I decide tomorrow."
+  },
+  {
+   "track": "them",
+   "audioStart": 14565760,
+   "audioEnd": 14577920,
+   "text": "Got it."
+  },
+  {
+   "track": "them",
+   "audioStart": 14581920,
+   "audioEnd": 14759680,
+   "text": "Can I ask something about the testing? Because I keep thinking about it. The batching was in testing for two weeks. I tested it. And I never saw a duplicate."
+  },
+  {
+   "track": "them",
+   "audioStart": 14763680,
+   "audioEnd": 14798080,
+   "text": "Because the test server is fast."
+  },
+  {
+   "track": "them",
+   "audioStart": 14802080,
+   "audioEnd": 14966240,
+   "text": "Because the test server is fast, and it's empty. It's me and, what, three test phones. The real server on a Thursday morning has, how many?"
+  },
+  {
+   "track": "them",
+   "audioStart": 14970240,
+   "audioEnd": 15005600,
+   "text": "About four thousand phones between nine and ten."
+  },
+  {
+   "track": "them",
+   "audioStart": 15009600,
+   "audioEnd": 15089600,
+   "text": "Four thousand. So whatever I test, I'm never testing the morning."
+  },
+  {
+   "track": "you",
+   "audioStart": 15095200,
+   "audioEnd": 15136320,
+   "text": "So what would have caught it? Honestly."
+  },
+  {
+   "track": "them",
+   "audioStart": 15141920,
+   "audioEnd": 15282400,
+   "text": "A test where the server is slow. That's what Tom said, the ten seconds. We don't need four thousand phones. We need the server to answer late. That's the thing that broke."
+  },
+  {
+   "track": "them",
+   "audioStart": 15286400,
+   "audioEnd": 15368480,
+   "text": "Right. The number of phones doesn't matter. The answer being late matters."
+  },
+  {
+   "track": "them",
+   "audioStart": 15372480,
+   "audioEnd": 15472960,
+   "text": "I'd still like a real load test one day. Not for this. For the next thing we don't know about yet."
+  },
+  {
+   "track": "you",
+   "audioStart": 15478560,
+   "audioEnd": 15550400,
+   "text": "That's fair, but that's a bigger project. Is it a this month thing?"
+  },
+  {
+   "track": "them",
+   "audioStart": 15556000,
+   "audioEnd": 15607520,
+   "text": "No. Not this month. Maybe next quarter."
+  },
+  {
+   "track": "you",
+   "audioStart": 15613120,
+   "audioEnd": 15718560,
+   "text": "Okay. Then for now, the slow server test is the one that matters. Tom, you have it already."
+  },
+  {
+   "track": "them",
+   "audioStart": 15724160,
+   "audioEnd": 15859840,
+   "text": "I have it. Ten seconds, and also, I'll do one at thirty seconds. Just to see what the phone does when it's really bad."
+  },
+  {
+   "track": "them",
+   "audioStart": 15863840,
+   "audioEnd": 15968800,
+   "text": "At thirty seconds the phone gives up even with the new timeout. With the key, that's fine, it sends again and the server ignores the copy."
+  },
+  {
+   "track": "them",
+   "audioStart": 15972800,
+   "audioEnd": 16046400,
+   "text": "That's exactly what I want to see. That the copy gets ignored."
+  },
+  {
+   "track": "you",
+   "audioStart": 16052000,
+   "audioEnd": 16178880,
+   "text": "Good. And Priya, the load test, write it down somewhere, so it's not lost. Not an action for this week."
+  },
+  {
+   "track": "them",
+   "audioStart": 16184480,
+   "audioEnd": 16209920,
+   "text": "I'll put it in the backlog."
+  },
+  {
+   "track": "them",
+   "audioStart": 16213920,
+   "audioEnd": 16364800,
+   "text": "Can I ask a non technical question? When the hotfix goes out on Thursday, do the phones update by themselves? Or do the technicians have to do something?"
+  },
+  {
+   "track": "them",
+   "audioStart": 16368800,
+   "audioEnd": 16465119,
+   "text": "The app updates from the store. Most phones update in a day or two, by themselves. Some people turn that off."
+  },
+  {
+   "track": "them",
+   "audioStart": 16469119,
+   "audioEnd": 16527520,
+   "text": "So some technicians will still be on the bad version next week."
+  },
+  {
+   "track": "them",
+   "audioStart": 16531520,
+   "audioEnd": 16686560,
+   "text": "Some, yes. But with the timeout back to fifteen, the bad version is, it's like before. Rare. The fifteen second change is on the server side, so it works for everyone, today."
+  },
+  {
+   "track": "them",
+   "audioStart": 16690560,
+   "audioEnd": 16726880,
+   "text": "Wait, the timeout is on the server?"
+  },
+  {
+   "track": "them",
+   "audioStart": 16730880,
+   "audioEnd": 16887360,
+   "text": "Sorry, no. The phone decides the timeout. But the server can send the phone a setting. We added that last year. So we change the setting on the server and every phone picks it up."
+  },
+  {
+   "track": "them",
+   "audioStart": 16891360,
+   "audioEnd": 16962560,
+   "text": "Okay. So nobody has to update anything for the fifteen seconds."
+  },
+  {
+   "track": "them",
+   "audioStart": 16966560,
+   "audioEnd": 16992960,
+   "text": "Nobody. Only for the key."
+  },
+  {
+   "track": "them",
+   "audioStart": 16996960,
+   "audioEnd": 17045760,
+   "text": "Good, that's what I'll tell customers if they ask."
+  },
+  {
+   "track": "them",
+   "audioStart": 17049760,
+   "audioEnd": 17093120,
+   "text": "Can I go back to the timeout for a second?"
+  },
+  {
+   "track": "you",
+   "audioStart": 17098720,
+   "audioEnd": 17108800,
+   "text": "Sure."
+  },
+  {
+   "track": "them",
+   "audioStart": 17114400,
+   "audioEnd": 17290240,
+   "text": "When we put it back to fifteen today. That's a deploy. On a Monday morning. After what just happened. I'd rather do it this evening, after six, when the technicians are done."
+  },
+  {
+   "track": "them",
+   "audioStart": 17294240,
+   "audioEnd": 17316640,
+   "text": "Agreed. Six o'clock."
+  },
+  {
+   "track": "you",
+   "audioStart": 17322240,
+   "audioEnd": 17386080,
+   "text": "Okay. Timeout change this evening at six. Not now."
+  },
+  {
+   "track": "them",
+   "audioStart": 17391680,
+   "audioEnd": 17432160,
+   "text": "I'll check it on the test phones after."
+  },
+  {
+   "track": "you",
+   "audioStart": 17437760,
+   "audioEnd": 17480800,
+   "text": "Good. Anything else? Things we missed?"
+  },
+  {
+   "track": "them",
+   "audioStart": 17486400,
+   "audioEnd": 17766080,
+   "text": "One small thing. The release notes for two point three point one said \"faster sync\". If a customer reads that and then gets duplicates, it looks bad. For the hotfix, can we be honest in the notes? Like, \"fixes duplicate jobs after the last update\"."
+  },
+  {
+   "track": "them",
+   "audioStart": 17770080,
+   "audioEnd": 17814560,
+   "text": "Yes. Please. Plain words."
+  },
+  {
+   "track": "you",
+   "audioStart": 17820160,
+   "audioEnd": 17928160,
+   "text": "Yes. Tom, can you write the release note for the hotfix? You know what it fixes better than anyone."
+  },
+  {
+   "track": "them",
+   "audioStart": 17933760,
+   "audioEnd": 18004480,
+   "text": "Sure. I'll write it Wednesday, before the hotfix goes out."
+  },
+  {
+   "track": "you",
+   "audioStart": 18010080,
+   "audioEnd": 18093920,
+   "text": "Okay. Let me read back the actions, and then we're done. Owners included."
+  },
+  {
+   "track": "them",
+   "audioStart": 18099520,
+   "audioEnd": 18107680,
+   "text": "Go."
+  },
+  {
+   "track": "you",
+   "audioStart": 18113440,
+   "audioEnd": 18219200,
+   "text": "One. Timeout back to fifteen seconds, this evening at six. Arjun, and Tom checks it."
+  },
+  {
+   "track": "them",
+   "audioStart": 18224800,
+   "audioEnd": 18232160,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 18237760,
+   "audioEnd": 18337600,
+   "text": "Two. The key on every save, hotfix two point three point two, Thursday the eighteenth. Arjun."
+  },
+  {
+   "track": "them",
+   "audioStart": 18343200,
+   "audioEnd": 18350560,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 18356160,
+   "audioEnd": 18447680,
+   "text": "Three. The slow server test, ten seconds, with the phone losing network. Tom."
+  },
+  {
+   "track": "them",
+   "audioStart": 18453280,
+   "audioEnd": 18466400,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 18472000,
+   "audioEnd": 18545120,
+   "text": "Four. The duplicate rate alert. Priya, Friday the nineteenth."
+  },
+  {
+   "track": "them",
+   "audioStart": 18550720,
+   "audioEnd": 18561600,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 18567200,
+   "audioEnd": 18706400,
+   "text": "Five. The database change rules, Arjun, Monday the twenty second. And the revert test in the release checklist, Tom, same day."
+  },
+  {
+   "track": "them",
+   "audioStart": 18712000,
+   "audioEnd": 18719360,
+   "text": "Yes."
+  },
+  {
+   "track": "them",
+   "audioStart": 18723360,
+   "audioEnd": 18736480,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 18742080,
+   "audioEnd": 18869920,
+   "text": "Six. Credit. A free month for Brightway and Northside, the Coolair pilot free through January. Marcus tells them."
+  },
+  {
+   "track": "them",
+   "audioStart": 18875520,
+   "audioEnd": 18888000,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 18893600,
+   "audioEnd": 18968000,
+   "text": "Seven. Hotfix release note in plain words. Tom, Wednesday."
+  },
+  {
+   "track": "them",
+   "audioStart": 18973600,
+   "audioEnd": 18986720,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 18992320,
+   "audioEnd": 19085920,
+   "text": "Eight. How customers reach us fast when something is broken. Marcus, in January."
+  },
+  {
+   "track": "them",
+   "audioStart": 19091520,
+   "audioEnd": 19104000,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 19109600,
+   "audioEnd": 19209600,
+   "text": "And open, the email to the other thirty one customers. I decide tomorrow and tell Marcus."
+  },
+  {
+   "track": "them",
+   "audioStart": 19215200,
+   "audioEnd": 19228000,
+   "text": "Tomorrow."
+  },
+  {
+   "track": "you",
+   "audioStart": 19233600,
+   "audioEnd": 19347520,
+   "text": "And one decision to write down, because we went back and forth. We keep the batching. We don't roll it back."
+  },
+  {
+   "track": "them",
+   "audioStart": 19353120,
+   "audioEnd": 19382240,
+   "text": "Keep the batching. Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 19387840,
+   "audioEnd": 19543680,
+   "text": "Okay. Thanks everyone. I know Thursday was a bad day. The cleanup was fast, and nobody pointed at anyone, so, thank you for that."
+  },
+  {
+   "track": "them",
+   "audioStart": 19549280,
+   "audioEnd": 19557280,
+   "text": "Thanks."
+  },
+  {
+   "track": "them",
+   "audioStart": 19561280,
+   "audioEnd": 19585760,
+   "text": "Thanks, bye."
+  }
+ ]
+}

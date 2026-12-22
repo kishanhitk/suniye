@@ -1855,7 +1855,7 @@ final class MeetingCoordinator {
         } catch {
             var failure = error
             do {
-                _ = try await store.update(id) { $0.takeRecordingState(of: settled) }
+                _ = try await store.update(id, keepsFailedChange: true) { $0.takeRecordingState(of: settled) }
             } catch {
                 AppLogger.shared.log(.error, "meeting continuation not undone id=\(id.uuidString) error=\(error.localizedDescription)")
                 failure = error
@@ -2189,6 +2189,25 @@ final class MeetingCoordinator {
         detector.systemDidWake()
     }
 
+    /// A quit must wait for `prepareForQuit()`: something records, a text
+    /// save waits, runs or failed, a summary edit is not saved, or a record
+    /// write failed.
+    var needsQuitWork: Bool {
+        live != nil || !textSaves.isIdle || textSaves.hasFailures || summaryDrafts.hasUnsavedText || store.hasUnsaved
+    }
+
+    /// Saves the text that the user typed, retries each save that failed
+    /// once, stops the recording, and writes the records whose write failed.
+    /// A save that fails again is lost: the quit goes on.
+    func prepareForQuit() async {
+        summaryDrafts.saveAllUnsaved()
+        await textSaves.finish()
+        textSaves.retryFailures()
+        await textSaves.finish()
+        await stopForQuit()
+        await store.saveUnsaved()
+    }
+
     /// Before the app quits: stops the recording and saves it. The next
     /// launch shows it with Finish Transcript.
     func stopForQuit() async {
@@ -2291,6 +2310,9 @@ final class MeetingCoordinator {
         // the queued writes end.
         asks.forget(session.id)
         await textSaves.finish(session.id)
+        // The planned record that comes back keeps its notes, not the title
+        // or the text of the recording.
+        textSaves.forget(session.id, except: session.plan == nil ? nil : .notes)
         do {
             try await store.discardRecording(session.id, restoring: session.plan)
         } catch {
@@ -3943,7 +3965,7 @@ final class MeetingCoordinator {
             apply(record)
         }
         do {
-            _ = try await store.update(id, change)
+            _ = try await store.update(id, keepsFailedChange: true, change)
         } catch {
             AppLogger.shared.log(.error, "meeting not saved id=\(id.uuidString) error=\(error.localizedDescription)")
             throw error
