@@ -292,7 +292,9 @@ extension View {
 
 /// The text of an answer; it scrolls when the page has no room for all of it.
 /// The page gives the room: its Ask has a higher layout priority than the
-/// content above it.
+/// content above it. In the card, the text has the lowest priority: it gets
+/// the height that the other rows leave. With an equal priority it can get
+/// only an equal share, and then it scrolls although the card has room.
 struct MeetingAnswerScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
@@ -313,6 +315,7 @@ struct MeetingAnswerScroll<Content: View>: View {
             }
             .scrollIndicatorsFlash(onAppear: true)
         }
+        .layoutPriority(-1)
     }
 
     /// The last visible row fades out, so a cut answer does not look complete.
