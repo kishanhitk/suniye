@@ -60,6 +60,8 @@ final class MeetingFlowTests: XCTestCase {
     private var transcriptEngineError: Error?
     private var summaryModel: GatedSummaryModel!
     private var hostedSummaryModel: GatedSummaryModel!
+    /// Set by `useAPIEndpoint`, in place of `hostedSummaryModel`.
+    private var apiSummaryModel: APIEndpointMeetingSummaryModel?
     private var clock: Date!
     private var freeBytes: Int64 = 10_000_000_000
     private var callOnSpeakers = false
@@ -141,7 +143,7 @@ final class MeetingFlowTests: XCTestCase {
             },
             environment: environment,
             summaryAvailability: { [unowned self] choice in choice == .automatic ? summaryAvailability : .ready(.apiEndpoint) },
-            makeSummaryModel: { [unowned self] engine in engine.isOnDevice ? summaryModel : hostedSummaryModel },
+            makeSummaryModel: { [unowned self] engine in engine.isOnDevice ? summaryModel : apiSummaryModel ?? hostedSummaryModel },
             analytics: analytics
         )
         coordinator.host = host
@@ -1463,6 +1465,55 @@ final class MeetingFlowTests: XCTestCase {
         }
         XCTAssertEqual(local.last?.contains("Invited: Priya Shah, Arjun Rao."), true, "the user is not in the list")
         XCTAssertEqual(sent.last?.contains("Arjun"), false, "the consent text for a hosted model names no people")
+    }
+
+    func testAnAskThroughTheAPIEndpointGoesOnlyToTheHostThatTheUserAgreedTo() async throws {
+        let question = "When do we ship the Android release?"
+        let release = "We ship the Android release on Thursday."
+        let meeting = try await transcribedMeeting(Self.longTalk(242, saying: release, at: 20))
+        let coordinator = try await useAPIEndpoint("https://provider.example/v1/chat/completions", key: "sk-flow", model: "vendor/model")
+        let endpoint = ChatEndpoint(reply: "You ship the Android release on Thursday [05:00].")
+
+        try await ask(question, about: meeting.id, in: coordinator)
+        _ = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        let answer = coordinator.asks.answers[meeting.id]
+        coordinator.updateSettings { $0.apiSummaryAgreedHost = "api.example.com" }
+        try await ask(question, about: meeting.id, in: coordinator)
+        let refused = await waitUntil { coordinator.asks.failures[meeting.id]?.error == .failed(.notSetUp) }
+
+        XCTAssertEqual(answer?.answer.sentences.map(\.cite?.seconds), [300])
+        XCTAssertTrue(refused)
+        XCTAssertEqual(endpoint.requests.count, 1, "no text goes to a host without the user's agreement")
+        let request = try XCTUnwrap(endpoint.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, "https://provider.example/v1/chat/completions")
+        XCTAssertEqual(request.authorization, "Bearer sk-flow")
+        XCTAssertEqual(Set(request.body.keys), ["model", "messages"], "reasoning models refuse a temperature, and an output limit counts their reasoning")
+        XCTAssertEqual(request.body["model"] as? String, "vendor/model")
+        let instructions = try XCTUnwrap(request.content(of: "system"))
+        XCTAssertFalse(instructions.isEmpty)
+        XCTAssertFalse(instructions.contains(release), "the transcript is no instruction")
+        let sent = try XCTUnwrap(request.content(of: "user"))
+        XCTAssertTrue(sent.contains(question))
+        XCTAssertTrue(sent.contains(release))
+        XCTAssertEqual(Self.points(in: sent), (1 ... 242).filter { $0 != 20 }, "a hosted model reads the whole transcript")
+    }
+
+    func testAFailureOfTheAPIEndpointSaysItsCause() async throws {
+        let meeting = try await transcribedMeeting()
+        let coordinator = try await useAPIEndpoint("https://openrouter.ai/api/v1/chat/completions", key: "sk-flow", model: "vendor/model")
+        let replies: [(status: Int, reply: String, finishReason: String, cause: MeetingSummaryFailure)] = [
+            (401, "No auth credentials found", "stop", .keyRejected),
+            (429, "Rate limit exceeded", "stop", .serviceError),
+            (200, "We ship the Android", "length", .truncated),
+        ]
+
+        for reply in replies {
+            _ = ChatEndpoint(reply: reply.reply, finishReason: reply.finishReason, statusCode: reply.status)
+            try await ask("When do we ship?", about: meeting.id, in: coordinator)
+            let failed = await waitUntil { coordinator.asks.failures[meeting.id]?.error == .failed(reply.cause) }
+
+            XCTAssertTrue(failed, "\(reply.cause), not \(String(describing: coordinator.asks.failures[meeting.id]?.error))")
+        }
     }
 
     func testAnEmptyReplyIsAFailureAndNoAnswer() async throws {
@@ -6984,6 +7035,25 @@ final class MeetingFlowTests: XCTestCase {
     private func useWords(_ words: [Float: String]) {
         engine = WordEngine(words: words)
         transcriptEngine = WordEngine(words: words)
+    }
+
+    /// A started coordinator whose summary model is the API endpoint of
+    /// Settings: the app's own model and client, and `ChatEndpoint` replies.
+    private func useAPIEndpoint(_ address: String, key: String, model: String) async throws -> MeetingCoordinator {
+        let url = try XCTUnwrap(URL(string: address))
+        let settings = MeetingSettingsStore(userDefaults: defaults)
+        let client = ChatCompletionClient(session: URLSession(configuration: StubURLProtocol.sessionConfiguration()))
+        apiSummaryModel = APIEndpointMeetingSummaryModel(client: client) {
+            APIEndpointSummarySetup(settings: settings.load(), endpointURL: url, apiKey: key)
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.updateSettings {
+            $0.summaryModel = .apiEndpoint
+            $0.apiSummaryModelID = model
+            $0.apiSummaryAgreedHost = url.host
+        }
+        return coordinator
     }
 
     /// Asks as the meeting page asks: from its transcript and its notes.
