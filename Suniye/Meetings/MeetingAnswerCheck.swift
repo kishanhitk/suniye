@@ -235,8 +235,9 @@ struct MeetingAnswerResult: Sendable {
 
 extension MeetingAnswerResult {
     /// `outcome`: of each sentence and its position, nil when the answer
-    /// leaves the sentence out. The first sentence that stays on a line of
-    /// the reply starts that line.
+    /// leaves the sentence out. A sentence that repeats the one before it
+    /// goes too: a small model can write it again and again. The first
+    /// sentence that stays on a line of the reply starts that line.
     init(_ reply: MeetingReply, outcome: (Int, MeetingReply.Sentence) -> Outcome?) {
         var sentences: [Sentence] = []
         var start = MeetingAnswer.Sentence.Start.line
@@ -245,7 +246,9 @@ extension MeetingAnswerResult {
                 start = sentence.start
             }
             guard let outcome = outcome(index, sentence) else { continue }
-            sentences.append(Sentence(text: sentence.text, outcome: outcome, start: start))
+            let next = Sentence(text: sentence.text, outcome: outcome, start: start)
+            if let last = sentences.last, last.text == next.text, last.cite?.meetingID == next.cite?.meetingID { continue }
+            sentences.append(next)
             start = .sameLine
         }
         self.init(sentences: sentences, unreadableTimes: reply.unreadableTimes)
