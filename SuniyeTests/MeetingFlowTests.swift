@@ -7359,10 +7359,10 @@ final class MeetingFlowTests: XCTestCase {
             // The editor turns the find bar on in a layout pass after its text view appears.
             let ready = await waitUntil {
                 window.contentView?.layoutSubtreeIfNeeded()
-                return Self.textView(in: window.contentView)?.usesFindBar == true
+                return Self.textViews(in: window.contentView).first?.usesFindBar == true
             }
             XCTAssertTrue(ready, "the \(name) uses no find bar")
-            let textView = try XCTUnwrap(Self.textView(in: window.contentView), "no text view in the \(name)")
+            let textView = try XCTUnwrap(Self.textViews(in: window.contentView).first, "no text view in the \(name)")
             let container = try XCTUnwrap(textView.enclosingScrollView, "no scroll view around the \(name)")
             XCTAssertFalse(container.isFindBarVisible, name)
             XCTAssertTrue(textView.validateUserInterfaceItem(find), "the \(name) turns Find off")
@@ -7371,6 +7371,37 @@ final class MeetingFlowTests: XCTestCase {
 
             XCTAssertTrue(container.isFindBarVisible, "the find bar of the \(name)")
         }
+    }
+
+    /// The page is open when the answer comes, in a window with a minimum size as the main window has.
+    func testAnAnswerThatThePageHasRoomForShowsWhole() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["""
+        - We ship the Android release on Thursday [00:45].
+        - Priya owns the pricing page copy for the launch [01:00].
+        - Legal still has to approve the pricing copy [01:15].
+        - The design review moved to Monday afternoon [00:30].
+        """])
+        let app = try FlowApp(self)
+        await app.launch()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 571, height: 680), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(minWidth: 571, minHeight: 620))
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        // The run loop measures the changed page, as in a window on the screen. A layout pass that comes before it measures in another order.
+        try await Task.sleep(for: .milliseconds(100))
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(answered)
+        let text = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0.string.contains("Android release") })
+        XCTAssertGreaterThan(text.bounds.height, 0)
+        XCTAssertTrue(text.visibleRect.contains(text.bounds), "the card cuts an answer of four lines: \(text.visibleRect) of \(text.bounds)")
     }
 
     private static func menuItem(in menu: NSMenu?, key: String, modifiers: NSEvent.ModifierFlags) -> NSMenuItem? {
@@ -7385,12 +7416,9 @@ final class MeetingFlowTests: XCTestCase {
         return nil
     }
 
-    private static func textView(in view: NSView?) -> NSTextView? {
-        guard let view else { return nil }
-        if let textView = view as? NSTextView {
-            return textView
-        }
-        return view.subviews.lazy.compactMap { textView(in: $0) }.first
+    private static func textViews(in view: NSView?) -> [NSTextView] {
+        guard let view else { return [] }
+        return ((view as? NSTextView).map { [$0] } ?? []) + view.subviews.flatMap { textViews(in: $0) }
     }
 
     /// "card action" for each call card that closed.
