@@ -2106,11 +2106,14 @@ final class MeetingFlowTests: XCTestCase {
         try makeReadOnly(opened)
         let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
         let kept = coordinator.record(planned)?.status
+        let reopened = await coordinator.notesDrafts.open(planned)
+        coordinator.notesDrafts.close(planned)
         try makeWritable(planned)
         await coordinator.prepareForQuit()
 
         XCTAssertEqual(planned, opened)
         XCTAssertEqual(kept, .planned)
+        XCTAssertEqual(reopened, "- Release date", "the page shows them again")
         let notes = try await store.savedNotes(of: planned)
         XCTAssertEqual(notes, "- Release date", "the quit saves them again")
     }
