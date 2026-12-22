@@ -68,6 +68,9 @@ actor MeetingLibraryWriter {
     /// Summaries fill at most this share of the room for meetings; the
     /// found lines get the rest.
     static let summaryShare = 0.6
+    /// Each summary that the loop reads costs a token count, so a library of
+    /// hundreds of meetings reads only this many.
+    static let summaryReads = 30
 
     private let model: MeetingSummaryModel
     private let index: MeetingIndex
@@ -128,12 +131,14 @@ actor MeetingLibraryWriter {
 
         var summaries: [MeetingLibraryPrompt.Group] = []
         var used = 0
-        for meeting in scope {
+        var summariesRead = 0
+        for meeting in scope where summariesRead < Self.summaryReads {
             try Task.checkCancellation()
             let text: String
             do {
                 guard let saved = try await store.savedSummary(of: meeting.id), !saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                 text = saved
+                summariesRead += 1
             } catch {
                 AppLogger.shared.log(.error, "meeting library ask skips an unreadable summary: \(error.localizedDescription)")
                 continue
