@@ -112,6 +112,12 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
         readThrough.map { $0 > cut } ?? false
     }
 
+    /// What the page shows for an answer with no sentence. An Ask while the
+    /// meeting records can come before the first transcript line.
+    var emptyText: String {
+        cutoff != nil && readThrough == nil ? "Nothing is transcribed yet. Ask again in a moment." : MeetingAnswerPrompt.notSaid
+    }
+
     /// What changed after the answer. A line that a cite cannot find any
     /// more is a change of the transcript. An answer with a cutoff compares
     /// the lines that end by it only, so a transcript that goes on after it

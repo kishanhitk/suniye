@@ -1103,6 +1103,7 @@ final class MeetingFlowTests: XCTestCase {
 
             XCTAssertTrue(answered)
             XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [], refusal)
+            XCTAssertEqual(coordinator.asks.answers[meeting.id]?.emptyText, "This meeting does not say.")
         }
         XCTAssertEqual(event("meeting_asked")?["outcome"], .label("not_said"))
     }
@@ -1209,7 +1210,7 @@ final class MeetingFlowTests: XCTestCase {
         let answered = await waitUntil { coordinator.asks.answers[session.id] != nil }
 
         XCTAssertTrue(answered)
-        XCTAssertEqual(coordinator.asks.answers[session.id]?.answer, MeetingAnswer(sentences: []))
+        XCTAssertEqual(coordinator.asks.answers[session.id]?.emptyText, "Nothing is transcribed yet. Ask again in a moment.")
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "a model can make up an answer from an empty transcript")
     }

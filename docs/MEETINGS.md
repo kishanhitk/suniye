@@ -523,6 +523,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - While a meeting records, **Ask about this meeting so far** is under the notes and the live transcript. ⌘J puts the cursor in it.
 - An Ask reads the lines that the live transcript shows when you ask, and your notes. Its times are the times of the live transcript.
+- Before the first line of the transcript, the answer is "Nothing is transcribed yet. Ask again in a moment."
 - Click a time to show its line on the Transcript tab. No audio plays while the meeting records. New lines do not scroll the tab until you scroll to its end.
 - During the countdown after a call ends, an Ask reads only the lines that end by the call's end.
 - A call that goes silent ends where its sound stopped. When the stop cuts the recording there, an Ask that read a later line stops, and its answer goes.
