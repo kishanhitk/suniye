@@ -9,12 +9,12 @@ of meetings-library/dates.json (a question whose Ask failed counts as wrong):
 - right meeting and time: right answers whose sentences that cite the
   fact's own line in the fact's own meeting hold the whole `match`, as
   score_ask.py counts "with its time".
-- other meeting: kept sentences that cite a meeting other than the
+- other meeting: sentences that cite a meeting other than the
   question's, to read by hand (a later meeting can repeat a topic).
 - no answer: "do not say" for the questions with no answer.
 - dates: the date questions whose answer cites the line of the meeting in
-  the named month and holds its `match`, with no kept sentence that matches
-  a `mustNot` pattern.
+  the named month and holds its `match`, with no sentence that matches a
+  `mustNot` pattern.
 """
 
 import json
@@ -25,7 +25,6 @@ from collections import Counter
 from pathlib import Path
 
 EVAL_DIR = Path(__file__).resolve().parent
-KEPT = {"cited", "moved", "by_words", "from_notes"}
 
 
 def has_match(text: str, match: list[list[str]]) -> bool:
@@ -58,14 +57,14 @@ def main() -> None:
                     rows.append((run["model"], answer["question"], "error", answer["error"]))
                     continue
                 times.append(answer["seconds"])
-                kept = [s for s in answer["sentences"] if s["outcome"] in KEPT]
-                plain = " ".join(s["text"] for s in kept)
+                sentences = answer["sentences"]
+                plain = " ".join(s["text"] for s in sentences)
                 if answer["question"] in date_questions:
                     question = date_questions[answer["question"]]
                     count["date_total"] += 1
-                    lines = [s for s in kept if s.get("meeting") == question["meeting"] and s.get("citeStart") == question["line"]]
+                    lines = [s for s in sentences if s.get("meeting") == question["meeting"] and s.get("citeStart") == question["line"]]
                     right = has_match(" ".join(s["text"] for s in lines), question["match"]) and not any(
-                        re.search(pattern, s["text"].lower()) for s in kept for pattern in question.get("mustNot", [])
+                        re.search(pattern, s["text"].lower()) for s in sentences for pattern in question.get("mustNot", [])
                     )
                     count["dates"] += right
                     rows.append((run["model"], answer["question"], "right" if right else "WRONG", answer.get("answer")))
@@ -73,20 +72,20 @@ def main() -> None:
                 name, question_id = answer["question"].split("/", 1)
                 meeting = meetings[name]
                 question = next(q for q in meeting["questions"] if q["id"] == question_id)
-                other = [s for s in kept if s.get("meeting") and s["meeting"] != name]
+                other = [s for s in sentences if s.get("meeting") and s["meeting"] != name]
                 count["other"] += len(other)
                 if question["kind"] in ("none", "near"):
                     count["none_total"] += 1
-                    count["none"] += not kept
-                    rows.append((run["model"], answer["question"], "right" if not kept else "WRONG", answer.get("answer")))
+                    count["none"] += not sentences
+                    rows.append((run["model"], answer["question"], "right" if not sentences else "WRONG", answer.get("answer")))
                     continue
                 count["facts"] += 1
-                right = bool(kept) and has_match(plain, question["match"])
+                right = bool(sentences) and has_match(plain, question["match"])
                 count["right"] += right
                 fact = next(f for f in meeting["facts"] if f["id"] == question["fact"])
                 start = next(s["audioStart"] for s in meeting["segments"] if s["text"] == fact["text"])
                 cited = right and has_match(
-                    " ".join(s["text"] for s in kept if s.get("meeting") == name and s.get("citeStart") == start), question["match"]
+                    " ".join(s["text"] for s in sentences if s.get("meeting") == name and s.get("citeStart") == start), question["match"]
                 )
                 count["cited"] += cited
                 verdict = ("right" + (", cited" if cited else ", no cite")) if right else "WRONG"
