@@ -362,6 +362,13 @@ actor MeetingIndex {
         if let database {
             return database
         }
+        do {
+            // A Mac with no meeting has no meetings folder yet.
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        } catch {
+            fail("folder", error)
+            return nil
+        }
         var opened: OpaquePointer?
         guard sqlite3_open_v2(fileURL.path, &opened, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else {
             fail("open", IndexError(opened))

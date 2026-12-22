@@ -855,6 +855,21 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(email.recipients.map(\.address), ["Priya.Shah@Northwind.dev", "arjun@acme.co.uk"], "the user gets no chip")
     }
 
+    func testAFirstLaunchWithNoMeetingOpensTheSearchIndexWithNoError() async throws {
+        let log = AppLogger.shared.logFileURL
+        AppLogger.shared.flush()
+        let before = try Data(contentsOf: log).count
+        let coordinator = makeCoordinator()
+
+        await coordinator.start()
+        await coordinator.index.wait(through: 1)
+        AppLogger.shared.flush()
+        let logged = try String(decoding: Data(contentsOf: log).dropFirst(before), as: UTF8.self)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: indexFile.path), "the index opened")
+        XCTAssertFalse(logged.contains("meeting index"), logged)
+    }
+
     func testAskYourMeetingsAfterALaunchCitesTheTranscriptOnDisk() async throws {
         let release = try await transcribedMeeting()
         let first = makeCoordinator()
