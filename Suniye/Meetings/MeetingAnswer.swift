@@ -209,7 +209,7 @@ actor MeetingAnswerWriter {
         let first = try check.result(of: try await model.reply(to: prompt.answer(from: selection.part)), read: prompt.lines(of: selection.part))
         log(first, lines: prompt.lines(of: selection.part).count, of: input.lines.count)
         // A refusal of a large model is right too often for one more request.
-        guard MeetingAnswerCheck.isRefusal(first), !model.readsWholeTranscript else { return first }
+        guard MeetingAnswerCheck.isRefusal(first), !model.readsWholeTranscript, check.asksAgain(about: selection.part) else { return first }
         return try await answerAfterRefusal(selection, prompt: prompt, check: check, budget: budget) ?? first
     }
 

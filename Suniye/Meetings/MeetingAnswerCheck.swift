@@ -146,8 +146,8 @@ struct MeetingAnswerRelevance {
     private let wanted: Set<String>
     /// All terms of the question.
     private let asked: Set<String>
-    /// The question names no subject.
-    private let isBroad: Bool
+    /// The question names no subject, so each fact of the meeting is about it.
+    let isBroad: Bool
 
     init(question: String, searchWords: String, tagger: NLTagger) {
         let frame = NLLanguageRecognizer.dominantLanguage(for: question) == .english ? Self.frameWords : []
@@ -274,6 +274,14 @@ struct MeetingAnswerCheck {
         notes = MeetingTerms(lines: input.notes)
         facts = MeetingTerms(lines: [input.facts.text])
         relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
+    }
+
+    /// A model that refuses gets a second request, but not for "What did we
+    /// decide?" about a part of the transcript: the part often holds no answer,
+    /// and `resultAfterRefusal` takes any line of it for one.
+    func asksAgain(about part: MeetingAnswerPrompt.Part) -> Bool {
+        if case .whole = part { return true }
+        return !relevance.isBroad
     }
 
     /// `read`: the transcript lines that the model read.

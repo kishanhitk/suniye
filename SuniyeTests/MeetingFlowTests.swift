@@ -1329,6 +1329,21 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testABroadQuestionAboutALongMeetingGetsNoSecondRequest() async throws {
+        let meeting = try await transcribedMeeting(Self.longTalk(242, saying: "We ship the Android release on Thursday.", at: 20))
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: …\nAnswer: We ship on Thursday."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [])
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.searchWords, .answer])
+    }
+
     func testAFactFromTheNotesShowsWithNoTime() async throws {
         let meeting = try await transcribedMeeting()
         await summaryModel.answerQuestions(with: [
