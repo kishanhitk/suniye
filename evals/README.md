@@ -391,6 +391,7 @@ python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 - Hosted models are not in the eval: they need a user account.
 - `score.py --other` also prints each other item.
 - Named speakers: `SUNIYE_SUMMARY_EVAL_NAMED=1` reads each meeting as an imported transcript. "You" lines get "Priya Shah", "Them" lines "Arjun Rao", every line is on the call track, and the prompt takes the named speaker rule. Write it to its own folder and score both: `SUNIYE_SUMMARY_EVAL_NAMED=1 evals/meeting-summary/run.sh . local /tmp/summary-eval/out-named`, then `python3 evals/meeting-summary/score.py calls=/tmp/summary-eval/out-branch named=/tmp/summary-eval/out-named`.
+- A smaller context: `SUNIYE_SUMMARY_EVAL_CONTEXT=4096` limits each request to what a model with 4,096 tokens can read, for the summaries, `conversations` and `ask`. Apple's model has 4,096 tokens on macOS 26 and 8,192 on macOS 27.
 
 ### Scores
 
