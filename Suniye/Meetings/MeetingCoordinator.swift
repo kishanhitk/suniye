@@ -2141,15 +2141,21 @@ final class MeetingCoordinator {
     /// The audio is on the Mac, the transcript is final, and no new
     /// transcript is being written for the meeting.
     func canTranscribeAgain(_ record: MeetingRecord) -> Bool {
-        hasPlayableAudio(record) && transcriptPasses[record.id] == nil && continuingID != record.id
+        hasWholeAudio(record) && transcriptPasses[record.id] == nil && continuingID != record.id
     }
 
     /// The transcript is final, and audio on the Mac starts at the start of
     /// the meeting: play and Transcribe Again read the files from there. A
     /// continuation that found no audio starts files that cover only the
     /// new part.
-    func hasPlayableAudio(_ record: MeetingRecord) -> Bool {
+    func hasWholeAudio(_ record: MeetingRecord) -> Bool {
         audioOnMac.contains(record.id) && record.status.hasFinalTranscript && record.audioStart == 0
+    }
+
+    /// The page shows no player for audio that the next check deletes; audio
+    /// that is open in the player stays playable until then.
+    func hasPlayableAudio(_ record: MeetingRecord) -> Bool {
+        hasWholeAudio(record) && (!audioExpired(record) || playback.meetingID == record.id)
     }
 
     /// Writes the transcript again from the kept audio, with the transcript
@@ -3575,18 +3581,17 @@ final class MeetingCoordinator {
 
     /// Deletes the audio whose time is over. A meeting with no final
     /// transcript keeps its audio for Finish Transcript, and a meeting in a
-    /// pass or with its audio open in the player keeps it until the next
-    /// check.
+    /// pass or whose audio plays keeps it until the next check. A player that
+    /// is open and does not play closes first.
     private func deleteExpiredAudio() async {
-        let now = environment.now()
         // Each record is read when the loop gets to it: a continuation can
         // start during an await of the loop.
         for id in records.map(\.id) {
-            guard let record = record(id), audioOnMac.contains(id), record.status.hasFinalTranscript,
-                  transcriptPasses[id] == nil, playback.meetingID != id, !summaryDrafts.isReserved(id) else { continue }
-            if let days = settings.audioRetention.days,
-               now < (record.endedAt ?? record.startedAt).addingTimeInterval(TimeInterval(days) * 24 * 60 * 60) {
-                continue
+            guard let record = record(id), audioOnMac.contains(id), record.status.hasFinalTranscript, audioExpired(record),
+                  transcriptPasses[id] == nil, !summaryDrafts.isReserved(id) else { continue }
+            if playback.meetingID == id {
+                guard !playback.isPlaying else { continue }
+                playback.close(id)
             }
             // Off the list before the await, so no pass starts on audio that goes.
             audioOnMac.remove(record.id)
@@ -3594,6 +3599,12 @@ final class MeetingCoordinator {
                 audioOnMac.insert(record.id)
             }
         }
+    }
+
+    /// Keep meeting audio has no time left for the audio of `record`.
+    private func audioExpired(_ record: MeetingRecord) -> Bool {
+        guard let days = settings.audioRetention.days else { return true }
+        return environment.now() >= (record.endedAt ?? record.startedAt).addingTimeInterval(TimeInterval(days) * 24 * 60 * 60)
     }
 
     /// A pass from the audio files in `store`, on the engine of `model`. A

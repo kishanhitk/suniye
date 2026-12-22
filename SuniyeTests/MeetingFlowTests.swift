@@ -2955,6 +2955,72 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testThePageOffersNoPlayerForAudioThatGoesWhenThePassEnds() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe2 }
+        await transcriptEngine.holdUnloads()
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        them.push(silence(3))
+        let stopping = Task { await coordinator.stop() }
+        let final = await waitUntil { coordinator.record(id)?.status.hasFinalTranscript == true }
+        let offered = try coordinator.hasPlayableAudio(XCTUnwrap(coordinator.record(id)))
+        if offered {
+            // The player bar opens the audio when the page shows it.
+            coordinator.playback.open(id)
+        }
+        let audioDuringPass = !store.audioTracks(of: id).isEmpty
+        await transcriptEngine.releaseUnloads()
+        await stopping.value
+        let deleted = await waitUntil { store.audioTracks(of: id).isEmpty }
+
+        XCTAssertTrue(final)
+        XCTAssertTrue(audioDuringPass, "the pass still holds the audio")
+        XCTAssertFalse(offered, "Until the Transcript Is Ready: no player for audio that goes when the pass ends")
+        XCTAssertTrue(deleted)
+        XCTAssertNil(coordinator.playback.meetingID)
+    }
+
+    func testACheckKeepsAudioThatPlaysAndClosesAPlayerThatDoesNot() async throws {
+        let paused = try await finishedMeeting(status: .done, endedDaysAgo: 6)
+        let playing = try await finishedMeeting(status: .done, endedDaysAgo: 8)
+        // Older, so the check gets to it after the meeting that plays.
+        let older = try await finishedMeeting(status: .done, endedDaysAgo: 9)
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.audioRetention = .thirtyDays }
+        await coordinator.start()
+        coordinator.updateSettings { $0.audioRetention = .sevenDays }
+        let expired = try XCTUnwrap(coordinator.record(older.id))
+        let expiredPlays = coordinator.hasPlayableAudio(expired)
+        let expiredTranscribesAgain = coordinator.canTranscribeAgain(expired)
+        func importTranscript(_ name: String) throws {
+            try coordinator.importFile(transcriptFile(name, "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nWe ship on Friday.\n"))
+        }
+
+        coordinator.playback.open(playing.id)
+        coordinator.playback.play()
+        try importTranscript("sync.vtt")
+        let firstCheckEnded = await waitUntil { store.audioTracks(of: older.id).isEmpty }
+        let playingAudioLeft = !store.audioTracks(of: playing.id).isEmpty
+        let stillPlaying = coordinator.playback.isPlaying && coordinator.playback.meetingID == playing.id
+        coordinator.playback.open(paused.id)
+        clock += 2 * 24 * 60 * 60
+        let offeredWhileOpen = try coordinator.hasPlayableAudio(XCTUnwrap(coordinator.record(paused.id)))
+        try importTranscript("review.vtt")
+        let pausedDeleted = await waitUntil { store.audioTracks(of: paused.id).isEmpty }
+
+        XCTAssertFalse(expiredPlays, "no player for audio that the next check deletes")
+        XCTAssertTrue(expiredTranscribesAgain, "Transcribe Again reads the audio while it is on the Mac")
+        XCTAssertTrue(firstCheckEnded)
+        XCTAssertTrue(playingAudioLeft, "the audio that plays stays until the next check")
+        XCTAssertTrue(stillPlaying)
+        XCTAssertTrue(offeredWhileOpen, "an open player stays until a check")
+        XCTAssertTrue(pausedDeleted, "an open player that does not play keeps no audio")
+        XCTAssertNil(coordinator.playback.meetingID)
+    }
+
     func testAMeetingPastKeepTranscriptsLosesItsTranscriptAndKeepsTheSummaryAndNotes() async throws {
         let meeting = try await finishedMeeting(status: .done, endedDaysAgo: 20)
         try await store.appendSegment(MeetingSegment(id: UUID(), track: .you, audioStart: 0, audioEnd: 40_000, text: "We ship the Android release on Thursday."), to: meeting.id)
@@ -5941,6 +6007,7 @@ private actor WordEngine: TranscriptionServiceProtocol {
     private(set) var waiting = false
     private(set) var canceled = 0
     private var isOpen = true
+    private var unloadsWait = false
     private let words: [Float: String]
 
     init(words: [Float: String]) {
@@ -5957,7 +6024,19 @@ private actor WordEngine: TranscriptionServiceProtocol {
 
     func loadModel(config: RecognizerConfig) async throws {}
 
+    /// An unload waits until `releaseUnloads`.
+    func holdUnloads() {
+        unloadsWait = true
+    }
+
+    func releaseUnloads() {
+        unloadsWait = false
+    }
+
     func unloadModel() async {
+        while unloadsWait {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
         unloads += 1
     }
 

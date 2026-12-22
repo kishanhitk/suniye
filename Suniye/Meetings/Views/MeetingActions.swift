@@ -416,7 +416,7 @@ struct MeetingMenuItems: View {
             if record.status == .done {
                 Button("Follow-up Email…") { actions.followUpEmail(record, summary: summary, meetings: meetings) }
             }
-            if meetings.hasPlayableAudio(record) {
+            if meetings.hasWholeAudio(record) {
                 Button("Transcribe Again…") { actions.askTranscribeAgain(record, meetings: meetings) }
                     .disabled(!meetings.canTranscribeAgain(record))
             }
