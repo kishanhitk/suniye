@@ -1014,12 +1014,9 @@ enum MeetingSummaryItems {
         return nil
     }
 
-    /// A bare "no" in an answer of a model on the Mac means that the section
-    /// has no item.
     private static func clean(_ item: String, section: String) -> String? {
         let text = item.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ";,")))
-        let bare = text.trimmingCharacters(in: CharacterSet(charactersIn: " .")).lowercased()
-        return bare == "no" || MeetingSummaryText.saysNothing(text, about: section) ? nil : text
+        return MeetingSummaryText.saysNothing(text, about: section) ? nil : text
     }
 }
 
@@ -1191,33 +1188,50 @@ enum MeetingSummaryText {
             .map { block in
                 guard let heading = block.heading else { return block }
                 let topic = heading.dropFirst(3).trimmingCharacters(in: .whitespaces)
-                return (heading, block.lines.filter { !saysNothing($0.hasPrefix("- ") ? String($0.dropFirst(2)) : $0, about: topic) })
+                return (heading, block.lines.filter { !saysNothing(MeetingActionItems.itemText($0) ?? $0, about: topic) })
             }
             .filter { !$0.lines.isEmpty }
             .map { block in ([block.heading].compactMap { $0 } + block.lines).joined(separator: "\n") }
             .joined(separator: "\n\n")
     }
 
-    /// "None noted." in any section, or "No action items." or "No action
-    /// items were discussed." in the "Action items" section.
+    /// An item that says that its section has nothing, such as "None.", "No
+    /// decisions were made." or "No dates or numbers were mentioned.": its
+    /// first word is one of `emptyLeads`, and each other word is a word of the
+    /// section's name or of `emptyWords`. "No decision about the budget yet"
+    /// says something.
     static func saysNothing(_ item: String, about section: String) -> Bool {
-        let text = item.trimmingCharacters(in: CharacterSet(charactersIn: " .")).lowercased()
-        if text.isEmpty || emptyPhrases.contains(text) {
-            return true
-        }
-        let none = "no \(section.lowercased())"
-        guard text.hasPrefix(none) else { return false }
-        let rest = text.dropFirst(none.count).trimmingCharacters(in: .whitespaces)
-        return rest.isEmpty || emptyTails.contains(rest)
+        let words = checkWords(item)
+        guard let first = words.first else { return true }
+        guard emptyLeads.contains(first) else { return false }
+        let topic = Set(checkWords(section))
+        return words.dropFirst().allSatisfy { emptyWords.contains($0) || topic.contains($0) }
     }
 
-    private static let emptyPhrases: Set<String> = [
-        "none", "none noted", "none mentioned", "none discussed", "none raised",
-        "nothing", "nothing noted", "n/a", "not applicable", "not discussed",
-    ]
-    private static let emptyTails: Set<String> = [
-        "discussed", "noted", "mentioned", "raised", "were discussed", "were noted", "were mentioned", "were raised",
-    ]
+    /// Lowercased words; "n/a" reads as "none", and "follow-up" is one word.
+    private static func checkWords(_ text: String) -> [String] {
+        text.lowercased()
+            .replacingOccurrences(of: #"\bn/a\b"#, with: "none", options: .regularExpression)
+            .split { !($0.isLetter || $0.isNumber || $0 == "-") }
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "-")) }
+            .filter { !$0.isEmpty }
+    }
+
+    private static let emptyLeads: Set<String> = ["no", "none", "nothing", "not"]
+    /// `emptyLeads`, the words of the built-in section names and the other
+    /// words that models use for a section, verbs that report nothing, and
+    /// words that add no fact.
+    private static let emptyWords = Set(MeetingTemplate.builtIn.compactMap(MeetingSummaryLayout.init).flatMap(\.sections).flatMap(checkWords))
+        .union(emptyLeads)
+        .union([
+            "decision", "task", "tasks", "action", "actions", "item", "date", "number", "question", "step",
+            "update", "blocker", "concern", "strength", "answer", "follow-up", "follow-ups",
+            "was", "were", "is", "are", "been", "made", "assigned", "mentioned", "discussed", "agreed", "upon",
+            "raised", "noted", "given", "identified", "set", "reached", "listed", "found", "said", "decided", "asked",
+            "in", "or", "and", "any", "the", "this", "yet",
+            "specific", "further", "other", "formal", "important", "applicable",
+            "meeting", "part", "transcript", "agreement",
+        ])
 }
 
 extension MeetingRecord {
