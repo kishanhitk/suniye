@@ -348,7 +348,7 @@ final class MeetingAsks {
     /// other text stops. A save of an edit that the Ask already read changes
     /// nothing.
     func transcriptChanged(_ id: UUID, segments: [MeetingSegment]) {
-        guard let working, working.meetingID == id, working.transcriptDigest != MeetingTextDigest.transcript(MeetingAskSubmission.lines(of: segments, through: working.cutoff)) else { return }
+        guard let working, working.meetingID == id, working.readOtherLines(than: segments) else { return }
         cancel()
     }
 

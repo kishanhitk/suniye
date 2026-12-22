@@ -558,7 +558,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - During the countdown after a call ends, an Ask reads only the lines that end by the call's end.
 - A call that goes silent ends where its sound stopped. When the stop cuts the recording there, an Ask that read a later line stops, and its answer goes.
 - An Ask that runs at the stop goes on with the lines that it read. While the transcript finishes, the times are plain text and the field takes no question. When the final transcript fails, the Ask and its answer stay, with no field.
-- With the final transcript, a time opens its line there. A line that the final transcript does not have keeps its time as plain text. "The transcript changed after this answer." shows when the final lines up to the time of the Ask differ from the lines that it read. More lines after them are no change.
+- With the final transcript, a time opens its line there. A line that the final transcript does not have keeps its time as plain text. "The transcript changed after this answer." shows when a line that the Ask read is different in the final transcript, or is gone. A line that shows after the Ask comes after the lines that it read, and is no change, also when it ends before one of them. A line that the final pass decodes from a failed part of the audio can come before them: then the note shows.
 
 ### Measured answers
 
