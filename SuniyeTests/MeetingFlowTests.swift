@@ -2102,6 +2102,37 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
     }
 
+    func testTheRecordingStopsAtFourHoursWithItsTranscriptAndTheCallThatWaitedRecords() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let first = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+
+        clock += 4 * 60 * 60 - 1
+        try await Task.sleep(for: .milliseconds(100))
+        let recordsBeforeTheLimit = coordinator.live?.id == first
+        clock += 1
+        let started = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
+        let finished = await waitUntil { coordinator.record(first)?.status == .done }
+
+        XCTAssertTrue(recordsBeforeTheLimit, "the recording goes on until four hours")
+        XCTAssertTrue(started, "the call that waited records after the stop")
+        XCTAssertEqual(coordinator.live?.record.callAppBundleID, faceTime.bundleID)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(notices.filter { $0 == .stoppedAtTimeLimit(first, after: 4 * 60 * 60) }.count, 1)
+        let segments = try await store.savedSegments(of: first)
+        XCTAssertEqual(segments.map(\.text), [longSentence], "the stopped recording keeps its transcript")
+        XCTAssertEqual(analytics.trackedEvents.first { $0.name == "meeting_ended" }?.props["reason"], .label("time_limit"))
+        await coordinator.stop()
+    }
+
     func testSleepStopsTheRecordingAndTheWakeShowsItAndRecordsTheCallThatWaited() async throws {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
@@ -2474,6 +2505,34 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished, "three words get no summary")
         let segments = try await store.savedSegments(of: id)
         XCTAssertEqual(segments.map(\.text), ["Them speaks here."])
+    }
+
+    func testARecordingDoesNotStartWithLessThanOneGigabyteFree() async throws {
+        freeBytes = 999_999_999
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+
+        var manualError: Error?
+        do {
+            try await coordinator.startMeeting(source: .manual)
+        } catch {
+            manualError = error
+        }
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let callRefused = await waitUntil { host.startErrors.count == 1 }
+        freeBytes = 1_000_000_000
+        try await coordinator.startMeeting(source: .manual)
+        let recordsWithRoom = coordinator.live != nil
+
+        XCTAssertEqual(manualError?.localizedDescription, "Not enough free space to record a meeting.")
+        XCTAssertTrue(callRefused)
+        XCTAssertEqual(host.startErrors, ["Not enough free space to record a meeting."], "the automatic start shows the same alert")
+        XCTAssertTrue(recordsWithRoom, "one gigabyte free is enough")
+        XCTAssertEqual(coordinator.meetings.count, 1, "a refused start writes no meeting")
+        await coordinator.stop()
     }
 
     func testKeepRecordingFollowsTheCallThatWaits() async throws {
@@ -5714,6 +5773,52 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
         XCTAssertGreaterThanOrEqual(recorded.count, 240 * rate)
         XCTAssertLessThan(recorded.map(abs).max() ?? 0, 0.25, "no AirPods audio is in the recording")
+    }
+
+    func testAClosedLidWithADisplayMovesYouToTheDisplayMicrophone() async throws {
+        let hardware = FakeMicrophoneHardware()
+        hardware.sampleRate = rate
+        hardware.blocksPerTick = 100
+        hardware.levels[FakeMicrophoneHardware.microphoneID] = 0
+        hardware.microphones.append(FakeMicrophoneHardware.Microphone(id: "display", name: "Studio Display Microphone", objectID: 76, transport: .usb))
+        @Locked var micUptime: TimeInterval = 1000
+        youSource = MeetingMicCapture(
+            hardwareCatalog: hardware,
+            deviceMonitor: hardware,
+            driverFactory: hardware,
+            firstFrameDeadline: .seconds(2),
+            uptime: { micUptime },
+            preferredInputDeviceID: nil
+        )
+        var notices: [MeetingNotice] = []
+        let coordinator = makeCoordinator()
+        coordinator.onNotice = { notices.append($0) }
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.audioRetention = .sevenDays }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        let zeros = await waitUntil { hardware.deliveredBlockCount >= 200 }
+        hardware.microphones.removeAll { $0.id == FakeMicrophoneHardware.microphoneID }
+        micUptime += MeetingMicCapture.digitalSilenceLimit
+        let moved = await waitUntil { hardware.startedMicrophones.count == 2 }
+        let delivered = hardware.deliveredBlockCount
+        let fed = await waitUntil { hardware.deliveredBlockCount >= delivered + 200 }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let file = try AVAudioFile(forReading: store.audioURL(.you, for: id))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let recorded = Array(UnsafeBufferPointer(start: buffer.floatChannelData?[0], count: Int(buffer.frameLength)))
+
+        XCTAssertTrue(zeros)
+        XCTAssertTrue(moved, "ten seconds of exact zeros check the microphone choice again")
+        XCTAssertTrue(fed)
+        XCTAssertEqual(hardware.startedMicrophones, [FakeMicrophoneHardware.microphoneID, "display"])
+        XCTAssertTrue(finished)
+        XCTAssertGreaterThan(recorded.map(abs).max() ?? 0, 0.2, "the You track records the display microphone")
+        XCTAssertEqual(notices.first, .microphoneChanged("Studio Display Microphone"))
+        XCTAssertFalse(notices.contains { if case .trackFailed = $0 { true } else { false } }, "the track did not fail")
     }
 
     private let roomNoise: Float = 0.05
