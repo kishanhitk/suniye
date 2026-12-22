@@ -13,11 +13,6 @@ struct MeetingAskLine: Equatable, Sendable {
     let speaker: String?
     let text: String
 
-    /// "[04:05] Them: text", as the model reads the line.
-    var prompt: String {
-        "[\(MeetingTranscript.clock(Double(seconds)))] " + spoken
-    }
-
     /// "Them: text".
     var spoken: String {
         (speaker.map { "\($0): " } ?? "") + text
@@ -28,7 +23,7 @@ struct MeetingAskInput: Sendable {
     /// In time order.
     let lines: [MeetingAskLine]
     /// The plain lines of the user's notes.
-    let notes: [String]
+    var notes: [String]
     let speakerLabels: MeetingSpeakerLabels?
 }
 
@@ -107,7 +102,8 @@ struct MeetingAnswer: Codable, Equatable, Sendable {
 
         /// The model's words, without its time.
         let text: String
-        /// Nil for a fact from the notes.
+        /// Nil when no transcript line is behind the sentence, such as a fact
+        /// from the notes.
         let cite: Cite?
         let start: Start
     }
@@ -126,23 +122,27 @@ enum MeetingAnswerError: Error, Equatable {
     case failed(MeetingSummaryFailure)
 }
 
-/// Answers a question about one meeting. A model writes search words for the
-/// question, code keeps the transcript lines that share the most rare words
-/// with both, and the model answers from those lines and the notes. Code
-/// keeps only the sentences of the answer that a kept line or a note line
-/// supports, and cites the line.
+/// Answers a question about one meeting. The model alone decides if the
+/// meeting answers it. A small model misses facts in a long text, so of a
+/// long transcript it reads the lines that share words with the question.
 actor MeetingAnswerWriter {
-    static let answerOutputTokens = 300
+    static let answerOutputTokens = 400
     static let searchWordsOutputTokens = 60
-    /// The transcript lines of one request fill at most this many tokens,
-    /// also when the context holds more: the eval answered better from fewer
+    /// The found lines of one request fill at most this many tokens, also
+    /// when the context holds more: the eval answered better from fewer
     /// lines.
-    static let maximumTranscriptTokens = 2_000
+    static let maximumFoundTokens = 2_000
+    /// With less room than this, a request holds too few lines to answer.
+    private static let minimumFoundTokens = 500
+    /// A small model reads a transcript of at most this size as a whole.
+    private static let maximumWholeTokens = 7_000
 
-    /// The request that the model answers, and the transcript lines in it.
+    /// A request, the lines of the transcript that it holds, and the search
+    /// words that found them.
     private struct Selection {
         let request: MeetingSummaryRequest
         let lines: [Int]
+        var searchWords = ""
     }
 
     private let model: MeetingSummaryModel
@@ -160,48 +160,81 @@ actor MeetingAnswerWriter {
     }
 
     private func write(_ question: String, from input: MeetingAskInput) async throws -> MeetingAnswerResult {
-        let prompt = Prompt(question: question, input: input)
-        let budget = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: Self.answerOutputTokens)
-        guard try await model.tokens(in: prompt.request(lines: [], notes: false).text) <= budget else {
-            throw MeetingAnswerError.questionTooLong
-        }
-        let required = try await model.tokens(in: prompt.request(lines: []).text)
-        guard required <= budget else {
-            throw MeetingAnswerError.meetingTooLong
-        }
-        let transcript = MeetingTerms(lines: input.lines.map(\.text))
-        let notes = MeetingTerms(lines: input.notes)
-        let tagger = MeetingTerms.tagger()
-        let questionTerms = MeetingTerms.terms(in: question, tagger: tagger)
-        let searchWords = try await Self.searchWords(for: question, model: model).joined(separator: " ")
-        let wordTerms = MeetingTerms.terms(in: searchWords, tagger: tagger)
-        let windows = MeetingLineSearch.windows(
-            for: MeetingLineSearch.wanted(question: questionTerms, searchWords: wordTerms, in: transcript),
-            in: transcript
-        )
-        let relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
-        let noteCandidates = relevance.lines(input.notes.indices, in: notes)
-        guard !windows.isEmpty || !noteCandidates.isEmpty else {
-            try Task.checkCancellation()
-            AppLogger.shared.log(.info, "meeting ask found no lines lines=\(input.lines.count) notes=\(input.notes.count)")
+        // An Ask before the first words of a recording.
+        guard !input.lines.isEmpty || !input.notes.isEmpty else {
             return MeetingAnswerResult(sentences: [], unreadableTimes: 0)
         }
-        let selection = try await select(windows, prompt: prompt, room: min(Self.maximumTranscriptTokens, budget - required), budget: budget)
-        guard !selection.lines.isEmpty || !noteCandidates.isEmpty else {
-            throw MeetingAnswerError.meetingTooLong
-        }
+        let selection = try await select(MeetingAnswerPrompt(question: question, input: input, addsToAnswers: model.addsToAnswers))
         let reply = try await model.reply(to: selection.request)
-        let check = MeetingAnswerCheck(
-            lines: input.lines,
-            transcript: transcript,
-            kept: selection.lines,
-            candidates: relevance.lines(selection.lines, in: transcript),
-            notes: notes,
-            noteCandidates: noteCandidates
-        )
-        let result = check.result(of: reply)
+        let result = try MeetingAnswerCheck(input, read: selection.lines, question: question, searchWords: selection.searchWords).result(of: reply)
         log(result, lines: selection.lines.count, of: input.lines.count)
         return result
+    }
+
+    /// The request with the whole transcript when the model reads it well,
+    /// else with a part of it.
+    private func select(_ prompt: MeetingAnswerPrompt) async throws -> Selection {
+        let budget = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: Self.answerOutputTokens)
+        let transcriptTokens = try await model.tokens(in: prompt.transcript)
+        if model.readsWholeTranscript || transcriptTokens <= Self.maximumWholeTokens {
+            let request = prompt.answer()
+            if try await model.tokens(in: request.text) <= budget {
+                return Selection(request: request, lines: Array(prompt.lines.indices))
+            }
+        }
+        guard try await model.tokens(in: prompt.withoutNotes.answer(found: []).text) + Self.minimumFoundTokens <= budget else {
+            throw MeetingAnswerError.questionTooLong
+        }
+        let room = min(Self.maximumFoundTokens, budget - (try await model.tokens(in: prompt.answer(found: []).text)))
+        let tokensPerCharacter = Double(transcriptTokens) / Double(max(1, prompt.transcript.count))
+        return try await selectPart(of: prompt, room: room, budget: budget) { line in
+            Int((Double(prompt.lines[line].count + 1) * tokensPerCharacter).rounded(.up))
+        }
+    }
+
+    /// The request with the lines that share words with the question, or with
+    /// the end of the transcript when no line does. `cost` estimates the
+    /// tokens of a line, so the model's own count decides if they fit.
+    private func selectPart(of prompt: MeetingAnswerPrompt, room: Int, budget: Int, cost: (Int) -> Int) async throws -> Selection {
+        guard room >= Self.minimumFoundTokens else {
+            throw MeetingAnswerError.meetingTooLong
+        }
+        let searchWords = try await Self.searchWords(for: prompt.question, model: model).joined(separator: " ")
+        let windows = Self.windows(for: prompt, searchWords: searchWords)
+        var room = room
+        while room >= Self.minimumFoundTokens {
+            let found = Set(MeetingLineSearch.fit(windows, room: room, cost: cost).joined()).sorted()
+            let lines = found.isEmpty ? Self.lastLines(of: prompt.lines.count, room: room, cost: cost) : found
+            let request = found.isEmpty ? prompt.answer(end: lines) : prompt.answer(found: lines)
+            if try await model.tokens(in: request.text) <= budget {
+                return Selection(request: request, lines: lines, searchWords: searchWords)
+            }
+            room = room * 3 / 4
+        }
+        throw MeetingAnswerError.meetingTooLong
+    }
+
+    /// The windows of lines that share words with the question or with the
+    /// model's search words, best first.
+    private static func windows(for prompt: MeetingAnswerPrompt, searchWords: String) -> [[Int]] {
+        let tagger = MeetingTerms.tagger()
+        let transcript = MeetingTerms(lines: prompt.input.lines.map(\.text))
+        let wanted = MeetingLineSearch.wanted(
+            question: MeetingTerms.terms(in: prompt.question, tagger: tagger),
+            searchWords: MeetingTerms.terms(in: searchWords, tagger: tagger),
+            in: transcript
+        )
+        return MeetingLineSearch.windows(for: wanted, in: transcript).map { Array($0.lines) }
+    }
+
+    /// As many of the last lines as `room` holds.
+    private static func lastLines(of count: Int, room: Int, cost: (Int) -> Int) -> [Int] {
+        var used = 0
+        let lines = (0 ..< count).reversed().prefix { line in
+            used += cost(line)
+            return used <= room
+        }
+        return lines.reversed()
     }
 
     /// The search words of the model. Without them, the question's own words
@@ -218,55 +251,7 @@ actor MeetingAnswerWriter {
         return reply
             .components(separatedBy: CharacterSet(charactersIn: ",\n"))
             .map { $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-*•.\"'"))) }
-            .filter { !$0.isEmpty && !MeetingReply.isRefusal($0) }
-    }
-
-    /// The best windows whose lines fit `room` by an estimate, or the best
-    /// window when none does; then, by the model's count, the windows go
-    /// from the lowest score up until the transcript fits
-    /// `maximumTranscriptTokens` and the request fits `budget`.
-    private func select(_ windows: [MeetingLineSearch.Window], prompt: Prompt, room: Int, budget: Int) async throws -> Selection {
-        let all = prompt.lines.joined(separator: "\n")
-        let tokensPerCharacter = Double(try await model.tokens(in: all)) / Double(max(1, all.count))
-        var kept = MeetingLineSearch.fit(windows.map { Array($0.lines) }, room: room) { Int((Double(prompt.lines[$0].count + 1) * tokensPerCharacter).rounded(.up)) }
-        while !kept.isEmpty {
-            let lines = Set(kept.joined()).sorted()
-            let request = prompt.request(lines: lines)
-            if try await model.tokens(in: prompt.transcript(lines)) <= Self.maximumTranscriptTokens,
-               try await model.tokens(in: request.text) <= budget {
-                return Selection(request: request, lines: lines)
-            }
-            kept.removeLast()
-        }
-        return Selection(request: prompt.request(lines: []), lines: [])
-    }
-
-    /// The answer request of one question, from the lines that it keeps.
-    private struct Prompt {
-        let question: String
-        let input: MeetingAskInput
-        /// Each line as the model reads it.
-        let lines: [String]
-
-        init(question: String, input: MeetingAskInput) {
-            self.question = question
-            self.input = input
-            lines = input.lines.map(\.prompt)
-        }
-
-        func transcript(_ kept: [Int]) -> String {
-            MeetingAnswerPrompt.transcript(lines, kept: kept)
-        }
-
-        func request(lines kept: [Int], notes: Bool = true) -> MeetingSummaryRequest {
-            MeetingAnswerPrompt.answer(
-                transcript: transcript(kept),
-                partial: kept.count < lines.count,
-                notes: notes ? input.notes : [],
-                question: question,
-                speakerLabels: input.speakerLabels
-            )
-        }
+            .filter { !$0.isEmpty && !MeetingLibraryCheck.isRefusal($0) }
     }
 
     /// Kinds and counts only: app.log goes into diagnostic reports.
@@ -280,8 +265,38 @@ actor MeetingAnswerWriter {
     }
 }
 
-enum MeetingAnswerPrompt {
+/// The requests of an Ask about one meeting. The sources come before the
+/// question, so that a model that keeps its last prompt reads only what
+/// follows the transcript of the next Ask, and the rules come last: a small
+/// model follows what it read last. The last rule is the one about a question
+/// that the meeting does not answer: when other rules follow it, the local
+/// model often writes another fact in place of the phrase.
+struct MeetingAnswerPrompt {
     static let notSaid = "This meeting does not say."
+
+    let question: String
+    let input: MeetingAskInput
+    /// Of the model that answers.
+    let addsToAnswers: Bool
+    /// Each line as the model reads it.
+    let lines: [String]
+
+    init(question: String, input: MeetingAskInput, addsToAnswers: Bool) {
+        self.question = question
+        self.input = input
+        self.addsToAnswers = addsToAnswers
+        lines = input.lines.map { Self.line($0, speakerLabels: input.speakerLabels) }
+    }
+
+    var withoutNotes: MeetingAnswerPrompt {
+        var input = input
+        input.notes = []
+        return MeetingAnswerPrompt(question: question, input: input, addsToAnswers: addsToAnswers)
+    }
+
+    var transcript: String {
+        lines.joined(separator: "\n")
+    }
 
     static func searchWords(_ question: String) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
@@ -295,47 +310,107 @@ enum MeetingAnswerPrompt {
         )
     }
 
-    static func answer(transcript: String, partial: Bool, notes: [String], question: String, speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
-        let block = partial
-            ? "<transcript_parts>\n\(transcript)\n</transcript_parts>\n\nThese are the parts of the transcript that share words with the question. \"…\" marks lines that are left out."
-            : "<transcript>\n\(transcript)\n</transcript>"
+    /// The answer from the whole transcript.
+    func answer() -> MeetingSummaryRequest {
+        request("<transcript>\n\(transcript)\n</transcript>")
+    }
+
+    /// The answer from the lines that share words with the question.
+    func answer(found lines: [Int]) -> MeetingSummaryRequest {
+        request(parts(lines, "These are the parts of the transcript that share words with the question."))
+    }
+
+    /// The answer from the end of the transcript.
+    func answer(end lines: [Int]) -> MeetingSummaryRequest {
+        request(parts(lines, "This is the end of the transcript."))
+    }
+
+    private func parts(_ kept: [Int], _ what: String) -> String {
+        """
+        <transcript_parts>
+        \(kept.isEmpty ? "(none)" : excerpt(kept))
+        </transcript_parts>
+
+        \(what) "…" marks lines that are left out.
+        """
+    }
+
+    private func request(_ transcript: String) -> MeetingSummaryRequest {
+        let hasNotes = !input.notes.isEmpty
+        let notes = hasNotes ? "\n\n<notes>\n\(input.notes.joined(separator: "\n"))\n</notes>" : ""
+        let length = addsToAnswers
+            ? "A question about one fact needs one sentence. Other questions need at most 5 short sentences."
+            : "Write at most 5 short sentences."
+        let sources = hasNotes ? "the transcript and the user's notes" : "the transcript"
         return MeetingSummaryRequest(
             kind: .answer,
-            instructions: "You answer a question about a meeting from its transcript.",
+            instructions: "You answer a question about a meeting.",
             input: """
-            \(block)
-
-            <notes>
-            \(notes.isEmpty ? "(none)" : notes.joined(separator: "\n"))
-            </notes>
+            \(transcript)\(notes)
 
             Question: \(question)
 
             Rules:
-            - Answer only from the transcript and the notes. Do not guess.
-            - Answer in at most 3 short sentences.
-            - When the transcript and the notes do not answer the question, write only: \(notSaid)
-            - After each fact from the transcript, write the time of its line in square brackets as the line shows it: [mm:ss], or [h:mm:ss] after one hour. A fact from the notes gets no time.
-            \(MeetingSummaryPrompt.speakerRule(speakerLabels))
+            - Answer only from \(sources). Do not guess.
+            - Answer the question directly and stop. \(length) Use a list when the answer has more than 2 items.
+            - When the question asks for advice, your view or a text such as an email, write it from what was said in the meeting.
+            - After each fact, write the time of its transcript line in square brackets, as the line shows it: [mm:ss].\(hasNotes ? " A fact from the notes gets no brackets." : "")
+            \(speakerRules)
             - Write the answer in the language of the question.
+            - When the meeting does not answer the question, write only: \(Self.notSaid)
             """
         )
     }
 
-    /// The kept lines in time order, with "…" where lines are left out.
-    static func transcript(_ lines: [String], kept: [Int]) -> String {
-        var text: [String] = []
-        var previous: Int?
+    /// The lines of `kept` in time order, with "…" where lines are left out.
+    private func excerpt(_ kept: [Int]) -> String {
+        var rows: [String] = []
+        var next = 0
         for index in kept {
-            if index != (previous.map { $0 + 1 } ?? 0) {
-                text.append("…")
+            if index != next {
+                rows.append("…")
             }
-            text.append(lines[index])
-            previous = index
+            rows.append(lines[index])
+            next = index + 1
         }
-        if let previous, previous != lines.count - 1 {
-            text.append("…")
+        if next != lines.count {
+            rows.append("…")
         }
-        return text.joined(separator: "\n")
+        return rows.joined(separator: "\n")
+    }
+
+    /// "[04:05] User: text", and "[63:14]" after one hour: a small model
+    /// copies "1:03:14" as "103:14".
+    private static func line(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?) -> String {
+        let speaker = switch speakerLabels {
+        case nil: ""
+        case .named: (line.speaker ?? MeetingSpeakerLabels.unknownSpeaker) + ": "
+        case .call: (line.track == .you ? user : others(speakerLabels)) + ": "
+        }
+        return String(format: "[%02d:%02d] ", line.seconds / 60, line.seconds % 60) + speaker + line.text
+    }
+
+    /// The labels of a call in the prompt. With the page's "You" and "Them",
+    /// a small model gives the user's tasks to the wrong person and writes
+    /// "Them will".
+    private static let user = "User"
+    private static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
+        guard let them = speakerLabels?.them, them != MeetingTrack.them.speakerLabel else { return "Others" }
+        return them
+    }
+
+    private var speakerRules: String {
+        guard case .call = input.speakerLabels else {
+            return MeetingSummaryPrompt.speakerRule(input.speakerLabels)
+        }
+        let others = Self.others(input.speakerLabels)
+        let (other, naming) = others == "Others"
+            ? ("another person", "\"they\" or the name for another person. Never write \"the user\", \"User\" or \"Others\".")
+            : (others, "\"\(others)\" for the other person. Never write \"the user\" or \"User\".")
+        return """
+        - "\(Self.user)" asks the question. In a line of "\(Self.user)", "I" is the user and "you" is \(other). In a line of "\(others)", "I" is \(other).
+        - When the user asks for their own tasks, as in "What do I have to do?", give only what the user said that they will do and what \(other) asked the user to do. When there is no such task, say so. When the user asks for all tasks, give each task with the person who does it.
+        - In the answer, write "you" for the user, and \(naming)
+        """
     }
 }

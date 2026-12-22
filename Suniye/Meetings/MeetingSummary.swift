@@ -101,10 +101,13 @@ extension MeetingSummaryEngine {
 
 /// One model, as the summary writer uses it.
 protocol MeetingSummaryModel {
-    /// The model writes the summary from the whole transcript in one request
-    /// when it fits. False for a small model, which keeps more items from
-    /// short parts.
-    var writesWholeSummary: Bool { get }
+    /// The model reads the whole transcript in one request when it fits.
+    /// False for a small model, which finds more in short parts.
+    var readsWholeTranscript: Bool { get }
+    /// The model adds facts beside the question to an answer. An Ask then
+    /// wants one sentence about one fact. With this rule, the local model
+    /// refuses questions that the meeting answers.
+    var addsToAnswers: Bool { get }
     /// Tokens that one request holds: the prompt and the answer together.
     func contextTokens() async -> Int
     /// Tokens in `text` by the model's own tokenizer, or nil when the model
@@ -118,8 +121,6 @@ protocol MeetingSummaryModel {
 }
 
 extension MeetingSummaryModel {
-    var writesWholeSummary: Bool { false }
-
     /// The model's reply, or `MeetingSummaryError.failed` with the kind of
     /// the failure. A reply that comes after a cancel is dropped.
     func reply(to request: MeetingSummaryRequest) async throws -> String {
@@ -329,7 +330,7 @@ actor MeetingSummaryWriter {
         guard Self.hasEnoughSpeech(input.segments, notes: input.notes) else {
             throw MeetingSummaryError.tooLittleSpeech
         }
-        if !model.writesWholeSummary,
+        if !model.readsWholeTranscript,
            let layout = MeetingSummaryLayout(template: input.template),
            let summary = try await writeBySection(input, layout: layout) {
             return summary
@@ -502,7 +503,7 @@ actor MeetingSummaryWriter {
             throw MeetingSummaryError.failed(.empty)
         }
         var body = MeetingSummaryText.keeping(input.noteLines, in: parsed.body)
-        if !model.writesWholeSummary {
+        if !model.readsWholeTranscript {
             body = MeetingSummaryText.askedQuestions(in: body, notes: Set(input.noteLines), segments: input.segments)
         }
         guard !body.isEmpty else {

@@ -37,10 +37,14 @@ enum MeetingEvalModel {
 /// The model of the app, and each request and reply.
 actor MeetingEvalRecordingModel: MeetingSummaryModel {
     let model: MeetingSummaryModel
+    nonisolated let readsWholeTranscript: Bool
+    nonisolated let addsToAnswers: Bool
     private(set) var calls: [(request: MeetingSummaryRequest, reply: String?)] = []
 
     init(model: MeetingSummaryModel) {
         self.model = model
+        readsWholeTranscript = model.readsWholeTranscript
+        addsToAnswers = model.addsToAnswers
     }
 
     func contextTokens() async -> Int {

@@ -5,6 +5,9 @@ import FoundationModels
 
 @available(macOS 26.0, *)
 struct AppleMeetingSummaryModel: MeetingSummaryModel {
+    var readsWholeTranscript: Bool { false }
+    var addsToAnswers: Bool { true }
+
     private var model: SystemLanguageModel {
         SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
     }

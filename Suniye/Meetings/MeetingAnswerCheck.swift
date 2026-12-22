@@ -1,8 +1,8 @@
 import Foundation
 import NaturalLanguage
 
-/// The sentences of a model's reply and the times that it cites.
-enum MeetingReply {
+/// The sentences of a model's reply to an Ask and the times that they cite.
+struct MeetingReply {
     /// A time of the reply, "[00:47]", or "[2 00:47]" for the line at
     /// 00:47 of meeting 2 of a prompt that numbers its meetings.
     struct Time: Equatable {
@@ -11,42 +11,47 @@ enum MeetingReply {
     }
 
     struct Sentence: Equatable {
+        /// Without its times.
         let text: String
         /// The readable times of the sentence, in reply order.
         let times: [Time]
-        /// The reply line that holds the sentence, counted from 0 over the
-        /// lines with a sentence.
-        let line: Int
         let start: MeetingAnswer.Sentence.Start
     }
 
-    /// The sentences of the reply, line by line, without their times. A time
-    /// belongs to the sentence that holds it or that it ends; a time at the
-    /// start of a line, or on a line with no sentence, belongs to the next
-    /// sentence.
-    static func sentences(of reply: String) -> (sentences: [Sentence], unreadableTimes: Int) {
+    let sentences: [Sentence]
+    /// Bracketed times of the reply that are not a time, such as [14:201].
+    let unreadableTimes: Int
+
+    /// Reads the reply line by line. A time belongs to the sentence that
+    /// holds it or that it ends; a time at the start of a line, or on a line
+    /// with no sentence, belongs to the next sentence. Throws for a reply
+    /// with no sentence: that is a failure of the model, not an answer.
+    init(_ reply: String) throws {
         var sentences: [Sentence] = []
         var unreadable = 0
         var carried: [Time] = []
-        var lineNumber = 0
         for line in reply.components(separatedBy: .newlines) {
-            let parsed = parse(line)
+            let parsed = Self.parse(line)
             unreadable += parsed.unreadable
             guard let first = parsed.sentences.first else {
                 carried += parsed.loose
                 continue
             }
-            sentences.append(Sentence(text: first.text, times: carried + first.times, line: lineNumber, start: parsed.isItem ? .item : .line))
-            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, times: $0.times, line: lineNumber, start: .sameLine) }
+            sentences.append(Sentence(text: first.text, times: carried + first.times, start: parsed.isItem ? .item : .line))
+            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, times: $0.times, start: .sameLine) }
             carried = []
-            lineNumber += 1
         }
-        return (sentences, unreadable)
+        guard !sentences.isEmpty else {
+            throw MeetingSummaryError.failed(.empty)
+        }
+        self.sentences = sentences
+        unreadableTimes = unreadable
     }
 
-    /// A sentence that says the source lacks the answer.
-    static func isRefusal(_ text: String) -> Bool {
-        text.lowercased().contains(refusal)
+    /// `text` is `phrase`, with other marks or cases.
+    static func says(_ phrase: String, _ text: String) -> Bool {
+        let marks = CharacterSet.whitespaces.union(.punctuationCharacters)
+        return text.trimmingCharacters(in: marks).lowercased() == phrase.trimmingCharacters(in: marks).lowercased()
     }
 
     /// `loose`: the times of a line with no sentence. `isItem`: the line is
@@ -62,17 +67,16 @@ enum MeetingReply {
         var unreadable = 0
         while let match = rest.firstMatch(of: marker) {
             plain += rest[..<match.range.lowerBound]
-            if let seconds = seconds(String(match.output.2)) {
-                times.append((plain.count, Time(meeting: match.output.1.flatMap { Int($0) }, seconds: seconds)))
-            } else {
-                unreadable += 1
-            }
+            let marked = Self.times(in: match.output.1)
+            times += marked.map { (plain.count, $0) }
+            unreadable += marked.isEmpty ? 1 : 0
             rest = rest[match.range.upperBound...]
             if let next = rest.first, next.isLetter || next.isNumber, !plain.isEmpty {
                 plain += " "
             }
         }
         plain += rest
+        plain = plain.replacing(lowercaseStart) { $0.output.1 + $0.output.2.capitalized }
         let tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = plain
         let ranges = tokenizer.tokens(for: plain.startIndex ..< plain.endIndex)
@@ -87,10 +91,26 @@ enum MeetingReply {
         return (sentences, sentences.isEmpty ? times.map(\.time) : [], unreadable, mark != nil)
     }
 
-    /// The seconds of "m:ss", "mm:ss" or "h:mm:ss"; nil for anything else.
+    /// The times in a bracket: "00:47", "00:47, 01:12", "00:47-00:52", or
+    /// "2 00:47" with the number of a meeting.
+    private static func times(in bracket: Substring) -> [Time] {
+        var meeting: Int?
+        var times: [Time] = []
+        for word in bracket.replacing(/\s*:\s*/, with: ":").split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != ":" }) {
+            if let number = Int(word) {
+                meeting = number
+            } else if let seconds = seconds(String(word)) {
+                times.append(Time(meeting: meeting, seconds: seconds))
+            }
+        }
+        return times
+    }
+
+    /// The seconds of "m:ss", "mm:ss", "mmm:ss" or "h:mm:ss"; nil for
+    /// anything else.
     static func seconds(_ clock: String) -> Int? {
         let parts = clock.split(separator: ":", omittingEmptySubsequences: false)
-        guard (2 ... 3).contains(parts.count), parts[0].count <= 2, parts.dropFirst().allSatisfy({ $0.count == 2 }) else {
+        guard (2 ... 3).contains(parts.count), parts[0].count <= 3, parts.dropFirst().allSatisfy({ $0.count == 2 }) else {
             return nil
         }
         let numbers = parts.compactMap { Int($0) }
@@ -100,75 +120,65 @@ enum MeetingReply {
         return numbers.reduce(0) { $0 * 60 + $1 }
     }
 
-    /// A bracketed time, or a range of times whose start counts, with the
-    /// space before it; a meeting number can come before the time.
-    private static let marker = /\s*\[\s*(?:(\d+)\s+)?(\d+(?::\d+)+)\s*(?:[-–]\s*\d+(?::\d+)+\s*)?\]/
+    /// A bracket with a time, and the spaces or commas before it. Of a
+    /// bracket that does not close, only the times. Also a time that no clock
+    /// shows, such as "14:201": it never shows as text.
+    private static let marker = /[\s,]*\[([^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
+    /// Apple's model starts sentences with these words of the prompt as the
+    /// prompt writes them, and the tokenizer finds no sentence that starts in
+    /// lower case.
+    private static let lowercaseStart = /(^\s*|[.!?]\s+)(you|they|this)\b/
     private static let listMark = /(?:[-*•]|\d+[.)])\s+/
-    private static let refusal = /\b(?:(?:transcript|meetings?|notes|conversation|text|it|they)\s+(?:does|do|did)(?: not|n't)(?: \w+ly)? (?:say|mention|contain|include|specify|state|have|tell|answer|indicate|provide)|i (?:cannot|can't|could not|couldn't|do not|don't) (?:find|answer|tell|determine|have|see|know)|no (?:information|mention|details?)|(?:is|are|was|were)(?: not|n't)(?: \w+ly)? (?:mentioned|discussed|stated|specified|said|given))\b/
 }
 
-/// Which lines a question is about: a line shares a term with the question
-/// or its search words that few lines hold and that does not only frame the
-/// question.
+/// Which text a question is about: it shares a term with the question or its
+/// search words that does not only frame the question.
 struct MeetingAnswerRelevance {
     /// Words that frame or negate a question, such as "What did we decide
     /// about X?", and tell nothing about what it asks. English only.
     static let frameWords: Set<String> = ["decide", "decision", "agree", "say", "discuss", "talk", "plan", "next", "step", "think", "want", "not"]
-    /// A term in more than this share of the lines is too common to show
-    /// that a line is about the question.
+    /// A term in more than this share of the lines of many meetings is too
+    /// common to show that a line is about the question.
     static let share = 0.05
+    /// They name no subject: "What did we decide in this meeting?"
+    private static let meetingWords: Set<String> = ["meeting", "call"]
 
     private let wanted: Set<String>
+    /// The question names no subject.
+    private let isBroad: Bool
 
     init(question: String, searchWords: String, tagger: NLTagger) {
-        let wanted = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false)
-            .union(MeetingTerms.terms(in: searchWords, tagger: tagger, keepsAuxiliaries: false))
-        self.wanted = NLLanguageRecognizer.dominantLanguage(for: question) == .english ? wanted.subtracting(Self.frameWords) : wanted
+        let frame = NLLanguageRecognizer.dominantLanguage(for: question) == .english ? Self.frameWords : []
+        let own = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false).subtracting(frame)
+        wanted = own.union(MeetingTerms.terms(in: searchWords, tagger: tagger, keepsAuxiliaries: false).subtracting(frame))
+        isBroad = own.isSubset(of: Self.meetingWords)
     }
 
-    func lines(_ candidates: some Sequence<Int>, in terms: MeetingTerms) -> [Int] {
-        lines(candidates, of: terms.lines, counts: terms)
+    /// A fact of the meeting with these terms is about the question.
+    func isShared(by terms: Set<String>) -> Bool {
+        isBroad || !wanted.subtracting(Self.meetingWords).isDisjoint(with: terms)
     }
 
-    /// `counts`: of the whole text; for Ask your meetings, of every meeting
-    /// that it reads from.
-    func lines(_ candidates: some Sequence<Int>, of lineTerms: [Set<String>], counts: some MeetingTermCounts) -> [Int] {
+    /// The lines that share a term that few lines hold. `counts`: of every
+    /// meeting that an Ask your meetings reads from.
+    func lines(of terms: MeetingTerms, counts: some MeetingTermCounts) -> [Int] {
         let limit = max(2, Int((Self.share * Double(counts.lineCount)).rounded(.down)))
-        return candidates.filter { index in
-            lineTerms[index].contains { wanted.contains($0) && counts.count(of: $0) <= limit }
+        return terms.lines.indices.filter { index in
+            terms.lines[index].contains { wanted.contains($0) && counts.count(of: $0) <= limit }
         }
     }
 }
 
-/// The checked sentences of a reply.
+/// The sentences of a reply that the answer shows.
 struct MeetingAnswerResult: Sendable {
-    let sentences: [MeetingAnswerCheck.Sentence]
-    /// Bracketed times of the reply that are not a time, such as [14:201].
-    let unreadableTimes: Int
-
-    var answer: MeetingAnswer {
-        MeetingAnswer(sentences: sentences.compactMap(\.kept))
-    }
-}
-
-/// Keeps the sentences of a reply that a line supports. A time of the reply
-/// counts only when a kept line near it shares the sentence's words, so the
-/// app never shows a time that the model made up.
-struct MeetingAnswerCheck {
-    /// A time of the reply cites a line at most this far from it.
-    static let nearSeconds = 60
-
     enum Outcome: Equatable, Sendable {
         /// A time of the reply led to a line; `moved` when the line's time
         /// is not that time.
         case cited(MeetingAnswer.Cite, moved: Bool)
-        /// No time of the reply led to a line, and the words found one.
+        /// The words found the line: no time of the reply led to one that
+        /// shares them.
         case placedByWords(MeetingAnswer.Cite)
         case fromNotes
-        /// A sentence with no time that says the meeting lacks something.
-        case refusal
-        /// Only a line that the question is not about shares its words.
-        case irrelevant
         case noLine
 
         var logName: String {
@@ -181,10 +191,6 @@ struct MeetingAnswerCheck {
                 return "by_words"
             case .fromNotes:
                 return "from_notes"
-            case .refusal:
-                return "refusal"
-            case .irrelevant:
-                return "irrelevant"
             case .noLine:
                 return "no_line"
             }
@@ -196,99 +202,112 @@ struct MeetingAnswerCheck {
         let outcome: Outcome
         let start: MeetingAnswer.Sentence.Start
 
-        /// Nil for a sentence that the answer leaves out.
-        var kept: MeetingAnswer.Sentence? {
+        var cite: MeetingAnswer.Cite? {
             switch outcome {
             case let .cited(cite, _), let .placedByWords(cite):
-                return MeetingAnswer.Sentence(text: text, cite: cite, start: start)
-            case .fromNotes:
-                return MeetingAnswer.Sentence(text: text, cite: nil, start: start)
-            case .refusal, .irrelevant, .noLine:
+                return cite
+            case .fromNotes, .noLine:
                 return nil
             }
         }
     }
 
-    let lines: [MeetingAskLine]
-    /// The terms of every line of the transcript.
-    let transcript: MeetingTerms
-    /// The lines that the model read.
-    let kept: [Int]
-    /// The kept lines that the question is about.
-    let candidates: [Int]
-    let notes: MeetingTerms
-    /// The note lines that the question is about.
-    let noteCandidates: [Int]
-    /// The meeting of each number of a prompt that numbers its meetings.
-    /// Each time cites a line of its own meeting only: near the time, else by
-    /// the words. A time with no number, or with a number that the prompt
-    /// does not have, is no time, and a sentence whose times are all no time
-    /// goes. Empty for one meeting: its times have no number.
-    var meetings: [Int: UUID] = [:]
+    /// Empty when the source lacks the answer.
+    let sentences: [Sentence]
+    let unreadableTimes: Int
 
-    func result(of reply: String) -> MeetingAnswerResult {
-        let parsed = MeetingReply.sentences(of: reply)
-        let tagger = MeetingTerms.tagger()
-        let terms = parsed.sentences.map { MeetingTerms.terms(in: $0.text, tagger: tagger) }
-        var checked = zip(parsed.sentences, terms).map { check($0, terms: $1) }
-        // The first kept sentence of a line starts the line, also when the
-        // sentence before it on the line goes.
-        var started: Set<Int> = []
-        for index in checked.indices where checked[index].kept != nil {
-            let line = parsed.sentences[index].line
-            guard started.insert(line).inserted, checked[index].start == .sameLine,
-                  let first = parsed.sentences.first(where: { $0.line == line }) else { continue }
-            checked[index] = Sentence(text: checked[index].text, outcome: checked[index].outcome, start: first.start)
-        }
-        return MeetingAnswerResult(sentences: checked, unreadableTimes: parsed.unreadableTimes)
+    var answer: MeetingAnswer {
+        MeetingAnswer(sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, start: $0.start) })
     }
+}
 
-    private func check(_ sentence: MeetingReply.Sentence, terms: Set<String>) -> Sentence {
-        func outcome(_ outcome: Outcome) -> Sentence {
-            Sentence(text: sentence.text, outcome: outcome, start: sentence.start)
-        }
-        if meetings.isEmpty {
-            for time in sentence.times {
-                let near = candidates.filter { abs(lines[$0].seconds - time.seconds) <= Self.nearSeconds }
-                if let best = transcript.best(for: terms, in: near) {
-                    return outcome(.cited(cite(best.index), moved: lines[best.index].seconds != time.seconds))
-                }
+extension MeetingAnswerResult {
+    /// `outcome`: of each sentence and its position, nil when the answer
+    /// leaves the sentence out. The first sentence that stays on a line of
+    /// the reply starts that line.
+    init(_ reply: MeetingReply, outcome: (Int, MeetingReply.Sentence) -> Outcome?) {
+        var sentences: [Sentence] = []
+        var start = MeetingAnswer.Sentence.Start.line
+        for (index, sentence) in reply.sentences.enumerated() {
+            if sentence.start != .sameLine {
+                start = sentence.start
             }
-        } else if !sentence.times.isEmpty {
-            for time in sentence.times {
-                guard let meeting = time.meeting.flatMap({ meetings[$0] }) else { continue }
-                let own = candidates.filter { lines[$0].meetingID == meeting }
-                if let best = transcript.best(for: terms, in: own.filter { abs(lines[$0].seconds - time.seconds) <= Self.nearSeconds }) {
-                    return outcome(.cited(cite(best.index), moved: lines[best.index].seconds != time.seconds))
-                }
-                if let line = transcript.best(for: terms, in: own) {
-                    return outcome(.placedByWords(cite(line.index)))
-                }
-            }
-            return outcome(dropped(terms))
+            guard let outcome = outcome(index, sentence) else { continue }
+            sentences.append(Sentence(text: sentence.text, outcome: outcome, start: start))
+            start = .sameLine
         }
-        if sentence.times.isEmpty, MeetingReply.isRefusal(sentence.text) {
-            return outcome(.refusal)
-        }
-        let line = transcript.best(for: terms, in: candidates)
-        let note = notes.best(for: terms, in: noteCandidates)
-        if let line, line.share >= note?.share ?? 0 {
-            return outcome(.placedByWords(cite(line.index)))
-        }
-        if note != nil {
-            return outcome(.fromNotes)
-        }
-        return outcome(dropped(terms))
+        self.init(sentences: sentences, unreadableTimes: reply.unreadableTimes)
+    }
+}
+
+/// Finds the transcript line behind each sentence of a reply about one
+/// meeting, so the app never shows a time that the model made up. A sentence
+/// with no such line shows with no time: the model alone decides if the
+/// meeting answers the question, with the phrase
+/// `MeetingAnswerPrompt.notSaid`.
+struct MeetingAnswerCheck {
+    private let lines: [MeetingAskLine]
+    private let read: [Int]
+    private let transcript: MeetingTerms
+    private let notes: MeetingTerms
+    private let relevance: MeetingAnswerRelevance
+    private let tagger = MeetingTerms.tagger()
+
+    /// `read`: the transcript lines that the model read. `searchWords`: ""
+    /// when the Ask did not need them.
+    init(_ input: MeetingAskInput, read: [Int], question: String, searchWords: String) {
+        lines = input.lines
+        self.read = read
+        transcript = MeetingTerms(lines: input.lines.map(\.text))
+        notes = MeetingTerms(lines: input.notes)
+        relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
     }
 
-    /// Why a sentence with no line goes: a line that the question is not
-    /// about shares its words, or none does.
-    private func dropped(_ terms: Set<String>) -> Outcome {
-        let anyLine = transcript.best(for: terms, in: kept) ?? notes.best(for: terms, in: notes.lines.indices)
-        return anyLine == nil ? .noLine : .irrelevant
+    func result(of reply: String) throws -> MeetingAnswerResult {
+        let reply = try MeetingReply(reply)
+        let sources = reply.sentences.map { Self.isNotSaid($0.text) ? nil : source(of: $0) }
+        // Some models write the phrase before a good answer, and some write
+        // it before facts beside the question.
+        let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && relevance.isShared(by: $0.terms) }
+        let isRefusal = Self.isNotSaid(reply.sentences[0].text) && !isAnswered
+        return MeetingAnswerResult(reply) { index, _ in isRefusal ? nil : sources[index]?.outcome }
     }
 
-    private func cite(_ index: Int) -> MeetingAnswer.Cite {
-        MeetingAnswer.Cite(lines[index])
+    /// The phrase of the prompt, also as a small model varies it. It must be
+    /// the whole sentence: "The meeting does not say who tests it, but Tom
+    /// builds it." holds a fact.
+    private static func isNotSaid(_ sentence: String) -> Bool {
+        [MeetingAnswerPrompt.notSaid, "The meeting does not say.", "The transcript does not say."].contains { MeetingReply.says($0, sentence) }
+    }
+
+    private struct Source {
+        /// Of the sentence.
+        let terms: Set<String>
+        let outcome: MeetingAnswerResult.Outcome
+        /// A line or a note shares words with the sentence.
+        let isSupported: Bool
+    }
+
+    private func source(of sentence: MeetingReply.Sentence) -> Source {
+        let terms = MeetingTerms.terms(in: sentence.text, tagger: tagger)
+        let named = sentence.times.map { time in read.filter { lines[$0].seconds == time.seconds } }
+        if let line = named.lazy.compactMap({ transcript.best(for: terms, in: $0)?.index }).first {
+            return Source(terms: terms, outcome: .cited(MeetingAnswer.Cite(lines[line]), moved: false), isSupported: true)
+        }
+        // "You have to do the following:" holds no fact.
+        guard !sentence.text.hasSuffix(":") else { return Source(terms: terms, outcome: .noLine, isSupported: false) }
+        let note = notes.best(for: terms, in: notes.lines.indices)?.share ?? 0
+        let line = transcript.best(for: terms, in: read)
+        // A small model often cites the "Yes." after the line.
+        if let line, line.share >= note {
+            return Source(terms: terms, outcome: .placedByWords(MeetingAnswer.Cite(lines[line.index])), isSupported: true)
+        }
+        // It writes a time after a fact of the notes too.
+        if note > 0 {
+            return Source(terms: terms, outcome: .fromNotes, isSupported: true)
+        }
+        // An English sentence about a Hindi line shares no words with it.
+        guard let cited = named.lazy.compactMap(\.first).first else { return Source(terms: terms, outcome: .noLine, isSupported: false) }
+        return Source(terms: terms, outcome: .cited(MeetingAnswer.Cite(lines[cited]), moved: false), isSupported: line != nil)
     }
 }
