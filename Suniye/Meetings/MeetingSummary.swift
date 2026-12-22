@@ -1013,9 +1013,12 @@ enum MeetingSummaryItems {
         return nil
     }
 
+    /// A bare "no" in an answer of a model on the Mac means that the section
+    /// has no item.
     private static func clean(_ item: String, section: String) -> String? {
         let text = item.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ";,")))
-        return MeetingSummaryText.saysNothing(text, about: section) ? nil : text
+        let bare = text.trimmingCharacters(in: CharacterSet(charactersIn: " .")).lowercased()
+        return bare == "no" || MeetingSummaryText.saysNothing(text, about: section) ? nil : text
     }
 }
 
