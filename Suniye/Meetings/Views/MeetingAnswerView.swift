@@ -78,8 +78,8 @@ struct MeetingAskPanel: View {
                     Button("Ask All Meetings") { askAllMeetings(question) }
                 }
             } else {
-                MeetingAnswerText(sentences: saved.answer.sentences, source: source) { cite in
-                    guard let segment = cite.segment(in: segments) else { return }
+                MeetingAnswerText(sentences: saved.answer.sentences, source: source) { target in
+                    guard case let .line(cite) = target, let segment = cite.segment(in: segments) else { return }
                     if canPlay {
                         play(segment.id)
                     } else {
@@ -280,17 +280,18 @@ struct MeetingAnswerCopyButton: View {
     }
 }
 
-/// The answer's sentences, with the time of each cited line as a link after
-/// the sentence. The text can be selected, VoiceOver lists the links, and a
-/// time's tooltip shows its line. A time whose line is gone is plain text.
+/// The answer's sentences, with the time of each cited line, or the summary
+/// of a meeting, as a link after the sentence. The text can be selected,
+/// VoiceOver lists the links, and a time's tooltip shows its line. A time
+/// whose line is gone is plain text.
 struct MeetingAnswerText: NSViewRepresentable {
     let sentences: [MeetingAnswer.Sentence]
-    /// The text of a cite: its time, or for Ask your meetings also its
-    /// meeting and day.
-    var label: (MeetingAnswer.Cite) -> String = { $0.time }
+    /// The text of a link: its time or "Summary", or for Ask your meetings
+    /// also its meeting and day.
+    var label: (MeetingAnswer.Sentence.Target) -> String = { $0.label }
     /// The tooltip of a cited time; nil when its line is gone.
     let source: (MeetingAnswer.Cite) -> String?
-    let open: (MeetingAnswer.Cite) -> Void
+    let open: (MeetingAnswer.Sentence.Target) -> Void
 
     func makeNSView(context: Context) -> NSTextView {
         let textView = NSTextView()
@@ -307,7 +308,7 @@ struct MeetingAnswerText: NSViewRepresentable {
 
     func updateNSView(_ textView: NSTextView, context: Context) {
         context.coordinator.open = open
-        context.coordinator.cites = sentences.compactMap(\.cite)
+        context.coordinator.targets = sentences.compactMap(\.target)
         let text = Self.text(sentences, label: label, source: source)
         if textView.textStorage?.isEqual(to: text) != true {
             textView.textStorage?.setAttributedString(text)
@@ -326,14 +327,14 @@ struct MeetingAnswerText: NSViewRepresentable {
         Coordinator(open: open)
     }
 
-    private static func text(_ sentences: [MeetingAnswer.Sentence], label: (MeetingAnswer.Cite) -> String, source: (MeetingAnswer.Cite) -> String?) -> NSAttributedString {
+    private static func text(_ sentences: [MeetingAnswer.Sentence], label: (MeetingAnswer.Sentence.Target) -> String, source: (MeetingAnswer.Cite) -> String?) -> NSAttributedString {
         let font = NSFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
         let text = NSMutableAttributedString()
-        var citeIndex = 0
+        var targetIndex = 0
         for (index, sentence) in sentences.enumerated() {
             text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: "•\u{2002}"), attributes: plain))
-            guard let cite = sentence.cite else {
+            guard let target = sentence.target else {
                 text.append(NSAttributedString(string: sentence.text, attributes: plain))
                 continue
             }
@@ -344,23 +345,28 @@ struct MeetingAnswerText: NSViewRepresentable {
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .backgroundColor: NSColor.quaternaryLabelColor.withAlphaComponent(0.12),
             ]
-            if let line = source(cite) {
-                time[.link] = Coordinator.url(citeIndex)
-                time[.toolTip] = line
+            switch target {
+            case let .line(cite):
+                if let line = source(cite) {
+                    time[.link] = Coordinator.url(targetIndex)
+                    time[.toolTip] = line
+                }
+            case .summary:
+                time[.link] = Coordinator.url(targetIndex)
             }
-            text.append(NSAttributedString(string: "\u{2009}\(label(cite))\u{2009}", attributes: time))
+            text.append(NSAttributedString(string: "\u{2009}\(label(target))\u{2009}", attributes: time))
             text.append(NSAttributedString(string: end, attributes: plain))
-            citeIndex += 1
+            targetIndex += 1
         }
         return text
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
-        var open: (MeetingAnswer.Cite) -> Void
-        var cites: [MeetingAnswer.Cite] = []
+        var open: (MeetingAnswer.Sentence.Target) -> Void
+        var targets: [MeetingAnswer.Sentence.Target] = []
 
-        init(open: @escaping (MeetingAnswer.Cite) -> Void) {
+        init(open: @escaping (MeetingAnswer.Sentence.Target) -> Void) {
             self.open = open
         }
 
@@ -372,8 +378,8 @@ struct MeetingAnswerText: NSViewRepresentable {
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let url = link as? URL, url.scheme == Self.scheme,
-                  let index = Int(url.absoluteString.dropFirst(Self.scheme.count + 1)), cites.indices.contains(index) else { return false }
-            open(cites[index])
+                  let index = Int(url.absoluteString.dropFirst(Self.scheme.count + 1)), targets.indices.contains(index) else { return false }
+            open(targets[index])
             return true
         }
     }

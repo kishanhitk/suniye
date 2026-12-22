@@ -208,8 +208,7 @@ actor MeetingIndex {
 
     // MARK: - Reads
 
-    /// The lines of some meetings that a search finds, with their scores,
-    /// and the counts of the terms over the same meetings.
+    /// The lines of some meetings that a search finds, with their scores.
     struct Candidates: Sendable {
         struct Found: Sendable {
             let line: MeetingIndexLine
@@ -221,36 +220,35 @@ actor MeetingIndex {
         /// lines for the terms of the search words; at most `searchLimit`
         /// from each.
         let found: [Found]
-        let counts: Counts
     }
 
     /// A search that could not read the index, or that none of its meetings
     /// can answer because their writes failed.
     struct SearchError: Error {}
 
-    /// The lines of `meetings` that hold a wanted term
+    /// The lines of `meetings`, by their start, that hold a wanted term
     /// (`MeetingLineSearch.wanted`), weighed by the rarity of the term over
     /// the same meetings, so a meeting that the Ask does not read changes
-    /// nothing. Between lines of the same score, the lines of `preferred`
-    /// come first. Reads in one turn of the actor, so no write comes between
-    /// the reads.
-    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: Set<UUID>, preferred: Set<UUID>) throws -> Candidates {
-        guard !meetings.isEmpty else { return Candidates(found: [], counts: Counts(lineCount: 0, terms: [:])) }
-        let usable = meetings.subtracting(unusable)
+    /// nothing. Between lines of the same score, the lines of the newer
+    /// meeting come first. Reads in one turn of the actor, so no write comes
+    /// between the reads.
+    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: [UUID: Date]) throws -> Candidates {
+        guard !meetings.isEmpty else { return Candidates(found: []) }
+        let usable = Set(meetings.keys).subtracting(unusable)
         guard !usable.isEmpty else {
             AppLogger.shared.log(.error, "meeting index search has no usable meeting meetings=\(meetings.count)")
             throw SearchError()
         }
         guard open() != nil else { throw SearchError() }
         do {
-            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","), preferred: preferred)
+            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","), starts: meetings)
         } catch {
             fail("search", error)
             throw SearchError()
         }
     }
 
-    private func candidates(question: Set<String>, searchWords: Set<String>, list: String, preferred: Set<UUID>) throws -> Candidates {
+    private func candidates(question: Set<String>, searchWords: Set<String>, list: String, starts: [UUID: Date]) throws -> Candidates {
         var terms: [String: Int] = [:]
         for term in question.union(searchWords) {
             terms[term] = try count(
@@ -275,10 +273,10 @@ actor MeetingIndex {
                 text: searched.sorted().map(Self.phrase).joined(separator: " OR ")
             )
             let best = matches
-                .map { row in (row: row, score: Self.score(row.terms, searched, weights), preferred: preferred.contains(row.line.meetingID)) }
+                .map { row in (row: row, score: Self.score(row.terms, searched, weights), start: starts[row.line.meetingID] ?? .distantPast) }
                 .sorted {
                     if $0.score != $1.score { return $0.score > $1.score }
-                    if $0.preferred != $1.preferred { return $0.preferred }
+                    if $0.start != $1.start { return $0.start > $1.start }
                     return ($0.row.line.meetingID.uuidString, $0.row.line.position) < ($1.row.line.meetingID.uuidString, $1.row.line.position)
                 }
                 .prefix(Self.searchLimit)
@@ -286,7 +284,7 @@ actor MeetingIndex {
                 found.append(Candidates.Found(line: match.row.line, score: Self.score(match.row.terms, weights.keys, weights)))
             }
         }
-        return Candidates(found: found, counts: counts)
+        return Candidates(found: found)
     }
 
     private static func score(_ held: Set<String>, _ terms: some Sequence<String>, _ weights: [String: Double]) -> Double {

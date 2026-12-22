@@ -137,12 +137,48 @@ struct MeetingAnswer: Codable, Equatable, Sendable {
             case item
         }
 
+        /// What a link of a sentence opens.
+        enum Target: Equatable {
+            case line(Cite)
+            /// The Summary tab of the meeting.
+            case summary(UUID)
+
+            var meetingID: UUID {
+                switch self {
+                case let .line(cite): cite.meetingID
+                case let .summary(meeting): meeting
+                }
+            }
+
+            /// "00:47", or "Summary".
+            var label: String {
+                switch self {
+                case let .line(cite): cite.time
+                case .summary: "Summary"
+                }
+            }
+        }
+
         /// The model's words, without its time.
         let text: String
         /// Nil when no transcript line is behind the sentence, such as a fact
         /// from the notes.
         let cite: Cite?
+        /// Of Ask your meetings: the meeting whose summary holds the fact.
+        /// Nil when `cite` is set.
+        let summaryOf: UUID?
         let start: Start
+
+        init(text: String, cite: Cite?, summaryOf: UUID? = nil, start: Start) {
+            self.text = text
+            self.cite = cite
+            self.summaryOf = summaryOf
+            self.start = start
+        }
+
+        var target: Target? {
+            cite.map(Target.line) ?? summaryOf.map(Target.summary)
+        }
     }
 
     /// Empty when the meeting does not say.
@@ -423,19 +459,25 @@ struct MeetingAnswerPrompt {
     /// "[04:05] User: text", and "[63:14]" after one hour: a small model
     /// copies "1:03:14" as "103:14".
     private static func line(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?) -> String {
+        String(format: "[%02d:%02d] ", line.seconds / 60, line.seconds % 60) + spoken(line, speakerLabels: speakerLabels)
+    }
+
+    /// "User: text" for a line of a call, "Priya Shah: text" for an imported
+    /// transcript, and the text alone for a meeting with no labels.
+    static func spoken(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?) -> String {
         let speaker = switch speakerLabels {
         case nil: ""
         case .named: (line.speaker ?? MeetingSpeakerLabels.unknownSpeaker) + ": "
         case .call: (line.track == .you ? user : others(speakerLabels)) + ": "
         }
-        return String(format: "[%02d:%02d] ", line.seconds / 60, line.seconds % 60) + speaker + line.text
+        return speaker + line.text
     }
 
     /// The labels of a call in the prompt. With the page's "You" and "Them",
     /// a small model gives the user's tasks to the wrong person and writes
     /// "Them will".
-    private static let user = "User"
-    private static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
+    static let user = "User"
+    static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
         guard let them = speakerLabels?.them, them != MeetingTrack.them.speakerLabel else { return "Others" }
         return them
     }

@@ -132,16 +132,17 @@ final class MeetingLibraryEvalTests: XCTestCase {
             + dates.questions.map { (id: $0.id, text: $0.text) }
         let (appModel, stop) = try MeetingEvalModel.named(modelName)
         _ = await appModel.tokenCount("Warm up.")
-        let writer = MeetingLibraryWriter(model: appModel, index: index)
+        let store = MeetingStore(rootDirectory: indexFolder.appendingPathComponent("meetings", isDirectory: true))
+        let writer = MeetingLibraryWriter(model: appModel, index: index, store: store)
         var answers: [Answer] = []
         for question in questions {
             let started = ContinuousClock.now
             do {
-                let result = try await writer.answer(.question(question.text), meetings: records.map(\.meeting), indexWrite: 0, now: now) { _ in true }
+                let result = try await writer.answer(.question(question.text), meetings: records.map(\.meeting), indexWrite: 0, now: now, namesAttendees: true) { _ in true }
                 let answer = result.result.answer
                 answers.append(Answer(
                     question: question.id,
-                    answer: answer.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : answer.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.time))" },
+                    answer: answer.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : answer.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.label))" },
                     error: nil,
                     read: result.read.compactMap { nameOf[$0] }.sorted(),
                     seconds: (ContinuousClock.now - started) / .seconds(1),
@@ -164,6 +165,6 @@ final class MeetingLibraryEvalTests: XCTestCase {
     private static func meeting(title: String, startedAt: Date) -> MeetingLibraryMeeting {
         var record = MeetingRecord(title: title, startedAt: startedAt, tracks: [.you, .them], status: .done, templateID: "general")
         record.endedAt = startedAt.addingTimeInterval(2_700)
-        return MeetingLibraryMeeting(record)
+        return MeetingLibraryMeeting(record, me: [])
     }
 }

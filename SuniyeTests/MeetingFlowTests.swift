@@ -671,7 +671,7 @@ final class MeetingFlowTests: XCTestCase {
             (.them, "Finance wants the hiring numbers before the review."),
         ])
         await summaryModel.answerQuestions(with: [
-            "We ship the Android release on Thursday [2 00:45]. The Android release goes out on Thursday [3 00:45]. The Android release is on Thursday [00:45]. The Android release date was not specified.",
+            "We ship the Android release on Thursday [1 00:45]. The Android release goes out on Thursday [3 00:45]. The Android release is on Thursday [00:45]. The Android release date was not specified.",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -688,10 +688,10 @@ final class MeetingFlowTests: XCTestCase {
         guard case let .answer(text) = answer.content else { return XCTFail("an answer") }
         XCTAssertEqual(text.sentences.map(\.text), ["We ship the Android release on Thursday."], "a time with no meeting of the prompt cites nothing, and a refusal is no answer")
         let cite = try XCTUnwrap(text.sentences.first?.cite)
-        XCTAssertEqual(cite.meetingID, release.id, "meeting 2 is the later one, with the same line at 00:45")
+        XCTAssertEqual(cite.meetingID, release.id, "meeting 1 is the newer one, with the same line at 00:45")
         let inputs = await summaryModel.inputs
-        XCTAssertTrue(inputs.last?.contains("Meeting 2: Release sync,") == true)
-        XCTAssertTrue(inputs.last?.contains("[2 00:45] You: We ship the Android release on Thursday.") == true, "each line shows the bracket that the model copies")
+        XCTAssertTrue(inputs.last?.contains("Meeting 1: Release sync,") == true)
+        XCTAssertTrue(inputs.last?.contains("[1 00:45] User: We ship the Android release on Thursday.") == true, "each line shows the bracket that the model copies")
         XCTAssertFalse(inputs.last?.contains("budget") == true)
         XCTAssertEqual(event("meeting_asked")?["scope"], .label("all_meetings"))
 
@@ -701,6 +701,121 @@ final class MeetingFlowTests: XCTestCase {
         let segments = try await coordinator.transcript(of: release.id)
         XCTAssertEqual(revealed?.segment(in: segments)?.text, "We ship the Android release on Thursday.", "the page shows the cited line")
         XCTAssertNil(coordinator.takeReveal(for: budget.id))
+    }
+
+    func testAskYourMeetingsAnswersABroadQuestionFromTheSummariesAndTheLinesAndALinkOpensTheSummary() async throws {
+        // Midday of the fourth day of the week, so 2 days ago is this week
+        // and 10 days ago is not, whatever day the week starts on.
+        clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
+        let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.you, "We ship the Android release on Thursday, the Android release.")])
+        try await store.saveSummary("## Overview\nThe team moved the Android release.", for: lastWeek.id)
+        let older = try await transcribedMeeting(daysAgo: 2, [(.you, "Morning everyone, thanks for joining the call today.")])
+        let standup = try await transcribedMeeting(daysAgo: 1, [(.them, "We ship the Android release on Thursday.")])
+        let release = try await transcribedMeeting()
+        try await store.saveSummary("## Overview\nThe team agreed to ship the Android release on Thursday.", for: release.id)
+        try await store.saveSummary("## Overview\nThe team planned the hiring budget for January.", for: older.id)
+        await summaryModel.answerQuestions(with: [
+            """
+            - You agreed to ship the Android release on Thursday [1].
+            - You planned the hiring budget for January [2].
+            - The standup also set the Android release for Thursday [3 00:15].
+            - The Android release goes out on Thursday [3 3 00:15].
+            - The Android release ships on Thursday [3-00:15].
+            - The standup set the Android release date for Thursday [3 00:16].
+            - The Android release ships on Thursday [-9223372036854775808 00:15].
+            """,
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What happened in my meetings this week?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+        XCTAssertEqual(answer.read, [older.id, standup.id, release.id], "a meeting with no found line is read for its summary, and a meeting of last week is not read")
+        guard case let .answer(text) = answer.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [release.id, older.id, nil, nil, nil, nil, nil], "the summaries come first, newest first")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, nil, standup.id, nil, nil, nil, nil], "a meeting with lines only is numbered after the summaries; a bad mark or a time with no line gives no link")
+        XCTAssertEqual(text.plainText.components(separatedBy: "\n").prefix(3), [
+            "- You agreed to ship the Android release on Thursday (Summary).",
+            "- You planned the hiring budget for January (Summary).",
+            "- The standup also set the Android release for Thursday (00:15).",
+        ])
+        let inputs = await summaryModel.inputs
+        let input = try XCTUnwrap(inputs.last)
+        XCTAssertTrue(input.contains("Summary:\n## Overview\nThe team agreed to ship the Android release on Thursday."))
+        XCTAssertTrue(input.contains("[3 00:15] Others: We ship the Android release on Thursday."))
+
+        coordinator.openSummary(of: try XCTUnwrap(text.sentences.first?.summaryOf))
+        XCTAssertEqual(coordinator.openMeetingID, release.id)
+        XCTAssertEqual(coordinator.openMeetingTab, .summary, "a summary link opens the summary")
+    }
+
+    func testAskYourMeetingsSaysWhenNoMeetingIsFromTheTimeOfTheQuestion() async throws {
+        _ = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What did we decide last month?"), in: .all))
+
+        guard case let .noMeetingsFrom(time) = coordinator.asks.libraryAnswer?.content else { return XCTFail("\"You have no meetings from last month.\"") }
+        XCTAssertEqual(MeetingLibraryPrompt.noMeetings(from: time), "You have no meetings from last month.")
+        XCTAssertNil(coordinator.asks.libraryWorking)
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [], "no model runs")
+    }
+
+    func testAskYourMeetingsKeepsNoFactAfterALeadingNotSaid() async throws {
+        let release = try await transcribedMeeting()
+        try await store.saveSummary("## Overview\nThe team agreed to ship the Android release on Thursday.", for: release.id)
+        await summaryModel.answerQuestions(with: [
+            "Your meetings do not say. Priya owns the pricing page copy for the launch [1 01:00]. You agreed to ship the Android release on Thursday [1].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who owns the hiring plan?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), [], "linked facts that share no word with the question do not answer it")
+    }
+
+    func testAskYourMeetingsAboutAPersonReadsTheirMeetingsAndLinksOnlyTheirLines() async throws {
+        let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
+        _ = try await linkedMeeting(attendees: [
+            me, MeetingAttendee(name: "Dana Kowalski", email: "dana@northwind.dev", isMe: false),
+            MeetingAttendee(name: "Marcus Hale", email: "marcus@northwind.dev", isMe: false),
+        ])
+        let withPriya = try await linkedMeeting(daysAgo: 1, releaseLines + [(.them, "Arjun proposed moving the design review to Tuesday.")], attendees: [
+            me, MeetingAttendee(name: "Priya Shah", email: "priya.shah@northwind.dev", isMe: false),
+            MeetingAttendee(name: "Arjun Rao", email: "arjun@northwind.dev", isMe: false),
+        ])
+        await summaryModel.answerQuestions(with: [
+            "Priya owns the pricing page copy for the launch [1 01:00]. Priya said the design review moved to Monday afternoon [1 00:30]. Priya proposed moving the design review to Tuesday [1 01:45].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What did Priya's team say about the launch?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+        XCTAssertEqual(answer.read, [withPriya.id], "a question that names a person reads only the meetings with that person")
+        guard case let .answer(text) = answer.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), [
+            "Priya owns the pricing page copy for the launch.",
+            "Priya said the design review moved to Monday afternoon.",
+            "Priya proposed moving the design review to Tuesday.",
+        ])
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [withPriya.id, nil, nil], "a line of Others that does not name Priya, also one that names Arjun, is no source of what Priya said")
+        let inputs = await summaryModel.inputs
+        let input = try XCTUnwrap(inputs.last)
+        XCTAssertTrue(input.contains("With Priya Shah, Arjun Rao."), "an on-device model gets the attendees")
+        XCTAssertTrue(input.contains("[1 00:30] Others: The design review moved to Monday afternoon this week."))
     }
 
     func testAskYourMeetingsWithNoFinishedMeetingAsksNoModel() async throws {
@@ -2271,7 +2386,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         let words: Set<String> = ["android", "release"]
         func indexed(_ id: UUID) async -> Bool {
-            (try? await coordinator.index.candidates(question: words, searchWords: [], in: [id], preferred: []).found.isEmpty == false) ?? false
+            (try? await coordinator.index.candidates(question: words, searchWords: [], in: [id: .distantPast]).found.isEmpty == false) ?? false
         }
         let indexedAtLaunch = await waitUntil { await indexed(trashed.id) }
 
@@ -3468,7 +3583,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         /// Nil when the search fails.
         func finds(_ word: String) async -> Bool? {
-            try? await coordinator.index.candidates(question: [word], searchWords: [], in: [meeting.id], preferred: []).found.isEmpty == false
+            try? await coordinator.index.candidates(question: [word], searchWords: [], in: [meeting.id: meeting.startedAt]).found.isEmpty == false
         }
         let indexed = await waitUntil { await finds(Self.indexMarker) == true }
         let heldBefore = indexFileHolds(Self.indexMarker)
@@ -5207,7 +5322,7 @@ final class MeetingFlowTests: XCTestCase {
         let library = await summaryModel.inputs.last ?? ""
         XCTAssertTrue(library.contains("[1 00:40] Priya Shah: We ship the Android release on Thursday."), "the index keeps the speaker")
         XCTAssertTrue(library.contains("[1 00:44] Speaker: The Android release notes go out on Friday."), "and no speaker for a line without one")
-        XCTAssertTrue(library.contains("[2 00:45] You: We ship the Android release on Thursday."), "a recorded meeting keeps its labels")
+        XCTAssertTrue(library.contains("[2 00:45] User: We ship the Android release on Thursday."), "a recorded meeting keeps its labels")
     }
 
     func testAMarkdownTranscriptImportsItsTimedLines() async throws {

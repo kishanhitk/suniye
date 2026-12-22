@@ -181,6 +181,8 @@ struct MeetingLibrarySubmission: Identifiable, Sendable {
     let meetings: [MeetingLibraryMeeting]
     let engine: MeetingSummaryEngine
     let index: MeetingIndex
+    /// The saved summaries of the meetings.
+    let store: MeetingStore
     /// The last index write when the user asked: the Ask reads the index
     /// after it.
     let indexWrite: Int
@@ -215,6 +217,9 @@ struct MeetingLibraryAnswer {
     enum Content {
         /// No meeting has a final transcript: no model ran.
         case noMeetings
+        /// No meeting started in the time that the question names, such as
+        /// "last week": no model ran.
+        case noMeetingsFrom(String)
         /// Empty when the meetings do not say.
         case answer(MeetingAnswer)
     }
@@ -267,17 +272,17 @@ extension MeetingAnswer {
     /// The answer as text, each time before its sentence's end mark as
     /// "(00:30)".
     var plainText: String {
-        text { "(\($0.time))" }
+        text { "(\($0.label))" }
     }
 
-    /// The answer as text, each cite before its sentence's end mark as
-    /// `cite` writes it.
-    func text(cite write: (Cite) -> String) -> String {
+    /// The answer as text, each link before its sentence's end mark as
+    /// `link` writes it.
+    func text(link write: (Sentence.Target) -> String) -> String {
         sentences.enumerated().map { index, sentence in
             let lead = sentence.lead(first: index == 0, bullet: "- ")
-            guard let cite = sentence.cite else { return lead + sentence.text }
+            guard let target = sentence.target else { return lead + sentence.text }
             let (words, end) = sentence.parts
-            return "\(lead)\(words) \(write(cite))\(end)"
+            return "\(lead)\(words) \(write(target))\(end)"
         }
         .joined()
     }

@@ -1,28 +1,72 @@
 import Foundation
 import NaturalLanguage
 
-/// Keeps the sentences of an Ask your meetings reply that a line about the
-/// question supports, each with that line. The model reads single lines of
-/// many meetings, so it writes more that the question is not about than a
-/// model that reads one whole meeting.
+/// Keeps the sentences of an Ask your meetings reply that the prompt
+/// supports. A sentence links the first of its marks whose source shares a
+/// word with it that the question does not hold: a line with the lines near
+/// it, or a summary. A sentence with no such mark stays with no link when it
+/// shares two such words with one meeting of the prompt; else it goes.
 struct MeetingLibraryCheck {
-    /// A time of the reply cites a line at most this far from it.
-    private static let nearSeconds = 60
+    /// The lines on each side of a cited line that also support it.
+    private static let nearLines = 3
 
-    let lines: [MeetingAskLine]
-    let terms: MeetingTerms
-    /// The lines that the question is about.
-    let candidates: [Int]
-    /// The meeting of each number of the prompt. Each time cites a line of
-    /// its own meeting only: near the time, else by the words. A time with
-    /// no number, or with a number that the prompt does not have, is no
-    /// time, and a sentence whose times are all no time goes.
-    let meetings: [Int: UUID]
+    private struct Line {
+        let ask: MeetingAskLine
+        let position: Int
+        /// As the prompt shows it, after its time.
+        let spoken: String
+        let terms: Set<String>
+        /// The line's speaker shows as "Others".
+        let isOthers: Bool
+    }
+
+    private struct Meeting {
+        let id: UUID
+        let summary: Set<String>?
+        let lines: [Line]
+        let terms: Set<String>
+    }
+
+    private let meetings: [Meeting]
+    private let asked: Set<String>
+    /// The first names of the attendees of the prompt's meetings, as
+    /// `MeetingLibraryMeeting.words` gives them.
+    private let names: Set<String>
+    private let tagger: NLTagger
+
+    init(groups: [MeetingLibraryPrompt.Group], question: String, tagger: NLTagger) {
+        self.tagger = tagger
+        asked = Self.terms(in: question, tagger: tagger)
+        names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.words(in: $0).first })
+        meetings = groups.map { group in
+            let others: Bool = if case .call = group.meeting.speakerLabels {
+                MeetingAnswerPrompt.others(group.meeting.speakerLabels) == "Others"
+            } else {
+                false
+            }
+            let lines = zip(group.lines, group.askLines).map { indexed, ask in
+                let spoken = MeetingAnswerPrompt.spoken(ask, speakerLabels: group.meeting.speakerLabels)
+                return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: spoken, tagger: tagger), isOthers: others && ask.track == .them)
+            }
+            let summary = group.summary.map { Self.terms(in: $0, tagger: tagger) }
+            return Meeting(id: group.meeting.id, summary: summary, lines: lines, terms: lines.map(\.terms).reduce(summary ?? []) { $0.union($1) })
+        }
+    }
 
     func result(of reply: String) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply)
-        let tagger = MeetingTerms.tagger()
-        return MeetingAnswerResult(reply) { _, sentence in outcome(of: sentence, tagger: tagger) }
+        let reply = try MeetingReply(reply, numbered: true)
+        let outcomes = reply.sentences.map(outcome)
+        // A model writes the phrase first, then facts beside the question.
+        if let first = reply.sentences.first, first.text.lowercased().contains(Self.notSaid) {
+            let answers = zip(reply.sentences, outcomes).contains { sentence, outcome in
+                guard let outcome, outcome != .noLine else { return false }
+                return !Self.terms(in: sentence.text, tagger: tagger).isDisjoint(with: asked)
+            }
+            if !answers {
+                return MeetingAnswerResult(sentences: [], unreadableTimes: reply.unreadableTimes)
+            }
+        }
+        return MeetingAnswerResult(reply) { index, _ in outcomes[index] }
     }
 
     /// "The transcript does not say who owns it."
@@ -31,24 +75,64 @@ struct MeetingLibraryCheck {
     }
 
     /// Nil for a sentence that the answer leaves out.
-    private func outcome(of sentence: MeetingReply.Sentence, tagger: NLTagger) -> MeetingAnswerResult.Outcome? {
-        let wanted = MeetingTerms.terms(in: sentence.text, tagger: tagger)
-        if sentence.times.isEmpty {
-            guard !Self.isRefusal(sentence.text) else { return nil }
-            return terms.best(for: wanted, in: candidates).map { .placedByWords(MeetingAnswer.Cite(lines[$0.index])) }
-        }
-        for time in sentence.times {
-            guard let meeting = time.meeting.flatMap({ meetings[$0] }) else { continue }
-            let own = candidates.filter { lines[$0].meetingID == meeting }
-            if let line = terms.best(for: wanted, in: own.filter { abs(lines[$0].seconds - time.seconds) <= Self.nearSeconds }) {
-                return .cited(MeetingAnswer.Cite(lines[line.index]), moved: lines[line.index].seconds != time.seconds)
+    private func outcome(of sentence: MeetingReply.Sentence) -> MeetingAnswerResult.Outcome? {
+        let text = sentence.text.trimmingCharacters(in: CharacterSet(charactersIn: " -*•."))
+        guard !text.isEmpty, text.uppercased() != "NOTHING", !sentence.text.lowercased().contains("do not say") else { return nil }
+        let wanted = Self.terms(in: sentence.text, tagger: tagger).subtracting(asked)
+        guard !wanted.isEmpty else { return nil }
+        let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.words(in: sentence.text))
+        for mark in sentence.marks {
+            switch mark {
+            case let .summary(number):
+                guard meetings.indices.contains(number - 1), let summary = meetings[number - 1].summary, !summary.isDisjoint(with: wanted) else { continue }
+                return .summary(meetings[number - 1].id)
+            case let .time(time):
+                guard let number = time.meeting, meetings.indices.contains(number - 1) else { continue }
+                let lines = meetings[number - 1].lines
+                guard let index = lines.firstIndex(where: { $0.ask.seconds == time.seconds }), !Self.near(index, in: lines).isDisjoint(with: wanted) else { continue }
+                // An "Others" line is no source of what a named person said
+                // unless it names that person.
+                if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.words(in: lines[index].spoken)) {
+                    continue
+                }
+                return .cited(MeetingAnswer.Cite(lines[index].ask), moved: false)
             }
-            if let line = terms.best(for: wanted, in: own) {
-                return .placedByWords(MeetingAnswer.Cite(lines[line.index]))
-            }
         }
-        return nil
+        guard meetings.contains(where: { $0.terms.intersection(wanted).count >= 2 }) else { return nil }
+        return .noLine
     }
+
+    /// The terms of the line and of the lines near it that the prompt shows
+    /// next to it, with no "…" between.
+    private static func near(_ line: Int, in lines: [Line]) -> Set<String> {
+        var terms = lines[line].terms
+        var index = line
+        while index > 0, line - index < nearLines, lines[index - 1].position == lines[index].position - 1 {
+            index -= 1
+            terms.formUnion(lines[index].terms)
+        }
+        index = line
+        while index + 1 < lines.count, index - line < nearLines, lines[index + 1].position == lines[index].position + 1 {
+            index += 1
+            terms.formUnion(lines[index].terms)
+        }
+        return terms
+    }
+
+    private static let notSaid = MeetingLibraryPrompt.notSaid.dropLast().lowercased()
+
+    /// Words that hold no fact, as the measured check had them.
+    private static let plainWords: Set<String> = [
+        "yes", "no", "not", "so", "then", "there", "here", "more", "most", "only", "own", "same", "too", "very", "just", "also",
+        "again", "ever", "still", "yet", "let", "get", "give", "tell", "say", "talk", "discuss", "decide", "happen", "one", "two",
+    ]
+
+    private static func terms(in text: String, tagger: NLTagger) -> Set<String> {
+        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false).subtracting(plainWords)
+    }
+
+    /// A sentence that tells what a person said or does.
+    private static let speaks = /(?i)\b(said|says|asked|asks|wants|will|suggested|proposed|pushed|owns|agreed|promised|offered)\b/
 
     private static let refusal = /\b(?:(?:transcript|meetings?|notes|conversation|text|it|they)\s+(?:does|do|did)(?: not|n't)(?: \w+ly)? (?:say|mention|contain|include|specify|state|have|tell|answer|indicate|provide)|i (?:cannot|can't|could not|couldn't|do not|don't) (?:find|answer|tell|determine|have|see|know)|no (?:information|mention|details?)|(?:is|are|was|were)(?: not|n't)(?: \w+ly)? (?:mentioned|discussed|stated|specified|said|given))\b/
 }

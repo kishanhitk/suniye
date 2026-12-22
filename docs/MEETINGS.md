@@ -7,7 +7,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - No audio leaves the Mac.
 - No transcript, notes or summary leaves the Mac while **Summary model** is Automatic, **Command line access** is off and **Save a copy as Markdown** is off, the defaults.
 - With **Save a copy as Markdown** on, each summarized meeting is a Markdown file in the folder that you chose: its summary, notes, transcript and the names of its attendees (a name can be an email address). A synced folder (iCloud Drive, Dropbox and others) sends these files to that service. Turning it on saves every summarized meeting at once.
-- A hosted summary model (ChatGPT or an API endpoint) gets your meeting transcripts, notes, titles and dates, and your questions, to write summaries and to answer your questions, also during a recording. Its sheet says this before you agree. Users who agreed to the earlier text are not asked again.
+- A hosted summary model (ChatGPT or an API endpoint) gets your meeting transcripts, notes, summaries, titles and dates, and your questions, to write summaries and to answer your questions, also during a recording. Its sheet says this before you agree. Users who agreed to the earlier text are not asked again.
 - With **Command line access** on, a coding agent or a script that runs the `suniye` command can read meeting text, and an agent sends what it reads to its own service. See [CLI.md](CLI.md).
 - With **Summary model** set to ChatGPT or API endpoint, the transcript text and your notes go to that service after each meeting, to write the summary. See [Summary model](#summary-model).
 - The calendar stays on the Mac: Suniye reads it through EventKit and sends no event anywhere. A Markdown copy in a synced folder holds the attendee names of the linked event. A meeting record keeps a copy of its event (title, times, people, call link). A hosted summary model gets the titles and dates of meetings, which can come from events.
@@ -338,7 +338,7 @@ While the audio is on the Mac and covers the whole meeting, **Transcribe Again鈥
 | ChatGPT | Your ChatGPT plan, default GPT-6.1 Sol | OpenAI |
 | API endpoint | The Magic Format endpoint and key, with a model ID for summaries | That service |
 
-- A hosted model (ChatGPT, API endpoint) gets the transcript text and your notes, and your questions about the meeting. It never gets audio.
+- A hosted model (ChatGPT, API endpoint) gets the transcript text, your notes, the saved summaries, the meeting titles and dates, and your questions about the meetings. It never gets audio.
 - Suniye uses a hosted model only after you choose it and agree in its sheet. Automatic never uses one.
 - A hosted model writes the summary from the whole transcript in one request, for a meeting up to about 4 hours of talk. A longer one goes to notes on parts first.
 - A dictation does not stop a hosted summary.
@@ -510,11 +510,16 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 ### Ask your meetings
 
 - The Meetings page has **Ask your meetings** at the bottom. 鈱楯 puts the cursor in it.
-- The answer uses the transcripts of the finished meetings, not their notes or summaries. Each sentence ends with its meeting, day and time, for example "Weekly product sync 路 Today 路 00:47". Click it to open the meeting at that line. The answer stays on the Meetings page until the close button, a new Ask or a quit.
-- Suniye finds the lines on the Mac: the lines that share the words of the question, or the search words that the model writes for it, with the 2 lines before and the 3 lines after each one. A found line that scores less than half of the best one is left out, as in a meeting Ask; it can still be one of the lines around a kept line. The model reads only those lines, with the title and date of each meeting.
-- "today", "yesterday", "this week", "last week", "this month" and "last month" in a question set a time. The search leaves those words out. Between two lines with the same score, the line of a meeting in that time comes first. Other meetings are not left out.
+- The model reads the saved summaries of the finished meetings, newest first, and the transcript lines that the search finds. It does not read your notes. A summary fills at most 60% of the room. The request holds at most 9,000 tokens, also when the model can read more.
+- Suniye finds the lines on the Mac: the lines that share the words of the question, or the search words that the model writes for it, with the 2 lines before and the 3 lines after each one. A found line that scores less than half of the best one is left out, as in a meeting Ask; it can still be one of the lines around a kept line. Between two lines with the same score, the line of the newer meeting comes first.
+- Each meeting shows with its title and date. A model on the Mac also gets the names of the people whom the calendar event invites. A hosted model does not get this list, but the speaker labels, the transcripts and the summaries can hold names.
+- "today", "yesterday", "this week", "last week", "this month" and "last month" in a question keep only the meetings of that time. Weeks start on the first day of the week of your calendar settings. The search leaves those words out. When no meeting is from that time, the page says "You have no meetings from last month." and no model runs.
+- A question that holds the first or last name of a person whom an event invites, or the name of their company, keeps only the meetings with that person or company. A meeting whose title words are at least half in the question comes first.
+- Each sentence ends with its source. A line shows as its meeting, day and time, for example "Weekly product sync 路 Today 路 00:47". Click it to open the meeting at that line. A summary shows as "Weekly product sync 路 Today 路 Summary". Click it to open the Summary tab.
+- Suniye keeps a sentence when its source shares a word with it that the question does not hold: the line with the 3 lines on each side, or the summary. A sentence without such a source shows with no link when it shares two such words with one meeting; else it goes. A sentence about what a named person said gets no link to a line of "Others" that does not name that person. When the answer starts with "Your meetings do not say.", it shows only when a linked sentence shares a word with the question.
+- The answer stays on the Meetings page until the close button, a new Ask or a quit.
 - **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
-- With no finished meeting, the page says "No meetings to ask yet." and no model runs. When nothing is found, the answer is "Your meetings do not say." When Suniye cannot read its search index, the Ask fails with "Couldn鈥檛 search your meetings." and **Try Again**.
+- With no finished meeting, the page says "No meetings to ask yet." and no model runs. When no summary and no line is found, the answer is "Your meetings do not say." When Suniye cannot read its search index, the model reads the summaries only. With no summary, the Ask fails with "Couldn鈥檛 search your meetings." and **Try Again**.
 - The answer goes when the transcript or speaker names of a meeting that it read change. An Ask that reads such a meeting stops and gives the question back to the field.
 - The answer and the Ask also go when the finished meetings change: a meeting finishes its transcript, goes to the Trash or comes back from it. The question goes back to the field.
 - The field keeps its text when you leave the page. A question that comes back while the field has text waits until the field is empty. A new Ask in the field takes the place of the question that came back.
@@ -556,6 +561,20 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
   - The line "nobody has checked yet whether the Lisbon team needs a separate VPN" became "needs a separate VPN".
 - The check on the Mac keeps such a sentence, because it shares the words of its line.
 - Hosted models are not measured.
+
+Ask your meetings, 22 Dec 2026, on 8 calls of one team over 9 days, with their saved summaries: 13 broad questions, 21 fact questions and 8 questions that the calls do not answer. `MeetingLibraryCallsEvalTests` asked them through the app's writer and check. A blind judge (Codex, gpt-6.3-astra) graded the answers of this version and the earlier one together, against the transcripts. A good answer is right and gives the main points; a false claim is a sentence that the calls do not support.
+
+| Model | Version | Good broad answers | Good fact answers | Right answers when the calls do not say | Answers with a false claim | "Your meetings do not say" when they do |
+|---|---|---|---|---|---|---|
+| The local model | Earlier | 3 of 13 | 16 of 21 | 5 of 8 | 9 of 42 | 7 of 34 |
+| The local model | This | 5 of 13 | 18 of 21 | 8 of 8 | 11 of 42 | 0 of 34 |
+| Apple Intelligence | Earlier | 2 of 13 | 13 of 21 | 5 of 8 | 11 of 42 | 11 of 34 |
+| Apple Intelligence | This | 4 of 13 | 12 of 21 | 7 of 8 | 18 of 42 | 2 of 34 |
+
+- The judge moves a count by up to 3 between runs.
+- Apple gives 7 more answers with a false claim than before, and 9 fewer wrong "Your meetings do not say.".
+- A line can hold a relative date. In one answer, both models wrote "yesterday" from a line of 19 Dec as if it meant today.
+- A sentence in English that cites a summary in Hindi shares no word with it, so the check drops it.
 
 ### Not in this version
 
