@@ -88,12 +88,14 @@ struct MeetingLibraryAsk: View {
                 case let .answer(sentences) where sentences.sentences.isEmpty:
                     Text(MeetingLibraryPrompt.notSaid)
                 case let .answer(text):
-                    MeetingAnswerText(
-                        sentences: text.sentences,
-                        label: label,
-                        source: { answer.lines[$0.line] },
-                        open: meetings.openMeeting(at:)
-                    )
+                    MeetingAnswerScroll {
+                        MeetingAnswerText(
+                            sentences: text.sentences,
+                            label: label,
+                            source: { answer.lines[$0.line] },
+                            open: meetings.openMeeting(at:)
+                        )
+                    }
                     MeetingAnswerCopyButton(text: text.text { "(\(label($0)))" })
                 }
             }

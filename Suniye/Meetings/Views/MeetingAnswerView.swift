@@ -78,12 +78,14 @@ struct MeetingAskPanel: View {
                     Button("Ask All Meetings") { askAllMeetings(question) }
                 }
             } else {
-                MeetingAnswerText(sentences: saved.answer.sentences, source: source) { cite in
-                    guard let segment = cite.segment(in: segments) else { return }
-                    if canPlay {
-                        play(segment.id)
-                    } else {
-                        show([segment.id])
+                MeetingAnswerScroll {
+                    MeetingAnswerText(sentences: saved.answer.sentences, source: source) { cite in
+                        guard let segment = cite.segment(in: segments) else { return }
+                        if canPlay {
+                            play(segment.id)
+                        } else {
+                            show([segment.id])
+                        }
                     }
                 }
             }
@@ -278,6 +280,43 @@ struct MeetingAnswerCopyButton: View {
             copied = false
         }
     }
+}
+
+extension View {
+    /// The page content above an Ask. A long answer leaves it this height, so
+    /// a clicked time can show its line, and notes stay in reach.
+    func aboveMeetingAsk() -> some View {
+        frame(minHeight: 100)
+    }
+}
+
+/// The text of an answer; it scrolls when the page has no room for all of it.
+/// The page gives the room: its Ask has a higher layout priority than the
+/// content above it.
+struct MeetingAnswerScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content()
+            ScrollView {
+                content()
+                    .subtleEnclosingScroller()
+            }
+            .contentMargins(.bottom, Self.fade, for: .scrollContent)
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fade)
+                }
+            }
+            .scrollIndicatorsFlash(onAppear: true)
+        }
+    }
+
+    /// The last visible row fades out, so a cut answer does not look complete.
+    private static var fade: CGFloat { 16 }
 }
 
 /// The answer's sentences, with the time of each cited line as a link after

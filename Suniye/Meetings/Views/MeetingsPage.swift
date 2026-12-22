@@ -66,11 +66,13 @@ struct MeetingsPage: View {
     var body: some View {
         VStack(spacing: 0) {
             page
+                .aboveMeetingAsk()
             if let scope = meetings.listScope.askScope {
                 MeetingLibraryAsk(meetings: meetings, appState: appState, scope: scope, placeholder: shownFolder.map { "Ask about \($0.name)" } ?? "Ask your meetings")
                     .id(scope)
                     .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
                     .padding(.bottom, AppMetrics.detailPaddingBottom)
+                    .layoutPriority(1)
             }
         }
     }

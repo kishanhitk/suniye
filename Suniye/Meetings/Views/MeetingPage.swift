@@ -117,12 +117,14 @@ struct MeetingPage: View {
                 }
                 content(record)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .aboveMeetingAsk()
                 if let unavailable = record.askUnavailableText {
                     Text(unavailable)
                         .foregroundStyle(MainWindowPalette.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if showsComposer(record) || meetings.asks.hasAsk(for: id) {
                     ask(record)
+                        .layoutPriority(1)
                 }
             }
             .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
