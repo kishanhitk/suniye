@@ -70,8 +70,6 @@ enum MeetingLineSearch {
     }
 
     private static func score(of wanted: [String: Double], held: Set<String>, in terms: MeetingTerms) -> Double {
-        wanted.reduce(0) { sum, item in
-            held.contains(item.key) ? sum + item.value * terms.weight(item.key) : sum
-        }
+        wanted.compactMap { term, share in held.contains(term) ? share * terms.weight(term) : nil }.weightSum
     }
 }

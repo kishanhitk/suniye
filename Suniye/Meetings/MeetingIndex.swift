@@ -290,7 +290,7 @@ actor MeetingIndex {
     }
 
     private static func score(_ held: Set<String>, _ terms: some Sequence<String>, _ weights: [String: Double]) -> Double {
-        terms.reduce(0) { held.contains($1) ? $0 + (weights[$1] ?? 0) : $0 }
+        terms.compactMap { held.contains($0) ? weights[$0] : nil }.weightSum
     }
 
     /// Each line with the `before` lines before it and the `after` lines

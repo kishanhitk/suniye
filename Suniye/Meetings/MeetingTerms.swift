@@ -21,6 +21,15 @@ extension MeetingTermCounts {
     }
 }
 
+extension Sequence<Double> {
+    /// The sum, the smallest weight first. A `Set` has a new order at each
+    /// launch, and a sum in that order has a new last digit: lines of equal
+    /// weight would not tie.
+    var weightSum: Double {
+        sorted().reduce(0, +)
+    }
+}
+
 /// The terms of each line of a text, and how many lines hold each term.
 struct MeetingTerms: MeetingTermCounts, Sendable {
     /// A match carries at least this share of the weight of the wanted
@@ -56,13 +65,13 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
     /// when `wanted` has one term), and carries `minimumShare` of its weight.
     func shares(of wanted: Set<String>, in candidates: some Sequence<Int>) -> [(index: Int, share: Double)] {
         guard !wanted.isEmpty else { return [] }
-        let total = wanted.reduce(0) { $0 + weight($1) }
+        let total = wanted.map(weight).weightSum
         let needed = min(2, wanted.count)
         var found: [(index: Int, share: Double)] = []
         for index in candidates {
             let shared = wanted.intersection(lines[index]).filter(isTelling)
             guard shared.count >= needed else { continue }
-            let share = shared.reduce(0) { $0 + weight($1) } / total
+            let share = shared.map(weight).weightSum / total
             if share >= Self.minimumShare {
                 found.append((index, share))
             }
@@ -83,8 +92,9 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
     /// The lowercased base forms of the words, without pronouns, articles,
     /// prepositions and other function words; a language that the tagger
     /// does not know keeps its words as they are. `keepsAuxiliaries` false
-    /// is for the terms of a question: in a claim an auxiliary verb carries
-    /// meaning ("can" against "cannot").
+    /// is for a search: two texts are not about the same thing because both
+    /// hold "is". In a claim an auxiliary verb carries meaning ("can" against
+    /// "cannot").
     static func terms(in text: String, tagger: NLTagger, keepsAuxiliaries: Bool = true) -> Set<String> {
         tagger.string = text
         var terms = Set<String>()
