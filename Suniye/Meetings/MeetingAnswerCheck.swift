@@ -280,7 +280,7 @@ struct MeetingAnswerCheck {
     /// the whole sentence: "The meeting does not say who tests it, but Tom
     /// builds it." holds a fact.
     private static func isNotSaid(_ sentence: String) -> Bool {
-        [MeetingAnswerPrompt.notSaid, "The meeting does not say.", "The transcript does not say."].contains { MeetingReply.says($0, sentence) }
+        [MeetingAnswerPrompt.notSaid, "The meeting does not say.", "The meeting did not say.", "The transcript does not say."].contains { MeetingReply.says($0, sentence) }
     }
 
     private struct Source {

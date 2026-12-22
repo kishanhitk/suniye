@@ -1088,6 +1088,7 @@ final class MeetingFlowTests: XCTestCase {
             "This meeting does not say.",
             "This meeting does not say. [00:45]",
             "- **the meeting does not say**",
+            "The meeting did not say. [00:15]",
             "This meeting does not say. The transcript does not say.",
             "This meeting does not say. You meet again next week at the same time [01:30].",
             "This meeting does not say. Marta owns the rollout [01:30].",
