@@ -1,9 +1,39 @@
 import Foundation
 import SuniyeAnalytics
 
+/// What an Ask read of the transcript.
+protocol MeetingAskReading {
+    var transcriptDigest: String { get }
+    var cutoff: Int? { get }
+    /// The end, in samples, of the last line that it read; nil with no line.
+    var readThrough: Int? { get }
+    /// With a cutoff, the number of lines that it read; nil for the whole
+    /// transcript.
+    var readCount: Int? { get }
+}
+
+extension MeetingAskReading {
+    /// The lines that it read differ from the lines at their place in
+    /// `segments`. With a cutoff, those are the first `readCount` lines that
+    /// end by it: a shown line never moves, and lines show in the order of
+    /// their start, so a line that showed after the Ask comes after them,
+    /// also when it ends before a line that it read. A line of a failed chunk
+    /// that the final pass decodes can come before them: that is a change.
+    func readOtherLines(than segments: [MeetingSegment]) -> Bool {
+        let lines = MeetingAskSubmission.lines(of: segments, through: cutoff)
+        let read = readCount.map { Array(lines.prefix($0)) } ?? lines
+        return MeetingTextDigest.transcript(read) != transcriptDigest
+    }
+
+    /// It read a line that ends after `cut`.
+    func readsPast(_ cut: Int) -> Bool {
+        readThrough.map { $0 > cut } ?? false
+    }
+}
+
 /// One Ask as the app schedules it: the input is fixed when the user asks,
 /// and the engine too.
-struct MeetingAskSubmission: Identifiable, Sendable {
+struct MeetingAskSubmission: Identifiable, Sendable, MeetingAskReading {
     let id = UUID()
     let meetingID: UUID
     let request: MeetingAskRequest
@@ -17,9 +47,12 @@ struct MeetingAskSubmission: Identifiable, Sendable {
     /// For an Ask while the meeting records, the recorded time (audio
     /// samples) that it read up to; nil for the whole transcript.
     let cutoff: Int?
-    /// The end, in samples, of the last line that it read; nil with no line.
     let readThrough: Int?
     let started = ContinuousClock.now
+
+    var readCount: Int? {
+        cutoff == nil ? nil : input.lines.count
+    }
 
     /// `segments`: the transcript as the page shows it; the Ask reads the
     /// lines that end by `cutoff` when it has one.
@@ -75,15 +108,10 @@ struct MeetingAskSubmission: Identifiable, Sendable {
             readThrough: readThrough
         )
     }
-
-    /// It read a line that ends after `cut`.
-    func readsPast(_ cut: Int) -> Bool {
-        readThrough.map { $0 > cut } ?? false
-    }
 }
 
 /// The last answer of a meeting, as `answer.json` keeps it.
-struct MeetingSavedAnswer: Codable, Equatable, Sendable {
+struct MeetingSavedAnswer: Codable, Equatable, Sendable, MeetingAskReading {
     let request: MeetingAskRequest
     let answer: MeetingAnswer
     let engine: MeetingSummaryEngine
@@ -94,6 +122,9 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
     let them: String?
     let cutoff: Int?
     let readThrough: Int?
+    /// Nil with no cutoff, and in an answer that an older version saved: then
+    /// its lines are all the lines that end by `cutoff`.
+    let readCount: Int?
 
     init(_ submission: MeetingAskSubmission, answer: MeetingAnswer, date: Date) {
         request = submission.request
@@ -105,11 +136,7 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
         them = submission.input.speakerLabels?.them
         cutoff = submission.cutoff
         readThrough = submission.readThrough
-    }
-
-    /// It read a line that ends after `cut`.
-    func readsPast(_ cut: Int) -> Bool {
-        readThrough.map { $0 > cut } ?? false
+        readCount = submission.readCount
     }
 
     /// What the page shows for an answer with no sentence. An Ask while the
@@ -120,14 +147,14 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable {
 
     /// What changed after the answer. A line that a cite cannot find any
     /// more is a change of the transcript. An answer with a cutoff compares
-    /// the lines that end by it only, so a transcript that goes on after it
-    /// is no change.
+    /// only the lines that it read, so a line that showed after it is no
+    /// change.
     func changes(notes: String, segments: [MeetingSegment], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryChanges {
         var changes: MeetingSummaryChanges = []
         if MeetingTextDigest.notes(notes) != notesDigest {
             changes.insert(.notes)
         }
-        if MeetingTextDigest.transcript(MeetingAskSubmission.lines(of: segments, through: cutoff)) != transcriptDigest
+        if readOtherLines(than: segments)
             || speakerLabels?.them != them
             || answer.sentences.contains(where: { $0.cite.map { $0.segment(in: segments) == nil } ?? false }) {
             changes.insert(.transcript)

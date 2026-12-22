@@ -1743,6 +1743,83 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(coordinator.asks.failures[meeting.id])
     }
 
+    func testALineThatShowsAfterAnAskWhileRecordingIsNoChangeButAnEditOfALineThatItReadIs() async throws {
+        useWords([0.3: "We ship the Android release on Thursday.", 0.5: "Them speaks here."])
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:00]."])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        record(you: tone(2.5, level: 0.3) + silence(4), them: silence(6.5))
+        let shown = await waitUntil { session.transcript.lines.count == 1 }
+
+        await engine.close()
+        record(you: silence(6.5), them: tone(2.5, level: 0.5) + silence(4))
+        let held = await waitUntil { await self.engine.waiting }
+        XCTAssertTrue(coordinator.askLive(.question("When do we ship the Android release?"), notes: ""))
+        let answered = await waitUntil { coordinator.asks.answers[session.id] != nil }
+        await engine.open()
+        let lateShown = await waitUntil { session.transcript.lines.count == 2 }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(session.id)?.status.hasFinalTranscript == true }
+        let final = try await coordinator.transcript(of: session.id)
+        let saved = try XCTUnwrap(coordinator.asks.answers[session.id])
+        let labels = coordinator.record(session.id)?.speakerLabels
+        let read = try XCTUnwrap(final.first { $0.track == .you })
+        let late = try XCTUnwrap(final.first { $0.track == .them })
+        try await coordinator.editTranscript(session.id, texts: [read.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        let edited = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(shown)
+        XCTAssertTrue(held)
+        XCTAssertTrue(answered)
+        XCTAssertTrue(lateShown)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(final.map(\.text), ["We ship the Android release on Thursday.", "Them speaks here."])
+        XCTAssertLessThanOrEqual(late.audioEnd, try XCTUnwrap(saved.cutoff), "the line that showed after the Ask ends before its time")
+        XCTAssertEqual(saved.changes(notes: "", segments: final, speakerLabels: labels), [], "the Ask did not read the line that showed after it")
+        XCTAssertEqual(saved.changes(notes: "", segments: edited, speakerLabels: labels).answerMessage, "The transcript changed after this answer.")
+    }
+
+    func testAShortReplyInsideACallLineThatAnAskWhileRecordingReadIsNoChange() async throws {
+        callOnSpeakers = true
+        useWords([0.3: "We ship the Android release on Thursday.", 0.5: "Them speaks here."])
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:00]."])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+
+        them.push(tone(4, level: 0.5) + silence(4))
+        you.push(silence(2))
+        let shown = await waitUntil { session.transcript.lines.map(\.track) == [.them] }
+        await engine.close()
+        you.push(tone(1.5, level: 0.3) + silence(4.5))
+        clock += 8
+        let held = await waitUntil { await self.engine.waiting }
+        XCTAssertTrue(coordinator.askLive(.question("When do we ship the Android release?"), notes: ""))
+        let answered = await waitUntil { coordinator.asks.answers[session.id] != nil }
+        await engine.open()
+        let lateShown = await waitUntil { session.transcript.lines.count == 2 }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(session.id)?.status.hasFinalTranscript == true }
+        let final = try await coordinator.transcript(of: session.id)
+        let saved = try XCTUnwrap(coordinator.asks.answers[session.id])
+
+        XCTAssertTrue(shown)
+        XCTAssertTrue(held)
+        XCTAssertTrue(answered)
+        XCTAssertTrue(lateShown)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(final.map(\.text), ["Them speaks here.", "We ship the Android release on Thursday."])
+        XCTAssertLessThan(try XCTUnwrap(final.last).audioEnd, try XCTUnwrap(final.first).audioEnd, "the reply ends inside the call line")
+        XCTAssertEqual(
+            saved.changes(notes: "", segments: final, speakerLabels: coordinator.record(session.id)?.speakerLabels),
+            [],
+            "a reply that ends inside the line that the Ask read, and showed after the Ask, is no change"
+        )
+    }
+
     func testAModelThatDoesNotStartShowsItsFailureAndTryAgainAsksAgain() async throws {
         let meeting = try await transcribedMeeting()
         let other = try await transcribedMeeting()
