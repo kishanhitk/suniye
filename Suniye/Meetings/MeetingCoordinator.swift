@@ -790,14 +790,13 @@ final class MeetingCoordinator {
         listScope = .person(key)
     }
 
-    /// Closes the page that is over the list: a meeting, an event, a person
-    /// or a company.
+    /// Closes the pages that are over the list of meetings: a meeting, an
+    /// event, the People page, a person and a company.
     func showList() {
         openMeetingID = nil
         switch listScope {
-        case .person: listScope = .people(.people)
-        case .company: listScope = .people(.companies)
-        case .all, .openActionItems, .trash, .people, .folder: break
+        case .people, .person, .company: listScope = .all
+        case .all, .openActionItems, .trash, .folder: break
         }
     }
 
