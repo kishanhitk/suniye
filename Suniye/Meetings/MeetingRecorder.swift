@@ -69,9 +69,9 @@ final class MeetingRecorder: @unchecked Sendable {
     private var callSourceRunning = false
     private var silenceTimer: DispatchSourceTimer?
 
-    private static func uptime() -> TimeInterval {
-        ProcessInfo.processInfo.systemUptime
-    }
+    /// A clock that does not jump: the time that a block arrives, the pause
+    /// times and the silence of the call track.
+    private let uptime: () -> TimeInterval
 
     /// `sources` without `.them` records the microphone only. The outputs
     /// count positions from `firstPosition`. With `appends`, the audio goes at
@@ -81,9 +81,11 @@ final class MeetingRecorder: @unchecked Sendable {
         sources: [MeetingTrack: MeetingAudioSource],
         audioURL: @escaping (MeetingTrack) -> URL,
         firstPosition: Int = 0,
-        appends: Bool = false
+        appends: Bool = false,
+        uptime: @escaping () -> TimeInterval
     ) {
         self.sources = sources
+        self.uptime = uptime
         self.audioURL = audioURL
         self.firstPosition = firstPosition
         self.appends = appends
@@ -127,7 +129,7 @@ final class MeetingRecorder: @unchecked Sendable {
                 closeWriters()
                 throw error
             }
-            startedAt = Self.uptime()
+            startedAt = uptime()
             running = true
         }
         do {
@@ -159,7 +161,7 @@ final class MeetingRecorder: @unchecked Sendable {
         guard isRecording else { return }
         stopSources()
         queue.sync {
-            pausedSince = Self.uptime()
+            pausedSince = uptime()
             onEvent?(.paused)
         }
     }
@@ -168,7 +170,7 @@ final class MeetingRecorder: @unchecked Sendable {
     func resume() throws {
         let shouldStart: Bool = queue.sync {
             guard running, let since = pausedSince else { return false }
-            pausedTotal += Self.uptime() - since
+            pausedTotal += uptime() - since
             pausedSince = nil
             return true
         }
@@ -176,7 +178,7 @@ final class MeetingRecorder: @unchecked Sendable {
         do {
             try startSources()
         } catch {
-            queue.sync { pausedSince = Self.uptime() }
+            queue.sync { pausedSince = uptime() }
             throw error
         }
     }
@@ -219,7 +221,7 @@ final class MeetingRecorder: @unchecked Sendable {
             guard let source = sources[track] else { continue }
             source.onSamples = { [weak self] samples in
                 guard let self else { return }
-                let arrival = Self.uptime()
+                let arrival = uptime()
                 self.queue.async { self.receive(samples, track: track, arrival: arrival) }
             }
             source.onEvent = { [weak self] event in
@@ -304,7 +306,7 @@ final class MeetingRecorder: @unchecked Sendable {
     private func sourceStarted(_ track: MeetingTrack) {
         if track == .them {
             callSourceRunning = true
-            lastCallSound = Self.uptime()
+            lastCallSound = uptime()
             reportedCallSilence = false
         }
         onEvent?(.trackStarted(track))
@@ -328,7 +330,7 @@ final class MeetingRecorder: @unchecked Sendable {
 
     private func checkCallSilence() {
         guard running, pausedSince == nil, callSourceRunning, !reportedCallSilence else { return }
-        if Self.uptime() - lastCallSound >= Self.callSilenceLimit {
+        if uptime() - lastCallSound >= Self.callSilenceLimit {
             reportedCallSilence = true
             onEvent?(.callAudioSilent(heardBefore: callTrackHeardSound, since: max(0, lastCallSound - startedAt - pausedTotal)))
         }

@@ -1911,6 +1911,7 @@ final class AppState {
     func handleSystemDidWake() {
         audioCaptureService.handleSystemWake()
         microphone.refreshInputDevices()
+        meetings.systemDidWake()
     }
 
     func refreshLaunchAtLoginStatus() {
@@ -5007,6 +5008,8 @@ extension AppState: MeetingHost {
         case let .stoppedByWriteError(id):
             guard id != pageOnScreen else { return }
             showMeetingStopped(id, message: "Recording stopped because the audio could not be saved")
+        case let .stoppedBySleep(id):
+            showMeetingStopped(id, message: "Recording stopped because the Mac went to sleep")
         case let .summaryReady(id):
             guard id != pageOnScreen else { return }
             learningToastPresenter.show(message: "Summary ready", detail: nil, actionTitle: "Open") { [weak self] in
@@ -5061,7 +5064,7 @@ extension AppState: MeetingHost {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                Task { await self.meetings.stop(.sleep) }
+                Task { await self.meetings.systemWillSleep() }
             }
         }
     }

@@ -35,9 +35,12 @@ struct MeetingEnvironment {
     /// Puts plain text on the clipboard.
     var copyText: @MainActor (String) -> Void
     var now: () -> Date
-    /// A clock that does not jump, for call detection.
+    /// A clock that does not jump, for call detection and the recorder.
     var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var liveCheckInterval: Duration = .seconds(5)
+    /// The lock screen shows. After a wake, the meetings wait for the unlock.
+    var screenIsLocked: () -> Bool = { false }
+    var screenLockCheckInterval: Duration = .seconds(1)
     /// The calendar is read again this often, and when it changes.
     var calendarRefreshInterval: Duration = .seconds(30)
     /// A recording stops after this much recorded time with no speech.

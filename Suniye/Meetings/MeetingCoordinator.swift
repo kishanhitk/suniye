@@ -52,6 +52,11 @@ enum MeetingCallCard: Equatable {
         }
     }
 
+    /// The call that an offer asks to record.
+    var offeredCall: MeetingCallApp? {
+        if case let .offer(app, _, _) = self { app } else { nil }
+    }
+
     /// A card about the input of the "You" track.
     var isAboutTheMicrophone: Bool {
         switch self {
@@ -182,6 +187,8 @@ enum MeetingNotice: Equatable {
     case stoppedAtTimeLimit(UUID, after: TimeInterval)
     case stoppedWithoutSpeech(UUID, after: TimeInterval)
     case stoppedByDiskFull(UUID)
+    /// At the wake after the sleep that stopped the recording.
+    case stoppedBySleep(UUID)
     case stoppedByWriteError(UUID)
     case summaryReady(UUID)
     case transcribedAgain(UUID)
@@ -593,6 +600,10 @@ final class MeetingCoordinator {
     /// that the call-ended card named. A recording that starts and a sleep
     /// forget it.
     @ObservationIgnored private var callEndedMeeting: (id: UUID, app: MeetingCallApp)?
+    /// The recording that a sleep stopped, for the notice after the wake.
+    @ObservationIgnored private var sleepStoppedMeeting: UUID?
+    /// After a wake: waits for the unlock.
+    @ObservationIgnored private var unlockWait: Task<Void, Never>?
     /// The offer that Record Automatically shows in place of a rejoin. An
     /// offer never waits, so the newest offer is the one that shows.
     @ObservationIgnored private var rejoinOffer: MeetingCallCard?
@@ -1687,7 +1698,8 @@ final class MeetingCoordinator {
         let startChoice = host?.meetingInputDeviceID
         let recorder = MeetingRecorder(
             sources: environment.makeSources(startChoice),
-            audioURL: { [store] in store.audioURL($0, for: id) }
+            audioURL: { [store] in store.audioURL($0, for: id) },
+            uptime: environment.uptime
         )
         var record = MeetingRecord(
             id: id,
@@ -1813,7 +1825,8 @@ final class MeetingCoordinator {
             sources: environment.makeSources(startChoice).filter { settled.tracks.contains($0.key) },
             audioURL: { [store] in store.audioURL($0, for: id) },
             firstPosition: audio.position,
-            appends: audio.appends
+            appends: audio.appends,
+            uptime: environment.uptime
         )
         let continuation = MeetingContinuation(earlier: MeetingTranscript.final(earlier, of: settled), keepsSummary: store.hasSummary(of: id))
         var record = self.record(id) ?? started
@@ -2046,7 +2059,12 @@ final class MeetingCoordinator {
     /// or a stop already runs. `startsAnother` is true when a new recording
     /// starts at once.
     private func endRecording(_ reason: MeetingStopReason, endingAt cut: Date?, startsAnother: Bool = false) async -> MeetingSession? {
-        guard let session = beginStop(endingAt: cut) else { return nil }
+        // A paused recording gives no call back: a new recording would
+        // record the talk that the user paused for.
+        guard let session = beginStop(endingAt: cut, keepsCallForWake: reason == .sleep && live?.isPaused == false) else { return nil }
+        if reason == .sleep {
+            sleepStoppedMeeting = session.id
+        }
         callEndedMeeting = reason == .callEnded && !startsAnother ? session.endedCall.map { (session.id, $0) } : nil
         let now = wallSeconds(of: session)
         let end = cut.map { min(now, max(0, $0.timeIntervalSince(session.record.startedAt))) } ?? now
@@ -2115,6 +2133,50 @@ final class MeetingCoordinator {
     /// A call track that cannot start again shows as a failed track.
     func restartCallAudio() {
         live?.recorder.restartCallAudio()
+    }
+
+    /// Sleep stops the recording and saves it, and call detection waits
+    /// for the unlock. A wake that still waits for the unlock waits for the
+    /// next wake. An offer would end on its timer during the sleep: it
+    /// closes with no answer, and its call starts again after the unlock
+    /// when the stop gives no other call back.
+    func systemWillSleep() async {
+        unlockWait?.cancel()
+        unlockWait = nil
+        let offered = callCard?.offeredCall
+        if offered != nil {
+            closeCallCard()
+            rejoinOffer = nil
+        }
+        detector.systemWillSleep(offered: offered)
+        await stop(.sleep)
+    }
+
+    /// Once the screen is unlocked after a wake: the notice of the recording
+    /// that the sleep stopped, and its call starts again when it goes on.
+    /// Nobody sees a card or a recording that starts on the lock screen.
+    func systemDidWake() {
+        unlockWait?.cancel()
+        let interval = environment.screenLockCheckInterval
+        unlockWait = Task { [weak self] in
+            while self?.environment.screenIsLocked() == true {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled else { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.unlockWait = nil
+            self.userReturnedAfterSleep()
+        }
+    }
+
+    private func userReturnedAfterSleep() {
+        if let id = sleepStoppedMeeting {
+            sleepStoppedMeeting = nil
+            if record(id) != nil {
+                onNotice?(.stoppedBySleep(id))
+            }
+        }
+        detector.systemDidWake()
     }
 
     /// Before the app quits: stops the recording and saves it. The next
@@ -2488,8 +2550,12 @@ final class MeetingCoordinator {
     private func rejoin(_ id: UUID, app: MeetingCallApp, source: MeetingSource) async -> Bool {
         do {
             try await continueMeeting(id, source: source, callApp: app)
+        } catch MeetingStartError.rejoinGone where detector.isAsleep {
+            detector.postponeCall(app)
+        } catch MeetingStartError.rejoinGone where callEndedMeeting?.id != id {
+            return false
         } catch MeetingStartError.rejoinGone {
-            AppLogger.shared.log(.info, "meeting rejoin stopped: the call let go or a sleep forgot the meeting id=\(id.uuidString)")
+            AppLogger.shared.log(.info, "meeting rejoin stopped: the call let go id=\(id.uuidString)")
         } catch {
             AppLogger.shared.log(.error, "meeting rejoin failed id=\(id.uuidString) error=\(error.localizedDescription)")
             return false
@@ -2534,6 +2600,8 @@ final class MeetingCoordinator {
     private func startForCall(_ app: MeetingCallApp, source: MeetingSource, event: MeetingEvent? = nil, findsEvent: Bool = true) async {
         do {
             try await startMeeting(source: source, callApp: app, event: event, findsEvent: findsEvent)
+        } catch MeetingStartError.callGone where detector.isAsleep {
+            detector.postponeCall(app)
         } catch MeetingStartError.callGone {
             AppLogger.shared.log(.info, "meeting start stopped: the call let go of the microphone app=\(app.bundleID)")
         } catch {
@@ -3063,7 +3131,7 @@ final class MeetingCoordinator {
 
     /// The live meeting with its capture stopped, marked so that a second
     /// stop does nothing; nil when nothing records or a stop already runs.
-    private func beginStop(endingAt cut: Date? = nil) -> MeetingSession? {
+    private func beginStop(endingAt cut: Date? = nil, keepsCallForWake: Bool = false) -> MeetingSession? {
         guard let session = live, !session.isStopping else { return nil }
         session.isStopping = true
         session.stopCut = cut
@@ -3072,7 +3140,7 @@ final class MeetingCoordinator {
         liveCheck?.cancel()
         liveCheck = nil
         closeCards(where: \.isAboutTheRecording)
-        detector.recordingStopped()
+        detector.recordingStopped(keepsCallForWake: keepsCallForWake)
         return session
     }
 

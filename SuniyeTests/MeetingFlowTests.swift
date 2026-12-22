@@ -70,7 +70,8 @@ final class MeetingFlowTests: XCTestCase {
     private var opensLinks = true
     private var copiedTexts: [String] = []
     private var analytics: SpyAnalytics!
-    private var uptime: TimeInterval = 1000
+    @Locked private var uptime: TimeInterval = 1000
+    private var screenLocked = false
     private var cardDurations = MeetingCallCard.Durations()
     private var speechlessLimit: TimeInterval = 15 * 60
     private var summaryAvailability = MeetingSummaryAvailability.ready(.localModel)
@@ -118,6 +119,8 @@ final class MeetingFlowTests: XCTestCase {
             now: { [unowned self] in clock },
             uptime: { [unowned self] in uptime },
             liveCheckInterval: .milliseconds(20),
+            screenIsLocked: { [unowned self] in screenLocked },
+            screenLockCheckInterval: .milliseconds(20),
             speechlessLimit: speechlessLimit,
             makeSpeechDetector: { LoudSpeechDetector() },
             callCardDurations: cardDurations,
@@ -2363,6 +2366,439 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.live?.record.callAppBundleID, teams.bundleID, "of two calls that waited, the newest records")
         XCTAssertEqual(host.startErrors, [])
         XCTAssertEqual(coordinator.record(first)?.callAppBundleID, zoom.bundleID)
+        await coordinator.stop()
+    }
+
+    func testTheRecordingStopsAtFourHoursWithItsTranscriptAndTheCallThatWaitedRecords() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let first = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+
+        clock += 4 * 60 * 60 - 1
+        try await Task.sleep(for: .milliseconds(100))
+        let recordsBeforeTheLimit = coordinator.live?.id == first
+        clock += 1
+        let started = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
+        let finished = await waitUntil { coordinator.record(first)?.status == .done }
+
+        XCTAssertTrue(recordsBeforeTheLimit, "the recording goes on until four hours")
+        XCTAssertTrue(started, "the call that waited records after the stop")
+        XCTAssertEqual(coordinator.live?.record.callAppBundleID, faceTime.bundleID)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(notices.filter { $0 == .stoppedAtTimeLimit(first, after: 4 * 60 * 60) }.count, 1)
+        let segments = try await store.savedSegments(of: first)
+        XCTAssertEqual(segments.map(\.text), [longSentence], "the stopped recording keeps its transcript")
+        XCTAssertEqual(analytics.trackedEvents.first { $0.name == "meeting_ended" }?.props["reason"], .label("time_limit"))
+        await coordinator.stop()
+    }
+
+    func testSleepStopsTheRecordingAndTheWakeShowsItAndRecordsTheCallThatWaited() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        hold([], after: 1)
+        hold(holding(faceTime), after: 1)
+        hold(holding(faceTime), after: 2)
+        let cardBeforeSleep = coordinator.callCard
+
+        await coordinator.systemWillSleep()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        try await Task.sleep(for: .milliseconds(200))
+        let cardAfterSleep = coordinator.callCard
+        let recordsAfterSleep = coordinator.live != nil
+        let noticesAtSleep = sleepNotices(notices)
+        hold(holding(faceTime), after: 60)
+        coordinator.systemDidWake()
+        let faceTimeRecords = await waitUntil { coordinator.live?.record.callAppBundleID == faceTime.bundleID }
+
+        guard case .callEnded(zoom, silent: false, _, stopsAt: .some) = cardBeforeSleep else {
+            return XCTFail("the recording counts down after Zoom left, not \(String(describing: cardBeforeSleep))")
+        }
+        XCTAssertTrue(finished, "the recording that sleep stopped gets its transcript and summary")
+        let segments = try await store.savedSegments(of: id)
+        XCTAssertEqual(segments.map(\.text), [longSentence])
+        XCTAssertNil(cardAfterSleep, "sleep closes the countdown and shows no card")
+        XCTAssertFalse(recordsAfterSleep, "the FaceTime call that waited does not record before the wake")
+        XCTAssertEqual(noticesAtSleep, [], "the notice waits for the wake")
+        XCTAssertTrue(faceTimeRecords, "after the wake the call that waited records")
+        XCTAssertEqual(sleepNotices(notices), [id], "the wake says that the sleep stopped the recording")
+        XCTAssertEqual(analytics.trackedEvents.first { $0.name == "meeting_ended" }?.props["reason"], .label("sleep"))
+        await coordinator.stop()
+    }
+
+    func testACallThatHoldsTheMicrophoneThroughASleepAsksAfterTheWake() async throws {
+        try await assertTheCallAfterAWake(.ask, letsGoAtTheSleep: false)
+    }
+
+    func testACallThatTakesTheMicrophoneAgainAfterAWakeAsksOnce() async throws {
+        try await assertTheCallAfterAWake(.ask, letsGoAtTheSleep: true)
+    }
+
+    func testACallThatHoldsTheMicrophoneThroughASleepRecordsAutomaticallyAfterTheWake() async throws {
+        try await assertTheCallAfterAWake(.recordAutomatically, letsGoAtTheSleep: false)
+    }
+
+    func testACallThatTakesTheMicrophoneAgainAfterAWakeRecordsAutomaticallyOnce() async throws {
+        try await assertTheCallAfterAWake(.recordAutomatically, letsGoAtTheSleep: true)
+    }
+
+    func testACallWhoseOfferTheUserClosedGetsNoCardAfterTheWake() async throws {
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let offered = await waitUntil { if case .offer(zoom, _, _) = coordinator.callCard { true } else { false } }
+        coordinator.declineOffer()
+
+        await coordinator.systemWillSleep()
+        uptime += 60
+        let read = await wakeAndRead(coordinator)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(200))
+
+        XCTAssertTrue(offered)
+        XCTAssertTrue(read)
+        XCTAssertNil(coordinator.callCard, "Not Now holds across the sleep")
+        XCTAssertNil(coordinator.live)
+    }
+
+    func testARecordingThatTheUserStoppedBeforeTheSleepGivesNothingAfterTheWake() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+
+        await coordinator.systemWillSleep()
+        uptime += 60
+        let read = await wakeAndRead(coordinator)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(200))
+
+        XCTAssertTrue(finished)
+        XCTAssertTrue(read)
+        XCTAssertNil(coordinator.callCard, "the user stopped the recording of this call")
+        XCTAssertNil(coordinator.live)
+        XCTAssertEqual(sleepNotices(notices), [])
+    }
+
+    func testAWakeOnTheLockScreenWaitsForTheUnlock() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let first = try XCTUnwrap(coordinator.live?.id)
+
+        await coordinator.systemWillSleep()
+        screenLocked = true
+        hold([], after: 1)
+        coordinator.systemDidWake()
+        hold(holding(zoom), after: 60)
+        hold(holding(zoom), after: 2)
+        hold(holding(faceTime, zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(200))
+        let recordsOnTheLockScreen = coordinator.live != nil
+        let noticesOnTheLockScreen = sleepNotices(notices)
+        screenLocked = false
+        let recordsAfterTheUnlock = await waitUntil { coordinator.live.map { $0.id != first } ?? false }
+
+        XCTAssertFalse(recordsOnTheLockScreen, "no call records on the lock screen: Zoom took the microphone again, and FaceTime is new")
+        XCTAssertEqual(noticesOnTheLockScreen, [])
+        XCTAssertTrue(recordsAfterTheUnlock)
+        XCTAssertEqual(sleepNotices(notices), [first])
+        await coordinator.stop()
+    }
+
+    func testARejoinOfferAtTheSleepRecordsTheCallAfterTheUnlock() async throws {
+        cardDurations.stop = 0.3
+        cardDurations.offer = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+
+        await coordinator.systemWillSleep()
+        let cardAtTheSleep = coordinator.callCard
+        screenLocked = true
+        coordinator.systemDidWake()
+        try await Task.sleep(for: .milliseconds(600))
+        let recordsOnTheLockScreen = coordinator.live != nil
+        screenLocked = false
+        let recordsAfterTheUnlock = await waitUntil { coordinator.live.map { $0.id != id } ?? false }
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(offered, .offer(zoom, event: nil, confirmed: true), "Record Automatically asks about the rejoin")
+        XCTAssertNil(cardAtTheSleep, "the offer closes at the sleep")
+        XCTAssertFalse(recordsOnTheLockScreen)
+        XCTAssertTrue(recordsAfterTheUnlock, "the call that the offer asked about records after the unlock, as a new meeting")
+        XCTAssertEqual(coordinator.meetings.count, 2)
+        guard case .startedAutomatically(zoom, _) = coordinator.callCard else {
+            return XCTFail("the new recording shows its Cancel card, not the offer again")
+        }
+        await coordinator.stop()
+    }
+
+    func testAnOfferDuringARecordingThatFollowsNoCallAsksAgainAfterTheWake() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        let review = calendarEvent("Design review", in: 0, link: "https://meet.google.com/abc-defg-hij")
+        try await coordinator.startMeeting(source: .manual, event: review)
+        let first = try XCTUnwrap(coordinator.live?.id)
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+
+        await coordinator.systemWillSleep()
+        let cardAtTheSleep = coordinator.callCard
+        uptime += 60
+        let read = await wakeAndRead(coordinator)
+        let asksAgain = await waitUntil { coordinator.callCard?.offeredCall == zoom }
+
+        XCTAssertEqual(offered?.offeredCall, zoom, "the recording of the Google Meet event asks about the Zoom call")
+        XCTAssertNil(cardAtTheSleep?.offeredCall, "the offer closes at the sleep")
+        XCTAssertTrue(read)
+        XCTAssertTrue(asksAgain, "the Zoom call asks again after the wake")
+        XCTAssertNil(coordinator.live)
+        XCTAssertEqual(coordinator.meetings.map(\.id), [first])
+    }
+
+    func testARejoinStartThatASleepForgetsRecordsANewMeetingAfterAWakeWithNoPassword() async throws {
+        cardDurations.stop = 0.3
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        hold([], after: 1)
+        let summarized = await waitUntil { coordinator.record(id)?.status == .done }
+        clock += 70
+        hold(holding(zoom), after: 1)
+        hold(holding(zoom), after: 2)
+        let offered = coordinator.callCard
+        host.holdsAccess = true
+        let record = Task { await coordinator.recordOfferedCall() }
+        let startWaits = await waitUntil { host.waitsForAccess }
+
+        await coordinator.systemWillSleep()
+        let read = await wakeAndRead(coordinator)
+        host.answerAccess(true)
+        await record.value
+
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(offered, .offer(zoom, event: nil, confirmed: true), "Record Automatically asks about the rejoin")
+        XCTAssertTrue(startWaits)
+        XCTAssertTrue(read)
+        XCTAssertNotEqual(coordinator.live?.id, nil, "the call records after the sleep forgot the meeting")
+        XCTAssertNotEqual(coordinator.live?.id, id, "a new meeting")
+        XCTAssertEqual(coordinator.meetings.count, 2)
+        XCTAssertEqual(host.startErrors, [], "no alert")
+        await coordinator.stop()
+    }
+
+    func testAnAutomaticStartThatTheSleepStopsRecordsTheCallAfterTheUnlock() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        host.holdsAccess = true
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let startWaits = await waitUntil { host.waitsForAccess }
+
+        await coordinator.systemWillSleep()
+        host.answerAccess(true)
+        screenLocked = true
+        coordinator.systemDidWake()
+        hold(holding(zoom), after: 60)
+        try await Task.sleep(for: .milliseconds(200))
+        let recordsOnTheLockScreen = coordinator.live != nil
+        screenLocked = false
+        let recordsAfterTheUnlock = await waitUntil { coordinator.live?.record.callAppBundleID == zoom.bundleID }
+
+        XCTAssertTrue(startWaits)
+        XCTAssertFalse(recordsOnTheLockScreen, "the sleep stops the start")
+        XCTAssertTrue(recordsAfterTheUnlock, "the call gets its recording after the unlock")
+        XCTAssertEqual(coordinator.meetings.count, 1)
+        XCTAssertEqual(host.startErrors, [], "no alert")
+        await coordinator.stop()
+    }
+
+    func testARecordingThatIsPausedAtTheSleepStartsNoRecordingAfterTheWake() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        await coordinator.pause()
+
+        await coordinator.systemWillSleep()
+        uptime += 60
+        let read = await wakeAndRead(coordinator)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(200))
+
+        XCTAssertTrue(read)
+        XCTAssertNil(coordinator.live, "the user paused for this talk")
+        XCTAssertEqual(coordinator.meetings.count, 1)
+        XCTAssertEqual(sleepNotices(notices), [id], "the notice still shows")
+    }
+
+    func testASecondSleepBeforeTheUnlockShowsTheNoticeOnceAtTheNextUnlock() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        await coordinator.systemWillSleep()
+        screenLocked = true
+        coordinator.systemDidWake()
+        try await Task.sleep(for: .milliseconds(100))
+        await coordinator.systemWillSleep()
+        screenLocked = false
+        uptime += 60
+        try await Task.sleep(for: .milliseconds(100))
+        let noticesWhileAsleep = sleepNotices(notices)
+        let cardWhileAsleep = coordinator.callCard
+        screenLocked = true
+        coordinator.systemDidWake()
+        try await Task.sleep(for: .milliseconds(100))
+        let noticesBeforeTheUnlock = sleepNotices(notices)
+        screenLocked = false
+        let asked = await waitUntil { if case .offer(zoom, _, _) = coordinator.callCard { true } else { false } }
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(noticesWhileAsleep, [], "the second sleep ends the wait of the first wake")
+        XCTAssertNil(cardWhileAsleep?.offeredCall)
+        XCTAssertEqual(noticesBeforeTheUnlock, [])
+        XCTAssertTrue(asked, "the call that goes on asks at the unlock")
+        XCTAssertEqual(sleepNotices(notices), [id], "one notice")
+    }
+
+    func testNoSoundFromTheCallForTwoMinutesWarnsAndSoundEndsTheWarning() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let session = try XCTUnwrap(coordinator.live)
+
+        uptime += 119
+        try await Task.sleep(for: .milliseconds(1200))
+        let problemBeforeTheLimit = session.callAudioProblem
+        uptime += 1
+        let warned = await waitUntil { session.callAudioProblem != nil }
+        let problem = session.callAudioProblem
+        them.push(tone(1, level: 0.3))
+        let cleared = await waitUntil { session.callAudioProblem == nil }
+
+        XCTAssertNil(problemBeforeTheLimit)
+        XCTAssertTrue(warned)
+        XCTAssertEqual(problem, .neverHeard)
+        XCTAssertEqual(notices, [.callAudioNeverHeard])
+        XCTAssertTrue(cleared, "call sound ends the warning")
+        await coordinator.stop()
+    }
+
+    func testRestartCallAudioStartsTheCallTrackAgainAfterItsSoundStopped() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        var notices: [MeetingNotice] = []
+        coordinator.onNotice = { notices.append($0) }
+        await coordinator.start()
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        await coordinator.recordOfferedCall()
+        let session = try XCTUnwrap(coordinator.live)
+        let id = session.id
+        uptime += 5
+        them.push(tone(2.5, level: 0.5) + silence(0.5))
+
+        uptime += 120
+        let warned = await waitUntil { session.callAudioProblem != nil }
+        let problem = session.callAudioProblem
+        coordinator.restartCallAudio()
+        let restarted = await waitUntil { session.callAudioProblem == nil }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .noSpeech }
+
+        XCTAssertTrue(warned)
+        XCTAssertEqual(problem, .stopped(since: 5))
+        XCTAssertEqual(notices.first, .callAudioStopped)
+        XCTAssertTrue(restarted, "the call track starts again and the warning goes")
+        XCTAssertEqual(them.stopCount, 2, "the restart and the stop")
+        XCTAssertEqual(them.startCount, 2, "the start and the restart")
+        XCTAssertTrue(finished, "three words get no summary")
+        let segments = try await store.savedSegments(of: id)
+        XCTAssertEqual(segments.map(\.text), ["Them speaks here."])
+    }
+
+    func testARecordingDoesNotStartWithLessThanOneGigabyteFree() async throws {
+        freeBytes = 999_999_999
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+
+        var manualError: Error?
+        do {
+            try await coordinator.startMeeting(source: .manual)
+        } catch {
+            manualError = error
+        }
+        coordinator.chooseCallStartAction(.recordAutomatically)
+        hold(holding(zoom))
+        hold(holding(zoom), after: 2)
+        let callRefused = await waitUntil { host.startErrors.count == 1 }
+        freeBytes = 1_000_000_000
+        try await coordinator.startMeeting(source: .manual)
+        let recordsWithRoom = coordinator.live != nil
+
+        XCTAssertEqual(manualError?.localizedDescription, "Not enough free space to record a meeting.")
+        XCTAssertTrue(callRefused)
+        XCTAssertEqual(host.startErrors, ["Not enough free space to record a meeting."], "the automatic start shows the same alert")
+        XCTAssertTrue(recordsWithRoom, "one gigabyte free is enough")
+        XCTAssertEqual(coordinator.meetings.count, 1, "a refused start writes no meeting")
         await coordinator.stop()
     }
 
@@ -5709,6 +6145,52 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertLessThan(recorded.map(abs).max() ?? 0, 0.25, "no AirPods audio is in the recording")
     }
 
+    func testAClosedLidWithADisplayMovesYouToTheDisplayMicrophone() async throws {
+        let hardware = FakeMicrophoneHardware()
+        hardware.sampleRate = rate
+        hardware.blocksPerTick = 100
+        hardware.levels[FakeMicrophoneHardware.microphoneID] = 0
+        hardware.microphones.append(FakeMicrophoneHardware.Microphone(id: "display", name: "Studio Display Microphone", objectID: 76, transport: .usb))
+        @Locked var micUptime: TimeInterval = 1000
+        youSource = MeetingMicCapture(
+            hardwareCatalog: hardware,
+            deviceMonitor: hardware,
+            driverFactory: hardware,
+            firstFrameDeadline: .seconds(2),
+            uptime: { micUptime },
+            preferredInputDeviceID: nil
+        )
+        var notices: [MeetingNotice] = []
+        let coordinator = makeCoordinator()
+        coordinator.onNotice = { notices.append($0) }
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.audioRetention = .sevenDays }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        let zeros = await waitUntil { hardware.deliveredBlockCount >= 200 }
+        hardware.microphones.removeAll { $0.id == FakeMicrophoneHardware.microphoneID }
+        micUptime += MeetingMicCapture.digitalSilenceLimit
+        let moved = await waitUntil { hardware.startedMicrophones.count == 2 }
+        let delivered = hardware.deliveredBlockCount
+        let fed = await waitUntil { hardware.deliveredBlockCount >= delivered + 200 }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let file = try AVAudioFile(forReading: store.audioURL(.you, for: id))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let recorded = Array(UnsafeBufferPointer(start: buffer.floatChannelData?[0], count: Int(buffer.frameLength)))
+
+        XCTAssertTrue(zeros)
+        XCTAssertTrue(moved, "ten seconds of exact zeros check the microphone choice again")
+        XCTAssertTrue(fed)
+        XCTAssertEqual(hardware.startedMicrophones, [FakeMicrophoneHardware.microphoneID, "display"])
+        XCTAssertTrue(finished)
+        XCTAssertGreaterThan(recorded.map(abs).max() ?? 0, 0.2, "the You track records the display microphone")
+        XCTAssertEqual(notices.first, .microphoneChanged("Studio Display Microphone"))
+        XCTAssertFalse(notices.contains { if case .trackFailed = $0 { true } else { false } }, "the track did not fail")
+    }
+
     private let roomNoise: Float = 0.05
 
     /// "You" records the real capture on fake hardware that feeds 100 times
@@ -6167,6 +6649,78 @@ final class MeetingFlowTests: XCTestCase {
         hold(holding(zoom), after: 2)
         let started = await waitUntil { coordinator.live != nil }
         XCTAssertTrue(started, "Record Automatically starts the recording")
+    }
+
+    /// A Zoom call records, the Mac sleeps for a minute, and the call goes
+    /// on after the wake: the user gets one offer card or one new recording.
+    private func assertTheCallAfterAWake(_ action: MeetingCallStartAction, letsGoAtTheSleep: Bool, line: UInt = #line) async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        if action == .ask {
+            hold(holding(zoom))
+            hold(holding(zoom), after: 2)
+            await coordinator.recordOfferedCall()
+        } else {
+            await startAutomatically(coordinator)
+        }
+        let first = try XCTUnwrap(coordinator.live?.id, line: line)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+
+        await coordinator.systemWillSleep()
+        uptime += 60
+        if letsGoAtTheSleep {
+            hold([])
+            let read = await wakeAndRead(coordinator)
+            hold(holding(zoom))
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertTrue(read, line: line)
+            XCTAssertNil(coordinator.callCard, "a call that took the microphone again waits for its delay", line: line)
+            XCTAssertEqual(coordinator.meetings.count, 1, line: line)
+            hold(holding(zoom), after: 2)
+        } else {
+            coordinator.systemDidWake()
+        }
+        let answered = await waitUntil {
+            switch action {
+            case .ask:
+                if case .offer(zoom, _, _) = coordinator.callCard { true } else { false }
+            case .recordAutomatically:
+                coordinator.live.map { $0.id != first } ?? false
+            case .doNothing:
+                false
+            }
+        }
+        if action == .ask {
+            coordinator.declineOffer()
+        }
+        hold(holding(zoom), after: 2)
+        hold(holding(zoom), after: 2)
+        try await Task.sleep(for: .milliseconds(100))
+        let firstFinished = await waitUntil { coordinator.record(first)?.status == .done }
+
+        XCTAssertTrue(answered, "after the wake the call that goes on gets \(action == .ask ? "the offer card" : "a new recording"), not \(String(describing: coordinator.callCard))", line: line)
+        let showsTheCancelCard = if case .startedAutomatically(zoom, _) = coordinator.callCard { true } else { false }
+        XCTAssertTrue(action == .ask ? coordinator.callCard == nil : showsTheCancelCard, "one card, not \(String(describing: coordinator.callCard))", line: line)
+        XCTAssertEqual(coordinator.meetings.count, action == .ask ? 1 : 2, "one new recording at most", line: line)
+        XCTAssertTrue(firstFinished, "the recording that the sleep stopped keeps its transcript", line: line)
+        await coordinator.stop()
+    }
+
+    /// Wakes the coordinator with the screen unlocked, and waits for the
+    /// first read of the call apps after it.
+    private func wakeAndRead(_ coordinator: MeetingCoordinator) async -> Bool {
+        var reads = 0
+        microphone.onRead = { reads += 1 }
+        coordinator.systemDidWake()
+        let read = await waitUntil { reads > 0 }
+        microphone.onRead = nil
+        return read
+    }
+
+    /// The meetings of the "stopped because the Mac went to sleep" notices.
+    private func sleepNotices(_ notices: [MeetingNotice]) -> [UUID] {
+        notices.compactMap { if case let .stoppedBySleep(id) = $0 { id } else { nil } }
     }
 
     /// The props of the last event with this name.

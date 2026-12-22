@@ -39,6 +39,9 @@ final class MeetingCallDetector {
     private var loop: Task<Void, Never>?
     private var isRunning = false
     private var isDictating = false
+    /// From a sleep to the unlock after the wake, nothing reads: a call must
+    /// not start a recording or a card on the lock screen.
+    private(set) var isAsleep = false
 
     init(reader: MicrophoneUserReading, uptime: @escaping () -> TimeInterval) {
         self.reader = reader
@@ -66,13 +69,36 @@ final class MeetingCallDetector {
         send(watch.recordingStarted(call: call, service: service, at: uptime()))
     }
 
-    func recordingStopped() {
-        watch.recordingStopped()
+    func recordingStopped(keepsCallForWake: Bool = false) {
+        watch.recordingStopped(keepsCallForWake: keepsCallForWake)
     }
 
-    /// After a recording stopped: the call that waited for the stop.
+    /// `offered` is the call of the offer that the sleep closed.
+    func systemWillSleep(offered: MeetingCallApp?) {
+        isAsleep = true
+        watch.systemWillSleep(offered: offered)
+        stopLoop()
+    }
+
+    /// Reads again. The call that a sleep stopped the recording of starts
+    /// again.
+    func systemDidWake() {
+        isAsleep = false
+        watch.systemDidWake()
+        readIfNeeded()
+    }
+
+    /// After a recording stopped: the call that waited for the stop. While
+    /// asleep, it starts at the first read after the unlock.
     func sendWaitingCall() {
-        send(watch.waitingCallStarted())
+        let events = watch.waitingCallStarted()
+        guard isAsleep else {
+            send(events)
+            return
+        }
+        for case let .callStarted(app, _) in events {
+            watch.postponeCall(app)
+        }
     }
 
     func keepRecording() {
@@ -98,8 +124,10 @@ final class MeetingCallDetector {
 
     /// Reads now, as a timed read does: true when `app` holds the microphone
     /// in a confirmed call that did not let go since its delay ended. During
-    /// a dictation it answers from the last read.
+    /// a dictation it answers from the last read, and from a sleep to the
+    /// unlock it answers false.
     func holdsConfirmedCall(_ app: MeetingCallApp) -> Bool {
+        guard !isAsleep else { return false }
         if !isDictating {
             read()
         }
@@ -114,7 +142,7 @@ final class MeetingCallDetector {
     }
 
     private var shouldRead: Bool {
-        isRunning && !isDictating && (reader.anyInputRunning || watch.isWatching)
+        isRunning && !isDictating && !isAsleep && (reader.anyInputRunning || watch.isWatching)
     }
 
     private var interval: Duration {
