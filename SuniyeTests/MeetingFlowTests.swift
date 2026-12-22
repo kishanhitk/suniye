@@ -6582,12 +6582,16 @@ final class MeetingFlowTests: XCTestCase {
         hardware.levels[FakeMicrophoneHardware.microphoneID] = 0
         hardware.microphones.append(FakeMicrophoneHardware.Microphone(id: "display", name: "Studio Display Microphone", objectID: 76, transport: .usb))
         @Locked var micUptime: TimeInterval = 1000
+        @Locked var clockReads = 0
         youSource = MeetingMicCapture(
             hardwareCatalog: hardware,
             deviceMonitor: hardware,
             driverFactory: hardware,
             firstFrameDeadline: .seconds(2),
-            uptime: { micUptime },
+            uptime: {
+                clockReads += 1
+                return micUptime
+            },
             preferredInputDeviceID: nil
         )
         var notices: [MeetingNotice] = []
@@ -6598,7 +6602,8 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.startMeeting(source: .manual)
         let id = try XCTUnwrap(coordinator.live?.id)
 
-        let zeros = await waitUntil { hardware.deliveredBlockCount >= 200 }
+        // The capture reads the clock when it opens, and then for each block of zeros.
+        let zeros = await waitUntil { clockReads >= 10 }
         hardware.microphones.removeAll { $0.id == FakeMicrophoneHardware.microphoneID }
         micUptime += MeetingMicCapture.digitalSilenceLimit
         let moved = await waitUntil { hardware.startedMicrophones.count == 2 }
