@@ -295,13 +295,13 @@ struct MeetingAnswerCheck {
         return MeetingAnswerResult(reply) { index, _ in isRefusal ? nil : sources[index]?.outcome }
     }
 
-    /// The result of a reply to `answerAfterRefusal`, nil when the model
-    /// refuses again. When no line answers, a small model copies a line
-    /// beside the question and answers from it, often with the words of the
-    /// question. So the text behind the answer must be about the question
+    /// The result of the answers in a reply to `answerAfterRefusal`, nil when
+    /// the model refuses again. When no line answers, a small model copies a
+    /// line beside the question and answers from it, often with the words of
+    /// the question. So the text behind the answer must be about the question
     /// too, and hold what the answer adds to it.
-    func resultAfterRefusal(of reply: String, read: [Int]) throws -> MeetingAnswerResult? {
-        let reply = try MeetingReply(MeetingAnswerPrompt.answers(in: reply))
+    func resultAfterRefusal(of answers: String, read: [Int]) throws -> MeetingAnswerResult? {
+        let reply = try MeetingReply(answers)
         let sources = sources(of: reply, read: read)
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
         let result = MeetingAnswerResult(reply) { index, _ in sources[index]?.outcome }

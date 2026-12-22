@@ -580,7 +580,7 @@ final class MeetingFlowTests: XCTestCase {
         let inputs = await summaryModel.inputs
         XCTAssertEqual(kinds, [.answer])
         XCTAssertTrue(inputs.last?.contains("Question: When do we ship the Android release?") == true)
-        XCTAssertTrue(inputs.last?.contains("[00:45] User: We ship the Android release on Thursday.") == true)
+        XCTAssertTrue(inputs.last?.contains("[00:45] Alex: We ship the Android release on Thursday.") == true)
         XCTAssertTrue(inputs.last?.contains("[01:30] Others: Let us meet again next week at the same time.") == true, "the model reads the whole transcript")
         await coordinator.textSaves.finish(meeting.id)
         let stored = await store.answer(of: meeting.id)
@@ -631,13 +631,98 @@ final class MeetingFlowTests: XCTestCase {
         let inputs = await summaryModel.inputs
         XCTAssertEqual(kinds, [.searchWords, .answer])
         let input = try XCTUnwrap(inputs.last)
-        XCTAssertTrue(input.contains("[05:00] User: \(release)"))
+        XCTAssertTrue(input.contains("[05:00] Alex: \(release)"))
         XCTAssertLessThan(Self.points(in: input).count, 20, "a small model misses one line in a long text")
         XCTAssertEqual(
             coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds),
             [300, nil],
             "no time leads to a line that the model did not read"
         )
+    }
+
+    func testAnAskGivesTheUserOfAGroupCallANameAndTheAnswerSaysYou() async throws {
+        let notes = "I will send the release notes on Thursday."
+        let call: [(MeetingTrack, String)] = [(.you, notes), (.them, "Please ask Marta about the Android build.")]
+        let lena = MeetingAttendee(name: "Lena Morris", email: nil, isMe: false)
+        let cases: [(question: String, asked: String, lines: [(MeetingTrack, String)], invited: [MeetingAttendee], replies: [String], label: String, sentences: [String])] = [
+            (
+                "What do I have to do?", "What does Alex have to do?", call, [],
+                ["Alex sends the release notes on Thursday [00:15].\n- Alex also needs to ask Marta about the Android build [00:30]."],
+                "Alex", ["You send the release notes on Thursday.", "You also need to ask Marta about the Android build."]
+            ),
+            (
+                "what do i have to do", "what does Robin have to do", call + [(.them, "Alex has the build.")], [],
+                ["Robin sends the release notes on Thursday [00:15]."],
+                "Robin", ["You send the release notes on Thursday."]
+            ),
+            (
+                "What do they want?", "What do Others want?", call, [],
+                ["Others want Alex to ask Marta about the Android build [00:30]."],
+                "Alex", ["They want you to ask Marta about the Android build."]
+            ),
+            (
+                "my todos", "Alex's todos", call, [],
+                ["Alex: Builds with Marta, if Others agree [00:30]."],
+                "Alex", ["You: Builds with Marta, if they agree."]
+            ),
+            (
+                "What do I have to do?", "What does Alex have to do?", call, [],
+                ["This meeting does not say.", "Line: \(notes) [00:15]\nAnswer: Alex has to send the release notes [00:15]."],
+                "Alex", ["You have to send the release notes."]
+            ),
+            (
+                "What's next for me?", "What's next for Alex?", call, [],
+                ["The next step for Alex is the Android build [00:30]. Two tasks are for Alex:\n- Discuss the Android build with Marta [00:30].\n- Alex submits the release notes on Thursday [00:15]."],
+                "Alex", ["The next step for you is the Android build.", "Two tasks are for you:", "Discuss the Android build with Marta.", "You submit the release notes on Thursday."]
+            ),
+            (
+                "Meeting me kya decide hua?", "Meeting me kya decide hua?", call, [],
+                ["You send the release notes on Thursday [00:15]."],
+                "User", ["You send the release notes on Thursday."]
+            ),
+            (
+                "Does Phase I need approval?", "Does Phase I need approval?", call, [],
+                ["You send the release notes on Thursday [00:15]."],
+                "User", ["You send the release notes on Thursday."]
+            ),
+            (
+                "Write a follow-up email.", "Write a follow-up email.", call, [],
+                ["I will send the release notes on Thursday."],
+                "User", ["I will send the release notes on Thursday."]
+            ),
+            (
+                "What do I have to do?", "What do I have to do?", call, [lena],
+                ["You send the release notes on Thursday [00:15]."],
+                "User", ["You send the release notes on Thursday."]
+            ),
+        ]
+        var meetings: [MeetingRecord] = []
+        for item in cases {
+            meetings.append(try await linkedMeeting(item.lines, attendees: item.invited))
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (item, meeting) in zip(cases, meetings) {
+            await summaryModel.answerQuestions(with: item.replies)
+            try await ask(item.question, about: meeting.id, in: coordinator)
+            let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), item.sentences)
+            let input = await summaryModel.inputs.last
+            XCTAssertTrue(input?.contains("[00:15] \(item.label): \(notes)") == true, item.asked)
+            XCTAssertTrue(input?.contains("Question: \(item.asked)\n") == true, item.asked)
+        }
+
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        await hostedSummaryModel.answerQuestions(with: ["You send the release notes on Thursday [00:15]."])
+        try await ask("What do I have to do?", about: meetings[0].id, in: coordinator)
+        let asked = await waitUntil { await !self.hostedSummaryModel.inputs.isEmpty }
+
+        XCTAssertTrue(asked)
+        let input = await hostedSummaryModel.inputs.last
+        XCTAssertTrue(input?.contains("[00:15] User: \(notes)") == true, "a hosted model keeps the two sides apart")
     }
 
     func testAnAskThatTheModelRefusesRunsOnceMoreAndShowsOnlyAnAnswerAboutTheQuestion() async throws {
@@ -7502,6 +7587,7 @@ private actor WordEngine: TranscriptionServiceProtocol {
 private actor GatedSummaryModel: MeetingSummaryModel {
     nonisolated let readsWholeTranscript: Bool
     nonisolated let addsToAnswers = false
+    nonisolated var namesUser: Bool { !readsWholeTranscript }
     private(set) var kinds: [MeetingSummaryRequest.Kind] = []
     private(set) var inputs: [String] = []
     private(set) var waiting = false

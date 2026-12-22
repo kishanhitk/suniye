@@ -39,12 +39,14 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
     let model: MeetingSummaryModel
     nonisolated let readsWholeTranscript: Bool
     nonisolated let addsToAnswers: Bool
+    nonisolated let namesUser: Bool
     private(set) var calls: [(request: MeetingSummaryRequest, reply: String?)] = []
 
     init(model: MeetingSummaryModel) {
         self.model = model
         readsWholeTranscript = model.readsWholeTranscript
         addsToAnswers = model.addsToAnswers
+        namesUser = model.namesUser
     }
 
     func contextTokens() async -> Int {
