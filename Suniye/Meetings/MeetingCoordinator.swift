@@ -790,6 +790,17 @@ final class MeetingCoordinator {
         listScope = .person(key)
     }
 
+    /// Closes the page that is over the list: a meeting, an event, a person
+    /// or a company.
+    func showList() {
+        openMeetingID = nil
+        switch listScope {
+        case .person: listScope = .people(.people)
+        case .company: listScope = .people(.companies)
+        case .all, .openActionItems, .trash, .people, .folder: break
+        }
+    }
+
     /// Adds the address of each attendee that `events` mark as the user. The
     /// self set changes nothing else, so it is saved here, not through
     /// `updateSettings`. True when an address was new.

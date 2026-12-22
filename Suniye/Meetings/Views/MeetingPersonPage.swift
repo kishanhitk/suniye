@@ -21,9 +21,7 @@ struct MeetingPersonPage: View {
     var body: some View {
         VStack(spacing: 0) {
             DetailScrollContainer {
-                MeetingBackLink(title: "People") {
-                    meetings.listScope = .people(isCompany ? .companies : .people)
-                }
+                MeetingBackLink(title: "People") { meetings.showList() }
                 header
                 actionItems
                 meetingList
@@ -148,11 +146,6 @@ struct MeetingPersonPage: View {
     }
 
     // MARK: - Subject
-
-    private var isCompany: Bool {
-        if case .company = subject { return true }
-        return false
-    }
 
     private var name: String {
         switch subject {

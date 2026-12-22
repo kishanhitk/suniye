@@ -640,6 +640,7 @@ Ask your meetings, on A-45 and B-45 with two short meetings, one this month and 
 - A person's page: the address, the company and the count; the open action items of every meeting with the person; their live recording, their events of today and tomorrow, then their meetings, newest first; and **Ask about** the person. A company's page is the same for the people of the company. Upcoming events do not count.
 - **Ask about** asks the finished meetings of the person or company, as **Ask your meetings** does. Each list and page keeps its own typed question. The last answer or failure shows only on the list or page that asked it, and a new Ask on any list or page replaces it. One Ask runs at a time: a new Ask on another page stops the Ask that works, and its question goes back to the field of its own page. **Try Again** asks the meetings of its page as they are then.
 - In the "With" line of a meeting or event page, a click shows every name; the name of a person who has a page opens it. A meeting or event page opened from a person or company page goes back to it ("‹ Priya Shah"). A person who is in no recorded meeting shows as plain text.
+- A click on the selected **Meetings** row in the sidebar closes a meeting, event, person or company page. After a person or company page, the People list shows.
 - Nothing comes from outside the Mac.
 
 ## Markdown copy
