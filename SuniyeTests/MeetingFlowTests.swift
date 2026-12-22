@@ -2093,6 +2093,28 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(notes, "- Release date")
     }
 
+    func testAnEventKeepsItsNotesWhenTheirFirstSaveFails() async throws {
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, people: ["Priya Shah"])
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        try await coordinator.openEvent(sync)
+        let opened = try XCTUnwrap(coordinator.openMeetingID)
+
+        try makeReadOnly(opened)
+        let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+        let kept = coordinator.record(planned)?.status
+        try makeWritable(planned)
+        await coordinator.prepareForQuit()
+
+        XCTAssertEqual(planned, opened)
+        XCTAssertEqual(kept, .planned)
+        let notes = try await store.savedNotes(of: planned)
+        XCTAssertEqual(notes, "- Release date", "the quit saves them again")
+    }
+
     func testTheEventPageShowsTheOpenItemsAndQuestionsOfTheLastMeetingOfItsSeries() async throws {
         let older = try await transcribedMeeting(daysAgo: 14)
         let newer = try await transcribedMeeting(daysAgo: 7)

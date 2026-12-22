@@ -1655,11 +1655,12 @@ final class MeetingCoordinator {
 
     /// The event page closed or left the screen: a planned record with no
     /// notes goes, unless its page is still open, a page or a starting
-    /// recording holds it, or it has a follow-up link and Coming up shows
-    /// its event or the calendar's answer is not known yet.
+    /// recording holds it, the last save of its notes failed, or it has a
+    /// follow-up link and Coming up shows its event or the calendar's answer
+    /// is not known yet.
     func unplan(_ id: UUID) async {
         await textSaves.finish(id)
-        guard (try? await store.savedNotes(of: id))?.allSatisfy(\.isWhitespace) == true,
+        guard (try? await store.savedNotes(of: id))?.allSatisfy(\.isWhitespace) == true, textSaves.failure(.notes, of: id) == nil,
               id != openMeetingID, id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
               plan.followUpOf == nil || agenda.knowsUpcoming && !comingUpShows(plan) else { return }
         records.removeAll { $0.id == id }
