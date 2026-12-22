@@ -35,8 +35,10 @@ func ids(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] { objects(A
 /// The value of a property, or a question mark when the object does not have it.
 func show<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ start: T) -> String { read(object, selector, start).map { "\($0)" } ?? "?" }
 
-func outputChannels(_ object: AudioObjectID) -> Int {
-    var place = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain), size: UInt32 = 0
+func outputChannels(_ object: AudioObjectID) -> Int { channels(object, kAudioObjectPropertyScopeOutput) }
+
+func channels(_ object: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Int {
+    var place = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration, mScope: scope, mElement: kAudioObjectPropertyElementMain), size: UInt32 = 0
     guard AudioObjectGetPropertyDataSize(object, &place, 0, nil, &size) == noErr, size > 0 else { return 0 }
     let memory = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
     defer { memory.deallocate() }
@@ -479,6 +481,104 @@ func microphone(_ a: AudioObjectID, _ b: AudioObjectID) {
     }
 }
 
+/// Calls `heard` for each notice of `selector` in `scope`.
+func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _ name: String, _ heard: @escaping () -> Void) {
+    var place = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    let status = AudioObjectAddPropertyListenerBlock(object, &place, watchQueue) { _, _ in heard() }
+    if status != noErr { say("no listener for \(name): \(status)") }
+}
+
+/// Which notices arrive when the rate of a device changes, by the scope that the listener asks for: with no user of the
+/// device, and while the app's microphone track records from it.
+func rateNotices(_ id: AudioObjectID) {
+    let name = text(id, kAudioObjectPropertyName), first = rate(id)
+    var place = address(kAudioDevicePropertyAvailableNominalSampleRates), size: UInt32 = 0
+    AudioObjectGetPropertyDataSize(id, &place, 0, nil, &size)
+    var ranges = [AudioValueRange](repeating: AudioValueRange(), count: Int(size) / MemoryLayout<AudioValueRange>.size)
+    AudioObjectGetPropertyData(id, &place, 0, nil, &size, &ranges)
+    print("\n=== the rate of \(name) (uid \(text(id, kAudioDevicePropertyDeviceUID))) changes; its rates: \(ranges.map { Int($0.mMinimum) })")
+    guard let second = ranges.map({ Int($0.mMinimum) }).first(where: { $0 != first && $0 >= 16_000 }) else { say("it has one rate"); return }
+    var heard: [String] = []
+    for (selector, property) in [
+        (kAudioDevicePropertyNominalSampleRate, "nominal rate"), (kAudioDevicePropertyStreamConfiguration, "stream configuration"),
+        (kAudioDevicePropertyDeviceHasChanged, "device has changed"), (kAudioDevicePropertyDeviceIsAlive, "alive"),
+        (kAudioDevicePropertyIOStoppedAbnormally, "stopped abnormally"),
+    ] {
+        for (scope, where_) in [(kAudioObjectPropertyScopeGlobal, "global"), (kAudioObjectPropertyScopeInput, "input"), (kAudioObjectPropertyScopeOutput, "output")] {
+            let notice = "\(property) in \(where_)"
+            listen(id, selector, scope, notice) { heard.append(notice) }
+        }
+    }
+    let change = { (title: String) in
+        for hertz in [second, first] {
+            watchQueue.sync { heard = [] }
+            setRate(id, hertz)
+            usleep(1_500_000)
+            say("\(title), to \(hertz): \(watchQueue.sync { heard.isEmpty ? "NO NOTICE" : heard.joined(separator: ", ") })")
+        }
+    }
+    change("nobody records")
+    guard channels(id, kAudioObjectPropertyScopeInput) > 0 else { say("it has no input"); return }
+    guard let mic = Track(MeetingMicCapture(preferredInputDeviceID: text(id, kAudioDevicePropertyDeviceUID))) else { return }
+    usleep(2_500_000)
+    change("the app records")
+    mic.stop()
+}
+
+/// What the app can hear, and from when its two tracks start again, after the audio service stops and starts.
+func restartNotices(_ path: String) throws {
+    print("\n=== the audio service restarts: notices, and new tracks")
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    let from = Date()
+    let ms = { Int(Date().timeIntervalSince(from) * 1_000) }
+    let properties = [
+        (kAudioHardwarePropertyServiceRestarted, "service restarted"), (kAudioHardwarePropertyDevices, "devices"),
+        (kAudioHardwarePropertyDefaultInputDevice, "default input"), (kAudioHardwarePropertyDefaultOutputDevice, "default output"),
+    ]
+    let inputs = { ids(kAudioHardwarePropertyDevices).filter { channels($0, kAudioObjectPropertyScopeInput) > 0 }.count }
+    for (selector, name) in properties {
+        listen(system, selector, kAudioObjectPropertyScopeGlobal, name) {
+            say("   notice after \(ms()) ms: \(name); inputs: \(inputs())")
+            guard selector == kAudioHardwarePropertyServiceRestarted else { return }
+            for (selector, name) in properties { listen(system, selector, kAudioObjectPropertyScopeGlobal, name) { say("   notice of a new listener after \(ms()) ms: \(name); inputs: \(inputs())") } }
+        }
+    }
+    let kill = Process()
+    kill.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
+    kill.arguments = ["-n", "/usr/bin/killall", "coreaudiod"]
+    try kill.run()
+    kill.waitUntilExit()
+    say("killall coreaudiod: exit \(kill.terminationStatus) after \(ms()) ms")
+    var player = try play(path)
+    defer { player.terminate() }
+    // A new track every 250 ms, until one gives audio.
+    for (name, make) in [("microphone", { MeetingMicCapture() as MeetingAudioSource }), ("call", { SystemAudioTap() as MeetingAudioSource })] {
+        for _ in 0 ..< 60 {
+            // The player can fail while the service is away.
+            if !player.isRunning { player = try play(path) }
+            let start = ms()
+            guard let track = Track(make()) else { usleep(250_000); continue }
+            usleep(1_000_000)
+            let count = track.take().samples.count
+            track.stop()
+            say("a new \(name) track, started after \(start) ms: \(count) samples in 1 s")
+            if count > 8_000 { break }
+        }
+    }
+}
+
+/// The call track while no app plays a sound.
+func quiet() {
+    print("\n=== no app plays a sound")
+    guard let app = Track(SystemAudioTap()) else { return }
+    usleep(1_000_000)
+    _ = app.take()
+    sleep(3)
+    let window = app.take()
+    say("\(window.samples.count) samples in 3 s, longest pause \(Int(window.pause * 1_000)) ms, the loudest is \(window.samples.map(abs).max() ?? 0)")
+    app.stop()
+}
+
 func toneFile(_ url: URL) throws {
     let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: 2, interleaved: false)!
     let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16])
@@ -493,6 +593,14 @@ for id in ids(kAudioHardwarePropertyDevices) { say("device \(text(id, kAudioObje
 guard let a = device("BlackHole2ch_UID"), let b = device("BlackHole16ch_UID") else { say("!! no virtual devices"); exit(2) }
 let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("tone.wav")
 try toneFile(file)
+if CommandLine.arguments.contains("notices") {
+    setRate(a, 48_000); setRate(b, 48_000); setDefault(a)
+    quiet()
+    for id in [a, b] + [device("AVIODevice"), device("NullAudioDevice_UID")].compactMap({ $0 }) { rateNotices(id) }
+    try restartNotices(file.path)
+    say("done")
+    exit(0)
+}
 setRate(a, 48_000); setRate(b, 48_000); setDefault(a)
 var player = try play(file.path)
 sleep(1)

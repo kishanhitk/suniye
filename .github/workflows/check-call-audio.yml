@@ -53,25 +53,15 @@ jobs:
           killall tccd || true
           sudo killall tccd || true
 
-      - name: Check the microphone track
+      - name: List the notices of Core Audio
         run: |
           set -o pipefail
-          ./probe-audio microphone 2>&1 | tee microphone.txt
-
-      - name: Check the call track
-        if: always()
-        run: |
-          set -o pipefail
-          say -o speech.aiff -f probe/speech.txt || echo "!! say failed"
-          ./probe-audio 2>&1 | tee call.txt
+          ./probe-audio notices 2>&1 | tee notices.txt
 
       - name: Upload the result
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: probe-${{ matrix.machine }}
-          path: |
-            microphone.txt
-            call.txt
-            *.wav
+          path: notices.txt
           retention-days: 7
