@@ -50,7 +50,9 @@ final class MeetingAskEvalTests: XCTestCase {
         let raw: String?
         let error: String?
         let seconds: Double
-        /// The tokens of the answer request.
+        /// How many requests the answer took, without the search words.
+        let requests: Int
+        /// The tokens of the last answer request.
         let promptTokens: Int?
         /// The times of the lines that the kept sentences cite.
         let cites: [String]
@@ -129,7 +131,8 @@ final class MeetingAskEvalTests: XCTestCase {
                     }
                     let seconds = (ContinuousClock.now - started) / .seconds(1)
                     let calls = await model.calls
-                    let request = calls.last { $0.request.kind == .answer }
+                    let requests = calls.filter { $0.request.kind == .answer }
+                    let request = requests.last
                     var promptTokens: Int?
                     if let request {
                         promptTokens = try await appModel.tokens(in: request.request.text)
@@ -142,6 +145,7 @@ final class MeetingAskEvalTests: XCTestCase {
                             raw: request?.reply,
                             error: nil,
                             seconds: seconds,
+                            requests: requests.count,
                             promptTokens: promptTokens,
                             cites: result.answer.sentences.compactMap { $0.cite?.time },
                             sentences: result.sentences.map { sentence in
@@ -156,6 +160,7 @@ final class MeetingAskEvalTests: XCTestCase {
                             raw: request?.reply,
                             error: String(describing: error),
                             seconds: seconds,
+                            requests: requests.count,
                             promptTokens: promptTokens,
                             cites: [],
                             sentences: [],
