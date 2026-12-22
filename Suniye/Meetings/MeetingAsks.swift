@@ -94,13 +94,15 @@ final class MeetingAsks {
     }
 
     /// Reads the meeting's saved answer. An answer that read a line after
-    /// the recording's cut goes: the stop did not get to delete it.
+    /// the recording's cut goes: the stop did not get to delete it. An
+    /// answer with no sentence goes too: the model can be wrong that the
+    /// meeting does not say.
     func load(_ record: MeetingRecord) async {
         let id = record.id
         guard !known.contains(id) else { return }
         let saved = await store.answer(of: id)
         guard !known.contains(id) else { return }
-        if let cut = record.transcriptEnd, saved?.readsPast(cut) == true {
+        if let saved, saved.answer.sentences.isEmpty || record.transcriptEnd.map(saved.readsPast) == true {
             write(nil, for: id)
             return
         }

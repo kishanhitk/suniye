@@ -1907,6 +1907,21 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(stored)
     }
 
+    func testASavedAnswerWithNoSentenceGoesWhenThePageOpens() async throws {
+        let meeting = try await transcribedMeeting()
+        let segments = try await store.savedSegments(of: meeting.id)
+        try await store.saveAnswer(savedAnswer(nil, about: meeting, from: segments), for: meeting.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await coordinator.asks.load(try XCTUnwrap(coordinator.record(meeting.id)))
+        await coordinator.textSaves.finish(meeting.id)
+
+        XCTAssertNil(coordinator.asks.answers[meeting.id], "the model can be wrong that the meeting does not say")
+        let stored = await store.answer(of: meeting.id)
+        XCTAssertNil(stored)
+    }
+
     func testASavedAnswerThatReadPastTheRecordingsCutGoesWhenThePageOpens() async throws {
         let cut = 40 * MeetingAudioFormat.sampleRate
         let past = try await transcribedMeeting(status: .interrupted)
@@ -1915,8 +1930,7 @@ final class MeetingFlowTests: XCTestCase {
             let record = try await store.update(meeting.id) { $0.transcriptEnd = cut }
             let segments = try await store.savedSegments(of: meeting.id)
             let read = meeting.id == past.id ? segments : segments.filter { $0.audioEnd <= cut }
-            let submission = MeetingAskSubmission(meetingID: meeting.id, request: .question("When do we ship?"), segments: read, record: record, notes: "", cutoff: nil, engine: .localModel)
-            try await store.saveAnswer(MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: []), date: clock), for: meeting.id)
+            try await store.saveAnswer(savedAnswer("On Thursday.", about: record, from: read), for: meeting.id)
         }
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -2607,8 +2621,7 @@ final class MeetingFlowTests: XCTestCase {
         let trashed = try await transcribedMeeting()
         let kept = try await transcribedMeeting()
         let segments = try await store.savedSegments(of: trashed.id)
-        let submission = MeetingAskSubmission(meetingID: trashed.id, request: .question("When do we ship?"), segments: segments, record: trashed, notes: "", cutoff: nil, engine: .localModel)
-        try await store.saveAnswer(MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: []), date: clock), for: trashed.id)
+        try await store.saveAnswer(savedAnswer("On Thursday.", about: trashed, from: segments), for: trashed.id)
         let coordinator = makeCoordinator()
         await coordinator.start()
         let words: Set<String> = ["android", "release"]
@@ -7081,6 +7094,13 @@ final class MeetingFlowTests: XCTestCase {
             try await store.appendSegment(MeetingSegment(id: UUID(), track: line.0, audioStart: start, audioEnd: start + 5 * MeetingAudioFormat.sampleRate, text: line.1), to: meeting.id)
         }
         return meeting
+    }
+
+    /// With no `text`, the answer has no sentence.
+    private func savedAnswer(_ text: String?, about meeting: MeetingRecord, from segments: [MeetingSegment]) -> MeetingSavedAnswer {
+        let submission = MeetingAskSubmission(meetingID: meeting.id, request: .question("When do we ship?"), segments: segments, record: meeting, notes: "", cutoff: nil, engine: .localModel)
+        let sentences = text.map { [MeetingAnswer.Sentence(text: $0, cite: nil, start: .sameLine)] } ?? []
+        return MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: sentences), date: clock)
     }
 
     /// `count` lines of 20 words, "Point 7. and so on and so on ...", with
