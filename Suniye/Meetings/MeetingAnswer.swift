@@ -346,8 +346,12 @@ actor MeetingAnswerWriter {
         return reply
             .components(separatedBy: CharacterSet(charactersIn: ",\n"))
             .map { $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-*•.\"'"))) }
-            .filter { !$0.isEmpty && !MeetingLibraryCheck.isRefusal($0) }
+            .filter { !$0.isEmpty && !$0.lowercased().contains(refusal) }
     }
+
+    /// A model that finds no search words can write "The transcript does not
+    /// say who owns it." in their place.
+    private static let refusal = /\b(?:(?:transcript|meetings?|notes|conversation|text|it|they)\s+(?:does|do|did)(?: not|n't)(?: \w+ly)? (?:say|mention|contain|include|specify|state|have|tell|answer|indicate|provide)|i (?:cannot|can't|could not|couldn't|do not|don't) (?:find|answer|tell|determine|have|see|know)|no (?:information|mention|details?)|(?:is|are|was|were)(?: not|n't)(?: \w+ly)? (?:mentioned|discussed|stated|specified|said|given))\b/
 
     /// Kinds and counts only: app.log goes into diagnostic reports.
     private func log(_ result: MeetingAnswerResult, lines: Int, of total: Int) {

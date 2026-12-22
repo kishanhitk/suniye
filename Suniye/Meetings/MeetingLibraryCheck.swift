@@ -69,11 +69,6 @@ struct MeetingLibraryCheck {
         return MeetingAnswerResult(reply) { index, _ in outcomes[index] }
     }
 
-    /// "The transcript does not say who owns it."
-    static func isRefusal(_ text: String) -> Bool {
-        text.lowercased().contains(refusal)
-    }
-
     /// Nil for a sentence that the answer leaves out.
     private func outcome(of sentence: MeetingReply.Sentence) -> MeetingAnswerResult.Outcome? {
         let text = sentence.text.trimmingCharacters(in: CharacterSet(charactersIn: " -*•."))
@@ -133,6 +128,4 @@ struct MeetingLibraryCheck {
 
     /// A sentence that tells what a person said or does.
     private static let speaks = /(?i)\b(said|says|asked|asks|wants|will|suggested|proposed|pushed|owns|agreed|promised|offered)\b/
-
-    private static let refusal = /\b(?:(?:transcript|meetings?|notes|conversation|text|it|they)\s+(?:does|do|did)(?: not|n't)(?: \w+ly)? (?:say|mention|contain|include|specify|state|have|tell|answer|indicate|provide)|i (?:cannot|can't|could not|couldn't|do not|don't) (?:find|answer|tell|determine|have|see|know)|no (?:information|mention|details?)|(?:is|are|was|were)(?: not|n't)(?: \w+ly)? (?:mentioned|discussed|stated|specified|said|given))\b/
 }
