@@ -361,7 +361,7 @@ While the audio is on the Mac and covers the whole meeting, **Transcribe Againâ€
 | ChatGPT | Your ChatGPT plan, default GPT-6.1 Sol | OpenAI |
 | API endpoint | The Magic Format endpoint and key, with a model ID for summaries | That service |
 
-- A hosted model (ChatGPT, API endpoint) gets the transcript text and your notes, and your questions about the meeting. It never gets audio.
+- A hosted model (ChatGPT, API endpoint) gets the transcripts, your notes, the titles and dates of the meetings, and your questions about them. It never gets audio.
 - Suniye uses a hosted model only after you choose it and agree in its sheet. Automatic never uses one.
 - A hosted model writes the summary from the whole transcript in one request, for a meeting up to about 4 hours of talk. A longer one goes to notes on parts first.
 - A dictation does not stop a hosted summary.
