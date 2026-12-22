@@ -6208,6 +6208,42 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(segments.map { $0.audioStart / rate }, [5, 12])
     }
 
+    func testOnlyAFileThatNamesItsSpeakersGivesNames() async throws {
+        func cues(_ texts: [String]) -> String {
+            texts.enumerated().map { String(format: "%d\n00:00:%02d.000 --> 00:00:%02d.000\n%@", $0 + 1, $0 * 2, $0 * 2 + 2, $1) }.joined(separator: "\n\n")
+        }
+        let talk = (1 ... 11).map { "Point \($0) of the talk." }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        func imported(_ name: String, _ text: String) async throws -> (record: MeetingRecord, segments: [MeetingSegment]) {
+            coordinator.importFile(try transcriptFile(name, text))
+            let card = try XCTUnwrap(coordinator.imports.last)
+            let published = await waitUntil { coordinator.record(card.id) != nil }
+            XCTAssertTrue(published, name)
+            return (try XCTUnwrap(coordinator.record(card.id)), try await store.savedSegments(of: card.id))
+        }
+
+        let question = "And a last question: who owns the pricing copy?"
+        for (name, text) in [
+            ("talk.vtt", "WEBVTT\n\n" + cues(talk + [question])),
+            ("talk.srt", cues(talk + [question])),
+            ("talk.txt", (talk + [question]).enumerated().map { "[00:\($0 + 10)] \($1)" }.joined(separator: "\n")),
+            ("clip.srt", cues(["Good morning.", question, "Thanks."])),
+        ] {
+            let unnamed = try await imported(name, text)
+            XCTAssertNil(unnamed.record.speakerLabels, name)
+            XCTAssertTrue(unnamed.segments.allSatisfy { $0.speaker == nil }, name)
+            XCTAssertTrue(unnamed.segments.contains { $0.text == question }, name)
+        }
+
+        let zoom = try await imported("zoom.vtt", "WEBVTT\n\n" + cues(["Recording in progress."] + talk.dropLast().map { "Priya Shah: \($0)" } + ["Arjun Rao: Thanks."]))
+        XCTAssertEqual(zoom.record.speakerLabels, .named)
+        XCTAssertEqual(zoom.segments.map(\.speaker), [nil] + Array(repeating: "Priya Shah", count: 10) + ["Arjun Rao"], "a first line with no name, and a person who speaks one time")
+
+        let otter = try await imported("otter.srt", cues(["Priya Shah: Good morning."] + talk))
+        XCTAssertEqual(otter.segments.map(\.speaker), Array(repeating: "Priya Shah", count: 12), "the name is on the first line of a turn only")
+    }
+
     func testATranscriptWithoutTimesOrLongerThanTheLimitIsRefused() async throws {
         let notes = try transcriptFile("notes.txt", "Priya: We ship the Android release on Thursday.\nArjun: Fine.")
         let long = try transcriptFile("offsite.srt", "1\n00:00:01,000 --> 00:00:04,000\nWelcome.\n\n2\n04:00:00,000 --> 04:00:03,000\nThanks, everyone.")
