@@ -23,12 +23,26 @@ func write<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, 
     return AudioObjectSetPropertyData(object, &place, 0, nil, UInt32(MemoryLayout<T>.size), &value)
 }
 
-func ids(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
+func objects(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
     var place = address(selector), size: UInt32 = 0
-    let system = AudioObjectID(kAudioObjectSystemObject)
-    guard AudioObjectGetPropertyDataSize(system, &place, 0, nil, &size) == noErr, size > 0 else { return [] }
+    guard AudioObjectGetPropertyDataSize(object, &place, 0, nil, &size) == noErr, size > 0 else { return [] }
     var list = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-    return AudioObjectGetPropertyData(system, &place, 0, nil, &size, &list) == noErr ? list : []
+    return AudioObjectGetPropertyData(object, &place, 0, nil, &size, &list) == noErr ? list : []
+}
+
+func ids(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] { objects(AudioObjectID(kAudioObjectSystemObject), selector) }
+
+/// The value of a property, or a question mark when the object does not have it.
+func show<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ start: T) -> String { read(object, selector, start).map { "\($0)" } ?? "?" }
+
+func outputChannels(_ object: AudioObjectID) -> Int {
+    var place = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain), size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(object, &place, 0, nil, &size) == noErr, size > 0 else { return 0 }
+    let memory = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+    defer { memory.deallocate() }
+    let list = memory.bindMemory(to: AudioBufferList.self, capacity: 1)
+    guard AudioObjectGetPropertyData(object, &place, 0, nil, &size, list) == noErr else { return 0 }
+    return UnsafeMutableAudioBufferListPointer(list).reduce(0) { $0 + Int($1.mNumberChannels) }
 }
 
 func text(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String {
@@ -39,15 +53,7 @@ func text(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> S
 
 func device(_ uid: String) -> AudioObjectID? { ids(kAudioHardwarePropertyDevices).first { text($0, kAudioDevicePropertyDeviceUID) == uid } }
 func rate(_ object: AudioObjectID) -> Int { Int(read(object, kAudioDevicePropertyNominalSampleRate, Float64(0)) ?? 0) }
-func tapRate(_ tap: AudioObjectID) -> Int { Int(read(tap, kAudioTapPropertyFormat, AudioStreamBasicDescription())?.mSampleRate ?? 0) }
 var defaultOutput: AudioObjectID { read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)) ?? 0 }
-
-/// The rate of the input stream that the aggregate shows for its tap.
-func streamRate(_ aggregate: AudioObjectID) -> Int {
-    var format = AudioStreamBasicDescription(), size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-    var place = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamFormat, mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
-    return AudioObjectGetPropertyData(aggregate, &place, 0, nil, &size, &format) == noErr ? Int(format.mSampleRate) : 0
-}
 
 /// The names of the output devices that the process `pid` plays on.
 func outputs(of pid: pid_t) -> String {
@@ -80,75 +86,83 @@ func watch(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ n
     if status != noErr { say("!! no listener for \(name): \(status)") }
 }
 
-// MARK: - A raw tap with the same settings as the app's
+// MARK: - Raw taps
+
+/// The settings of a tap and its aggregate. The app has the first ones.
+struct Settings {
+    var name: String
+    var drift = 1
+    var quality: UInt32?
+    /// Frames that the sub-tap waits before it hands its audio over.
+    var latency = 0
+    /// The frames of one block of the aggregate.
+    var block: UInt32?
+    /// This output device is the main device of the aggregate.
+    var clock: AudioObjectID?
+    var stereo = false
+}
 
 final class RawTap {
+    let settings: Settings
     private let lock = NSLock()
     private var samples: [Float] = []
-    private var first: AudioTimeStamp?, last: AudioTimeStamp?
     private(set) var tapID = AudioObjectID(0)
     private(set) var aggregateID = AudioObjectID(0)
     private var proc: AudioDeviceIOProcID?
     private let queue = DispatchQueue(label: "raw", qos: .userInteractive)
-    /// The rate that the tap reports when it is new: the app trusts this one.
-    private(set) var label = 0
-    private var channels: [Int] = []
+    private(set) var hertz = 0
 
-    /// With `clock`, that output device is the main device of the aggregate.
-    init?(clock: AudioObjectID? = nil) {
+    init?(_ settings: Settings) {
+        self.settings = settings
         let uid = "probe.\(UUID().uuidString)"
-        let description = CATapDescription(monoGlobalTapButExcludeProcesses: [])
+        let description = settings.stereo ? CATapDescription(stereoGlobalTapButExcludeProcesses: []) : CATapDescription(monoGlobalTapButExcludeProcesses: [])
         description.uuid = UUID()
         description.name = uid
         description.isPrivate = true
         description.muteBehavior = .unmuted
         var status = AudioHardwareCreateProcessTap(description, &tapID)
-        guard status == noErr else { say("!! raw tap: \(status)"); return nil }
-        label = tapRate(tapID)
+        guard status == noErr else { say("!! \(settings.name): tap \(status)"); return nil }
+        var tap: [String: Any] = [kAudioSubTapUIDKey: description.uuid.uuidString, kAudioSubTapDriftCompensationKey: settings.drift]
+        if let quality = settings.quality { tap[kAudioSubTapDriftCompensationQualityKey] = quality }
+        if settings.latency > 0 { tap[kAudioSubTapExtraInputLatencyKey] = settings.latency }
         var aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: uid, kAudioAggregateDeviceUIDKey: uid, kAudioAggregateDeviceIsPrivateKey: 1,
-            kAudioAggregateDeviceIsStackedKey: 0, kAudioAggregateDeviceTapAutoStartKey: 0,
-            kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: description.uuid.uuidString, kAudioSubTapDriftCompensationKey: 1]],
+            kAudioAggregateDeviceIsStackedKey: 0, kAudioAggregateDeviceTapAutoStartKey: 0, kAudioAggregateDeviceTapListKey: [tap],
         ]
-        if let clock {
+        if let clock = settings.clock {
             let clockUID = text(clock, kAudioDevicePropertyDeviceUID)
             aggregate[kAudioAggregateDeviceMainSubDeviceKey] = clockUID
             aggregate[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: clockUID]]
         }
         status = AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID)
-        guard status == noErr else { say("!! raw aggregate: \(status)"); return nil }
-        if clock != nil { label = tapRate(tapID) }
-        // A virtual output device has an input too, with 2 or 16 channels. The tap is mono.
-        status = AudioDeviceCreateIOProcIDWithBlock(&proc, aggregateID, queue) { [weak self] _, input, time, _, _ in
+        guard status == noErr else { say("!! \(settings.name): aggregate \(status)"); return nil }
+        let blockStatus = settings.block.map { write(aggregateID, kAudioDevicePropertyBufferFrameSize, $0) }
+        hertz = rate(aggregateID)
+        // A virtual output device has an input too, with 2 or 16 channels. The tap is the last buffer with its channels.
+        let channels = settings.stereo ? 2 : 1
+        status = AudioDeviceCreateIOProcIDWithBlock(&proc, aggregateID, queue) { [weak self] _, input, _, _, _ in
             guard let self else { return }
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+            guard let buffer = buffers.last(where: { $0.mNumberChannels == channels }), let data = buffer.mData else { return }
+            let floats = data.assumingMemoryBound(to: Float.self)
             lock.lock()
-            defer { lock.unlock() }
-            channels = buffers.map { Int($0.mNumberChannels) }
-            guard let buffer = buffers.first(where: { $0.mNumberChannels == 1 }), let data = buffer.mData else { return }
-            samples.append(contentsOf: UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: Int(buffer.mDataByteSize) / MemoryLayout<Float>.size))
-            if first == nil { first = time.pointee }
-            last = time.pointee
+            for frame in 0 ..< Int(buffer.mDataByteSize) / MemoryLayout<Float>.size / channels {
+                samples.append(channels == 1 ? floats[frame] : (floats[2 * frame] + floats[2 * frame + 1]) / 2)
+            }
+            lock.unlock()
         }
-        guard status == noErr else { say("!! raw proc: \(status)"); return nil }
+        guard status == noErr else { say("!! \(settings.name): proc \(status)"); return nil }
         status = AudioDeviceStart(aggregateID, proc)
-        guard status == noErr else { say("!! raw start: \(status)"); return nil }
+        guard status == noErr else { say("!! \(settings.name): start \(status)"); return nil }
+        let sub = objects(aggregateID, kAudioAggregateDevicePropertySubTapList).first ?? 0
+        say("   made \(settings.name): rate \(hertz); drift compensation \(show(sub, kAudioSubTapPropertyDriftCompensation, UInt32(0))), its quality \(show(sub, kAudioSubTapPropertyDriftCompensationQuality, UInt32(0))), extra latency \(show(sub, kAudioSubTapPropertyExtraLatency, Float64(0))); blocks of \(show(aggregateID, kAudioDevicePropertyBufferFrameSize, UInt32(0))) frames\(blockStatus.map { ", set with status \($0)" } ?? "")")
     }
 
-    /// The samples since the last call, the frames in a second by the times of their blocks, and the channels of the
-    /// buffers in a block.
-    func take() -> (samples: [Float], byTimes: Double, channels: [Int]) {
+    /// The samples since the last call.
+    func take() -> [Float] {
         lock.lock()
-        defer { samples = []; first = nil; last = nil; lock.unlock() }
-        guard let first, let last, last.mHostTime > first.mHostTime else { return (samples, 0, channels) }
-        let seconds = Double(AudioConvertHostTimeToNanos(last.mHostTime - first.mHostTime)) / 1e9
-        return (samples, (last.mSampleTime - first.mSampleTime) / seconds, channels)
-    }
-
-    /// What a program records that trusts the label, against what arrives.
-    func report(_ name: String, _ got: (samples: [Float], byTimes: Double, channels: [Int])) {
-        let actual = Int(read(aggregateID, kAudioDevicePropertyActualSampleRate, Float64(0)) ?? 0)
-        say("   \(name) label \(label), arrives at \(Int(got.byTimes.rounded())); by the label: \(tone(got.samples, Double(label))); by the arrival: \(tone(got.samples, got.byTimes)); now: tap format \(tapRate(tapID)), aggregate \(rate(aggregateID)), its input stream \(streamRate(aggregateID)), its actual rate \(actual); channels of the buffers \(got.channels)")
+        defer { samples = []; lock.unlock() }
+        return samples
     }
 
     func stop() {
@@ -159,66 +173,310 @@ final class RawTap {
     }
 }
 
-/// The tone in `samples` when they have `rate` samples in a second. Zeros between the samples count too: a stream
-/// that is filled up with silence has the right number of samples.
-func tone(_ samples: [Float], _ rate: Double) -> String {
-    guard samples.count > 100 else { return "NO SAMPLES" }
+/// The holes in a 440 Hz tone of constant loudness (the time in which it has less than half of its level), and the
+/// places where the wave does not go on.
+func breaks(_ samples: [Float], _ rate: Double) -> String {
+    guard samples.count > 1_000 else { return "NO SAMPLES (\(samples.count))" }
     let rms = (samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)).squareRoot()
-    guard rms > 0.0005 else { return "NO SOUND, the speed is not measured" }
-    var crossings = 0, zeros = 0
-    for index in 1 ..< samples.count {
-        if samples[index - 1] < 0 && samples[index] >= 0 { crossings += 1 }
-        if abs(samples[index]) < 1e-4 { zeros += 1 }
+    guard rms > 0.0005 else { return "NO SOUND" }
+    let turn = 2 * Double.pi * 440 / rate, cosine = Float(cos(turn)), sine = Float(sin(turn))
+    // Two samples of a pure tone give its level, and the two before a sample give the sample.
+    let levels = (1 ..< samples.count).map { index -> Float in
+        let now = samples[index], before = samples[index - 1]
+        return max(0, now * now + before * before - 2 * cosine * now * before).squareRoot() / sine
     }
-    let hertz = Int((Double(crossings) * rate / Double(samples.count)).rounded())
-    return String(format: "%d Hz, %.1f%% zeros, loudness %.3f", hertz, 100 * Double(zeros) / Double(samples.count), rms)
+    let level = levels.sorted()[levels.count * 9 / 10], together = Int(rate / 1_000)
+    var count = 0, last = -together, low = 0, run = 0, runs: [Double] = []
+    for index in 2 ..< samples.count {
+        if abs(samples[index] - 2 * cosine * samples[index - 1] + samples[index - 2]) > 0.02 * level {
+            if index - last > together { count += 1 }
+            last = index
+        }
+        if levels[index - 1] < level / 2 { run += 1 } else {
+            if run >= 4 { runs.append(Double(run) / rate * 1_000); low += run }
+            run = 0
+        }
+    }
+    if run >= 4 { runs.append(Double(run) / rate * 1_000); low += run }
+    let seconds = Double(samples.count) / rate
+    let holes = runs.isEmpty ? "no holes" : String(format: "%.1f holes a second, %.1f%% of the time, median %.1f ms, longest %.1f ms", Double(runs.count) / seconds, 100 * Double(low) / Double(samples.count), runs.sorted()[runs.count / 2], runs.max()!)
+    return String(format: "%@; %.1f breaks a second; level %.3f", holes, Double(count) / seconds, level)
 }
 
 // MARK: - The test
 
-struct Step { let name: String; let change: () -> Void }
+/// One track of the app, with the samples that it hands over and the longest time between two blocks.
+final class Track {
+    let source: MeetingAudioSource
+    private let lock = NSLock()
+    private var samples: [Float] = [], last = Date(), pause = 0.0, firstBlock: Date?, firstSound: Date?
 
-/// Starts the app's tap and a raw one, then measures 3 seconds after each step. The tone is 440 Hz.
-func run(_ title: String, _ before: () -> Void, _ steps: [Step]) {
-    print("\n=== \(title)")
-    before()
-    usleep(700_000)
-    let app = SystemAudioTap()
-    let lock = NSLock()
-    var got: [Float] = []
-    app.onSamples = { block in lock.lock(); got += block; lock.unlock() }
-    app.onEvent = { say("   app event: \($0)") }
-    do { try app.start() } catch { say("!! the app's tap did not start: \(error)"); return }
-    guard let raw = RawTap() else { app.stop(); return }
-    watch(raw.tapID, kAudioTapPropertyFormat, "tap format") { "\(tapRate(raw.tapID))" }
-    watch(raw.aggregateID, kAudioDevicePropertyNominalSampleRate, "aggregate rate") { "\(rate(raw.aggregateID))" }
-    for step in [Step(name: "start", change: {})] + steps {
-        step.change()
-        usleep(1_000_000)
-        lock.lock(); got = []; lock.unlock()
-        _ = raw.take()
-        let from = Date()
-        usleep(3_000_000)
-        let seconds = Date().timeIntervalSince(from)
-        lock.lock(); let appSamples = got; lock.unlock()
-        let rawGot = raw.take(), playsOn = outputs(of: player.processIdentifier)
-        let fresh = RawTap(), clocked = RawTap(clock: defaultOutput)
-        usleep(500_000)
-        _ = fresh?.take()
-        _ = clocked?.take()
-        usleep(1_000_000)
-        let freshGot = fresh?.take(), clockedGot = clocked?.take()
-        say("\(step.name)")
-        say("   default output: \(text(defaultOutput, kAudioObjectPropertyName)) at \(rate(defaultOutput)); the tone plays on: \(playsOn)")
-        say("   APP:         \(Int(Double(appSamples.count) / seconds)) samples a second (right: 16000); \(tone(appSamples, 16_000)) (right: 440 Hz, under 1% zeros)")
-        raw.report("same, raw:  ", rawGot)
-        if let fresh, let freshGot { fresh.report("new tap:    ", freshGot) }
-        if let clocked, let clockedGot { clocked.report("new, clocked:", clockedGot) }
-        fresh?.stop()
-        clocked?.stop()
+    init?(_ source: MeetingAudioSource) {
+        self.source = source
+        source.onSamples = { [weak self] block in
+            guard let self else { return }
+            let now = Date()
+            lock.lock()
+            samples += block
+            pause = max(pause, now.timeIntervalSince(last))
+            last = now
+            if firstBlock == nil { firstBlock = now }
+            if firstSound == nil, block.contains(where: { abs($0) > 0.005 }) { firstSound = now }
+            lock.unlock()
+        }
+        source.onEvent = { say("   app event: \($0)") }
+        do { try source.start() } catch { say("!! the app's track did not start: \(error)"); return nil }
     }
+
+    func take() -> (samples: [Float], pause: Double) {
+        lock.lock()
+        defer { samples = []; pause = 0; last = Date(); lock.unlock() }
+        return (samples, max(pause, Date().timeIntervalSince(last)))
+    }
+
+    /// Builds the track again, as Restart Call Audio does, and says how long it took.
+    func restart() {
+        let from = Date()
+        source.stop()
+        lock.lock(); firstBlock = nil; firstSound = nil; lock.unlock()
+        do { try source.start() } catch { say("!! the app's track did not start again: \(error)"); return }
+        var block: Date?, sound: Date?
+        for _ in 0 ..< 400 where sound == nil {
+            usleep(5_000)
+            lock.lock(); block = firstBlock; sound = firstSound; lock.unlock()
+        }
+        let ms = { (at: Date?) in at.map { "\(Int($0.timeIntervalSince(from) * 1_000)) ms" } ?? "NEVER in 2 s" }
+        say("the app built its track again: the first block after \(ms(block)), the first sound after \(ms(sound))")
+    }
+
+    func stop() { source.stop() }
+}
+
+/// What arrived in a time.
+struct Window { let title: String, output: String, took: Double, app: (samples: [Float], pause: Double), raws: [(RawTap, [Float])] }
+
+/// Collects for `seconds`. `change` runs at their start.
+func collect(_ title: String, _ seconds: Double, _ app: Track, _ raws: [RawTap] = [], _ change: () -> Void = {}) -> Window {
+    _ = app.take()
+    raws.forEach { _ = $0.take() }
+    let from = Date()
+    change()
+    while Date().timeIntervalSince(from) < seconds { usleep(10_000) }
+    let mine = app.take(), took = Date().timeIntervalSince(from), theirs = raws.map { ($0, $0.take()) }
+    return Window(title: title, output: "the output is \(text(defaultOutput, kAudioObjectPropertyName)) at \(rate(defaultOutput)); the tone plays on \(outputs(of: player.processIdentifier))", took: took, app: mine, raws: theirs)
+}
+
+func report(_ window: Window) {
+    let mine = window.app
+    say("\(window.title): \(window.output)")
+    say(String(format: "   APP, %d samples in %.1f s (right: %d), longest pause %d ms: ", mine.samples.count, window.took, Int(window.took * 16_000), Int(mine.pause * 1_000)) + breaks(mine.samples, 16_000))
+    for (raw, samples) in window.raws { say("   \(raw.settings.name) at \(raw.hertz): \(breaks(samples, Double(raw.hertz)))") }
+}
+
+func measure(_ title: String, _ seconds: Double, _ app: Track, _ raws: [RawTap] = [], _ change: () -> Void = {}) {
+    report(collect(title, seconds, app, raws, change))
+}
+
+/// The tone moves from `from` to `to` and back while all taps run. Then the app builds its tap again.
+func move(_ from: AudioObjectID, _ fromRate: Int, _ to: AudioObjectID, _ toRate: Int) {
+    print("\n=== \(text(from, kAudioObjectPropertyName)) at \(fromRate) -> \(text(to, kAudioObjectPropertyName)) at \(toRate) -> back")
+    setRate(from, fromRate); setRate(to, toRate); setDefault(from)
+    usleep(700_000)
+    guard let app = Track(SystemAudioTap()) else { return }
+    let raws = [
+        Settings(name: "as the app"),
+        Settings(name: "no drift compensation", drift: 0),
+        Settings(name: "drift compensation at its best", quality: UInt32(kAudioAggregateDriftCompensationMaxQuality)),
+        Settings(name: "latency of 1024 frames", latency: 1_024),
+        Settings(name: "latency of 4096 frames", latency: 4_096),
+        Settings(name: "blocks of 2048 frames", block: 2_048),
+        Settings(name: "the first output is the clock", clock: from),
+        Settings(name: "stereo", stereo: true),
+    ].compactMap(RawTap.init)
+    usleep(1_000_000)
+    measure("start", 3, app, raws)
+    setDefault(to)
+    usleep(1_000_000)
+    let windows = [collect("moved, seconds 1 to 6", 5, app, raws), collect("moved, seconds 6 to 11", 5, app, raws)]
+    windows.forEach(report)
+    app.restart()
+    usleep(500_000)
+    measure("moved, with the new tap of the app", 5, app, raws)
+    setDefault(from)
+    usleep(1_000_000)
+    measure("back", 5, app, raws)
     app.stop()
-    raw.stop()
+    raws.forEach { $0.stop() }
+}
+
+/// Records the spoken text through the app's tap and writes it as the app does, at 16 kHz. With `to`, the output moves after 5 s.
+func speech(_ name: String, _ from: AudioObjectID, _ to: AudioObjectID?) throws {
+    setRate(from, 48_000); setDefault(from)
+    usleep(500_000)
+    guard let app = Track(SystemAudioTap()) else { return }
+    let player = try play("speech.aiff")
+    if let to {
+        sleep(5)
+        setDefault(to)
+    }
+    // The text takes about 70 s. A device that does not run would keep the player for ever.
+    for _ in 0 ..< 240 where player.isRunning { usleep(500_000) }
+    if player.isRunning {
+        say("!! the player did not end by itself in 2 minutes")
+        player.terminate()
+    }
+    usleep(500_000)
+    let samples = app.take().samples
+    app.stop()
+    let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+    let file = try AVAudioFile(forWriting: URL(fileURLWithPath: "\(name).wav"), settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16])
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(max(1, samples.count)))!
+    buffer.frameLength = AVAudioFrameCount(samples.count)
+    buffer.floatChannelData![0].update(from: samples, count: samples.count)
+    try file.write(from: buffer)
+    let loud = { (part: ArraySlice<Float>) in part.isEmpty ? 0 : (part.reduce(0) { $0 + $1 * $1 } / Float(part.count)).squareRoot() }
+    say("speech \(name): \(samples.count / 16_000) s; loudness of the first 5 s \(loud(samples.prefix(80_000))), then \(loud(samples.dropFirst(80_000))); it ended on \(text(defaultOutput, kAudioObjectPropertyName)) with \(outputChannels(defaultOutput)) output channels")
+}
+
+func play(_ path: String) throws -> Process {
+    let player = Process()
+    player.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
+    player.arguments = [path]
+    player.standardOutput = FileHandle.nullDevice
+    player.standardError = FileHandle.nullDevice
+    try player.run()
+    return player
+}
+
+/// The output device goes away in the middle of the recording, as a headset does that loses its connection. An
+/// aggregate device over `under` is the headset.
+func vanish(_ under: AudioObjectID, _ hertz: Int, _ other: AudioObjectID) {
+    print("\n=== the output device goes away")
+    setRate(under, hertz); setRate(other, 48_000); setDefault(other)
+    var headset = AudioObjectID(0)
+    let underUID = text(under, kAudioDevicePropertyDeviceUID)
+    let status = AudioHardwareCreateAggregateDevice([
+        kAudioAggregateDeviceNameKey: "Headset", kAudioAggregateDeviceUIDKey: "probe.headset", kAudioAggregateDeviceIsPrivateKey: 0, kAudioAggregateDeviceIsStackedKey: 0,
+        kAudioAggregateDeviceMainSubDeviceKey: underUID, kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: underUID]],
+    ] as CFDictionary, &headset)
+    guard status == noErr else { say("!! no headset: \(status)"); return }
+    usleep(500_000)
+    setDefault(headset)
+    usleep(700_000)
+    guard let app = Track(SystemAudioTap()) else { AudioHardwareDestroyAggregateDevice(headset); return }
+    let raws = [Settings(name: "as the app")].compactMap(RawTap.init)
+    usleep(1_000_000)
+    measure("on the headset", 3, app, raws)
+    AudioHardwareDestroyAggregateDevice(headset)
+    usleep(1_000_000)
+    measure("the headset is gone, seconds 1 to 6", 5, app, raws)
+    app.restart()
+    usleep(500_000)
+    measure("the headset is gone, with the new tap of the app", 3, app, raws)
+    app.stop()
+    raws.forEach { $0.stop() }
+}
+
+/// The audio service of the Mac stops and starts again in the middle of the recording. All device IDs are new after it.
+func serviceRestart(_ source: MeetingAudioSource, _ path: String) throws {
+    print("\n=== the audio service restarts")
+    guard let app = Track(source) else { return }
+    usleep(1_000_000)
+    measure("before", 3, app)
+    let kill = Process()
+    kill.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
+    kill.arguments = ["-n", "/usr/bin/killall", "coreaudiod"]
+    try kill.run()
+    kill.waitUntilExit()
+    say("killall coreaudiod: exit \(kill.terminationStatus)")
+    sleep(5)
+    guard let a = device("BlackHole2ch_UID") else { say("!! the devices did not come back"); return }
+    setDefault(a)
+    say("the player from before is \(player.isRunning ? "running" : "gone"), it plays on \(outputs(of: player.processIdentifier))")
+    player.terminate()
+    player = try play(path)
+    sleep(1)
+    measure("after, with a new player", 5, app)
+    app.restart()
+    usleep(500_000)
+    measure("after, with the new track", 3, app)
+    app.stop()
+}
+
+/// The microphone track. A BlackHole device gives its own output back as input, so the tone is what the microphone hears.
+func microphone(_ a: AudioObjectID, _ b: AudioObjectID) {
+    let uid = "BlackHole2ch_UID", other = "BlackHole16ch_UID"
+    print("\n=== microphones at other rates")
+    setDefault(a)
+    for hertz in [48_000, 44_100, 24_000, 16_000, 8_000] {
+        setRate(a, hertz)
+        usleep(700_000)
+        guard let mic = Track(MeetingMicCapture(preferredInputDeviceID: uid)) else { continue }
+        usleep(700_000)
+        measure("the microphone runs at \(hertz)", 3, mic)
+        mic.stop()
+    }
+
+    print("\n=== the rate of the microphone changes (a headset that changes to its call mode and back)")
+    setRate(a, 48_000)
+    usleep(700_000)
+    if let mic = Track(MeetingMicCapture(preferredInputDeviceID: uid)) {
+        // The change can stop the player of the tone for a moment too. A hole that this tap also has is no hole of the app.
+        let source = [Settings(name: "the tone itself")].compactMap(RawTap.init)
+        usleep(700_000)
+        measure("start", 3, mic, source)
+        for hertz in [24_000, 48_000, 16_000, 44_100] {
+            measure("the change to \(hertz)", 4, mic, source) { setRate(a, hertz) }
+            measure("after it", 3, mic, source)
+        }
+        mic.stop()
+        source.forEach { $0.stop() }
+    }
+
+    print("\n=== the track moves to another microphone")
+    setRate(a, 48_000); setRate(b, 24_000)
+    var both = AudioObjectID(0)
+    let status = AudioHardwareCreateAggregateDevice([
+        kAudioAggregateDeviceNameKey: "Both", kAudioAggregateDeviceUIDKey: "probe.both", kAudioAggregateDeviceIsPrivateKey: 0, kAudioAggregateDeviceIsStackedKey: 1,
+        kAudioAggregateDeviceMainSubDeviceKey: uid,
+        kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: uid], [kAudioSubDeviceUIDKey: other, kAudioSubDeviceDriftCompensationKey: 1]],
+    ] as CFDictionary, &both)
+    guard status == noErr else { say("!! no device that plays on both: \(status)"); return }
+    usleep(500_000)
+    setDefault(both)
+    usleep(700_000)
+    say("rates: \(rate(a)) and \(rate(b))")
+    if let mic = Track(MeetingMicCapture(preferredInputDeviceID: uid)) {
+        usleep(700_000)
+        measure("on the first microphone", 3, mic)
+        measure("the move", 4, mic) { mic.source.useInput(other) { say("   answer: \($0)") } }
+        measure("on the second microphone", 3, mic)
+        measure("the move to a microphone that is not there", 4, mic) { mic.source.useInput("not there") { say("   answer: \($0)") } }
+        measure("after it", 3, mic)
+        mic.stop()
+    }
+    setDefault(a)
+    AudioHardwareDestroyAggregateDevice(both)
+    usleep(500_000)
+
+    print("\n=== the microphone goes away")
+    setRate(a, 48_000); setRate(b, 48_000)
+    let inputStatus = write(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, a)
+    if inputStatus != noErr { say("!! the default input did not change (status \(inputStatus))") }
+    var headset = AudioObjectID(0)
+    let made = AudioHardwareCreateAggregateDevice([
+        kAudioAggregateDeviceNameKey: "Headset", kAudioAggregateDeviceUIDKey: "probe.headset", kAudioAggregateDeviceIsPrivateKey: 0, kAudioAggregateDeviceIsStackedKey: 0,
+        kAudioAggregateDeviceMainSubDeviceKey: uid, kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: uid]],
+    ] as CFDictionary, &headset)
+    guard made == noErr else { say("!! no headset: \(made)"); return }
+    usleep(500_000)
+    if let mic = Track(MeetingMicCapture(preferredInputDeviceID: "probe.headset")) {
+        usleep(700_000)
+        measure("on the headset", 3, mic)
+        measure("the headset goes", 4, mic) { AudioHardwareDestroyAggregateDevice(headset) }
+        measure("after it", 3, mic)
+        mic.stop()
+    }
 }
 
 func toneFile(_ url: URL) throws {
@@ -231,38 +489,33 @@ func toneFile(_ url: URL) throws {
 }
 
 say("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
-for id in ids(kAudioHardwarePropertyDevices) { say("device \(text(id, kAudioObjectPropertyName)) uid \(text(id, kAudioDevicePropertyDeviceUID)) at \(rate(id))") }
+for id in ids(kAudioHardwarePropertyDevices) { say("device \(text(id, kAudioObjectPropertyName)) uid \(text(id, kAudioDevicePropertyDeviceUID)) at \(rate(id)), \(outputChannels(id)) output channels, blocks of \(show(id, kAudioDevicePropertyBufferFrameSize, UInt32(0))) frames") }
 guard let a = device("BlackHole2ch_UID"), let b = device("BlackHole16ch_UID") else { say("!! no virtual devices"); exit(2) }
 let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("tone.wav")
 try toneFile(file)
 setRate(a, 48_000); setRate(b, 48_000); setDefault(a)
-let player = Process()
-player.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
-player.arguments = [file.path]
-player.standardOutput = FileHandle.nullDevice
-player.standardError = FileHandle.nullDevice
-try player.run()
+var player = try play(file.path)
 sleep(1)
 watch(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, "default output") { text(defaultOutput, kAudioObjectPropertyName) }
 
-for hertz in [44_100, 24_000, 16_000] {
-    run("the recording starts with the output at \(hertz)", { setRate(a, hertz); setDefault(a) }, [])
-}
-run("the rate of the same output changes (a headset that changes to its call mode and back)", { setRate(a, 48_000); setDefault(a) }, [
-    Step(name: "48000 -> 24000", change: { setRate(a, 24_000) }),
-    Step(name: "24000 -> 48000", change: { setRate(a, 48_000) }),
-    Step(name: "48000 -> 44100", change: { setRate(a, 44_100) }),
-])
-run("another output with another rate (a headset connects, then goes)", { setRate(a, 48_000); setRate(b, 24_000); setDefault(a) }, [
-    Step(name: "output A at 48000 -> output B at 24000", change: { setDefault(b) }),
-    Step(name: "output B at 24000 -> output A at 48000", change: { setDefault(a) }),
-])
-run("the recording starts in the call mode, then the headset goes", { setRate(a, 48_000); setRate(b, 16_000); setDefault(b) }, [
-    Step(name: "output B at 16000 -> output A at 48000", change: { setDefault(a) }),
-    Step(name: "output A at 48000 -> output B at 16000", change: { setDefault(b) }),
-])
-for delay in [0, 100, 300] {
-    run("the rate changes \(delay) ms after the start of the recording", { setRate(a, 48_000); setDefault(a); DispatchQueue.global().asyncAfter(deadline: .now() + 0.7 + Double(delay) / 1_000) { setRate(a, 24_000) } }, [])
+if CommandLine.arguments.contains("microphone") {
+    microphone(a, b)
+    try serviceRestart(MeetingMicCapture(preferredInputDeviceID: "BlackHole2ch_UID"), file.path)
+} else {
+    move(a, 48_000, b, 48_000)
+    move(a, 48_000, b, 24_000)
+    // The other device of the machine. The spoken text moves there when it has as many channels as `a`: the mono tap
+    // gets quieter with each channel of the output.
+    let c = device("AVIODevice")
+    if let c { move(a, 48_000, c, 48_000) }
+    vanish(b, 24_000, a)
+    player.terminate()
+    player.waitUntilExit()
+    try speech("stays", a, nil)
+    try speech("moves", a, c.flatMap { outputChannels($0) == outputChannels(a) ? $0 : nil } ?? b)
+    player = try play(file.path)
+    sleep(1)
+    try serviceRestart(SystemAudioTap(), file.path)
 }
 player.terminate()
 say("done")

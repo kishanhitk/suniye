@@ -26,8 +26,8 @@ jobs:
             -import-objc-header probe/bridge.h \
             -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker probe/Info.plist \
             probe/main.swift probe/shims.swift \
-            Suniye/Meetings/SystemAudioTap.swift Suniye/Meetings/MeetingResampler.swift \
-            Suniye/Audio/AudioRingDrain.swift Suniye/Audio/Locked.swift \
+            Suniye/Meetings/SystemAudioTap.swift Suniye/Meetings/MeetingMicCapture.swift Suniye/Meetings/MeetingResampler.swift \
+            $(ls Suniye/Audio/*.swift | grep -v MicrophoneChoice.swift) \
             ring.o -o probe-audio
           codesign --force --sign - probe-audio
 
@@ -53,15 +53,25 @@ jobs:
           killall tccd || true
           sudo killall tccd || true
 
-      - name: Run the probe
+      - name: Check the microphone track
         run: |
           set -o pipefail
-          ./probe-audio 2>&1 | tee probe.txt
+          ./probe-audio microphone 2>&1 | tee microphone.txt
+
+      - name: Check the call track
+        if: always()
+        run: |
+          set -o pipefail
+          say -o speech.aiff -f probe/speech.txt || echo "!! say failed"
+          ./probe-audio 2>&1 | tee call.txt
 
       - name: Upload the result
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: probe-${{ matrix.machine }}
-          path: probe.txt
+          path: |
+            microphone.txt
+            call.txt
+            *.wav
           retention-days: 7
