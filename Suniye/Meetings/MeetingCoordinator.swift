@@ -489,6 +489,9 @@ final class MeetingCoordinator {
     /// closes then is not on screen, so it cannot call `unplan` itself.
     var openMeetingID: UUID? {
         didSet {
+            if pendingReveal?.meetingID != openMeetingID {
+                pendingReveal = nil
+            }
             if let oldValue, oldValue != openMeetingID, record(oldValue)?.status == .planned, !notesDrafts.isHeld(oldValue) {
                 Task { await unplan(oldValue) }
             }
@@ -767,8 +770,8 @@ final class MeetingCoordinator {
 
     // MARK: - Ask your meetings
 
-    /// The line that a meeting page shows once its transcript loads: a cite
-    /// of Ask your meetings that the user clicked.
+    /// The line that the open meeting page shows once its transcript loads:
+    /// a cite of Ask your meetings that the user clicked.
     private(set) var pendingReveal: MeetingAnswer.Cite?
 
     /// The finished meetings, which the search index holds.

@@ -834,6 +834,11 @@ final class MeetingFlowTests: XCTestCase {
         let segments = try await coordinator.transcript(of: release.id)
         XCTAssertEqual(revealed?.segment(in: segments)?.text, "We ship the Android release on Thursday.", "the page shows the cited line")
         XCTAssertNil(coordinator.takeReveal(for: budget.id))
+
+        coordinator.openMeeting(at: cite)
+        coordinator.openMeetingID = nil
+        coordinator.openMeetingID = release.id
+        XCTAssertNil(coordinator.takeReveal(for: release.id), "the page closed before its transcript showed")
     }
 
     func testAskYourMeetingsWithNoFinishedMeetingAsksNoModel() async throws {
