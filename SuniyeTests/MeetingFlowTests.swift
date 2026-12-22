@@ -638,6 +638,129 @@ final class MeetingFlowTests: XCTestCase {
         )
     }
 
+    func testAnAskThatTheModelRefusesRunsOnceMoreAndShowsOnlyAnAnswerAboutTheQuestion() async throws {
+        let refusal = "This meeting does not say."
+        let line = "Nobody really knows who signs off on the Tallinn launch."
+        let meeting = try await transcribedMeeting([(.them, line), (.you, "The office manager is on vacation until Monday.")])
+        let replies: [(first: String, second: String, sentences: [String], times: [Int?])] = [
+            (refusal, "Line: [00:15] Others: \(line)\nAnswer: Nobody really knows who signs off [00:15].", ["Nobody really knows who signs off."], [15]),
+            (
+                "The transcript does not say who approves it.",
+                "Line: \(line) [00:15] Answer:\n- Nobody knows who signs off\n\nLine: The office manager is away.\nAnswer: The office manager is on vacation until Monday.",
+                ["Nobody knows who signs off", "The office manager is on vacation until Monday."],
+                [15, 30]
+            ),
+            (refusal, "Line: Answer: \(line)\nAnswer: Nobody knows who signs off.", ["Nobody knows who signs off."], [15]),
+            (refusal, "Line: Tallinn: the office manager\nAnswer: The office manager.", ["The office manager."], [30]),
+            (refusal, "Line: Book the large room for the offsite\nAnswer: The release approver books the large room for the offsite.", [], []),
+            (refusal, "Line: Release in Tallinn\nAnswer: Release in Tallinn", [], []),
+            (refusal, "Line: The office manager is on vacation until Monday.\nAnswer: Marta approves the release in Tallinn [00:30].", [], []),
+            (refusal, "Line: Release sync\nAnswer: The release sync approves it.", [], []),
+            (refusal, "Line: \(line) [00:15]\nAnswer: \(refusal)", [], []),
+            (refusal, "Line: \(line) [00:15]\nAnswer: The transcript does not say who approves the Tallinn launch [00:15].", [], []),
+            (refusal, "Line: \(line)", [], []),
+            ("The transcript does not say who approves it.", "Line: \(line)\nAnswer: \(refusal)", ["The transcript does not say who approves it."], [nil]),
+        ]
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let segments = try await coordinator.transcript(of: meeting.id)
+        let notes = "## Release in Tallinn\n- Tallinn: the office manager\n- Book the large room for the offsite"
+
+        for reply in replies {
+            await summaryModel.answerQuestions(with: [reply.first, reply.second])
+            XCTAssertTrue(coordinator.asks.ask(.question("Who approves the release in Tallinn?"), about: meeting, segments: segments, notes: notes))
+            let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            let sentences = coordinator.asks.answers[meeting.id]?.answer.sentences
+            XCTAssertEqual(sentences?.map(\.text), reply.sentences, reply.second)
+            XCTAssertEqual(sentences?.map(\.cite?.seconds), reply.times, reply.second)
+        }
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, replies.flatMap { _ in [.answer, .answer] })
+    }
+
+    func testAnAskThatTheModelRefusesTwiceReadsTheOtherLinesOfTheQuestion() async throws {
+        let talk = Self.longTalk(242, saying: "Falcon goes with the release.", at: 122).enumerated().map { index, line in
+            index.isMultiple(of: 3) ? (line.0, line.1 + " The release.") : line
+        }
+        let meeting = try await transcribedMeeting(talk)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let seconds: [Result<String, MeetingSummaryError>] = [
+            .success("Line: Point 1.\nAnswer: This meeting does not say."),
+            .success("Line: Point 1. and so on"),
+            .failure(.failed(.truncated)),
+        ]
+        for second in seconds {
+            await summaryModel.answerQuestions(with: [
+                .success("This meeting does not say."),
+                second,
+                .success("Line: Falcon goes with the release. [30:30]\nAnswer: Falcon goes with it [30:30]."),
+            ])
+            try await ask("What name does the release have?", about: meeting.id, in: coordinator)
+            let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds), [1_830])
+            let kinds = await summaryModel.kinds.suffix(4)
+            XCTAssertEqual(Array(kinds), [.searchWords, .answer, .answer, .answer])
+            let points = await summaryModel.inputs.suffix(3).map(Self.points)
+            XCTAssertGreaterThan(points[0].count, 20)
+            XCTAssertEqual(points[1], points[0])
+            XCTAssertGreaterThan(points[2].count, 20)
+            XCTAssertTrue(Set(points[2]).isDisjoint(with: points[0]), "the third request holds only lines that the first two did not hold")
+        }
+    }
+
+    func testAnAskAboutNotesAloneRunsOnceMoreAfterARefusal() async throws {
+        let meeting = try await transcribedMeeting([])
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: Marta owns the Tallinn launch\nAnswer: Marta owns it."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.asks.ask(.question("Who is responsible for the Tallinn launch?"), about: meeting, segments: [], notes: "- Marta owns the Tallinn launch"))
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Marta owns it."])
+    }
+
+    func testAFailureAfterARefusalEndsTheAskWithItsCause() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: [.success("This meeting does not say."), .failure(.failed(.timeout))])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("Who owns the Android release?", about: meeting.id, in: coordinator)
+        let failed = await waitUntil { coordinator.asks.failures[meeting.id]?.error == .failed(.timeout) }
+
+        XCTAssertTrue(failed)
+        XCTAssertNil(coordinator.asks.answers[meeting.id])
+    }
+
+    func testAHostedModelThatRefusesGetsNoSecondRequest() async throws {
+        let question = "When do we ship the Android release?"
+        let release = "We ship the Android release on Thursday."
+        let short = try await transcribedMeeting()
+        let tooLongForOneRequest = try await transcribedMeeting(Self.longTalk(242, saying: release, at: 20))
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+
+        for meeting in [short, tooLongForOneRequest] {
+            await hostedSummaryModel.answerQuestions(with: ["This meeting does not say.", "Line: …\nAnswer: \(release)"])
+            try await ask(question, about: meeting.id, in: coordinator)
+            let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [])
+        }
+        let kinds = await hostedSummaryModel.kinds
+        XCTAssertEqual(kinds, [.answer, .searchWords, .answer])
+    }
+
     func testAnAskThatFindsNoLineInALongMeetingReadsItsEnd() async throws {
         let meeting = try await transcribedMeeting(Self.longTalk(242))
         await summaryModel.answerQuestions(with: ["They end with point 242 [60:30]."])
@@ -1118,11 +1241,11 @@ final class MeetingFlowTests: XCTestCase {
             "This meeting does not say. The release is blocked [01:30].",
             "This meeting does not say. The meeting is called \"Meeting\".",
         ]
-        await summaryModel.answerQuestions(with: refusals)
         let coordinator = makeCoordinator()
         await coordinator.start()
 
         for refusal in refusals {
+            await summaryModel.answerQuestions(with: [refusal, "Line: …\nAnswer: \(refusal)"])
             try await ask("Who owns the Android release in this meeting?", about: meeting.id, in: coordinator)
             let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
 
@@ -1137,6 +1260,8 @@ final class MeetingFlowTests: XCTestCase {
         let meeting = try await transcribedMeeting()
         let replies: [(text: String, sentences: [String], times: [Int?])] = [
             ("Nobody mentioned the web.", ["Nobody mentioned the web."], [nil]),
+            ("They did not have approval for the web release.", ["They did not have approval for the web release."], [nil]),
+            ("The fee was not specified in the contract.", ["The fee was not specified in the contract."], [nil]),
             (
                 "The transcript does not mention a date for the web and confirms that the Android release ships on Thursday [00:45].",
                 ["The transcript does not mention a date for the web and confirms that the Android release ships on Thursday."],
@@ -1153,11 +1278,11 @@ final class MeetingFlowTests: XCTestCase {
                 [45, 15]
             ),
         ]
-        await summaryModel.answerQuestions(with: replies.map(\.text))
         let coordinator = makeCoordinator()
         await coordinator.start()
 
         for reply in replies {
+            await summaryModel.answerQuestions(with: [reply.text, "Line: …\nAnswer: The Android release ships on Thursday [00:45]."])
             try await ask("When does the web release ship?", about: meeting.id, in: coordinator)
             let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
 
@@ -1166,6 +1291,8 @@ final class MeetingFlowTests: XCTestCase {
             XCTAssertEqual(sentences?.map(\.text), reply.sentences)
             XCTAssertEqual(sentences?.map(\.cite?.seconds), reply.times)
         }
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, replies.map { _ in .answer })
     }
 
     func testABroadQuestionShowsTheFactsAfterThePhrase() async throws {
@@ -1183,6 +1310,21 @@ final class MeetingFlowTests: XCTestCase {
             ["We ship the Android release on Thursday."],
             "each fact is about a question that names no subject"
         )
+    }
+
+    func testABroadQuestionThatTheModelRefusesShowsAnySecondAnswerFromTheMeeting() async throws {
+        let meeting = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (second, sentences) in [("We ship on Thursday.", ["We ship on Thursday."]), ("The release sync was short.", [])] {
+            await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: …\nAnswer: \(second)"])
+            try await ask("What did we decide?", about: meeting.id, in: coordinator)
+            let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), sentences)
+        }
     }
 
     func testAFactFromTheNotesShowsWithNoTime() async throws {
@@ -5928,6 +6070,11 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(asked.contains("[00:40] Priya Shah: We ship the Android release on Thursday."), asked)
         XCTAssertTrue(asked.contains("[00:44] Speaker: The Android release notes go out on Friday."), "a line with no name is \"Speaker\"")
 
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: We ship the Android release on Thursday.\nAnswer: Priya ships the Android release [00:40]."])
+        try await ask("Who ships the Android release?", about: card.id, in: coordinator)
+        let named = await waitUntil { coordinator.asks.answers[card.id]?.answer.sentences.first?.text == "Priya ships the Android release." }
+        XCTAssertTrue(named, "a line says the name of its speaker")
+
         await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [1 00:40]."])
         XCTAssertTrue(coordinator.askAllMeetings(.question("When do we ship the Android release?")))
         let libraryAnswered = await waitUntil { coordinator.asks.libraryAnswer != nil }
@@ -7280,7 +7427,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var partItems: String?
     private var notesItems: String?
     /// One for each answer request, in order.
-    private var answers: [String] = []
+    private var answers: [Result<String, MeetingSummaryError>] = []
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
     private var overviewAnswer: Result<String, MeetingSummaryError> = .success("Title: Release plan\nThe team agreed to ship on Friday.")
 
@@ -7302,6 +7449,10 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     }
 
     func answerQuestions(with answers: [String]) {
+        self.answers = answers.map { .success($0) }
+    }
+
+    func answerQuestions(with answers: [Result<String, MeetingSummaryError>]) {
         self.answers = answers
     }
 
@@ -7385,7 +7536,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
         case .searchWords:
             return searchWords
         case .answer:
-            return answers.isEmpty ? "" : answers.removeFirst()
+            return answers.isEmpty ? "" : try answers.removeFirst().get()
         case .followUpEmail:
             return emailReply
         }
