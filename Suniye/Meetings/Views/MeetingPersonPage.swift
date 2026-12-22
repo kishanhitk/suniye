@@ -70,7 +70,7 @@ struct MeetingPersonPage: View {
                     if let record = meetings.record(row.meetingID) {
                         MeetingActionItemRowView(
                             row: row,
-                            detail: "\(record.title) · \(MeetingDayText.text(record.startedAt))",
+                            detail: "\(record.title) · \(MeetingDayText.text(record.startedAt, now: meetings.agenda.today))",
                             done: checks.isDone(row),
                             canCheck: meetings.canCheckActionItems(of: record.id),
                             reminders: meetings.reminderSync,
@@ -103,7 +103,7 @@ struct MeetingPersonPage: View {
                 )
             }
             ForEach(records.filter { $0.id != meetings.live?.id }, id: \.id) { record in
-                let isToday = Calendar.autoupdatingCurrent.isDateInToday(record.startedAt)
+                let isToday = Calendar.autoupdatingCurrent.isDate(record.startedAt, inSameDayAs: meetings.agenda.today)
                 MeetingRow(record: record, snippet: snippet(for: record, isToday: isToday), showsDay: !isToday) {
                     open(record.id, tab: nil)
                 }

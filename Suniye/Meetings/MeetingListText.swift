@@ -33,14 +33,8 @@ enum MeetingPeopleTab: Hashable {
 
 /// A meeting's day in a short label: "Today", "Yesterday" or "17 Nov".
 enum MeetingDayText {
-    static func text(_ date: Date, calendar: Calendar = .current) -> String {
-        if calendar.isDateInToday(date) {
-            return "Today"
-        }
-        if calendar.isDateInYesterday(date) {
-            return "Yesterday"
-        }
-        return date.formatted(.dateTime.day().month(.abbreviated))
+    static func text(_ date: Date, now: Date) -> String {
+        TranscriptBrowser.recentDay(date, now: now) ?? date.formatted(.dateTime.day().month(.abbreviated))
     }
 
     /// "Tue, 17 Nov"
