@@ -566,25 +566,57 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 ### Measured answers
 
-19 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)), on the models of [Measured limits](#measured-limits).
+22 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)), on the models of [Measured limits](#measured-limits).
 
-- Meetings: A and B of [Measured limits](#measured-limits), and C-45, a third fact set that the tuning of the answer rules did not use.
-- Questions: A and B have 6 plain and 6 reworded questions for each meeting. C-45 has 4 plain and 8 reworded questions. "None" and "near" questions have no answer in the meeting.
-- A matched answer holds the expected words of the fact and cites the fact's line. The scorer does not read the meaning: the Osaka and dark mode claims below are matched answers.
+229 questions about 17 meetings of 24 seconds to 64 minutes: 13 calls and talks that we wrote, and 4 public recordings. A second model graded each answer with the whole transcript. It did not know which version wrote the answer. A good answer gets 2 or 3 of 3 points: it is right, but with 2 points it misses an important part or a part is unclear. It can also hold a false claim: the last column counts those.
 
-| Model | Matched answers: A and B | Matched answers: C-45 | "Does not say" when the meeting does not say | Median seconds |
+| Model | Version | Broad question: good answer | Topic or fact: good answer | About the meeting itself: good answer | Text or view: good answer | Not in the meeting: says so | Says "does not say", but the meeting answers | Answers with a false claim |
+|---|---|---|---|---|---|---|---|---|
+| The local model | v0.0.104 | 13 of 76 | 46 of 90 | 0 of 10 | 1 of 9 | 37 of 44 | 88 of 185 | 12 of 229 |
+| The local model | v0.0.106 | 54 of 76 | 78 of 90 | 8 of 10 | 9 of 9 | 32 of 44 | 3 of 185 | 42 of 229 |
+| Apple Intelligence | v0.0.104 | 11 of 76 | 43 of 90 | 0 of 10 | 0 of 9 | 37 of 44 | 107 of 185 | 11 of 229 |
+| Apple Intelligence | v0.0.106 | 40 of 76 | 67 of 90 | 8 of 10 | 0 of 9 | 34 of 44 | 5 of 185 | 90 of 229 |
+
+- Good answers of v0.0.106 by length, broad questions, then topic or fact:
+
+  | Length | The local model | Apple Intelligence |
+  |---|---|---|
+  | Up to 5 minutes, 10 meetings | 36 of 43, 53 of 58 | 26 of 43, 47 of 58 |
+  | 5 to 25 minutes, 4 meetings | 8 of 15, 19 of 24 | 7 of 15, 16 of 24 |
+  | 25 to 64 minutes, 3 meetings | 10 of 18, 6 of 8 | 7 of 18, 4 of 8 |
+
+- More than half of the false claims name the wrong person, mostly for a task or a statement: 23 of 42 for the local model, 53 of 90 for Apple Intelligence. Example: "You will send the list", when the other person sends it.
+- Times, a sample of 204 sentences with a time for each model, graded by the second model: the line says the sentence for 178 (the local model) and 134 (Apple Intelligence), it is about it for 25 and 67, and it is about something else for 1 and 3.
+- "Text or view" is a request such as "Write a follow-up email." or "What are the risks?".
+- Seconds for an answer on an Apple M5 with 24 GB and no other work, 41 questions with each model, median, then the slowest:
+
+  | Length | The local model | Apple Intelligence |
+  |---|---|---|
+  | 5 minutes | 1.7, 5.2 | 3.1, 13.8 |
+  | 20 minutes | 2.7, 8.8 | 17.7, 35.1 |
+  | 64 minutes | 4.2, 7.8 | 6.4, 15.9 |
+
+  The server of the local model keeps the last prompt, so a second question about the same meeting is faster. Apple Intelligence gets a new session for each question. Both models read only a part of the 64-minute meeting.
+
+Planted facts, on meetings A and B of [Measured limits](#measured-limits), and C-45, a third fact set. A and B have 6 plain and 6 reworded questions for each meeting. C-45 has 4 plain and 8 reworded questions. A matched answer holds the expected words of the fact and cites the fact's line.
+
+| Model | Version | Matched answers: A and B | Matched answers: C-45 | "Does not say" when the meeting does not say |
 |---|---|---|---|---|
-| The local model | 42 of 48 | 10 of 12 | 13 of 20 | 1.1-2.1 |
-| Apple Intelligence | 40 of 48 | 9 of 12 | 13 of 20 | 1.5-2.7 |
+| The local model | v0.0.104 | 42 of 48 | 10 of 12 | 13 of 20 |
+| The local model | v0.0.106 | 44 of 48 | 10 of 12 | 11 of 20 |
+| Apple Intelligence | v0.0.104 | 40 of 48 | 9 of 12 | 13 of 20 |
+| Apple Intelligence | v0.0.106 | 40 of 48 | 11 of 12 | 17 of 20 |
 
-Ask your meetings, on A-45 and B-45 with two short meetings, one this month and one last month:
+Ask your meetings, v0.0.106, on A-45 and B-45 with two short meetings, one this month and one last month:
 
-| Model | Matched answers, in the fact's meeting | Date questions | "Your meetings do not say" when they do not | Median seconds |
-|---|---|---|---|---|
-| The local model | 20 of 24 | 2 of 2 | 7 of 8 | 0.9 |
-| Apple Intelligence | 19 of 24 | 2 of 2 | 7 of 8 | 1.2 |
+| Model | Matched answers, in the fact's meeting | Date questions | "Your meetings do not say" when they do not |
+|---|---|---|---|
+| The local model | 19 of 24 | 2 of 2 | 7 of 8 |
+| Apple Intelligence | 19 of 24 | 2 of 2 | 7 of 8 |
 
-- Answers with a time that say the opposite of their line, read by hand: Apple 3 of 59 in a meeting Ask and 1 of 23 in Ask your meetings. The local model: 0 of 63 and 0 of 23.
+- v0.0.104 had the same numbers, except 20 of 24 for the local model.
+
+- 19 Dec 2026, before v0.0.104: answers with a time that say the opposite of their line, read by hand: Apple 3 of 59 in a meeting Ask and 1 of 23 in Ask your meetings. The local model: 0 of 63 and 0 of 23.
   - The line "we still do not know if the Osaka office needs its own instance" became "still does not need its own instance".
   - The line "we are not shipping dark mode this quarter" became "did not move out this quarter", in both kinds of Ask.
   - The line "nobody has checked yet whether the Lisbon team needs a separate VPN" became "needs a separate VPN".
@@ -715,4 +747,4 @@ An import works in `meetings/.imports/<meeting id>/` until its transcript is don
 - An index file from an earlier version is cleaned once at launch: a merge, then VACUUM. VACUUM needs free disk of up to twice the file. When it fails, Suniye logs the index size and the free space and tries again at the next launch.
 - During each write, SQLite keeps the original pages in a journal file next to the index and deletes that file at the end. Like every deleted file, its disk space follows macOS rules for freed space.
 
-**Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.
+**Settings → Meetings → Meeting files** shows the size of the meeting files and **Show in Finder**.
