@@ -1,0 +1,67 @@
+name: Check call audio
+
+on:
+  push:
+    branches: [check-call-audio]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-26, macos-15, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build the probe
+        run: |
+          clang -c Suniye/AudioRingBuffer.c -o ring.o
+          swiftc -O -swift-version 5 -target arm64-apple-macos14.4 \
+            -import-objc-header probe/bridge.h \
+            -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker probe/Info.plist \
+            probe/main.swift probe/shims.swift \
+            Suniye/Meetings/SystemAudioTap.swift Suniye/Meetings/MeetingResampler.swift \
+            Suniye/Audio/AudioRingDrain.swift Suniye/Audio/Locked.swift \
+            ring.o -o probe-audio
+          codesign --force --sign - probe-audio
+
+      - name: Install two virtual audio devices
+        run: |
+          brew install --cask blackhole-2ch blackhole-16ch
+          sudo killall coreaudiod || true
+          sleep 5
+
+      - name: Let the machine record system audio
+        # Without this the tap delivers silence, and the probe says NO SOUND.
+        run: |
+          columns="client, client_type, auth_value, auth_reason, auth_version, csreq, policy_id, indirect_object_identifier_type, indirect_object_identifier, indirect_object_code_identity, flags, last_modified"
+          {
+            echo "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+            echo "/Library/Application Support/com.apple.TCC/TCC.db"
+            # macOS 27 keeps the database of the user here.
+            sudo find /private/var/containers/Data/ProtectedSystem -maxdepth 6 -type f -path "*/com.apple.TCC/TCC.db" 2>/dev/null || true
+          } | while IFS= read -r db; do
+            sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, $columns) SELECT 'kTCCServiceAudioCapture', $columns FROM access WHERE service = 'kTCCServiceMicrophone' AND auth_value = 2;" < /dev/null || true
+            sudo sqlite3 "$db" "SELECT client FROM access WHERE service = 'kTCCServiceAudioCapture';" < /dev/null || true
+          done
+          killall tccd || true
+          sudo killall tccd || true
+
+      - name: Run the probe
+        run: |
+          set -o pipefail
+          ./probe-audio 2>&1 | tee probe.txt
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: probe-${{ matrix.machine }}
+          path: probe.txt
+          retention-days: 7
