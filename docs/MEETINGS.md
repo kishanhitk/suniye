@@ -212,7 +212,7 @@ Suniye reads the calendar at launch, every 30 s, and when Calendar reports a cha
 
 After the stop, when the final transcript has fewer than 20 words and the meeting has no notes (notes that Suniye cannot read count as notes), a card says "Only a few words were recorded" with the title and the recorded time, and **Keep Meeting** and **Move to Trash**. With no click, the card closes after 20 s and keeps the meeting. While another card shows, it waits. The count uses the final transcript, not the live lines.
 
-After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag. A transcript that a quit or a crash cut short shows **Finish Transcript**.
+After a quit or a crash, the next launch writes no transcript by itself: it does not load a speech model and run for minutes with no click. A recording that a quit or a crash stopped shows on the list with **Finish Transcript** and **Move to Trash**, and its row has a "Not finished" tag and its first saved line, or "No transcript yet." when no line was saved. A transcript that a quit or a crash cut short shows **Finish Transcript**.
 
 ## Continue Recording
 

@@ -406,12 +406,16 @@ final class MeetingFlowTests: XCTestCase {
         let next = makeCoordinator()
         next.speechModelChanged(.parakeetV3)
         await next.start()
+        let status = next.record(session.id)?.status
+        let row = try await next.listText(for: session.id).snippet(for: XCTUnwrap(status))
         next.finishTranscript(session.id)
         let finished = await waitUntil { next.record(session.id)?.status == .done }
         let segments = try await store.savedSegments(of: session.id)
         let decodes = await engine.calls
 
         XCTAssertTrue(shown)
+        XCTAssertEqual(status, .notTranscribed)
+        XCTAssertEqual(row, longSentence, "the list row shows the first saved line")
         XCTAssertTrue(finished)
         XCTAssertEqual(segments.map(\.text), [longSentence])
         XCTAssertEqual(decodes, 1, "Finish Transcript starts after the stored line")

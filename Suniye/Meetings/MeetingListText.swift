@@ -96,7 +96,7 @@ struct MeetingListText: Equatable, Sendable {
         case .done:
             return summaryLines.first.map(Self.firstSentence)
         case .notTranscribed:
-            return "No transcript yet."
+            return transcript.first ?? "No transcript yet."
         case .planned:
             return noteLines.first ?? "Not recorded."
         case .recording, .paused, .finishing, .summarizing, .interrupted:
