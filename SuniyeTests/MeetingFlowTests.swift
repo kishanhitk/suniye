@@ -1925,6 +1925,40 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.openMeetingID, planned, "the event page opens the same notes")
     }
 
+    func testACancelOfAPlannedEventKeepsOnlyTheFailedNotesSaveForTheQuit() async throws {
+        let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+        calendar.access = .granted
+        calendar.events = [sync]
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.calendarConnected = true }
+        await coordinator.start()
+        let planned = try await typeNotes("- Release date", before: sync, in: coordinator)
+        await startAutomatically(coordinator)
+        XCTAssertEqual(coordinator.live?.id, planned)
+
+        try makeReadOnly(planned)
+        coordinator.textSaves.save(.title, of: planned) {
+            try await coordinator.rename(planned, to: "Pricing call")
+        }
+        _ = await coordinator.notesDrafts.open(planned)
+        coordinator.notesDrafts.edit(planned, markdown: "- Release date\n- Ship on Friday", base: "- Release date", ended: true)
+        await coordinator.textSaves.finish(planned)
+        let titleFailed = coordinator.textSaves.failure(.title, of: planned) != nil
+        let notesFailed = coordinator.textSaves.failure(.notes, of: planned) != nil
+        try makeWritable(planned)
+        await coordinator.cancelAutomaticRecording()
+        await coordinator.prepareForQuit()
+        let saved = try await recordOnDisk(planned)
+        let notes = try await MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true)).savedNotes(of: planned)
+
+        XCTAssertTrue(titleFailed)
+        XCTAssertTrue(notesFailed)
+        XCTAssertEqual(saved?.status, .planned)
+        XCTAssertEqual(saved?.title, "Weekly product sync", "the quit does not give the event the title of the canceled recording")
+        XCTAssertEqual(notes, "- Release date\n- Ship on Friday", "the event keeps the notes typed during the recording")
+    }
+
     func testARecordingAfterACancelOfTheSameEventKeepsItsTranscriptPassUntilItsTranscriptIsWritten() async throws {
         let earlier = try await finishedMeeting(status: .notTranscribed, endedDaysAgo: 0)
         let sync = calendarEvent("Weekly product sync", in: 4 * 60, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
@@ -4092,6 +4126,97 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(asked, "the notes are enough for a summary")
         XCTAssertTrue(inputs.contains { $0.contains("Ask legal about the pricing copy.") }, "the notes typed just before the stop reach the summary")
         XCTAssertTrue(finished)
+    }
+
+    func testAStopThatCannotWriteItsRecordIsSavedAtTheQuit() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        let id = try await stopWithAReadOnlyFolder(coordinator, title: "Budget review")
+        let shown = coordinator.record(id)
+        let onDiskAtTheStop = try await recordOnDisk(id)
+
+        try makeWritable(id)
+        let needsQuitWork = coordinator.needsQuitWork
+        await coordinator.prepareForQuit()
+        let saved = try await recordOnDisk(id)
+        store = MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true))
+        let next = makeCoordinator()
+        await next.start()
+
+        XCTAssertEqual(shown?.status, .noSpeech)
+        XCTAssertNotNil(shown?.endedAt)
+        XCTAssertEqual(onDiskAtTheStop?.status, .recording, "the folder took no write")
+        XCTAssertNil(onDiskAtTheStop?.endedAt)
+        XCTAssertTrue(needsQuitWork)
+        XCTAssertEqual(saved?.title, "Budget review")
+        XCTAssertEqual(saved?.status, .noSpeech)
+        XCTAssertEqual(saved?.endedAt?.timeIntervalSince1970 ?? 0, shown?.endedAt?.timeIntervalSince1970 ?? -1, accuracy: 0.01)
+        XCTAssertEqual(next.record(id)?.status, .noSpeech, "the launch finds a finished meeting, not one that a quit stopped")
+    }
+
+    func testARecordWriteOfAnotherMeetingSavesAStopThatCouldNotBeWritten() async throws {
+        let other = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        let id = try await stopWithAReadOnlyFolder(coordinator, title: "Budget review")
+
+        try makeWritable(id)
+        let beforeTheRename = try await recordOnDisk(id)
+        try await coordinator.rename(other.id, to: "Release sync, week 2")
+        let saved = try await recordOnDisk(id)
+
+        XCTAssertEqual(beforeTheRename?.status, .recording)
+        XCTAssertEqual(saved?.status, .noSpeech, "the rename of the other meeting writes this one too")
+        XCTAssertNotNil(saved?.endedAt)
+        XCTAssertEqual(saved?.title, "Budget review")
+    }
+
+    func testARenameAfterAStopThatCouldNotBeWrittenKeepsTheEnd() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        let id = try await stopWithAReadOnlyFolder(coordinator, title: "Budget review")
+        var renameFailed = false
+        do {
+            try await coordinator.rename(id, to: "Budget review draft")
+        } catch {
+            renameFailed = true
+        }
+
+        try makeWritable(id)
+        try await coordinator.rename(id, to: "Budget review, final")
+        let saved = try await recordOnDisk(id)
+
+        XCTAssertTrue(renameFailed)
+        XCTAssertEqual(saved?.title, "Budget review, final")
+        XCTAssertEqual(saved?.status, .noSpeech, "the rename starts from the record that memory shows")
+        XCTAssertNotNil(saved?.endedAt)
+    }
+
+    func testNotesThatCouldNotBeSavedAreSavedAtTheQuit() async throws {
+        let meeting = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        _ = await coordinator.notesDrafts.open(meeting.id)
+        try makeReadOnly(meeting.id)
+        coordinator.notesDrafts.edit(meeting.id, markdown: "Ask legal about the pricing copy.", base: "", ended: true)
+        await coordinator.textSaves.finish(meeting.id)
+        let failed = coordinator.textSaves.failure(.notes, of: meeting.id) != nil
+        let idle = coordinator.textSaves.isIdle
+        let notesAtTheFailure = try await store.savedNotes(of: meeting.id)
+        let needsQuitWork = coordinator.needsQuitWork
+
+        try makeWritable(meeting.id)
+        await coordinator.prepareForQuit()
+        let saved = try await MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true)).savedNotes(of: meeting.id)
+
+        XCTAssertTrue(failed)
+        XCTAssertTrue(idle)
+        XCTAssertEqual(notesAtTheFailure, "")
+        XCTAssertTrue(needsQuitWork, "a failed save alone keeps the quit waiting")
+        XCTAssertEqual(saved, "Ask legal about the pricing copy.")
+        XCTAssertNil(coordinator.textSaves.failure(.notes, of: meeting.id))
+        XCTAssertFalse(coordinator.needsQuitWork)
     }
 
     func testSummarizeAgainFailsWhenItCannotReadTheTranscriptAndKeepsTheSummary() async throws {
@@ -6618,6 +6743,36 @@ final class MeetingFlowTests: XCTestCase {
         return await waitUntil {
             if case .callEnded(_, silent: true, _, .some) = coordinator.callCard { true } else { false }
         }
+    }
+
+    /// A manual recording named `title` with silent tracks stops while its
+    /// folder is read-only, so the store cannot write its end.
+    private func stopWithAReadOnlyFolder(_ coordinator: MeetingCoordinator, title: String) async throws -> UUID {
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        try await coordinator.rename(id, to: title)
+        record(you: silence(3), them: silence(3))
+        try makeReadOnly(id)
+        await coordinator.stop()
+        return id
+    }
+
+    /// The record as the next launch reads it: from the disk, with a store
+    /// of its own.
+    private func recordOnDisk(_ id: UUID) async throws -> MeetingRecord? {
+        try await MeetingStore(rootDirectory: root.appendingPathComponent("meetings", isDirectory: true)).savedRecord(id)
+    }
+
+    /// The meeting folder takes no new file, so each atomic write in it
+    /// fails. The audio files that are open keep their writes.
+    private func makeReadOnly(_ id: UUID) throws {
+        let folder = store.folder(for: id)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+    }
+
+    private func makeWritable(_ id: UUID) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: store.folder(for: id).path)
     }
 
     /// Records the same length of audio on both tracks, and the clock moves
