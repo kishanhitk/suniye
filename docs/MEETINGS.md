@@ -67,8 +67,9 @@ Suniye does not tell the other people in a call that you record it. Some places 
 | Otter text (`.txt`) | "Name  0:16" rows, each with the text rows after it. The "Transcribed by https://otter.ai" row is not read. |
 | Timed text (`.txt`, `.md`, `.markdown`) | "Name [00:05]: text", "[00:05] Name: text" and "[00:05] text" rows. A row with no time joins the line before it. In Markdown, heading and list marks are removed, and the bold and italic marks of the time and the name. A heading, a code fence or a rule with no time is not read. |
 
-- A "Name: " start in a cue names a speaker when the name has 1 to 4 words, at most 40 characters, and no "?". A word may end in "." only as an initial or a title ("Priya S.", "Dr. Priya Shah"); a "." inside a word is allowed ("priya.shah"). "Note: the price holds" reads as the speaker "Note".
-- In timed text, "[00:05] We have three options: ship or wait." reads as the speaker "We have three options".
+- A "Name: " start names a speaker only in a file that names its speakers: its first line has such a start, or at least two lines and one line in ten have a speaker. In any other file the start stays in the text: "And a last question: who owns the copy?" names no speaker.
+- In a file that names its speakers, a "Name: " start in a cue names a speaker when the name has 1 to 4 words, at most 40 characters, and no "?". A word may end in "." only as an initial or a title ("Priya S.", "Dr. Priya Shah"); a "." inside a word is allowed ("priya.shah"). "Note: the price holds" reads as the speaker "Note".
+- In timed text of such a file, "[00:05] We have three options: ship or wait." reads as the speaker "We have three options".
 - Text must be UTF-8, or UTF-16 with a byte order mark.
 - A line with no end, or with an end before its start, ends where the next line starts, else 2 s after its start. A line of more than 60 words is stored as lines of at most 60 words: whole sentences, and a longer sentence is cut between words. Each stored line has the time of its line. Copy, Export and the summary join them into one turn.
 - The meeting has the file name as its title, without an Otter "_otter_ai" ending, until the summary gives one. Its date is the file's creation date, else its modification date. It lasts until the last line ends.
