@@ -12,6 +12,7 @@ Usage: scripts/wait_for_main_ci.sh --sha <commit> [--repo owner/name] [--timeout
 
 Waits for the build-test job of the ci.yml push run on main for <commit>.
 Exits 0 when that job passed, or was skipped after the changes job found no app changes.
+When GitHub gave the job no runner, it waits for a re-run of that job.
 Exits 1 when it failed, or when it did not pass before the timeout.
 USAGE
 }
@@ -51,7 +52,8 @@ if [[ -z "${SHA}" || -z "${REPO}" ]]; then
   exit 1
 fi
 
-# Prints one word per ci.yml run for SHA: passed, failed or pending.
+# Prints one word per ci.yml run for SHA: passed, failed, pending or unstarted.
+# GitHub cancels a job that gets no runner: it has no steps, and it can pass when it runs again.
 build_test_states() {
   local run_ids run_id
   run_ids="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&branch=main&event=push" \
@@ -65,6 +67,7 @@ build_test_states() {
         elif $jobs[0].status != "completed" then "pending"
         elif $jobs[0].conclusion == "success" then "passed"
         elif $jobs[0].conclusion == "skipped" and $changes[0].conclusion == "success" then "passed"
+        elif $jobs[0].conclusion == "cancelled" and ($jobs[0].steps | length) == 0 then "unstarted"
         else "failed" end' || return 1
   done
 }
@@ -80,6 +83,9 @@ while true; do
         ;;
       *pending*)
         echo "Main CI build-test for ${SHA} is still running."
+        ;;
+      *unstarted*)
+        echo "GitHub had no runner for the main CI build-test of ${SHA}. Re-run that job."
         ;;
       *failed*)
         echo "Main CI build-test failed for ${SHA}. Fix main, then re-run this release." >&2
