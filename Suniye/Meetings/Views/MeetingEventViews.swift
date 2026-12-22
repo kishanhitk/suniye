@@ -46,11 +46,12 @@ enum MeetingEventText {
     }
 
     /// "Priya Shah, Arjun Rao, Meera Iyer +2": `limit` of `others` by name.
+    /// The count stays on the row of the last name.
     static func names(_ others: [MeetingAttendee], limit: Int? = nil) -> String? {
         let names = others.map(\.name)
         guard !names.isEmpty else { return nil }
         guard let limit, names.count > limit else { return names.joined(separator: ", ") }
-        return names.prefix(limit).joined(separator: ", ") + " +\(names.count - limit)"
+        return names.prefix(limit).joined(separator: ", ") + "\u{A0}+\(names.count - limit)"
     }
 }
 
