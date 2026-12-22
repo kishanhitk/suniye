@@ -747,4 +747,4 @@ An import works in `meetings/.imports/<meeting id>/` until its transcript is don
 - An index file from an earlier version is cleaned once at launch: a merge, then VACUUM. VACUUM needs free disk of up to twice the file. When it fails, Suniye logs the index size and the free space and tries again at the next launch.
 - During each write, SQLite keeps the original pages in a journal file next to the index and deletes that file at the end. Like every deleted file, its disk space follows macOS rules for freed space.
 
-**Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.
+**Settings → Meetings → Meeting files** shows the size of the meeting files and **Show in Finder**.
