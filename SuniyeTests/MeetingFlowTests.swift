@@ -4578,6 +4578,54 @@ final class MeetingFlowTests: XCTestCase {
         """, "the request names its only part \"1 of 1\"; an item with more words stays")
     }
 
+    func testAnItemThatSaysASectionHasNothingIsNoItem() async throws {
+        await summaryModel.answerItems(part: """
+        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates
+        Action items: No tasks were assigned.; None: none
+        Dates and numbers: no; No blockers or concerns were raised.; No dates/numbers were mentioned.
+        """, notes: "")
+        let (coordinator, id) = try await summarizedMeeting()
+
+        let summary = try await coordinator.summary(of: id)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Decisions
+        - No decision about the budget yet
+        - No decision on the dates
+        """, "an item of empty words goes with its section; an item with a fact stays")
+    }
+
+    func testAHostedSummaryLeavesOutAnItemThatSaysASectionHasNothing() async throws {
+        await hostedSummaryModel.answerSummary(with: """
+        Release plan
+        ## Overview
+        Ship on Friday.
+
+        ## Decisions
+        - Nothing was decided.
+        - No decision on the dates
+
+        ## Action items
+        1. No tasks were assigned.
+        - [ ] No questions were asked.
+        """)
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, "## Overview\nShip on Friday.\n\n## Decisions\n- No decision on the dates", "a numbered item and a task line of empty words go too")
+    }
+
     func testAnOpenQuestionCanGoOnIntoTheNextSegmentOfItsTurn() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,
