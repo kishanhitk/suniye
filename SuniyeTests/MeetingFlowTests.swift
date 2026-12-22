@@ -1427,6 +1427,10 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertTrue(answered)
         XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [])
+        XCTAssertEqual(
+            coordinator.asks.answers[meeting.id]?.emptyText,
+            "No answer found. Suniye read only part of the transcript. Try other words."
+        )
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [.searchWords, .answer])
     }
@@ -1830,6 +1834,83 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(coordinator.asks.failures[meeting.id])
     }
 
+    func testALineThatShowsAfterAnAskWhileRecordingIsNoChangeButAnEditOfALineThatItReadIs() async throws {
+        useWords([0.3: "We ship the Android release on Thursday.", 0.5: "Them speaks here."])
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:00]."])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        record(you: tone(2.5, level: 0.3) + silence(4), them: silence(6.5))
+        let shown = await waitUntil { session.transcript.lines.count == 1 }
+
+        await engine.close()
+        record(you: silence(6.5), them: tone(2.5, level: 0.5) + silence(4))
+        let held = await waitUntil { await self.engine.waiting }
+        XCTAssertTrue(coordinator.askLive(.question("When do we ship the Android release?"), notes: ""))
+        let answered = await waitUntil { coordinator.asks.answers[session.id] != nil }
+        await engine.open()
+        let lateShown = await waitUntil { session.transcript.lines.count == 2 }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(session.id)?.status.hasFinalTranscript == true }
+        let final = try await coordinator.transcript(of: session.id)
+        let saved = try XCTUnwrap(coordinator.asks.answers[session.id])
+        let labels = coordinator.record(session.id)?.speakerLabels
+        let read = try XCTUnwrap(final.first { $0.track == .you })
+        let late = try XCTUnwrap(final.first { $0.track == .them })
+        try await coordinator.editTranscript(session.id, texts: [read.id: "We ship the Android release on Friday."], deleteEmpty: true)
+        let edited = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(shown)
+        XCTAssertTrue(held)
+        XCTAssertTrue(answered)
+        XCTAssertTrue(lateShown)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(final.map(\.text), ["We ship the Android release on Thursday.", "Them speaks here."])
+        XCTAssertLessThanOrEqual(late.audioEnd, try XCTUnwrap(saved.cutoff), "the line that showed after the Ask ends before its time")
+        XCTAssertEqual(saved.changes(notes: "", segments: final, speakerLabels: labels), [], "the Ask did not read the line that showed after it")
+        XCTAssertEqual(saved.changes(notes: "", segments: edited, speakerLabels: labels).answerMessage, "The transcript changed after this answer.")
+    }
+
+    func testAShortReplyInsideACallLineThatAnAskWhileRecordingReadIsNoChange() async throws {
+        callOnSpeakers = true
+        useWords([0.3: "We ship the Android release on Thursday.", 0.5: "Them speaks here."])
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:00]."])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+
+        them.push(tone(4, level: 0.5) + silence(4))
+        you.push(silence(2))
+        let shown = await waitUntil { session.transcript.lines.map(\.track) == [.them] }
+        await engine.close()
+        you.push(tone(1.5, level: 0.3) + silence(4.5))
+        clock += 8
+        let held = await waitUntil { await self.engine.waiting }
+        XCTAssertTrue(coordinator.askLive(.question("When do we ship the Android release?"), notes: ""))
+        let answered = await waitUntil { coordinator.asks.answers[session.id] != nil }
+        await engine.open()
+        let lateShown = await waitUntil { session.transcript.lines.count == 2 }
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(session.id)?.status.hasFinalTranscript == true }
+        let final = try await coordinator.transcript(of: session.id)
+        let saved = try XCTUnwrap(coordinator.asks.answers[session.id])
+
+        XCTAssertTrue(shown)
+        XCTAssertTrue(held)
+        XCTAssertTrue(answered)
+        XCTAssertTrue(lateShown)
+        XCTAssertTrue(finished)
+        XCTAssertEqual(final.map(\.text), ["Them speaks here.", "We ship the Android release on Thursday."])
+        XCTAssertLessThan(try XCTUnwrap(final.last).audioEnd, try XCTUnwrap(final.first).audioEnd, "the reply ends inside the call line")
+        XCTAssertEqual(
+            saved.changes(notes: "", segments: final, speakerLabels: coordinator.record(session.id)?.speakerLabels),
+            [],
+            "a reply that ends inside the line that the Ask read, and showed after the Ask, is no change"
+        )
+    }
+
     func testAModelThatDoesNotStartShowsItsFailureAndTryAgainAsksAgain() async throws {
         let meeting = try await transcribedMeeting()
         let other = try await transcribedMeeting()
@@ -1917,6 +1998,21 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(stored)
     }
 
+    func testASavedAnswerWithNoSentenceGoesWhenThePageOpens() async throws {
+        let meeting = try await transcribedMeeting()
+        let segments = try await store.savedSegments(of: meeting.id)
+        try await store.saveAnswer(savedAnswer(nil, about: meeting, from: segments), for: meeting.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await coordinator.asks.load(try XCTUnwrap(coordinator.record(meeting.id)))
+        await coordinator.textSaves.finish(meeting.id)
+
+        XCTAssertNil(coordinator.asks.answers[meeting.id], "the model can be wrong that the meeting does not say")
+        let stored = await store.answer(of: meeting.id)
+        XCTAssertNil(stored)
+    }
+
     func testASavedAnswerThatReadPastTheRecordingsCutGoesWhenThePageOpens() async throws {
         let cut = 40 * MeetingAudioFormat.sampleRate
         let past = try await transcribedMeeting(status: .interrupted)
@@ -1925,8 +2021,7 @@ final class MeetingFlowTests: XCTestCase {
             let record = try await store.update(meeting.id) { $0.transcriptEnd = cut }
             let segments = try await store.savedSegments(of: meeting.id)
             let read = meeting.id == past.id ? segments : segments.filter { $0.audioEnd <= cut }
-            let submission = MeetingAskSubmission(meetingID: meeting.id, request: .question("When do we ship?"), segments: read, record: record, notes: "", cutoff: nil, engine: .localModel)
-            try await store.saveAnswer(MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: []), date: clock), for: meeting.id)
+            try await store.saveAnswer(savedAnswer("On Thursday.", about: record, from: read), for: meeting.id)
         }
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -2617,8 +2712,7 @@ final class MeetingFlowTests: XCTestCase {
         let trashed = try await transcribedMeeting()
         let kept = try await transcribedMeeting()
         let segments = try await store.savedSegments(of: trashed.id)
-        let submission = MeetingAskSubmission(meetingID: trashed.id, request: .question("When do we ship?"), segments: segments, record: trashed, notes: "", cutoff: nil, engine: .localModel)
-        try await store.saveAnswer(MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: []), date: clock), for: trashed.id)
+        try await store.saveAnswer(savedAnswer("On Thursday.", about: trashed, from: segments), for: trashed.id)
         let coordinator = makeCoordinator()
         await coordinator.start()
         let words: Set<String> = ["android", "release"]
@@ -6295,6 +6389,42 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(segments.map { $0.audioStart / rate }, [5, 12])
     }
 
+    func testOnlyAFileThatNamesItsSpeakersGivesNames() async throws {
+        func cues(_ texts: [String]) -> String {
+            texts.enumerated().map { String(format: "%d\n00:00:%02d.000 --> 00:00:%02d.000\n%@", $0 + 1, $0 * 2, $0 * 2 + 2, $1) }.joined(separator: "\n\n")
+        }
+        let talk = (1 ... 11).map { "Point \($0) of the talk." }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        func imported(_ name: String, _ text: String) async throws -> (record: MeetingRecord, segments: [MeetingSegment]) {
+            coordinator.importFile(try transcriptFile(name, text))
+            let card = try XCTUnwrap(coordinator.imports.last)
+            let published = await waitUntil { coordinator.record(card.id) != nil }
+            XCTAssertTrue(published, name)
+            return (try XCTUnwrap(coordinator.record(card.id)), try await store.savedSegments(of: card.id))
+        }
+
+        let question = "And a last question: who owns the pricing copy?"
+        for (name, text) in [
+            ("talk.vtt", "WEBVTT\n\n" + cues(talk + [question])),
+            ("talk.srt", cues(talk + [question])),
+            ("talk.txt", (talk + [question]).enumerated().map { "[00:\($0 + 10)] \($1)" }.joined(separator: "\n")),
+            ("clip.srt", cues(["Good morning.", question, "Thanks."])),
+        ] {
+            let unnamed = try await imported(name, text)
+            XCTAssertNil(unnamed.record.speakerLabels, name)
+            XCTAssertTrue(unnamed.segments.allSatisfy { $0.speaker == nil }, name)
+            XCTAssertTrue(unnamed.segments.contains { $0.text == question }, name)
+        }
+
+        let zoom = try await imported("zoom.vtt", "WEBVTT\n\n" + cues(["Recording in progress."] + talk.dropLast().map { "Priya Shah: \($0)" } + ["Arjun Rao: Thanks."]))
+        XCTAssertEqual(zoom.record.speakerLabels, .named)
+        XCTAssertEqual(zoom.segments.map(\.speaker), [nil] + Array(repeating: "Priya Shah", count: 10) + ["Arjun Rao"], "a first line with no name, and a person who speaks one time")
+
+        let otter = try await imported("otter.srt", cues(["Priya Shah: Good morning."] + talk))
+        XCTAssertEqual(otter.segments.map(\.speaker), Array(repeating: "Priya Shah", count: 12), "the name is on the first line of a turn only")
+    }
+
     func testATranscriptWithoutTimesOrLongerThanTheLimitIsRefused() async throws {
         let notes = try transcriptFile("notes.txt", "Priya: We ship the Android release on Thursday.\nArjun: Fine.")
         let long = try transcriptFile("offsite.srt", "1\n00:00:01,000 --> 00:00:04,000\nWelcome.\n\n2\n04:00:00,000 --> 04:00:03,000\nThanks, everyone.")
@@ -7057,6 +7187,13 @@ final class MeetingFlowTests: XCTestCase {
         return meeting
     }
 
+    /// With no `text`, the answer has no sentence.
+    private func savedAnswer(_ text: String?, about meeting: MeetingRecord, from segments: [MeetingSegment]) -> MeetingSavedAnswer {
+        let submission = MeetingAskSubmission(meetingID: meeting.id, request: .question("When do we ship?"), segments: segments, record: meeting, notes: "", cutoff: nil, engine: .localModel)
+        let sentences = text.map { [MeetingAnswer.Sentence(text: $0, cite: nil, start: .sameLine)] } ?? []
+        return MeetingSavedAnswer(submission, answer: MeetingAnswer(sentences: sentences), date: clock)
+    }
+
     /// `count` lines of 20 words, "Point 7. and so on and so on ...", with
     /// `line` of the user as line `position`.
     private static func longTalk(_ count: Int, saying line: String? = nil, at position: Int = 0) -> [(MeetingTrack, String)] {
@@ -7333,10 +7470,10 @@ final class MeetingFlowTests: XCTestCase {
             // The editor turns the find bar on in a layout pass after its text view appears.
             let ready = await waitUntil {
                 window.contentView?.layoutSubtreeIfNeeded()
-                return Self.textView(in: window.contentView)?.usesFindBar == true
+                return Self.textViews(in: window.contentView).first?.usesFindBar == true
             }
             XCTAssertTrue(ready, "the \(name) uses no find bar")
-            let textView = try XCTUnwrap(Self.textView(in: window.contentView), "no text view in the \(name)")
+            let textView = try XCTUnwrap(Self.textViews(in: window.contentView).first, "no text view in the \(name)")
             let container = try XCTUnwrap(textView.enclosingScrollView, "no scroll view around the \(name)")
             XCTAssertFalse(container.isFindBarVisible, name)
             XCTAssertTrue(textView.validateUserInterfaceItem(find), "the \(name) turns Find off")
@@ -7345,6 +7482,37 @@ final class MeetingFlowTests: XCTestCase {
 
             XCTAssertTrue(container.isFindBarVisible, "the find bar of the \(name)")
         }
+    }
+
+    /// The page is open when the answer comes, in a window with a minimum size as the main window has.
+    func testAnAnswerThatThePageHasRoomForShowsWhole() async throws {
+        let meeting = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["""
+        - We ship the Android release on Thursday [00:45].
+        - Priya owns the pricing page copy for the launch [01:00].
+        - Legal still has to approve the pricing copy [01:15].
+        - The design review moved to Monday afternoon [00:30].
+        """])
+        let app = try FlowApp(self)
+        await app.launch()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 571, height: 680), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(minWidth: 571, minHeight: 620))
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        // The run loop measures the changed page, as in a window on the screen. A layout pass that comes before it measures in another order.
+        try await Task.sleep(for: .milliseconds(100))
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertTrue(answered)
+        let text = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0.string.contains("Android release") })
+        XCTAssertGreaterThan(text.bounds.height, 0)
+        XCTAssertTrue(text.visibleRect.contains(text.bounds), "the card cuts an answer of four lines: \(text.visibleRect) of \(text.bounds)")
     }
 
     private static func menuItem(in menu: NSMenu?, key: String, modifiers: NSEvent.ModifierFlags) -> NSMenuItem? {
@@ -7359,12 +7527,9 @@ final class MeetingFlowTests: XCTestCase {
         return nil
     }
 
-    private static func textView(in view: NSView?) -> NSTextView? {
-        guard let view else { return nil }
-        if let textView = view as? NSTextView {
-            return textView
-        }
-        return view.subviews.lazy.compactMap { textView(in: $0) }.first
+    private static func textViews(in view: NSView?) -> [NSTextView] {
+        guard let view else { return [] }
+        return ((view as? NSTextView).map { [$0] } ?? []) + view.subviews.flatMap { textViews(in: $0) }
     }
 
     /// "card action" for each call card that closed.

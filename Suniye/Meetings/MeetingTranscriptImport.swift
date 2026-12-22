@@ -90,6 +90,9 @@ enum MeetingTranscriptFile {
         let end: Int?
         let speaker: String?
         var text: String
+        /// The "Name: " that `text` started with in the file; nil when
+        /// something else names the speaker, or nothing does.
+        var nameStart: String?
     }
 
     private struct TimedLine {
@@ -198,14 +201,13 @@ enum MeetingTranscriptFile {
     /// The speaker is the first `<v Name>` of a cue, else a "Name: " prefix.
     private static func webVTT(_ rows: [Substring]) throws -> [Line] {
         let voiceTag = /<v(?:\.[^\s>]*)?\s+([^>]+)>/
-        return try cues(rows) { start, end, cue in
+        return withoutFalseNames(try cues(rows) { start, end, cue in
             let text = plain(cue)
             if let voice = cue.firstMatch(of: voiceTag).flatMap({ speakerName($0.output.1) }) {
                 return Line(start: start, end: end, speaker: voice, text: text)
             }
-            let prefix = speakerPrefix(text)
-            return Line(start: start, end: end, speaker: prefix?.speaker, text: prefix?.text ?? text)
-        }
+            return cueLine(start, end, text)
+        })
     }
 
     /// A "Name: " prefix names the speaker of its cue and of the cues after
@@ -213,13 +215,25 @@ enum MeetingTranscriptFile {
     /// turn only.
     private static func subRip(_ rows: [Substring]) throws -> [Line] {
         var speaker: String?
-        return try cues(rows) { start, end, cue in
-            let text = plain(cue)
-            guard let prefix = speakerPrefix(text) else {
-                return Line(start: start, end: end, speaker: speaker, text: text)
-            }
-            speaker = prefix.speaker
-            return Line(start: start, end: end, speaker: speaker, text: prefix.text)
+        return withoutFalseNames(try cues(rows) { cueLine($0, $1, plain($2)) }).map { line in
+            speaker = line.speaker ?? speaker
+            return Line(start: line.start, end: line.end, speaker: speaker, text: line.text)
+        }
+    }
+
+    private static func cueLine(_ start: Int, _ end: Int?, _ text: String) -> Line {
+        guard let prefix = speakerPrefix(text) else { return Line(start: start, end: end, speaker: nil, text: text) }
+        return Line(start: start, end: end, speaker: prefix.speaker, text: prefix.text, nameStart: String(text.dropLast(prefix.text.count)))
+    }
+
+    /// A file names its speakers when its first line starts with a "Name: ",
+    /// or when two lines and one line in ten have a speaker. In any other
+    /// file, a start such as "And a last question: " belongs to the sentence.
+    private static func withoutFalseNames(_ lines: [Line]) -> [Line] {
+        let named = lines.count { $0.speaker != nil }
+        guard lines.first?.nameStart == nil, named < 2 || named * 10 < lines.count else { return lines }
+        return lines.map { line in
+            line.nameStart.map { Line(start: line.start, end: line.end, speaker: nil, text: $0 + line.text) } ?? line
         }
     }
 
@@ -296,7 +310,7 @@ enum MeetingTranscriptFile {
         let fenceOrRule = /^(?:```|~~~).*|^(?:-{3,}|\*{3,}|_{3,})$/
         func timedLine(_ text: String) -> Line? {
             if let match = text.wholeMatch(of: timeThenName), let start = milliseconds(String(match.output.1)) {
-                return Line(start: start, end: nil, speaker: speakerName(match.output.2), text: String(match.output.3))
+                return Line(start: start, end: nil, speaker: speakerName(match.output.2), text: String(match.output.3), nameStart: String(text[match.output.2.startIndex ..< match.output.3.startIndex]))
             }
             if let match = text.wholeMatch(of: nameThenTime), let start = milliseconds(String(match.output.2)) {
                 return Line(start: start, end: nil, speaker: speakerName(match.output.1), text: String(match.output.3))
@@ -321,7 +335,7 @@ enum MeetingTranscriptFile {
                 lines[lines.count - 1].text += (lines[lines.count - 1].text.isEmpty ? "" : " ") + text
             }
         }
-        return lines
+        return withoutFalseNames(lines)
     }
 
     /// A Markdown row without the `*` and `_` marks of its time and name:
