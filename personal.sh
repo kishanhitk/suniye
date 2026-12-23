@@ -143,11 +143,11 @@ calendar_denied() {
   from=$(app); allow_in_settings Suniye calendar-privacy; killall "System Settings"
   [ "$(app)" = "$from" ] || note "macOS ended the app; it runs as: $(app)"
   to_list; from=$(date +%s)
-  if ./ui wait "$(app)" "1:1 with Meera" 45; then
+  if ./ui wait "$(app)" "COMING UP" 45; then
     note "the events show $(($(date +%s) - from)) s after the switch in System Settings"
   else
     note "!! the events do not show 45 s after the switch in System Settings"; shot calendar-switched
-    quit_app; start_app; to_list; ./ui wait "$(app)" "1:1 with Meera" 10 && note "the events show after a new start of the app"
+    quit_app; start_app; to_list; ./ui wait "$(app)" "COMING UP" 10 && note "the events show after a new start of the app"
   fi
   shot calendar-after-switch
 }
@@ -231,6 +231,11 @@ copied() { # <button> <file>
   printf 'nothing' | pbcopy; ./ui press "$(app)" "$1" 3 || note "!! no $1 button"; sleep 1; pbpaste > "$OUT/files/$2"
   note "$1: $(wc -m < "$OUT/files/$2" | tr -d ' ') characters: $(head -c 160 "$OUT/files/$2" | tr '\n' '|')"
 }
+# The More menu of a meeting. On macOS 15 a press does not open it, a click does.
+open_more() {
+  ./ui press "$(app)" More 3; sleep 1
+  ./ui has "$(app)" "Show in Finder" || { ./ui click "$(app)" More 2; sleep 1; }
+}
 # The Import panel, a file from the Finder, the clipboard, the Save panel and the email app.
 files() {
   local before finder IMPORTED=
@@ -243,9 +248,10 @@ files() {
   sleep 3; shot files-panel
   go_to "$PWD/interview.vtt"; shot files-panel-file; ./ui key 36; sleep 2; shot files-importing
   imported files/panel "the Import panel"; sleep 1; shot files-imported
+  if ./ui has "$(app)" "New Folder"; then note "!! the Import panel is still open"; ./ui press "$(app)" Cancel 3; sleep 1; fi
   if [ -n "$IMPORTED" ]; then
     to_list; open_meeting "$IMPORTED"; ./ui press "$(app)" Transcript 3; sleep 1; shot files-transcript; copied "Copy Transcript" transcript.txt
-    ./ui press "$(app)" More 3; sleep 1; shot files-more; ./ui press "$(app)" "Export as Markdown…" 3 || note "!! no Export"
+    open_more; shot files-more; ./ui press "$(app)" "Export as Markdown…" 3 || note "!! no Export"
     sleep 3; shot files-save-panel; go_to "$OUT/files"; shot files-save-folder; ./ui key 36; sleep 3; shot files-exported
     note "exported: $(cd "$OUT/files" && ls ./*.md 2>&1 | tr '\n' ' ')"
   fi
@@ -258,7 +264,7 @@ files() {
   [ -f "$MEETING/summary.md" ] || return 0
   close_others; ./ui window "$(app)" 122 31 780 674
   to_list; open_meeting "$MEETING"; ./ui press "$(app)" Summary 3; sleep 1; copied "Copy Summary" summary.txt
-  ./ui press "$(app)" More 3; sleep 1; shot files-email-menu; ./ui press "$(app)" "Follow-up Email…" 3 || note "!! no Follow-up Email"
+  open_more; shot files-email-menu; ./ui press "$(app)" "Follow-up Email…" 3 || note "!! no Follow-up Email"
   sleep 4; shot files-email; copied Copy email.txt
   ./ui press "$(app)" "Open in Mail" 3 || note "!! no Open in Mail"
   sleep 12; look files-mail Mail; [ -z "$(questions)" ] || note "macOS asks: $(questions | tr '\n' '|')"

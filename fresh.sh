@@ -204,7 +204,8 @@ call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the
   recorded=$(date +%s); note "Record was pressed $((recorded - started)) s after the call started"
   if question 12; then
     asked=$(date +%s); shot "$name-question"
-    sudo sample "$(app)" 1 -file "$OUT/$name/sample.txt" > /dev/null 2>&1
+    # A sample holds the app for most of a second, so only an app that does not answer gets one.
+    case $(./ui ping "$(app)") in NO*) sudo sample "$(app)" 1 -file "$OUT/$name/sample.txt" > /dev/null 2>&1 ;; esac
     while [ $(($(date +%s) - asked)) -lt "$delay" ]; do
       note "$(($(date +%s) - asked)) s after the question the app $(./ui ping "$(app)"); the question is $([ -n "$(questions)" ] && echo open || echo gone)"
       sleep $((delay > 60 ? 15 : 2))

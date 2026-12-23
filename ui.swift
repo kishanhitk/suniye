@@ -205,6 +205,8 @@ func type(_ text: String) {
         var units = Array(String(character).utf16)
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { fail("no event") }
+            // Else it keeps the modifier keys of the shortcut before it.
+            event.flags = []
             event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
             event.post(tap: .cghidEventTap)
             usleep(15_000)
