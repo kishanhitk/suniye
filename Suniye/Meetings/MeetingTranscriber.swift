@@ -118,7 +118,6 @@ actor MeetingTranscriber {
     /// The lines before this audio position are final: the final phase
     /// decodes after it and filters only the lines after it.
     private var boundary = 0
-    private let detector: MeetingSpeechDetector
     private var engine: TranscriptionServiceProtocol?
     private var mayDecode: @Sendable () async -> Bool = { false }
     private let retryDelay = Duration.seconds(1)
@@ -156,7 +155,6 @@ actor MeetingTranscriber {
         store: MeetingStore,
         file: MeetingStore.SegmentFile = .transcript,
         audioStart: Int = 0,
-        makeDetector: @escaping @Sendable () throws -> SpeechDetecting,
         onProgress: @escaping @Sendable (MeetingTranscriptProgress) -> Void
     ) {
         self.meetingID = meetingID
@@ -164,7 +162,6 @@ actor MeetingTranscriber {
         self.store = store
         self.file = file
         self.audioStart = audioStart
-        detector = MeetingSpeechDetector(makeDetector: makeDetector)
         self.onProgress = onProgress
         (liveInput, liveInputContinuation) = AsyncStream.makeStream(of: MeetingLiveInput.self)
     }
@@ -298,8 +295,8 @@ actor MeetingTranscriber {
     /// sound with no result, or the end of the audio received. Nil for a
     /// failed track whose audio all has a result.
     private func bound(of track: MeetingTrack, in live: Live) -> Int? {
-        var starts = pending.filter { $0.track == track }.compactMap(\.soundStart)
-        if let inFlight, inFlight.track == track, let start = inFlight.soundStart {
+        var starts = pending.filter { $0.track == track }.compactMap(\.parts.first?.start)
+        if let inFlight, inFlight.track == track, let start = inFlight.parts.first?.start {
             starts.append(start)
         }
         if let start = segmenters[track]?.unresolvedStart {
@@ -316,6 +313,7 @@ actor MeetingTranscriber {
     /// `returnSamples` before the end of their audio. With the call on
     /// speakers, a "You" line also waits until the call track has a result
     /// past its end and the echo window; the echo rule then drops it or shows
+    /// it. The last line waits while the next part of its chunk can still join
     /// it. A line that starts before the lines already shown waits for the
     /// final transcript.
     private func releaseLines() {
@@ -347,10 +345,14 @@ actor MeetingTranscriber {
             }
             added.append(line)
         }
+        while let last = added.last, live.unreleased.contains(where: { $0.audioStart >= release && $0.isInTheChunk(of: last) }) {
+            added.removeLast()
+            release = last.audioStart
+        }
         guard release > from else { return }
         let gone = dropped.union(added.map(\.id))
         live.unreleased.removeAll { gone.contains($0.id) }
-        live.shown.lines += added
+        live.shown.lines += MeetingTranscript.lines(ofParts: added)
         live.shown.completeThrough = release
         self.live = live
         live.onChange(live.shown)
@@ -415,17 +417,7 @@ actor MeetingTranscriber {
 
     private func cut(_ samples: [Float], of track: MeetingTrack, at position: Int, callPlaysOnSpeakers: Bool) {
         let minimum = minimumSamples(of: track, callPlaysOnSpeakers: callPlaysOnSpeakers)
-        let others = tracks.filter { $0 != track }
-        pending += segmenters[track]?.append(samples, at: position, minimum: minimum) { range in
-            others.contains { speaks($0, in: range) }
-        } ?? []
-    }
-
-    /// Reads the audio of the track so far: the recorder writes a block to the
-    /// file before it hands it over.
-    private func speaks(_ track: MeetingTrack, in range: Range<Int>) -> Bool {
-        guard let samples = try? readSamples(of: track, in: range) else { return false }
-        return detector.containsSpeech(samples)
+        pending += segmenters[track]?.append(samples, at: position, minimum: minimum) ?? []
     }
 
     private func flushSegmenters() {
@@ -486,7 +478,7 @@ actor MeetingTranscriber {
         if let hole = holes[chunk.track], chunk.start > hole {
             return .done
         }
-        guard let soundStart = chunk.soundStart else {
+        guard !chunk.parts.isEmpty else {
             stats.silent += 1
             stats.chunks += 1
             live?.heard[chunk.track] = chunk.end
@@ -501,7 +493,7 @@ actor MeetingTranscriber {
             guard !cancelled else { return .done }
             stats.decodeSeconds += (ContinuousClock.now - started) / .seconds(1)
             attempts[id] = nil
-            await save(text, of: chunk, from: soundStart)
+            await save(text, of: chunk)
             stats.chunks += 1
             if holes[chunk.track] == nil {
                 live?.heard[chunk.track] = chunk.end
@@ -541,31 +533,20 @@ actor MeetingTranscriber {
         }
     }
 
-    private func save(_ text: String, of chunk: MeetingAudioChunk, from soundStart: Int) async {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let segment = MeetingSegment(
-            id: UUID(),
-            track: chunk.track,
-            audioStart: soundStart,
-            audioEnd: chunk.end,
-            text: trimmed
-        )
+    private func save(_ text: String, of chunk: MeetingAudioChunk) async {
+        let segments = chunk.segments(of: text)
+        guard !segments.isEmpty else { return }
         do {
-            try await store.appendSegment(segment, to: meetingID, in: file)
-            stats.segments += 1
-            if live != nil {
-                if segment.audioStart >= live?.shown.completeThrough ?? 0 {
-                    live?.unreleased.append(segment)
-                }
-                if segment.track == .them {
-                    live?.callLines.append(segment)
-                }
-            }
+            try await store.appendSegments(segments, to: meetingID, in: file)
         } catch {
-            AppLogger.shared.log(.error, "meeting transcript could not save a segment id=\(meetingID.uuidString) error=\(error.localizedDescription)")
+            AppLogger.shared.log(.error, "meeting transcript could not save a chunk id=\(meetingID.uuidString) error=\(error.localizedDescription)")
             markHole(at: chunk)
+            return
         }
+        stats.segments += segments.count
+        guard let shown = live?.shown else { return }
+        live?.unreleased += segments.filter { $0.audioStart >= shown.completeThrough }
+        live?.callLines += segments.filter { $0.track == .them }
     }
 
     private func markHole(at chunk: MeetingAudioChunk) {
@@ -604,12 +585,12 @@ actor MeetingTranscriber {
         }
         let stored = try await store.savedSegments(of: meetingID, in: file)
         let transcript = MeetingTranscript.filtered(stored, of: record, from: boundary)
-        if transcript.count != stored.count {
+        if transcript != stored {
             try await store.replaceSegments(transcript, of: meetingID, in: file)
         }
         AppLogger.shared.log(
             .info,
-            "meeting transcript finished id=\(meetingID.uuidString) chunks=\(stats.chunks) silent=\(stats.silent) segments=\(stats.segments) dropped=\(stored.count - transcript.count) retries=\(stats.retries) interrupted=\(stats.interrupted) failed=\(stats.failed) decodeSeconds=\(String(format: "%.1f", stats.decodeSeconds))"
+            "meeting transcript finished id=\(meetingID.uuidString) chunks=\(stats.chunks) silent=\(stats.silent) segments=\(stats.segments) stored=\(stored.count) lines=\(transcript.count) retries=\(stats.retries) interrupted=\(stats.interrupted) failed=\(stats.failed) decodeSeconds=\(String(format: "%.1f", stats.decodeSeconds))"
         )
         return transcript
     }

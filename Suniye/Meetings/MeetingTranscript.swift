@@ -21,13 +21,12 @@ enum MeetingTranscript {
         segments.sorted { ($0.audioStart, $0.track) < ($1.audioStart, $1.track) }
     }
 
-    /// The transcript that a reader sees. A final transcript that the user
-    /// edited is as the user left it: the pass wrote it filtered, and an edit
-    /// must not hide a line or bring one back. Until the pass of a
-    /// continuation ends, its new lines are filtered, also when the user
-    /// edited the earlier part.
+    /// The transcript that a reader sees. A final transcript is as its pass
+    /// wrote it, filtered, or as the user left it: a second filter could hide
+    /// a line that the first one kept. Until the pass of a continuation ends,
+    /// its new lines are filtered.
     static func final(_ segments: [MeetingSegment], of record: MeetingRecord) -> [MeetingSegment] {
-        record.transcriptEditedAt != nil && record.status.hasFinalTranscript
+        record.status.hasFinalTranscript
             ? ordered(segments)
             : filtered(segments, of: record, from: record.recordingStart)
     }
@@ -44,9 +43,15 @@ enum MeetingTranscript {
 
     /// Every segment in time order, without the echo segments.
     static func final(_ segments: [MeetingSegment], callPlayedOnSpeakers: Bool) -> [MeetingSegment] {
-        guard callPlayedOnSpeakers else { return ordered(segments) }
+        guard callPlayedOnSpeakers else { return lines(ofParts: segments) }
         let call = segments.filter { $0.track == .them }
-        return ordered(segments.filter { $0.track == .them || !isEcho($0, call: call) })
+        return lines(ofParts: segments.filter { $0.track == .them || !isEcho($0, call: call) })
+    }
+
+    /// In time order, with the parts of one chunk joined where no line of the
+    /// other side stands between them.
+    static func lines(ofParts segments: [MeetingSegment]) -> [MeetingSegment] {
+        joined(segments) { $0.isInTheChunk(of: $1) }
     }
 
     /// One line per turn (`runs`). `timeline` adds the wall-clock time of each
@@ -72,17 +77,23 @@ enum MeetingTranscript {
     /// The segments in time order, with the segments of one track and one
     /// speaker in a row joined into one.
     static func runs(_ segments: [MeetingSegment]) -> [MeetingSegment] {
-        var runs: [(first: MeetingSegment, audioEnd: Int, texts: [String])] = []
+        joined(segments) { $0.track == $1.track && $0.speaker == $1.speaker }
+    }
+
+    /// The segments in time order. `joins` gets a segment and the one after it.
+    private static func joined(_ segments: [MeetingSegment], where joins: (MeetingSegment, MeetingSegment) -> Bool) -> [MeetingSegment] {
+        var runs: [(first: MeetingSegment, last: MeetingSegment, texts: [String])] = []
         for segment in ordered(segments) {
-            if let last = runs.last, last.first.track == segment.track, last.first.speaker == segment.speaker {
-                runs[runs.count - 1].audioEnd = segment.audioEnd
+            if let run = runs.last, joins(run.last, segment) {
+                runs[runs.count - 1].last = segment
                 runs[runs.count - 1].texts.append(segment.text)
             } else {
-                runs.append((segment, segment.audioEnd, [segment.text]))
+                runs.append((segment, segment, [segment.text]))
             }
         }
         return runs.map { run in
-            MeetingSegment(id: run.first.id, track: run.first.track, audioStart: run.first.audioStart, audioEnd: run.audioEnd, text: run.texts.joined(separator: " "), speaker: run.first.speaker)
+            let text = run.texts.reduce(into: "") { $0 += MeetingAudioChunk.separator(after: $0) + $1 }
+            return MeetingSegment(id: run.first.id, track: run.first.track, audioStart: run.first.audioStart, audioEnd: run.last.audioEnd, text: text, speaker: run.first.speaker)
         }
     }
 

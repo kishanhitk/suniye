@@ -274,6 +274,12 @@ func makeTestMeetingCoordinator(engine: TranscriptionServiceProtocol, root: URL,
     )
 }
 
+extension MeetingStore {
+    func appendSegment(_ segment: MeetingSegment, to id: UUID) throws {
+        try appendSegments([segment], to: id)
+    }
+}
+
 /// The apps that hold the microphone, as Core Audio reports them.
 @MainActor
 final class FakeMicrophoneUsers: MicrophoneUserReading {

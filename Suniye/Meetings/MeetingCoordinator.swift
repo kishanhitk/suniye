@@ -2128,10 +2128,10 @@ final class MeetingCoordinator {
         await trackLiveTranscript(of: session)
         await session.transcriber.endLive()
         if let callEnd = record(session.id)?.transcriptEnd {
-            // A line decoded during the call can hold talk after its end.
+            // A chunk decoded during the call can hold talk after its end.
             do {
                 let lines = try await store.savedSegments(of: session.id)
-                try await store.replaceSegments(lines.filter { $0.audioEnd <= callEnd }, of: session.id)
+                try await store.replaceSegments(lines.filter { ($0.chunkEnd ?? $0.audioEnd) <= callEnd }, of: session.id)
             } catch {
                 AppLogger.shared.log(.error, "meeting lines after the call end not dropped id=\(session.id.uuidString) error=\(error.localizedDescription)")
             }
@@ -3770,7 +3770,6 @@ final class MeetingCoordinator {
             store: store,
             file: file,
             audioStart: audioStart,
-            makeDetector: environment.makeSpeechDetector,
             onProgress: { [weak self] progress in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.show(progress, of: id) } }
             }
