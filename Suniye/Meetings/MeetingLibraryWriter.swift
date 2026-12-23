@@ -262,7 +262,7 @@ struct MeetingQuestionScope {
         if let dates, Self.limits(question, to: dates, tagger: tagger) {
             scope = scope.filter { dates.holds($0.startedAt) }
         }
-        let words = Set(MeetingLibraryMeeting.words(in: question))
+        let words = Set(MeetingLibraryMeeting.words(in: question)).subtracting(MeetingTerms.plainWords(in: question, tagger: tagger))
         let named = scope.filter { meeting in
             meeting.attendees.contains { name in
                 let parts = MeetingLibraryMeeting.words(in: name)

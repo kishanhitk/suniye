@@ -948,6 +948,38 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map(\.summaryOf), [lastWeek.id])
     }
 
+    func testAskYourMeetingsTakesAQuestionWordAsANameOnlyWhenItCanBeOne() async throws {
+        _ = try await linkedMeeting([(.you, "The Android release notes need new screenshots.")], attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
+            MeetingAttendee(name: "Will Turner", email: "will@northwind.dev", isMe: false),
+        ])
+        let release = try await transcribedMeeting(daysAgo: 1, [(.them, "Priya will ship the Android release on Thursday.")])
+        let withAnneMarie = try await linkedMeeting(daysAgo: 2, [(.them, "Anne-Marie wants the Android release on Friday.")], attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
+            MeetingAttendee(name: "Anne-Marie Roth", email: "anne-marie@northwind.dev", isMe: false),
+        ])
+        await summaryModel.answerQuestions(with: ["Priya will ship the Android release on Thursday [2 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who will ship the Android release?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        let answerInputs = zip(kinds, inputs).filter { $0.0 == .answer }.map(\.1)
+        XCTAssertEqual(answerInputs.count, 1)
+        XCTAssertTrue(answerInputs.first?.contains("Priya will ship the Android release on Thursday.") == true, "\"will\" is no name of Will Turner, so the meeting without him is read too")
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [release.id])
+
+        await summaryModel.answerQuestions(with: ["Anne-Marie wants the Android release on Friday [1 00:15]."])
+        XCTAssertTrue(coordinator.askLibrary(.question("What did Anne-Marie say about the Android release?"), in: .all))
+        let named = await waitUntil { coordinator.asks.libraryAnswer?.read == [withAnneMarie.id] }
+        XCTAssertTrue(named, "a hyphenated first name keeps only the meetings with that person")
+    }
+
     func testAskYourMeetingsAboutAPersonReadsTheirMeetingsAndLinksOnlyTheirLines() async throws {
         let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
         _ = try await linkedMeeting(attendees: [

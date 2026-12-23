@@ -116,6 +116,31 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
         return terms
     }
 
+    /// The lowercased function words and auxiliary verbs of `text` that are
+    /// no name: each one with no capital letter or at the start of the text.
+    /// "Will" in "What did Will say?" can be a name; "will" in "Who will
+    /// send it?" is not.
+    static func plainWords(in text: String, tagger: NLTagger) -> Set<String> {
+        tagger.string = text
+        var plain = Set<String>()
+        var named = Set<String>()
+        var starts = true
+        tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitPunctuation, .omitWhitespace]) { tag, wordRange in
+            let word = text[wordRange]
+            let lemma = tagger.tag(at: wordRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? String(word)
+            if tag.map(functionWords.contains) == true || (tag == .verb && auxiliaryVerbs.contains(lemma.lowercased())) {
+                if starts || word.first?.isUppercase != true {
+                    plain.insert(word.lowercased())
+                } else {
+                    named.insert(word.lowercased())
+                }
+            }
+            starts = false
+            return true
+        }
+        return plain.subtracting(named)
+    }
+
     private static let functionWords: Set<NLTag> = [.pronoun, .determiner, .preposition, .conjunction, .particle, .interjection, .classifier]
     /// The tagger has no word class for them: "will" in "Marta will send" is
     /// a verb, and "can't" gives the verb "ca". "May" the month is a noun.
