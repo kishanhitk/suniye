@@ -6959,15 +6959,15 @@ final class MeetingFlowTests: XCTestCase {
         hardware.blocksPerTick = 100
         hardware.levels[FakeMicrophoneHardware.microphoneID] = 0
         hardware.microphones.append(FakeMicrophoneHardware.Microphone(id: "display", name: "Studio Display Microphone", objectID: 76, transport: .usb))
+        // Each read moves the clock a little: ten seconds of zeros, and no gap between two blocks.
         @Locked var micUptime: TimeInterval = 1000
-        @Locked var clockReads = 0
         youSource = MeetingMicCapture(
             hardwareCatalog: hardware,
             deviceMonitor: hardware,
             driverFactory: hardware,
             firstFrameDeadline: .seconds(2),
             uptime: {
-                clockReads += 1
+                micUptime += 0.05
                 return micUptime
             },
             preferredInputDeviceID: nil
@@ -6980,10 +6980,7 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.startMeeting(source: .manual)
         let id = try XCTUnwrap(coordinator.live?.id)
 
-        // The capture reads the clock when it opens, and then for each block of zeros.
-        let zeros = await waitUntil { clockReads >= 10 }
         hardware.microphones.removeAll { $0.id == FakeMicrophoneHardware.microphoneID }
-        micUptime += MeetingMicCapture.digitalSilenceLimit
         let moved = await waitUntil { hardware.startedMicrophones.count == 2 }
         let delivered = hardware.deliveredBlockCount
         let fed = await waitUntil { hardware.deliveredBlockCount >= delivered + 200 }
@@ -6994,7 +6991,6 @@ final class MeetingFlowTests: XCTestCase {
         try file.read(into: buffer)
         let recorded = Array(UnsafeBufferPointer(start: buffer.floatChannelData?[0], count: Int(buffer.frameLength)))
 
-        XCTAssertTrue(zeros)
         XCTAssertTrue(moved, "ten seconds of exact zeros check the microphone choice again")
         XCTAssertTrue(fed)
         XCTAssertEqual(hardware.startedMicrophones, [FakeMicrophoneHardware.microphoneID, "display"])
