@@ -134,7 +134,7 @@ onboarding() {
   sleep 2; shot welcome
   ./ui press "$(app)" "Try your first dictation" 5
   question 20 && shot microphone-question && answer Allow
-  local start _; start=$(date +%s)
+  local start try; start=$(date +%s)
   sleep 5; shot speech-model
   # The practice field shows when the speech model is ready.
   if ./ui wait "$(app)" "Your first dictation" 500; then
@@ -144,9 +144,10 @@ onboarding() {
   fi
   shot practice
   say -o sentence.aiff "Send the report by Friday morning."
-  for _ in 1 2; do
-    ./ui fn 5 & sleep 1; afplay sentence.aiff; wait $!; sleep 6
-    ./ui has "$(app)" "Continue" && break
+  for try in 1 2 3; do
+    ./ui fn 5 & sleep 1; afplay sentence.aiff; wait $!; sleep 1
+    note "press $try of the fn key: the app saw it go down $(grep -c 'hotkey fn down' "$SUPPORT/logs/app.log") times and up $(grep -c 'hotkey fn up' "$SUPPORT/logs/app.log") times"
+    sleep 5; ./ui has "$(app)" "Continue" && break
   done
   shot practiced
   ./ui press "$(app)" "Continue" 3 || ./ui press "$(app)" "Skip for now" 3

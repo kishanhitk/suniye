@@ -14,3 +14,4 @@ jobs:
     with:
       app: 0.0.107
       steps: first model
+      machines: '["xcode-27"]'

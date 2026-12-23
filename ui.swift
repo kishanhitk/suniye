@@ -229,6 +229,8 @@ case "fn":
     fnKey(down: true)
     usleep(UInt32(seconds(1) * 1_000_000))
     fnKey(down: false)
+    // An event of a process that has ended can get lost.
+    usleep(500_000)
 default:
     fail("no such command", 2)
 }
