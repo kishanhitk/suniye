@@ -2052,12 +2052,13 @@ final class MeetingCoordinator {
     }
 
     func pause() async {
-        guard let session = live, !session.isPaused, !session.isStopping else { return }
-        session.recorder.pause()
+        guard let session = live, !session.isPaused, !session.isStopping, let position = session.recorder.pause() else { return }
         closeCards { $0.isAboutTheMicrophone }
-        let now = wallSeconds(of: session)
+        // From the files, which can be a little behind the clock or ahead of
+        // it: the first line after the pause can start at `position`.
+        let start = MeetingTimeline(pauses: session.record.pauses).wallSeconds(forSample: position)
         await update(session.id) {
-            $0.pauses.append(MeetingPause(start: now))
+            $0.pauses.append(MeetingPause(start: start))
             $0.status = .paused
         }
     }
@@ -2071,7 +2072,7 @@ final class MeetingCoordinator {
         try session.recorder.resume()
         await update(session.id) {
             if let last = $0.pauses.indices.last, $0.pauses[last].end == nil {
-                $0.pauses[last].end = now
+                $0.pauses[last].end = max($0.pauses[last].start, now)
             }
             $0.status = .recording
         }

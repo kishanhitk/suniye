@@ -472,7 +472,7 @@ struct MeetingTimeline: Equatable, Sendable {
     }
 
     func audioPosition(forWallSeconds wall: Double) -> Int {
-        Int(audioSeconds(forWallSeconds: wall) * Double(MeetingAudioFormat.sampleRate))
+        Int((audioSeconds(forWallSeconds: wall) * Double(MeetingAudioFormat.sampleRate)).rounded())
     }
 
     /// The audio position, in seconds, of a moment on the wall clock: the
