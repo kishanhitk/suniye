@@ -7408,6 +7408,7 @@ final class MeetingFlowTests: XCTestCase {
             ("Markdown editor", AnyView(MarkdownTextEditor(markdown: "- Bring the Ibex badge\n", documentID: "notes", isEditable: true))),
             ("transcript", AnyView(MeetingTranscriptView(
                 lines: [MeetingTranscriptLine(id: UUID(), time: "00:05", kind: .speech(speaker: nil), text: "The Ibex badge is ready.")],
+                hasSpeakers: false,
                 isEditable: true
             ))),
         ]
@@ -7462,6 +7463,103 @@ final class MeetingFlowTests: XCTestCase {
         let text = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0.string.contains("Android release") })
         XCTAssertGreaterThan(text.bounds.height, 0)
         XCTAssertTrue(text.visibleRect.contains(text.bounds), "the card cuts an answer of four lines: \(text.visibleRect) of \(text.bounds)")
+    }
+
+    func testTextTypedAtTheStartOfATranscriptLineStaysInTheLineAndUndoGivesTheOldTextBack() async throws {
+        let original = "The Ibex badge is ready."
+        final class Edits { var texts: [UUID: String] = [:] }
+        let speakers: [MeetingTranscriptLine.Speaker?] = [MeetingTranscriptLine.Speaker(track: .them, label: "Priya"), nil]
+        for speaker in speakers {
+            let name = speaker == nil ? "no speaker" : "a speaker"
+            let id = UUID()
+            let edits = Edits()
+            let view = MeetingTranscriptView(
+                lines: [
+                    MeetingTranscriptLine(id: UUID(), time: "00:01", kind: .speech(speaker: speaker), text: "We start."),
+                    MeetingTranscriptLine(id: id, time: "00:05", kind: .speech(speaker: speaker), text: original),
+                ],
+                hasSpeakers: speaker != nil,
+                isEditable: true,
+                edited: { texts, _ in edits.texts.merge(texts) { $1 } }
+            )
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: view.frame(width: 480, height: 320))
+            let shown = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return Self.textViews(in: window.contentView).first?.string.contains(original) == true
+            }
+            XCTAssertTrue(shown, name)
+            let textView = try XCTUnwrap(Self.textViews(in: window.contentView).first, name)
+            let start = (textView.string as NSString).range(of: original).location
+            let none = NSRange(location: NSNotFound, length: 0)
+            let steps: [(String, () -> Void, String)] = [
+                ("typed at the start", {
+                    textView.setSelectedRange(NSRange(location: start, length: 0))
+                    textView.insertText("Now ", replacementRange: none)
+                }, "Now " + original),
+                ("deleted, then typed", {
+                    textView.setSelectedRange(NSRange(location: start, length: original.utf16.count))
+                    textView.deleteBackward(nil)
+                    textView.insertText("Fresh", replacementRange: none)
+                }, "Fresh"),
+                ("composed with an input method", {
+                    textView.setSelectedRange(NSRange(location: start, length: 0))
+                    textView.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+                    textView.insertText("香", replacementRange: none)
+                }, "香" + original),
+                ("pasted at the start", {
+                    let board = NSPasteboard(name: NSPasteboard.Name("SuniyeTests-\(UUID().uuidString)"))
+                    defer { board.releaseGlobally() }
+                    board.clearContents()
+                    board.setString("Today ", forType: .string)
+                    textView.setSelectedRange(NSRange(location: start, length: 0))
+                    XCTAssertTrue(textView.readSelection(from: board, type: .string))
+                }, "Today " + original),
+            ]
+            for (step, run, expected) in steps {
+                textView.breakUndoCoalescing()
+                run()
+                XCTAssertEqual(edits.texts[id], expected, "\(name), \(step)")
+
+                let undoManager = try XCTUnwrap(textView.undoManager, name)
+                while undoManager.canUndo {
+                    undoManager.undo()
+                }
+                XCTAssertEqual(edits.texts[id], original, "\(name), \(step), undone")
+                XCTAssertEqual((textView.string as NSString).range(of: original).location, start, "\(name), \(step), undone")
+            }
+        }
+    }
+
+    func testTheTextOfATranscriptWithNoSpeakerStartsInTheSpeakerColumnOnEachRow() async throws {
+        let text = "We start with the badge, then the release notes, then the plan for the next two weeks of the beta."
+        let view = MeetingTranscriptView(
+            lines: [MeetingTranscriptLine(id: UUID(), time: "00:01", kind: .speech(speaker: nil), text: text)],
+            hasSpeakers: false,
+            isEditable: true,
+            edited: { _, _ in }
+        )
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 320), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: view.frame(width: 300, height: 320))
+        let shown = await waitUntil {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return Self.textViews(in: window.contentView).first?.string.contains(text) == true
+        }
+        XCTAssertTrue(shown)
+        let textView = try XCTUnwrap(Self.textViews(in: window.contentView).first)
+        let string = textView.string as NSString
+        func rect(_ location: Int) -> NSRect {
+            textView.firstRect(forCharacterRange: NSRange(location: location, length: 1), actualRange: nil)
+        }
+        let time = rect(string.range(of: "00:01").location)
+        let first = rect(string.range(of: text).location)
+        let secondRow = try XCTUnwrap((string.range(of: text).location ..< NSMaxRange(string.range(of: text))).first { rect($0).minY < first.minY - 1 })
+        XCTAssertEqual(first.minX - time.minX, 64, accuracy: 1)
+        XCTAssertEqual(rect(secondRow).minX, first.minX, accuracy: 1)
     }
 
     private static func menuItem(in menu: NSMenu?, key: String, modifiers: NSEvent.ModifierFlags) -> NSMenuItem? {

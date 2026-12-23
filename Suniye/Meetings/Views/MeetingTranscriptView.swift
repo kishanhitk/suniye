@@ -117,6 +117,7 @@ struct MeetingLiveTranscriptPane: View {
         } else {
             MeetingTranscriptView(
                 lines: lines,
+                hasSpeakers: session.record.speakerLabels != nil,
                 marked: reveal?.lines ?? [],
                 follow: MeetingTranscriptFollow(reveals: reveal?.count ?? 0),
                 followsEnd: true
@@ -170,6 +171,8 @@ struct MeetingTranscriptProgressView: View {
 /// marked.
 struct MeetingTranscriptView: NSViewRepresentable {
     let lines: [MeetingTranscriptLine]
+    /// The transcript says who speaks: each line of speech has a speaker.
+    let hasSpeakers: Bool
     /// False while a transcript pass or a summary runs.
     var isEditable = false
     /// The lines that play.
@@ -211,7 +214,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
         context.coordinator.edited = edited
         context.coordinator.seek = seek
         textView.isEditable = isEditable
-        context.coordinator.render(lines, canSeek: seek != nil, followsEnd: followsEnd, into: textView)
+        context.coordinator.render(lines, hasSpeakers: hasSpeakers, canSeek: seek != nil, followsEnd: followsEnd, into: textView)
         context.coordinator.mark(marked, follow: follow, in: textView)
     }
 
@@ -229,8 +232,11 @@ struct MeetingTranscriptView: NSViewRepresentable {
         private var canSeek = false
         /// The lines that the user touched since the last full draw.
         private var touched: Set<UUID> = []
-        /// Where the text of each line starts: after the widest speaker.
-        private var column = Coordinator.narrowestColumn
+        /// The drawn lines have a speaker field.
+        private var hasSpeakers = true
+        /// Where the text of each line starts: after the widest speaker, or
+        /// in the speaker's column when no line has a speaker.
+        private var column = Coordinator.column(for: [], hasSpeakers: true)
         private var marked: Set<UUID> = []
         private var follow = MeetingTranscriptFollow()
         /// False after the user scrolls, until the playback starts or moves.
@@ -289,16 +295,18 @@ struct MeetingTranscriptView: NSViewRepresentable {
         /// links alone changes the times in place: an edit that waits for its
         /// save keeps its lines and its undo. Lines added at the end are
         /// appended, so a selection stays.
-        func render(_ lines: [MeetingTranscriptLine], canSeek: Bool, followsEnd: Bool, into textView: MeetingTranscriptTextView) {
+        func render(_ lines: [MeetingTranscriptLine], hasSpeakers: Bool, canSeek: Bool, followsEnd: Bool, into textView: MeetingTranscriptTextView) {
             guard let storage = textView.textStorage else { return }
             let follows = followsEnd && !endHeld && textView.isScrolledToEnd
             let added = Array(lines.dropFirst(rendered.count))
-            if lines.count > rendered.count, touched.isEmpty, lines.starts(with: rendered), Self.column(for: added) <= column {
+            if hasSpeakers == self.hasSpeakers, lines.count > rendered.count, touched.isEmpty, lines.starts(with: rendered),
+               Self.column(for: added, hasSpeakers: hasSpeakers) <= column {
                 storage.append(Self.text(for: added, column: column))
                 Self.setLinks(canSeek, in: storage)
                 rendered = lines
-            } else if lines != rendered {
-                column = Self.column(for: lines)
+            } else if lines != rendered || hasSpeakers != self.hasSpeakers {
+                self.hasSpeakers = hasSpeakers
+                column = Self.column(for: lines, hasSpeakers: hasSpeakers)
                 storage.setAttributedString(Self.text(for: lines, column: column))
                 Self.setLinks(canSeek, in: storage)
                 rendered = lines
@@ -347,7 +355,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
 
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
             guard let text else { return true }
-            guard let storage = textView.textStorage, let editable = Self.editableRange(in: storage, around: range),
+            guard let storage = textView.textStorage, let editable = Self.editableRange(in: storage, around: range, hasSpeakers: hasSpeakers),
                   NSMaxRange(range) <= NSMaxRange(editable), range.location >= editable.location else {
                 NSSound.beep()
                 return false
@@ -388,7 +396,7 @@ struct MeetingTranscriptView: NSViewRepresentable {
             guard let storage = textView.textStorage else { return }
             // An edit moves the lines after it.
             self.textView?.marked = Self.ranges(of: marked, in: storage)
-            let current = Self.lineTexts(in: storage)
+            let current = Self.lineTexts(in: storage, hasSpeakers: hasSpeakers)
             for (id, text) in current where rendered.first(where: { $0.id == id })?.text != text {
                 touched.insert(id)
             }
@@ -406,12 +414,14 @@ struct MeetingTranscriptView: NSViewRepresentable {
         private static let lineID = NSAttributedString.Key("SuniyeMeetingLineID")
 
         private static let speakerStart: CGFloat = 64
-        static let narrowestColumn: CGFloat = 116
+        private static let narrowestColumn: CGFloat = 116
         private static let widestColumn: CGFloat = 264
         private static let speakerGap: CGFloat = 12
 
-        /// After the widest speaker of `lines`, from 116 to 264 pt.
-        static func column(for lines: [MeetingTranscriptLine]) -> CGFloat {
+        /// After the widest speaker of `lines`, from 116 to 264 pt. With no
+        /// speakers, the text takes the speaker's column.
+        static func column(for lines: [MeetingTranscriptLine], hasSpeakers: Bool) -> CGFloat {
+            guard hasSpeakers else { return speakerStart }
             let labels = Set(lines.compactMap { line -> String? in
                 guard case let .speech(speaker?) = line.kind else { return nil }
                 return speaker.label
@@ -449,8 +459,9 @@ struct MeetingTranscriptView: NSViewRepresentable {
             [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph(column: column)]
         }
 
-        /// A line of speech carries its id on its time; a silence line has
-        /// none, so no edit, mark or link reaches it.
+        /// A line of speech carries its id on its time. It has a speaker
+        /// field only when the transcript has speakers. A silence line has no
+        /// id, so no edit, mark or link reaches it.
         static func text(for lines: [MeetingTranscriptLine], column: CGFloat) -> NSAttributedString {
             let output = NSMutableAttributedString()
             let columnParagraph = paragraph(column: column)
@@ -471,11 +482,13 @@ struct MeetingTranscriptView: NSViewRepresentable {
                 case let .speech(speaker):
                     time[lineID] = line.id
                     output.append(NSAttributedString(string: line.time + "\t", attributes: time))
-                    output.append(NSAttributedString(string: (speaker?.label ?? "") + "\t", attributes: [
-                        .font: speakerFont,
-                        .foregroundColor: speaker?.track == .you ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
-                        .paragraphStyle: paragraph,
-                    ]))
+                    if let speaker {
+                        output.append(NSAttributedString(string: speaker.label + "\t", attributes: [
+                            .font: speakerFont,
+                            .foregroundColor: speaker.track == .you ? NSColor.controlAccentColor : NSColor.secondaryLabelColor,
+                            .paragraphStyle: paragraph,
+                        ]))
+                    }
                     output.append(NSAttributedString(string: line.text + "\n", attributes: textAttributes))
                 case let .silence(cause):
                     output.append(NSAttributedString(string: line.time + "\t", attributes: time))
@@ -505,36 +518,41 @@ struct MeetingTranscriptView: NSViewRepresentable {
             return glyph
         }
 
-        /// The text of the line of speech that holds `range`: from after the
-        /// speaker's tab to the line end. Nil when `range` is in more than one
-        /// line or in a silence line.
-        static func editableRange(in storage: NSTextStorage, around range: NSRange) -> NSRange? {
+        /// The text of the line of speech that holds `range`, to the line
+        /// end. Nil when `range` is in more than one line or in a silence
+        /// line.
+        static func editableRange(in storage: NSTextStorage, around range: NSRange, hasSpeakers: Bool) -> NSRange? {
             let string = storage.string as NSString
             let start = string.paragraphRange(for: NSRange(location: range.location, length: 0))
             let end = string.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0))
             guard start == end, start.location < string.length, storage.attribute(lineID, at: start.location, effectiveRange: nil) != nil else { return nil }
-            return textRange(ofParagraph: start, in: string)
+            return textRange(ofParagraph: start, in: string, hasSpeakers: hasSpeakers)
         }
 
-        private static func textRange(ofParagraph paragraph: NSRange, in string: NSString) -> NSRange? {
-            let first = string.range(of: "\t", range: paragraph)
-            guard first.location != NSNotFound else { return nil }
-            let afterFirst = NSRange(location: NSMaxRange(first), length: NSMaxRange(paragraph) - NSMaxRange(first))
-            let second = string.range(of: "\t", range: afterFirst)
-            guard second.location != NSNotFound else { return nil }
+        /// After the tab of the time, and of the speaker when the transcript
+        /// has speakers. Text that an edit puts at the start of the text
+        /// takes the attributes of the field before it, so no attribute
+        /// marks where the text starts.
+        private static func textRange(ofParagraph paragraph: NSRange, in string: NSString, hasSpeakers: Bool) -> NSRange? {
+            var start = paragraph.location
+            for _ in 0 ..< (hasSpeakers ? 2 : 1) {
+                let tab = string.range(of: "\t", range: NSRange(location: start, length: NSMaxRange(paragraph) - start))
+                guard tab.location != NSNotFound else { return nil }
+                start = NSMaxRange(tab)
+            }
             var end = NSMaxRange(paragraph)
-            if end > paragraph.location, string.character(at: end - 1) == 0x0A {
+            if end > start, string.character(at: end - 1) == 0x0A {
                 end -= 1
             }
-            return NSRange(location: NSMaxRange(second), length: end - NSMaxRange(second))
+            return NSRange(location: start, length: end - start)
         }
 
         /// The text of each line, by line id.
-        static func lineTexts(in storage: NSTextStorage) -> [UUID: String] {
+        static func lineTexts(in storage: NSTextStorage, hasSpeakers: Bool) -> [UUID: String] {
             let string = storage.string as NSString
             var texts: [UUID: String] = [:]
             forEachLine(in: storage) { id, paragraph in
-                if let range = textRange(ofParagraph: paragraph, in: string) {
+                if let range = textRange(ofParagraph: paragraph, in: string, hasSpeakers: hasSpeakers) {
                     texts[id] = string.substring(with: range)
                 }
             }
