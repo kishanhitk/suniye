@@ -50,8 +50,10 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
         addsToAnswers = model.addsToAnswers
     }
 
+    /// At most SUNIYE_SUMMARY_EVAL_CONTEXT, when it is set.
     func contextTokens() async -> Int {
-        await model.contextTokens()
+        let limit = ProcessInfo.processInfo.environment["SUNIYE_SUMMARY_EVAL_CONTEXT"].flatMap { Int($0) } ?? .max
+        return min(limit, await model.contextTokens())
     }
 
     func tokenCount(_ text: String) async -> Int? {
