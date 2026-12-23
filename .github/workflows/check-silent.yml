@@ -24,7 +24,7 @@ jobs:
     with:
       app: new
       run: '51302195814'
-      steps: long
+      steps: first long
       machines: '["macos-26"]'
       name: -long
 

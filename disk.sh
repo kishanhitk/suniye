@@ -24,7 +24,8 @@ disk() {
   ./ui press "$(app)" "Record Meeting" 5 || note "!! no Record Meeting button"
   sleep 6; shot disk-again
   note "new meetings with a full disk: $(comm -13 <(echo "$second") <(meetings) | tr '\n' ' ')"
-  ./ui press "$(app)" OK 1; ./ui menu "$(app)" "Stop Recording" && sleep 5
+  ./ui press "$(app)" OK 1
+  [ -z "$(comm -13 <(echo "$second") <(meetings))" ] || { ./ui menu "$(app)" "Stop Recording" && sleep 5; }
 
   rm "$SUPPORT/meetings/other.bin"; sleep 5; note "room again: $(room) KB free"
   to_list; open_meeting "$first"; shot disk-room

@@ -400,8 +400,8 @@ step denied && { forget_answer; call denied call 2 "Don’t Allow" 3 180; }
 # macOS gives up the first start after 180 s. The answer comes after that, while the meeting still records.
 step unanswered && { forget_answer; call unanswered "by hand" 4 Allow 210 0; }
 # In one run the call track went silent 125 s after such a late answer.
-step late && { forget_answer; watched_call late Allow 210; }
-step long && watched_call long Allow 0
+step late && { forget_answer; watched_call late "by hand" Allow 210; }
+step long && watched_call long call none 0
 step browsers && browsers
 step calendar && { calendar; calendar_denied; }
 step reminders && { reminders; reminders_denied; }
