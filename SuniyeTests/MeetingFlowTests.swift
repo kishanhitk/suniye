@@ -947,6 +947,20 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [roadmap.id])
     }
 
+    func testAskYourMeetingsLinksAMarkWithAWrongMeetingNumberByTheTimeOfTheLine() async throws {
+        let roadmap = try await transcribedMeeting([(.you, "Dark mode moves to the spring release.")])
+        await summaryModel.answerQuestions(with: ["Dark mode moves to the spring release [2 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When does dark mode ship?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [roadmap.id], "the prompt has no meeting 2, so the time of meeting 1's line tells the meeting")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])

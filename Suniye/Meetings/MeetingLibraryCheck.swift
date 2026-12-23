@@ -92,15 +92,27 @@ struct MeetingLibraryCheck {
                 guard meetings.indices.contains(number - 1), let summary = meetings[number - 1].summary, !summary.isDisjoint(with: wanted) else { continue }
                 return .summary(meetings[number - 1].id)
             case let .time(time):
-                guard let number = time.meeting, meetings.indices.contains(number - 1) else { continue }
-                let lines = meetings[number - 1].lines
-                guard let index = lines.firstIndex(where: { $0.ask.seconds == time.seconds }), !Self.near(index, in: lines).isDisjoint(with: wanted) else { continue }
-                // An "Others" line is no source of what a named person said
-                // unless it names that person.
-                if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.words(in: lines[index].spoken)) {
-                    continue
+                let numbered = time.meeting.map { $0 - 1 }.flatMap { meetings.indices.contains($0) ? $0 : nil }
+                if let numbered, let source = source(at: time.seconds, in: numbered, wanted: wanted, named: named) {
+                    return .cited(MeetingAnswer.Cite(meetings[numbered].lines[source.index].ask), moved: false)
                 }
-                return .cited(MeetingAnswer.Cite(lines[index].ask), moved: false)
+                // A model can write the number of the rule's example. Then
+                // the line at that time of another meeting is the source when
+                // it shares two terms, and more than such a line of each other
+                // meeting.
+                let least = min(2, wanted.count)
+                var best: [(meeting: Int, index: Int, shared: Int)] = []
+                for meeting in meetings.indices where meeting != numbered {
+                    guard let source = source(at: time.seconds, in: meeting, wanted: wanted, named: named), source.shared >= least else { continue }
+                    if best.isEmpty || source.shared > best[0].shared {
+                        best = [(meeting, source.index, source.shared)]
+                    } else if source.shared == best[0].shared {
+                        best.append((meeting, source.index, source.shared))
+                    }
+                }
+                if best.count == 1 {
+                    return .cited(MeetingAnswer.Cite(meetings[best[0].meeting].lines[best[0].index].ask), moved: false)
+                }
             }
         }
         guard !added.isEmpty else { return nil }
@@ -112,6 +124,20 @@ struct MeetingLibraryCheck {
             return meeting.lines.indices.contains { meeting.lines[$0].terms.intersection(wanted).count >= 2 && relevance.isShared(by: Self.near($0, in: meeting.lines)) }
         }
         return supported ? .noLine : nil
+    }
+
+    /// The line at `seconds` of `meetings[meeting]`, and how many terms of
+    /// `wanted` it shares with the lines near it; nil when it shares none.
+    /// An "Others" line is no source of what a named person said unless it
+    /// names that person.
+    private func source(at seconds: Int, in meeting: Int, wanted: Set<String>, named: Set<String>) -> (index: Int, shared: Int)? {
+        let lines = meetings[meeting].lines
+        guard let index = lines.firstIndex(where: { $0.ask.seconds == seconds }) else { return nil }
+        if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.words(in: lines[index].spoken)) {
+            return nil
+        }
+        let shared = Self.near(index, in: lines).intersection(wanted).count
+        return shared > 0 ? (index, shared) : nil
     }
 
     /// The terms of the line and of the lines near it that the prompt shows
