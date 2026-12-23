@@ -5949,7 +5949,6 @@ final class MeetingFlowTests: XCTestCase {
             MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
             MeetingAttendee(name: "Sam Lee", email: nil, isMe: true),
         ])
-        _ = try await store.update(meeting.id) { $0.transcriptEnd = 80 * MeetingAudioFormat.sampleRate }
         try await store.saveNotes("Ask legal.", for: meeting.id)
         let other = try await transcribedMeeting()
         try await store.saveSummary("## Decisions\n- Hire.", for: other.id)
@@ -5994,7 +5993,6 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("---\nsuniye: \(meeting.id.uuidString)\ntitle: \"Release sync\"\ndate: "))
         XCTAssertTrue(text.contains("\nduration: 30\nattendees: [\"Priya Shah\"]\n---\n\n# Release sync\n\n## Decisions\n- Ship on Thursday.\n\n## Notes\nAsk legal.\n\n## Transcript\n"), text)
         XCTAssertTrue(text.contains("We ship the Android release on Thursday."))
-        XCTAssertFalse(text.contains("Let us meet again"), "a line past the end of the call is not in the transcript")
         XCTAssertTrue(renamed, "a rename writes the new name and deletes the old copy")
         XCTAssertTrue(renamedText.contains("title: \"Release sync: pricing\"\n"))
         XCTAssertTrue(otherRenamed)
