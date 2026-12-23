@@ -305,7 +305,28 @@ enum CoreAudioDeviceCatalog {
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &dataSize, &values) == noErr else {
             return []
         }
+        #if SKIP_OWN_DEVICE
+        let own = SystemAudioTap.aggregateUIDs.compactMap(deviceForOwnUID)
+        return values.filter { !own.contains($0) }
+        #else
         return values
+        #endif
+    }
+
+    /// Asks the system object, which answers also while the device itself does not.
+    static func deviceForOwnUID(_ uid: String) -> AudioObjectID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var name = uid as CFString
+        var device = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = withUnsafeMutablePointer(to: &name) {
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<CFString>.size), $0, &size, &device)
+        }
+        return status == noErr && device != kAudioObjectUnknown ? device : nil
     }
 
     static func inputChannelCount(for deviceID: AudioObjectID) -> Int {

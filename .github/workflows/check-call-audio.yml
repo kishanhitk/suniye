@@ -8,60 +8,65 @@ permissions:
   contents: read
 
 jobs:
-  probe:
+  question:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-26, macos-15, xcode-27]
+        machine: [xcode-27, macos-15, macos-26]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Build the probe
+      - name: Build the probe, with today's code and with the own device left out
         run: |
           clang -c Suniye/AudioRingBuffer.c -o ring.o
-          swiftc -O -swift-version 5 -target arm64-apple-macos14.4 \
-            -import-objc-header probe/bridge.h \
-            -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker probe/Info.plist \
-            probe/main.swift probe/shims.swift \
-            Suniye/Meetings/SystemAudioTap.swift Suniye/Meetings/MeetingMicCapture.swift Suniye/Meetings/MeetingResampler.swift \
-            $(ls Suniye/Audio/*.swift | grep -v MicrophoneChoice.swift) \
-            ring.o -o probe-audio
-          codesign --force --sign - probe-audio
+          swiftc -O probe/ui.swift -o probe/question/ui
+          build() { # <folder of main.swift> <output> [flag]
+            swiftc -O -swift-version 5 -target arm64-apple-macos14.4 ${3:-} \
+              -import-objc-header probe/bridge.h \
+              "$1/main.swift" probe/shims.swift \
+              Suniye/Meetings/SystemAudioTap.swift Suniye/Meetings/MeetingMicCapture.swift Suniye/Meetings/MeetingResampler.swift \
+              $(ls Suniye/Audio/*.swift | grep -v MicrophoneChoice.swift) \
+              ring.o -o "$2"
+          }
+          for variant in today skip; do
+            app=probe/question/$variant/Question.app/Contents
+            mkdir -p "$app/MacOS"
+            sed "s/VARIANT/$variant/" probe/question/Info.plist > "$app/Info.plist"
+            build probe/question "$app/MacOS/Question" $([ $variant = skip ] && echo "-DSKIP_OWN_DEVICE")
+            codesign --force --sign - "probe/question/$variant/Question.app"
+          done
+          build probe/listeners probe/listeners/listeners
 
-      - name: Install two virtual audio devices
+      - name: Install a virtual audio device
         run: |
-          brew install --cask blackhole-2ch blackhole-16ch
+          brew install --cask blackhole-2ch
+          brew install switchaudio-osx
           sudo killall coreaudiod || true
           sleep 5
+          SwitchAudioSource -t output -s "BlackHole 2ch"
+          SwitchAudioSource -t input -s "BlackHole 2ch"
 
-      - name: Let the machine record system audio
-        # Without this the tap delivers silence, and the probe says NO SOUND.
-        run: |
-          columns="client, client_type, auth_value, auth_reason, auth_version, csreq, policy_id, indirect_object_identifier_type, indirect_object_identifier, indirect_object_code_identity, flags, last_modified"
-          {
-            echo "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
-            echo "/Library/Application Support/com.apple.TCC/TCC.db"
-            # macOS 27 keeps the database of the user here.
-            sudo find /private/var/containers/Data/ProtectedSystem -maxdepth 6 -type f -path "*/com.apple.TCC/TCC.db" 2>/dev/null || true
-          } | while IFS= read -r db; do
-            sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, $columns) SELECT 'kTCCServiceAudioCapture', $columns FROM access WHERE service = 'kTCCServiceMicrophone' AND auth_value = 2;" < /dev/null || true
-            sudo sqlite3 "$db" "SELECT client FROM access WHERE service = 'kTCCServiceAudioCapture';" < /dev/null || true
-          done
-          killall tccd || true
-          sudo killall tccd || true
+      - name: Ask with today's code
+        timeout-minutes: 8
+        run: ./probe/question/run.sh today
 
-      - name: List the notices of Core Audio
-        run: |
-          set -o pipefail
-          ./probe-audio notices 2>&1 | tee notices.txt
+      - name: Ask with the own device left out
+        if: always()
+        timeout-minutes: 8
+        run: ./probe/question/run.sh skip
+
+      - name: Which listeners hear something
+        if: always()
+        timeout-minutes: 2
+        run: mkdir -p probe/question/out && ./probe/listeners/listeners | tee probe/question/out/listeners.txt
 
       - name: Upload the result
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: probe-${{ matrix.machine }}
-          path: notices.txt
+          name: question-${{ matrix.machine }}
+          path: probe/question/out
           retention-days: 7
