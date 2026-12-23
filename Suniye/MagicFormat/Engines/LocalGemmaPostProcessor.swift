@@ -25,6 +25,9 @@ enum LocalGemmaDefaults {
             "--model", modelPath,
             "--ctx-size", "\(contextSize)",
             "--parallel", "1",
+            // MiB of prompt cache. Not 0: llama-server restores the Magic Format prompt from it
+            // after a meeting request. The default, 8192, lets it grow with each request.
+            "--cache-ram", "512",
             "--reasoning", "off",
         ]
     }
