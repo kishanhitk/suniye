@@ -2050,8 +2050,10 @@ final class MeetingCoordinator {
     /// Stays paused when no track starts again.
     func resume() async throws {
         guard let session = live, session.isPaused, !session.isStopping else { return }
-        try session.recorder.resume()
+        // Before the sources open, as in the recorder: their start is
+        // recorded time.
         let now = wallSeconds(of: session)
+        try session.recorder.resume()
         await update(session.id) {
             if let last = $0.pauses.indices.last, $0.pauses[last].end == nil {
                 $0.pauses[last].end = now
@@ -3805,8 +3807,13 @@ final class MeetingCoordinator {
             showChangedInput(name, in: session)
             onNotice?(.microphoneChanged(name))
         case let .trackStarted(track):
-            session.failedTracks[track] = nil
-            if track == .them {
+            let returned = session.failedTracks.removeValue(forKey: track) != nil
+            switch track {
+            case .you:
+                if returned {
+                    session.microphoneFollow.countsFrom = session.recorder.position(of: .you)
+                }
+            case .them:
                 session.callAudioProblem = nil
             }
         case let .trackFailed(track, message):
