@@ -8,6 +8,9 @@ final class EventKitMeetingReminders: MeetingReminders {
 
     private let store = ReminderStore()
     private var observer: NSObjectProtocol?
+    /// The user allowed access in this run of the app. The status of EventKit
+    /// can stay at "not determined" after that answer.
+    private var allowed = false
 
     init() {
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store.store, queue: .main) { [weak self] _ in
@@ -18,7 +21,7 @@ final class EventKitMeetingReminders: MeetingReminders {
     var access: MeetingRemindersAccess {
         switch EKEventStore.authorizationStatus(for: .reminder) {
         case .notDetermined:
-            return .notAsked
+            return allowed ? .granted : .notAsked
         case .fullAccess:
             return .granted
         case .denied, .restricted, .writeOnly:
@@ -30,7 +33,9 @@ final class EventKitMeetingReminders: MeetingReminders {
 
     func requestAccess() async -> Bool {
         do {
-            return try await store.store.requestFullAccessToReminders()
+            allowed = try await store.store.requestFullAccessToReminders()
+            AppLogger.shared.log(.info, "reminders access allowed=\(allowed) status=\(EKEventStore.authorizationStatus(for: .reminder).rawValue)")
+            return allowed
         } catch {
             AppLogger.shared.log(.error, "reminders access request failed error=\(error.localizedDescription)")
             return false
@@ -51,23 +56,20 @@ final class EventKitMeetingReminders: MeetingReminders {
 }
 
 enum MeetingRemindersError: LocalizedError {
-    case noAccess
     case noDefaultList
     case notFound
-    /// The store shows no reminder list, so a missing reminder can be one
-    /// that the store did not load.
+    /// The store shows no reminder list: Suniye has no access, or the store
+    /// did not load. A missing reminder is not gone then.
     case notLoaded
 
     var errorDescription: String? {
         switch self {
-        case .noAccess:
-            return "Suniye has no access to Reminders."
         case .noDefaultList:
             return "Reminders has no default list. Choose one in Reminders › Settings."
         case .notFound:
             return "The reminder is not in Reminders."
         case .notLoaded:
-            return "Reminders did not load its lists."
+            return "Reminders shows no list."
         }
     }
 }
@@ -127,7 +129,6 @@ private final class ReminderStore: @unchecked Sendable {
     /// The local ID first; the external ID finds a reminder whose local ID
     /// changed, for example after a sync of its account.
     private static func find(_ id: MeetingReminderID, in store: EKEventStore) throws -> Lookup {
-        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { throw MeetingRemindersError.noAccess }
         if let reminder = store.calendarItem(withIdentifier: id.local) as? EKReminder {
             return .found(reminder)
         }

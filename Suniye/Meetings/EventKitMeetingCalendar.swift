@@ -9,6 +9,9 @@ final class EventKitMeetingCalendar: MeetingCalendarReading {
 
     private let store = EventStore()
     private var observer: NSObjectProtocol?
+    /// The user allowed access in this run of the app. The status of EventKit
+    /// can stay at "not determined" after that answer.
+    private var allowed = false
 
     init() {
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store.store, queue: .main) { [weak self] _ in
@@ -19,7 +22,7 @@ final class EventKitMeetingCalendar: MeetingCalendarReading {
     var access: MeetingCalendarAccess {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .notDetermined:
-            return .notAsked
+            return allowed ? .granted : .notAsked
         case .fullAccess:
             return .granted
         case .denied, .restricted, .writeOnly:
@@ -31,7 +34,9 @@ final class EventKitMeetingCalendar: MeetingCalendarReading {
 
     func requestAccess() async -> Bool {
         do {
-            return try await store.store.requestFullAccessToEvents()
+            allowed = try await store.store.requestFullAccessToEvents()
+            AppLogger.shared.log(.info, "calendar access allowed=\(allowed) status=\(EKEventStore.authorizationStatus(for: .event).rawValue)")
+            return allowed
         } catch {
             AppLogger.shared.log(.error, "calendar access request failed error=\(error.localizedDescription)")
             return false
