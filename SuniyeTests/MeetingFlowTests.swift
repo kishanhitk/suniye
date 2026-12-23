@@ -3354,6 +3354,10 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.recordOfferedCall()
         let session = try XCTUnwrap(coordinator.live)
 
+        // The two minutes count from its first audio.
+        let started = await waitUntil { them.startCount == 1 && !them.isStarting }
+        uptime += 30
+        them.push(silence(1))
         uptime += 119
         try await Task.sleep(for: .milliseconds(1200))
         let problemBeforeTheLimit = session.callAudioProblem
@@ -3363,6 +3367,7 @@ final class MeetingFlowTests: XCTestCase {
         them.push(tone(1, level: 0.3))
         let cleared = await waitUntil { session.callAudioProblem == nil }
 
+        XCTAssertTrue(started)
         XCTAssertNil(problemBeforeTheLimit)
         XCTAssertTrue(warned)
         XCTAssertEqual(problem, .neverHeard)
@@ -3389,14 +3394,17 @@ final class MeetingFlowTests: XCTestCase {
         let warned = await waitUntil { session.callAudioProblem != nil }
         let problem = session.callAudioProblem
         coordinator.restartCallAudio()
-        let restarted = await waitUntil { session.callAudioProblem == nil }
+        let startedAgain = await waitUntil { them.startCount == 2 && !them.isStarting }
+        them.push(silence(1))
+        let warningGone = await waitUntil { session.callAudioProblem == nil }
         await coordinator.stop()
         let finished = await waitUntil { coordinator.record(id)?.status == .noSpeech }
 
         XCTAssertTrue(warned)
         XCTAssertEqual(problem, .stopped(since: 5))
         XCTAssertEqual(notices.first, .callAudioStopped)
-        XCTAssertTrue(restarted, "the call track starts again and the warning goes")
+        XCTAssertTrue(startedAgain)
+        XCTAssertTrue(warningGone)
         XCTAssertEqual(them.stopCount, 2, "the restart and the stop")
         XCTAssertEqual(them.startCount, 2, "the start and the restart")
         XCTAssertTrue(finished, "three words get no summary")
@@ -7725,14 +7733,19 @@ private extension Array where Element == Float {
 
 
 private final class PushSource: MeetingAudioSource, @unchecked Sendable {
-    var onSamples: (([Float]) -> Void)?
-    var onEvent: ((MeetingAudioSourceEvent) -> Void)?
-    private(set) var startCount = 0
-    private(set) var stopCount = 0
-    var failsToStart = false
+    @Locked var onSamples: (([Float]) -> Void)?
+    @Locked var onEvent: ((MeetingAudioSourceEvent) -> Void)?
+    @Locked private(set) var startCount = 0
+    @Locked private(set) var stopCount = 0
+    @Locked var failsToStart = false
+    @Locked var whileStarting: () -> Void = {}
+    @Locked private(set) var isStarting = false
 
     func start() throws {
+        isStarting = true
+        defer { isStarting = false }
         startCount += 1
+        whileStarting()
         if failsToStart {
             throw CocoaError(.fileWriteUnknown)
         }
