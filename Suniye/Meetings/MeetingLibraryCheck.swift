@@ -79,7 +79,11 @@ struct MeetingLibraryCheck {
     private func outcome(of sentence: MeetingReply.Sentence) -> MeetingAnswerResult.Outcome? {
         let text = sentence.text.trimmingCharacters(in: CharacterSet(charactersIn: " -*•."))
         guard !text.isEmpty, text.uppercased() != "NOTHING", !sentence.text.lowercased().contains("do not say") else { return nil }
-        let wanted = Self.terms(in: sentence.text, tagger: tagger).subtracting(asked)
+        let terms = Self.terms(in: sentence.text, tagger: tagger)
+        let added = terms.subtracting(asked)
+        // "You are not shipping dark mode this quarter." adds no word to "Do
+        // we ship dark mode this quarter?", so only its mark can place it.
+        let wanted = added.isEmpty ? terms : added
         guard !wanted.isEmpty else { return nil }
         let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.words(in: sentence.text))
         for mark in sentence.marks {
@@ -99,7 +103,8 @@ struct MeetingLibraryCheck {
                 return .cited(MeetingAnswer.Cite(lines[index].ask), moved: false)
             }
         }
-        let isAbout = relevance?.isShared(by: Self.terms(in: sentence.text, tagger: tagger)) ?? true
+        guard !added.isEmpty else { return nil }
+        let isAbout = relevance?.isShared(by: terms) ?? true
         let supported = meetings.contains { meeting in
             guard meeting.terms.intersection(wanted).count >= 2 else { return false }
             guard let relevance, !isAbout else { return true }

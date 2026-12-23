@@ -932,6 +932,21 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [churn.id])
     }
 
+    func testAskYourMeetingsKeepsAYesOrNoAnswerThatAddsNoWordToTheQuestion() async throws {
+        let roadmap = try await transcribedMeeting([(.you, "We are not shipping dark mode this quarter.")])
+        await summaryModel.answerQuestions(with: ["You are not shipping dark mode this quarter [1 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Do we ship dark mode this quarter?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["You are not shipping dark mode this quarter."])
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [roadmap.id])
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])
