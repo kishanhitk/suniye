@@ -382,7 +382,7 @@ struct MeetingAnswerText: NSViewRepresentable {
                 continue
             }
             let (words, end) = sentence.parts
-            text.append(NSAttributedString(string: words + " ", attributes: plain))
+            text.append(NSAttributedString(string: words + "\u{00A0}", attributes: plain))
             var time: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: font.pointSize - 1, weight: .medium),
                 .foregroundColor: NSColor.secondaryLabelColor,
