@@ -67,7 +67,7 @@ final class MeetingFlowTests: XCTestCase {
     private var hostedSummaryModel: GatedSummaryModel!
     /// Set by `useAPIEndpoint`, in place of `hostedSummaryModel`.
     private var apiSummaryModel: APIEndpointMeetingSummaryModel?
-    private var clock: Date!
+    @Locked private var clock = Date(timeIntervalSince1970: 1_800_000_000)
     private var freeBytes: Int64 = 10_000_000_000
     private var callOnSpeakers = false
     private var microphone: FakeMicrophoneUsers!
@@ -97,7 +97,6 @@ final class MeetingFlowTests: XCTestCase {
         transcriptEngine = WordEngine(words: [0.3: longSentence, 0.5: "Them speaks here."])
         summaryModel = GatedSummaryModel()
         hostedSummaryModel = GatedSummaryModel(readsWholeTranscript: true)
-        clock = Date(timeIntervalSince1970: 1_800_000_000)
         microphone = FakeMicrophoneUsers()
         calendar = FakeCalendar()
         reminders = FakeReminders()
@@ -411,12 +410,20 @@ final class MeetingFlowTests: XCTestCase {
         them.onEvent?(.failed("The call audio stopped."))
         you.onEvent?(.failed("The microphone stopped."))
         let lastWordsShown = await shows([5.5, 6, 12.5, 18])
+        uptime += 2.5
+        them.push(silence(0.1))
+        you.push(silence(0.1))
+        uptime += 6
+        them.push(silence(6))
+        you.push(tone(0.5, level: 0.3) + silence(5.5))
+        let bothReturned = await shows([5.5, 6, 12.5, 18, 21])
         await coordinator.stop()
 
         XCTAssertTrue(shownBeforeTheEndOfTheNextWords)
         XCTAssertTrue(nextWordsShown)
         XCTAssertTrue(returnShown, "the call track comes back with a line before the end of the You track")
-        XCTAssertTrue(lastWordsShown, "with no track left, no line has to wait")
+        XCTAssertTrue(lastWordsShown, "a line does not wait for the return of a track that gave audio after it")
+        XCTAssertTrue(bothReturned)
     }
 
     func testTheFinalPassKeepsAReplyInItsPlaceAndANoiseDividesNoLine() async throws {
@@ -546,6 +553,60 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertTrue(shown)
         XCTAssertEqual(shownDuringTheCall.map(\.text), ["Them speaks here. OK.", "Them speaks here."])
+        XCTAssertEqual(final, shownDuringTheCall)
+    }
+
+    func testOnSpeakersALineBeforeAPauseWaitsForTheCallAfterThePause() async throws {
+        try await assertAnEchoNeverShows(
+            whenTheTracksStop: { await $0.pause() },
+            andComeBack: {
+                self.uptime += 60
+                try await $0.resume()
+                // The microphone comes back first.
+                self.uptime += 0.1
+                self.you.push(silence(0.1))
+            }
+        )
+    }
+
+    func testOnSpeakersALineWaitsForTheCallWhenBothTracksFailAndComeBack() async throws {
+        try await assertAnEchoNeverShows(
+            whenTheTracksStop: { _ in
+                self.them.onEvent?(.failed("The call audio stopped."))
+                self.you.onEvent?(.failed("The microphone stopped."))
+            },
+            andComeBack: { _ in self.uptime += 1 }
+        )
+    }
+
+    /// The microphone hears a line of the call right before both tracks stop,
+    /// and the call track gets that line only after they come back.
+    private func assertAnEchoNeverShows(
+        whenTheTracksStop stop: (MeetingCoordinator) async -> Void,
+        andComeBack comeBack: (MeetingCoordinator) async throws -> Void
+    ) async throws {
+        callOnSpeakers = true
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        push(you: silence(8) + tone(2, level: 0.5), them: silence(9.9))
+        uptime += 10
+        await stop(coordinator)
+        let saved = await waitUntil { await self.store.readSegments(of: session.id)?.count == 1 }
+        try await comeBack(coordinator)
+
+        uptime += 8
+        them.push(tone(2, level: 0.5) + silence(6.2))
+        you.push(silence(8))
+        let shown = await waitUntil { !session.transcript.lines.isEmpty }
+        let shownDuringTheCall = session.transcript.lines
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(saved)
+        XCTAssertTrue(shown)
+        XCTAssertEqual(shownDuringTheCall.map(\.track), [.them], "the You line repeats the call, so it never shows")
         XCTAssertEqual(final, shownDuringTheCall)
     }
 
@@ -2172,7 +2233,7 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.speechModelChanged(.parakeetV3)
         coordinator.updateSettings { $0.audioRetention = .sevenDays }
         await coordinator.start()
-        let start = clock!
+        let start = clock
         await startAutomatically(coordinator)
         let id = try XCTUnwrap(coordinator.live?.id)
 
@@ -2804,7 +2865,7 @@ final class MeetingFlowTests: XCTestCase {
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         try await coordinator.startMeeting(source: .manual)
-        let start = clock!
+        let start = clock
 
         you.push(silence(10))
         them.push(silence(10))
@@ -3410,6 +3471,196 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished, "three words get no summary")
         let segments = try await store.savedSegments(of: id)
         XCTAssertEqual(segments.map(\.text), ["Them speaks here."])
+    }
+
+    func testARecordingStartsAndStopsWhileMacOSAsksAboutSystemAudio() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        let answer = askAboutSystemAudio()
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        let asks = await waitUntil { them.isStarting }
+
+        you.push(tone(2.5, level: 0.3) + silence(5.5))
+        let shown = await waitUntil { session.transcript.lines.map(\.text) == [longSentence] }
+        await coordinator.stop()
+        let asksAfterTheStop = them.isStarting
+        answer.signal()
+        let ended = await waitUntil { them.stopCount == 1 }
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(asks, "the recording runs while the start of the call track waits")
+        XCTAssertTrue(shown, "the lines of the user do not wait for the answer")
+        XCTAssertTrue(asksAfterTheStop, "the stop does not wait for the answer")
+        XCTAssertTrue(ended, "a start that ends after the stop stops the call track")
+        XCTAssertEqual(them.startCount, 1)
+        XCTAssertEqual(final.map(\.text), [longSentence])
+    }
+
+    func testTheCallTrackRecordsAfterALateAnswerToMacOSAlsoAcrossAPause() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        let answer = askAboutSystemAudio()
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        let asks = await waitUntil { them.isStarting }
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        uptime += 3
+        await coordinator.pause()
+        uptime += 60
+        try await coordinator.resume()
+        let asksAfterTheResume = them.isStarting
+
+        uptime += 96
+        answer.signal()
+        let answered = await waitUntil { !them.isStarting }
+        uptime += 8
+        them.push(tone(2.5, level: 0.5) + silence(5.5))
+        you.push(silence(14))
+        let shown = await waitUntil { session.transcript.lines.map(\.track) == [.you, .them] }
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(asks)
+        XCTAssertTrue(asksAfterTheResume, "neither the pause nor the resume waits for the answer")
+        XCTAssertTrue(answered)
+        XCTAssertTrue(shown)
+        XCTAssertEqual(them.startCount, 1)
+        XCTAssertEqual(them.stopCount, 1, "only the end of the recording stops the call track")
+        XCTAssertEqual(final.map(\.track), [.you, .them])
+        XCTAssertEqual(final.map(\.audioStart), [0, 99 * rate], "silence fills the time before the answer")
+    }
+
+    func testTheFirstWordsAfterAPauseShowWhileTheMeetingRecords() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+
+        // The two tracks never end at the same sample.
+        push(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(2.9))
+        uptime += 3
+        await coordinator.pause()
+        let shownInThePause = await waitUntil { session.transcript.lines.map(\.track) == [.you] }
+        uptime += 60
+        try await coordinator.resume()
+        uptime += 8
+        them.push(tone(2.5, level: 0.5) + silence(5.5))
+        you.push(silence(8))
+        let shown = await waitUntil { session.transcript.lines.map(\.track) == [.you, .them] }
+        await coordinator.stop()
+
+        XCTAssertTrue(shownInThePause)
+        XCTAssertTrue(shown)
+    }
+
+    func testTheMicrophoneOpensAgainWhenItGivesNoMoreAudio() async throws {
+        let hardware = FakeMicrophoneHardware()
+        youSource = MeetingMicCapture(hardwareCatalog: hardware, deviceMonitor: hardware, driverFactory: hardware)
+        var notices: [MeetingNotice] = []
+        let coordinator = makeCoordinator()
+        coordinator.onNotice = { notices.append($0) }
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        let heard = await waitUntil { hardware.deliveredBlockCount >= 10 }
+
+        // Another app changes the sample rate, and Core Audio tells nobody.
+        hardware.sampleRate = 24_000
+        hardware.level = 0.5
+        hardware.stallRunningUnits()
+        let delivered = hardware.deliveredBlockCount
+        let heardAgain = await waitUntil { hardware.deliveredBlockCount >= delivered + 10 }
+        let failure = session.failedTracks[.you]
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(heard)
+        XCTAssertTrue(heardAgain)
+        XCTAssertNil(failure)
+        XCTAssertEqual(notices, [], "the same microphone at another rate is no news for the user")
+        XCTAssertEqual(final.map(\.text), ["Them speaks here."], "the words at the new rate are in the transcript")
+    }
+
+    func testTheMicrophoneRecordsAgainAfterItWasAway() async throws {
+        let hardware = FakeMicrophoneHardware()
+        hardware.level = roomNoise
+        youSource = MeetingMicCapture(hardwareCatalog: hardware, deviceMonitor: hardware, driverFactory: hardware)
+        var notices: [MeetingNotice] = []
+        let coordinator = makeCoordinator()
+        coordinator.onNotice = { notices.append($0) }
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+
+        let microphones = hardware.microphones
+        hardware.microphones = []
+        hardware.notify(.devices)
+        let failed = await waitUntil { session.failedTracks[.you] != nil }
+        them.push(tone(2.5, level: 0.5) + silence(9.5))
+        let callShown = await waitUntil { session.transcript.lines.map(\.text) == ["Them speaks here."] }
+        // The check of the device choice, the reopen, and one more start.
+        let triedAgain = await waitUntil { hardware.missingMicrophoneCount >= 3 }
+        hardware.microphones = microphones
+        let returned = await waitUntil { session.failedTracks[.you] == nil }
+        await coordinator.stop()
+
+        XCTAssertTrue(failed)
+        XCTAssertTrue(callShown, "the lines of the call do not wait for the microphone")
+        XCTAssertTrue(triedAgain)
+        XCTAssertTrue(returned)
+        XCTAssertEqual(notices, [.trackFailed(.you)], "one notice for all tries")
+    }
+
+    func testNoTrackStartsAgainWhileTheRecordingIsPausedOrAfterItStopped() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        uptime += 3
+        await coordinator.pause()
+        you.whileStarting = { [unowned self] in
+            uptime += 1
+            clock += 1
+        }
+        uptime += 60
+        clock += 60
+        you.failsToStart = true
+        them.failsToStart = true
+        var resumeFailed = false
+        do {
+            try await coordinator.resume()
+        } catch {
+            resumeFailed = true
+        }
+        you.failsToStart = false
+        them.failsToStart = false
+        let startsAtTheFailure = [you.startCount, them.startCount]
+        uptime += 60
+        clock += 60
+        try await Task.sleep(for: .milliseconds(1_200))
+        let startsWhilePaused = [you.startCount, them.startCount]
+        let staysPaused = session.isPaused
+
+        try await coordinator.resume()
+        let pause = try XCTUnwrap(session.record.pauses.first)
+        them.push(tone(1, level: 0.5))
+        you.onEvent?(.failed("The microphone stopped."))
+        let failed = await waitUntil { session.failedTracks[.you] != nil }
+        await coordinator.stop()
+        let startsAtTheStop = [you.startCount, them.startCount]
+        try await Task.sleep(for: .milliseconds(1_200))
+        let startsAfterTheStop = [you.startCount, them.startCount]
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(resumeFailed)
+        XCTAssertTrue(staysPaused)
+        XCTAssertEqual(startsWhilePaused, startsAtTheFailure)
+        XCTAssertEqual(pause, MeetingPause(start: 3, end: 124), "the failed start is part of the pause, the next one is recorded time")
+        XCTAssertTrue(failed)
+        XCTAssertEqual(startsAfterTheStop, startsAtTheStop)
+        XCTAssertEqual(final.map(\.audioStart), [0, 3 * rate])
     }
 
     func testARecordingDoesNotStartWithLessThanOneGigabyteFree() async throws {
@@ -7414,6 +7665,15 @@ final class MeetingFlowTests: XCTestCase {
 
     private func makeWritable(_ id: UUID) throws {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: store.folder(for: id).path)
+    }
+
+    /// The start of the call track waits for the signal, as the first one on
+    /// a Mac waits until the user answers macOS. The limit ends the test of an
+    /// app that waits for the answer.
+    private func askAboutSystemAudio() -> DispatchSemaphore {
+        let answer = DispatchSemaphore(value: 0)
+        them.whileStarting = { _ = answer.wait(timeout: .now() + 30) }
+        return answer
     }
 
     /// Records the same length of audio on both tracks, and the clock moves

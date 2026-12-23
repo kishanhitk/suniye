@@ -49,6 +49,16 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
     @Locked private(set) var watchedDeviceID: AudioObjectID?
     /// The 20 ms blocks that all units wrote into the ring.
     @Locked private(set) var deliveredBlockCount = 0
+    /// The route requests while no microphone was connected.
+    @Locked private(set) var missingMicrophoneCount = 0
+    /// The units up to this number write no more.
+    @Locked private var stalledUnitCount = 0
+
+    /// The audio units that run give no more audio, with no notification: what
+    /// a change of the sample rate does to them.
+    func stallRunningUnits() {
+        stalledUnitCount = startedBackends.count
+    }
 
     /// Posts a Core Audio notification as the listeners on the system and on
     /// the watched microphone deliver it.
@@ -77,6 +87,10 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
 
     func resolveDeviceRoute(preferredInputDeviceID: String?) throws -> CoreAudioRouteResolution {
         let microphones = microphones
+        guard !microphones.isEmpty else {
+            missingMicrophoneCount += 1
+            throw AudioCaptureServiceError.noInputDevice
+        }
         let index = microphones.firstIndex { $0.id == preferredInputDeviceID } ?? 0
         let microphone = microphones[index]
         return CoreAudioRouteResolution(
@@ -123,12 +137,14 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
             throw AudioCaptureServiceError.operationFailed("Start \(plan.backend.rawValue)", status)
         }
         let silent = silentBackends.contains(plan.backend) || microphone.map(silentMicrophones.contains) == true
+        let unit = startedBackends.count
         let driver = ToneDriver(
             backend: plan.backend,
             sampleRate: sampleRate,
             level: microphone.flatMap { levels[$0] } ?? level,
             blocksPerTick: blocksPerTick,
             ring: ring,
+            isStalled: { [weak self] in unit <= self?.stalledUnitCount ?? 0 },
             onBlock: silent ? nil : { [weak self] in self?.deliveredBlockCount += 1 }
         )
         return AudioCaptureDriverStart(driver: driver, format: driver.format)
@@ -144,7 +160,15 @@ private final class ToneDriver: AudioCaptureDriver {
     private var timer: DispatchSourceTimer?
 
     /// With no `onBlock`, the unit starts but writes nothing.
-    init(backend: AudioCaptureBackend, sampleRate: Int, level: Float, blocksPerTick: Int, ring: OpaquePointer, onBlock: (() -> Void)?) {
+    init(
+        backend: AudioCaptureBackend,
+        sampleRate: Int,
+        level: Float,
+        blocksPerTick: Int,
+        ring: OpaquePointer,
+        isStalled: @escaping () -> Bool,
+        onBlock: (() -> Void)?
+    ) {
         self.backend = backend
         format = AudioCaptureFormat(sampleRate: sampleRate, channelCount: 1)
         guard let onBlock else { return }
@@ -153,6 +177,7 @@ private final class ToneDriver: AudioCaptureDriver {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(20))
         timer.setEventHandler {
+            guard !isStalled() else { return }
             for _ in 0 ..< blocksPerTick {
                 block.withUnsafeBufferPointer { _ = SuniyeAudioRingBufferWrite(ring, $0.baseAddress, frames) }
                 onBlock()
