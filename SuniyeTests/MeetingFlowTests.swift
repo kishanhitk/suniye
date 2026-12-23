@@ -1129,6 +1129,36 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.libraryDraft(in: .all), "When do we ship the Android release?", "the field gets the question back")
     }
 
+    func testASearchOfTheListFindsTitlesAndTheFirstLineInEachSpelling() async throws {
+        let titled = try await transcribedMeeting(daysAgo: 1, [(.them, "Nothing to add.")])
+        let guide = "ガイドを送ります。".decomposedStringWithCanonicalMapping
+        let persian = "من می\u{200C}خواهم بیایم."
+        let spoken = try await transcribedMeeting([
+            (.you, "The café budget is fine."),
+            (.them, "मैं कल तक फ़ाइनल कर दूँगा."),
+            (.them, guide),
+            (.them, persian)
+        ])
+        try await store.saveNotes("Ask about the BUDGET.", for: spoken.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        try await coordinator.rename(titled.id, to: "Budget round")
+
+        let budget = await coordinator.search(coordinator.meetings, for: "budget")
+        let cafe = await coordinator.search(coordinator.meetings, for: "Cafe")
+        let hindi = await coordinator.search(coordinator.meetings, for: "फाइनल कर दूंगा")
+        let japanese = await coordinator.search(coordinator.meetings, for: "ガイド")
+        let withoutJoiner = await coordinator.search(coordinator.meetings, for: "میخواهم")
+        let none = await coordinator.search(coordinator.meetings, for: "zebra")
+
+        XCTAssertEqual(budget, MeetingListMatches(ids: [titled.id, spoken.id], lines: [spoken.id: "Ask about the BUDGET."]))
+        XCTAssertEqual(cafe, MeetingListMatches(ids: [spoken.id], lines: [spoken.id: "The café budget is fine."]))
+        XCTAssertEqual(hindi, MeetingListMatches(ids: [spoken.id], lines: [spoken.id: "मैं कल तक फ़ाइनल कर दूँगा."]))
+        XCTAssertEqual(japanese, MeetingListMatches(ids: [spoken.id], lines: [spoken.id: guide]))
+        XCTAssertEqual(withoutJoiner, MeetingListMatches(ids: [spoken.id], lines: [spoken.id: persian]))
+        XCTAssertEqual(none, MeetingListMatches())
+    }
+
     func testAFolderHoldsItsMeetingsAndAddsTheNextMeetingOfItsSeries() async throws {
         let synced = try await transcribedMeeting(daysAgo: 7, [(.you, "We ship the Android release on Thursday.")])
         _ = try await store.update(synced.id) {

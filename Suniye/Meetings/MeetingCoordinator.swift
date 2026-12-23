@@ -1181,6 +1181,21 @@ final class MeetingCoordinator {
         return text
     }
 
+    /// The meetings of `records` whose title, summary, notes or transcript
+    /// holds `query`; nil when the task is cancelled.
+    func search(_ records: [MeetingRecord], for query: String) async -> MeetingListMatches? {
+        var matches = MeetingListMatches()
+        for record in records {
+            let line = await listText(for: record.id).line(matching: query)
+            guard !Task.isCancelled else { return nil }
+            if line != nil || record.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
+                matches.ids.insert(record.id)
+            }
+            matches.lines[record.id] = line
+        }
+        return matches
+    }
+
     private func dropListText(_ id: UUID) {
         listTexts[id] = nil
         followUpItemsRead[id] = nil
