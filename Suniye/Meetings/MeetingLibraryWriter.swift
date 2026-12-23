@@ -124,7 +124,8 @@ actor MeetingLibraryWriter {
         let tagger = MeetingTerms.tagger()
         let dates = MeetingDateWords(in: prompt.searchText, now: now, calendar: calendar)
         let question = dates?.removed(from: prompt.searchText) ?? prompt.searchText
-        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: dates, tagger: tagger).meetings
+        let questionScope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: dates, tagger: tagger)
+        let scope = questionScope.meetings
         let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
         let searchWords = dates?.removed(from: modelWords) ?? modelWords
         let room = budget - required
@@ -150,15 +151,19 @@ actor MeetingLibraryWriter {
             used += cost
         }
 
-        var windows: [[MeetingIndexLine]] = []
-        let places = Dictionary(uniqueKeysWithValues: scope.enumerated().map { ($0.element.id, $0.offset) })
-        do {
+        func search(_ meetings: [MeetingLibraryMeeting]) async throws -> [MeetingIndexLine] {
+            let places = Dictionary(uniqueKeysWithValues: meetings.enumerated().map { ($0.element.id, $0.offset) })
             let candidates = try await index.candidates(
                 question: MeetingTerms.terms(in: question, tagger: tagger),
                 searchWords: MeetingTerms.terms(in: searchWords, tagger: tagger),
                 in: places
             )
-            let ranked = Self.rank(candidates.found, places: places)
+            return Self.rank(candidates.found, places: places)
+        }
+        var windows: [[MeetingIndexLine]] = []
+        var ranked: [MeetingIndexLine] = []
+        do {
+            ranked = try await search(scope)
             if !ranked.isEmpty {
                 let used = try await model.tokens(in: prompt.request(summaries).text) - required
                 windows = try await fit(ranked, room: room - used)
@@ -179,20 +184,52 @@ actor MeetingLibraryWriter {
             }
             groups = Self.groups(summaries, windows: windows, meetings: scope)
         }
-        guard !groups.isEmpty else {
-            if found { throw MeetingAnswerError.meetingTooLong }
+        if groups.isEmpty, found { throw MeetingAnswerError.meetingTooLong }
+
+        let relevance = MeetingQuestionScope.namesNoSubject(question, tagger: tagger) ? nil : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
+        func answer(from groups: [MeetingLibraryPrompt.Group]) async throws -> MeetingAnswerResult {
+            let reply = try await model.reply(to: prompt.request(groups))
+            return try MeetingLibraryCheck(groups: groups, question: prompt.searchText, relevance: relevance, tagger: tagger).result(of: reply)
+        }
+        var read = Set(groups.map(\.meeting.id))
+        var result: MeetingAnswerResult?
+        if !groups.isEmpty {
+            guard await selected(read) else { throw CancellationError() }
+            result = try await answer(from: groups)
+            AppLogger.shared.log(.info, "meeting library ask answered meetings=\(groups.count) of=\(meetings.count) scope=\(scope.count) summaries=\(summaries.count) windows=\(windows.count) kept=\(result?.answer.sentences.count ?? 0)")
+        }
+        // With summaries beside the lines, a small model can say that the
+        // meetings do not answer a fact that a line holds. A question about
+        // a person can have its answer in a meeting without that person.
+        let lineScope = questionScope.unnamed ?? (groups.contains { $0.summary != nil } && groups.contains { !$0.lines.isEmpty } ? scope : nil)
+        if result?.sentences.isEmpty ?? true, let lineScope {
+            try Task.checkCancellation()
+            var lineRanked = ranked
+            if questionScope.unnamed != nil {
+                do {
+                    lineRanked = try await search(lineScope)
+                } catch is MeetingIndex.SearchError {
+                    AppLogger.shared.log(.error, "meeting library ask search of all meetings failed")
+                    lineRanked = []
+                }
+            }
+            let lines = try await linesOnly(lineRanked, prompt: prompt, room: budget - required, budget: budget, meetings: lineScope)
+            if !lines.isEmpty {
+                read.formUnion(lines.map(\.meeting.id))
+                guard await selected(read) else { throw CancellationError() }
+                let again = try await answer(from: lines)
+                AppLogger.shared.log(.info, "meeting library ask asked the lines alone meetings=\(lines.count) kept=\(again.answer.sentences.count)")
+                if result == nil || !again.sentences.isEmpty {
+                    result = again
+                    groups = lines
+                }
+            }
+        }
+        guard let result else {
             guard await selected([]) else { throw CancellationError() }
             AppLogger.shared.log(.info, "meeting library ask found nothing meetings=\(meetings.count) scope=\(scope.count)")
             return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [])
         }
-        let read = Set(groups.map(\.meeting.id))
-        guard await selected(read) else { throw CancellationError() }
-
-        let reply = try await model.reply(to: prompt.request(groups))
-        let relevance = MeetingQuestionScope.namesNoSubject(question, tagger: tagger) ? nil : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
-        let check = MeetingLibraryCheck(groups: groups, question: prompt.searchText, relevance: relevance, tagger: tagger)
-        let result = try check.result(of: reply)
-        AppLogger.shared.log(.info, "meeting library ask answered meetings=\(groups.count) of=\(meetings.count) scope=\(scope.count) summaries=\(summaries.count) windows=\(windows.count) kept=\(result.answer.sentences.count)")
         return MeetingLibraryResult(
             result: result,
             numbered: groups.map(\.meeting.id),
@@ -215,6 +252,20 @@ actor MeetingLibraryWriter {
                 return $0.line.position < $1.line.position
             }
             .map(\.line)
+    }
+
+    /// The found lines alone, at most `MeetingAnswerWriter.maximumFoundTokens`
+    /// of them: the request of the second try.
+    private func linesOnly(_ ranked: [MeetingIndexLine], prompt: MeetingLibraryPrompt, room: Int, budget: Int, meetings: [MeetingLibraryMeeting]) async throws -> [MeetingLibraryPrompt.Group] {
+        var windows = try await fit(ranked, room: min(MeetingAnswerWriter.maximumFoundTokens, room))
+        while !windows.isEmpty {
+            let groups = Self.groups([], windows: windows, meetings: meetings)
+            if try await model.tokens(in: prompt.request(groups).text) <= budget {
+                return groups
+            }
+            windows.removeLast()
+        }
+        return []
     }
 
     /// Each ranked line with the lines around it, best first, while the
@@ -250,6 +301,9 @@ actor MeetingLibraryWriter {
 /// that the prompt reads them.
 struct MeetingQuestionScope {
     let meetings: [MeetingLibraryMeeting]
+    /// `meetings` before the filter by the people and companies that the
+    /// question names, in the same order; nil when it names none.
+    let unnamed: [MeetingLibraryMeeting]?
 
     /// `meetings`, only those with a start in the time of `dates` when the
     /// time limits them; then those with an attendee whose first or last
@@ -285,6 +339,7 @@ struct MeetingQuestionScope {
             return titled.filter(inTime) + titled.filter { !inTime($0) } + rest.filter(inTime) + rest.filter { !inTime($0) }
         }
         self.meetings = order(named.isEmpty ? scope : named)
+        unnamed = named.isEmpty ? nil : order(scope)
     }
 
     /// The time words keep only the meetings of their time when the question

@@ -904,6 +904,7 @@ final class MeetingFlowTests: XCTestCase {
         try await store.saveSummary("## Overview\nThe team agreed to ship the Android release on Thursday.", for: release.id)
         await summaryModel.answerQuestions(with: [
             "Your meetings do not say. Priya owns the pricing page copy for the launch [1 01:00]. You agreed to ship the Android release on Thursday [1].",
+            "Your meetings do not say.",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -914,6 +915,11 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(answered)
         guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(text.sentences.map(\.text), [], "linked facts that share no word with the question do not answer it")
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        let answerInputs = zip(kinds, inputs).filter { $0.0 == .answer }.map(\.1)
+        XCTAssertEqual(answerInputs.count, 2, "an empty answer from a summary and found lines asks again with the lines alone")
+        XCTAssertFalse(answerInputs.last?.contains("The team agreed to ship the Android release on Thursday.") ?? true, "the second request holds no summary")
     }
 
     func testAskYourMeetingsAboutASubjectOfLastMonthReadsAMeetingOfThisMonth() async throws {
