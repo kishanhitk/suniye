@@ -176,14 +176,24 @@ final class MeetingRecorder: @unchecked Sendable {
 
     /// Stops both sources so the microphone indicator goes off while paused.
     /// The audio that a source hands over while it stops is still written.
-    func pause() {
+    ///
+    /// Returns the position of the pause in the files, or nil when nothing
+    /// records. The tracks that record get silence up to it, so none of their
+    /// audio after the pause starts before it.
+    func pause() -> Int? {
         let isRecording: Bool = queue.sync { running && pausedSince == nil }
-        guard isRecording else { return }
+        guard isRecording else { return nil }
         stopSources()
-        queue.sync {
+        return queue.sync {
+            let now = uptime()
+            let end = samplesWritten.values.reduce(position(at: now), max)
+            for track in tracks where states[track] == .running {
+                writeSilence(to: track, until: end)
+            }
             tracks.forEach(awaitAudio)
-            pausedSince = uptime()
+            pausedSince = now
             onEvent?(.paused)
+            return end
         }
     }
 
@@ -264,31 +274,14 @@ final class MeetingRecorder: @unchecked Sendable {
     /// `arrival` is when the source handed the block over, so time spent
     /// waiting on this queue does not count as a gap.
     private func receive(_ block: [Float], track: MeetingTrack, arrival: TimeInterval) {
-        guard running, pausedSince == nil, let writer = writers[track] else { return }
+        guard running, pausedSince == nil else { return }
         let samples = track == .you && microphoneMuted ? [Float](repeating: 0, count: block.count) : block
-        let written = samplesWritten[track] ?? 0
-        let expected = firstPosition + Int((arrival - startedAt - pausedTotal) * Double(MeetingAudioFormat.sampleRate))
-        let missing = expected - written - samples.count
-        var position = written
-        do {
-            if Double(missing) > Self.gapThreshold * Double(MeetingAudioFormat.sampleRate) {
-                let silence = [Float](repeating: 0, count: min(missing, Self.longestSilence))
-                for start in stride(from: written, to: written + missing, by: silence.count) {
-                    let block = Array(silence.prefix(written + missing - start))
-                    try writer.append(block)
-                    onOutput?(MeetingRecorderOutput(track: track, samples: block, position: start))
-                }
-                position += missing
-            }
-            try writer.append(samples)
-        } catch {
-            AppLogger.shared.log(.error, "meeting recorder could not write track=\(track.rawValue) error=\(error.localizedDescription)")
-            onEvent?(.storageFailed(error.localizedDescription, outOfSpace: MeetingAudioFileWriter.isOutOfSpace(error)))
-            running = false
-            return
+        let start = position(at: arrival) - samples.count
+        let gap = start - (samplesWritten[track] ?? firstPosition)
+        if Double(gap) > Self.gapThreshold * Double(MeetingAudioFormat.sampleRate) {
+            writeSilence(to: track, until: start)
         }
-        onOutput?(MeetingRecorderOutput(track: track, samples: samples, position: position))
-        samplesWritten[track] = position + samples.count
+        guard write(samples, to: track) else { return }
         if states[track] != .running {
             sourceGaveAudio(track, at: arrival)
         }
@@ -307,6 +300,35 @@ final class MeetingRecorder: @unchecked Sendable {
             lastLevelEmission = arrival
             onEvent?(.levels(you: lastLevel[.you] ?? 0, them: lastLevel[.them] ?? 0))
         }
+    }
+
+    /// The position in the files that the clock has at `time`.
+    private func position(at time: TimeInterval) -> Int {
+        firstPosition + Int((time - startedAt - pausedTotal) * Double(MeetingAudioFormat.sampleRate))
+    }
+
+    private func writeSilence(to track: MeetingTrack, until end: Int) {
+        for start in stride(from: samplesWritten[track] ?? firstPosition, to: end, by: Self.longestSilence) {
+            guard write([Float](repeating: 0, count: min(Self.longestSilence, end - start)), to: track) else { return }
+        }
+    }
+
+    /// Writes `samples` at the end of the track's file. False when the disk
+    /// does not take them: the recording ends there.
+    private func write(_ samples: [Float], to track: MeetingTrack) -> Bool {
+        guard running, let writer = writers[track] else { return false }
+        do {
+            try writer.append(samples)
+        } catch {
+            AppLogger.shared.log(.error, "meeting recorder could not write track=\(track.rawValue) error=\(error.localizedDescription)")
+            onEvent?(.storageFailed(error.localizedDescription, outOfSpace: MeetingAudioFileWriter.isOutOfSpace(error)))
+            running = false
+            return false
+        }
+        let position = samplesWritten[track] ?? firstPosition
+        samplesWritten[track] = position + samples.count
+        onOutput?(MeetingRecorderOutput(track: track, samples: samples, position: position))
+        return true
     }
 
     private func handle(_ event: MeetingAudioSourceEvent, track: MeetingTrack) {

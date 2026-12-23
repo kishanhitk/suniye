@@ -3574,6 +3574,7 @@ final class MeetingFlowTests: XCTestCase {
         let shownInThePause = await waitUntil { session.transcript.lines.map(\.track) == [.you] }
         uptime += 60
         try await coordinator.resume()
+        let pauses = session.record.pauses
         uptime += 8
         them.push(tone(2.5, level: 0.5) + silence(5.5))
         you.push(silence(8))
@@ -3581,7 +3582,32 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.stop()
 
         XCTAssertTrue(shownInThePause)
+        XCTAssertEqual(pauses, [MeetingPause(start: 3, end: 3)], "the audio is ahead of the clock, and the pause does not end before it starts")
         XCTAssertTrue(shown)
+    }
+
+    func testTheFirstLineAfterAPauseHasTheTimeOfTheResume() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        // The start took half a second, and the audio ends 20 ms before the
+        // pause.
+        record(you: tone(2.5, level: 0.3) + silence(0.5), them: silence(3))
+        uptime += 3.02
+        clock += 0.52
+        await coordinator.pause()
+        uptime += 60
+        clock += 60
+        try await coordinator.resume()
+        // The other side speaks at the moment of the resume.
+        record(you: silence(3), them: tone(2.5, level: 0.5) + silence(0.5))
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: id)
+        let copied = try MeetingExport.transcript(record: XCTUnwrap(coordinator.record(id)), segments: final)
+
+        XCTAssertEqual(copied, "[00:00] You: \(longSentence)\n[01:03] Them: Them speaks here.")
     }
 
     func testTheMicrophoneOpensAgainWhenItGivesNoMoreAudio() async throws {
