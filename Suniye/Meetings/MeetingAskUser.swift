@@ -1,11 +1,11 @@
 import Foundation
 import NaturalLanguage
 
-/// The user as a named person in an Ask about a call whose other people
-/// Suniye cannot name. The transcript holds the "I" and the "you" of several
-/// people, and a small model mixes them up with the "you" of its answer. So
-/// it reads and writes a name for the user, and the answer gets its "you"
-/// back.
+/// The user as a named person in a question about who does what, in a call
+/// whose other people Suniye cannot name. The transcript holds the "I" and the
+/// "you" of several people, and a small model mixes them up with the "you" of
+/// its answer. So it reads and writes a name for the user, and the answer gets
+/// its "you" back.
 struct MeetingAskUser: Sendable {
     private static let names = ["Alex", "Robin", "Kim", "Chris"]
 
@@ -14,35 +14,53 @@ struct MeetingAskUser: Sendable {
     /// do?", or "What will Others do?" for "What will they do?".
     let question: String
 
-    /// Nil when the user stays "User": the change to "you" is for English
-    /// answers about the meeting. It would spoil a text that the user wants
-    /// to send, and quoted words.
+    /// Nil when the user stays "User". Only two kinds of questions get better
+    /// answers with the name: "Who sends the deck?", and a general question
+    /// about the tasks or the words of the user or the others. For "When will
+    /// the design be ready?", the model would give the design to the person
+    /// who speaks.
     init?(question: String, input: MeetingAskInput) {
-        guard input.speakerLabels == .call(them: MeetingTrack.them.speakerLabel),
-              Self.isEnglish(question),
-              !question.contains(/["“”]|\b(?:phase|part|type|stage|level|class|tier|round) I\b/.ignoresCase()),
-              !question.contains(Self.textToSend) else { return nil }
+        // The answer would show the name in place of an "I" that is not the
+        // user: in quoted words, and in "Phase I".
+        guard input.speakerLabels == .call(them: MeetingTrack.them.speakerLabel), !question.contains(/["“”]|\b(?:phase|part|type|stage|level|class|tier|round|section) I\b/.ignoresCase()) else { return nil }
         let texts = [question, input.facts.title] + input.facts.invited + input.notes + input.lines.map(\.text)
         let words = Set(texts.joined(separator: "\n").lowercased().split { !$0.isLetter })
-        guard let name = Self.names.first(where: { !words.contains(Substring($0.lowercased())) }) else { return nil }
+        // Not "Alex" in a meeting with an Alexandra.
+        guard let name = Self.names.first(where: { name in !words.contains { $0.hasPrefix(name.lowercased()) } }) else { return nil }
         let named = Self.question(question, of: name)
-        // Not half of a question: "Find My" and "myself" stay.
-        guard !named.contains(/\bI['’]|\b(?:I|me|my|mine|myself|ill)\b/.ignoresCase()) else { return nil }
+        guard question.contains(Self.whoDoesIt) || named != question && Self.isGeneral(question),
+              // Not half of a question: "myself" stays.
+              !named.contains(/\bI['’]|\b(?:I|id|ill|me|my|mine|myself)\b/.ignoresCase()) else { return nil }
         self.name = name
         self.question = named
     }
 
-    /// The recognizer takes some short questions, such as "tldr", for another
-    /// language. It takes Hindi in Latin letters for English, and the "me" of
-    /// Hindi is "in".
-    private static func isEnglish(_ question: String) -> Bool {
-        question.contains(short) || NLLanguageRecognizer.dominantLanguage(for: question) == .english && !question.contains(hindi)
+    /// Not "Who did I talk to?", and not "an email to the person who called".
+    private static let whoDoesIt = /(?:^|\b(?:and|so|ok|okay|me) )\W*who(?:['’]?s)?\b(?! (?:do|did|does|am|are|is|was|were|have|has|had|will|would|can|could|shall|should|may|might|must) (?:I|we|you|they|he|she)\b)/.ignoresCase()
+
+    /// The question names no subject: it has nouns, verbs or adjectives, and
+    /// all of them are among `generalWords`.
+    private static func isGeneral(_ question: String) -> Bool {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
+        tagger.string = question
+        tagger.setLanguage(.english, range: question.startIndex ..< question.endIndex)
+        var isGeneral = false
+        tagger.enumerateTags(in: question.startIndex ..< question.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitPunctuation, .omitWhitespace]) { tag, range in
+            let word = String(question[range])
+            // An emoji is no subject.
+            guard let tag, [.noun, .verb, .adjective, .number, .otherWord].contains(tag), word.contains(where: { $0.isLetter || $0.isNumber }) else { return true }
+            isGeneral = generalWords.contains((tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? word).lowercased())
+            return isGeneral
+        }
+        return isGeneral
     }
 
-    private static let short = /^\W*(?:(?:my|any|quick|open|tl;?dr|recap|to-?dos?|list|questions|summarise|for me|pls|please)\b\W*)+$/.ignoresCase()
-    private static let hindi = /\b(?:kya|kyun?|kab|kaun|kahan|kaise|kitn[aei]|kis(?:ne|k[aeio])?|ek|hai|hain|hua|hui|ka|ki|ke|ko|ne|mein|mujhe|batao)\b/.ignoresCase()
-
-    private static let textToSend = /^\W*prepare\b|\b(?:write|draft|compose|e-?mail|message|reply|letter|post|slack|translate|a follow-?up|(?:summary|recap|update|note)s? (?:for|to)|I can (?:send|share|forward|paste|use))\b/.ignoresCase()
+    private static let generalWords: Set<String> = [
+        "be", "'s", "’s", "have", "do", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "go", "get", "make", "give", "show", "tell", "list", "remind",
+        "need", "want", "expect", "suppose", "promise", "commit", "commitment", "agree", "offer", "owe", "follow", "up", "wait", "handle", "take", "care", "leave", "ask", "say",
+        "task", "todo", "action", "item", "step", "thing", "one", "mine", "anything", "something", "nothing", "everything", "part", "plate", "next", "first", "short", "quick",
+        "other", "person", "people", "side", "party", "meeting", "call",
+    ]
 
     private static func question(_ question: String, of name: String) -> String {
         let afterNoHelper = #"(?<!\b(?:did|do|can|could|should|will|would|must|may|might|let) )"#
@@ -61,7 +79,7 @@ struct MeetingAskUser: Sendable {
             (afterNoHelper + #"\bI have\b"#, "\(name) has"),
             (#"\bI\b(?= \w)"#, name),
             (#"(?-i:\bme\b)"#, name),
-            (#"(?-i:^\W*My\b|\bmy\b)"#, "\(name)'s"),
+            (#"(?-i:^\W*My\b|\bmy\b)|(?<=\b(?:is|are|was|were|what['’]?s) )mine\b"#, "\(name)'s"),
         ]
         return changes.reduce(question) { text, change in
             text.replacingOccurrences(of: change.0, with: change.1, options: [.regularExpression, .caseInsensitive])

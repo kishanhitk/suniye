@@ -580,7 +580,7 @@ final class MeetingFlowTests: XCTestCase {
         let inputs = await summaryModel.inputs
         XCTAssertEqual(kinds, [.answer])
         XCTAssertTrue(inputs.last?.contains("Question: When do we ship the Android release?") == true)
-        XCTAssertTrue(inputs.last?.contains("[00:45] Alex: We ship the Android release on Thursday.") == true)
+        XCTAssertTrue(inputs.last?.contains("[00:45] User: We ship the Android release on Thursday.") == true)
         XCTAssertTrue(inputs.last?.contains("[01:30] Others: Let us meet again next week at the same time.") == true, "the model reads the whole transcript")
         await coordinator.textSaves.finish(meeting.id)
         let stored = await store.answer(of: meeting.id)
@@ -631,7 +631,7 @@ final class MeetingFlowTests: XCTestCase {
         let inputs = await summaryModel.inputs
         XCTAssertEqual(kinds, [.searchWords, .answer])
         let input = try XCTUnwrap(inputs.last)
-        XCTAssertTrue(input.contains("[05:00] Alex: \(release)"))
+        XCTAssertTrue(input.contains("[05:00] User: \(release)"))
         XCTAssertLessThan(Self.points(in: input).count, 20, "a small model misses one line in a long text")
         XCTAssertEqual(
             coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds),
@@ -640,7 +640,7 @@ final class MeetingFlowTests: XCTestCase {
         )
     }
 
-    func testAnAskGivesTheUserOfAGroupCallANameAndTheAnswerSaysYou() async throws {
+    func testAQuestionAboutThePeopleOfAGroupCallGivesTheUserANameAndTheAnswerSaysYou() async throws {
         let notes = "I will send the release notes on Thursday."
         let call: [(MeetingTrack, String)] = [(.you, notes), (.them, "Please ask Marta about the Android build.")]
         let lena = MeetingAttendee(name: "Lena Morris", email: nil, isMe: false)
@@ -651,7 +651,7 @@ final class MeetingFlowTests: XCTestCase {
                 "Alex", ["You send the release notes on Thursday.", "You also need to ask Marta about the Android build."]
             ),
             (
-                "what do i have to do", "what does Robin have to do", call + [(.them, "Alex has the build.")], [],
+                "what do i have to do", "what does Robin have to do", call + [(.them, "Alexandra has the build.")], [],
                 ["Robin sends the release notes on Thursday [00:15]."],
                 "Robin", ["You send the release notes on Thursday."]
             ),
@@ -666,6 +666,11 @@ final class MeetingFlowTests: XCTestCase {
                 "Alex", ["You: Builds with Marta, if they agree."]
             ),
             (
+                "Which tasks are mine?", "Which tasks are Alex's?", call, [],
+                ["Alex's task is to send the release notes [00:15]."],
+                "Alex", ["Your task is to send the release notes."]
+            ),
+            (
                 "What do I have to do?", "What does Alex have to do?", call, [],
                 ["This meeting does not say.", "Line: \(notes) [00:15]\nAnswer: Alex has to send the release notes [00:15]."],
                 "Alex", ["You have to send the release notes."]
@@ -676,14 +681,29 @@ final class MeetingFlowTests: XCTestCase {
                 "Alex", ["The next step for you is the Android build.", "Two tasks are for you:", "Discuss the Android build with Marta.", "You submit the release notes on Thursday."]
             ),
             (
+                "Tell me what I have to do.", "Tell Alex what Alex has to do.", call, [],
+                ["Alex sends the release notes on Thursday [00:15]."],
+                "Alex", ["You send the release notes on Thursday."]
+            ),
+            (
+                "Who did I talk to?", "Who did I talk to?", call, [],
+                ["The meeting names Marta [00:30]."],
+                "User", ["The meeting names Marta."]
+            ),
+            (
+                "When do I send the release notes?", "When do I send the release notes?", call, [],
+                ["You send them on Thursday [00:15]."],
+                "User", ["You send them on Thursday."]
+            ),
+            (
                 "Meeting me kya decide hua?", "Meeting me kya decide hua?", call, [],
                 ["You send the release notes on Thursday [00:15]."],
                 "User", ["You send the release notes on Thursday."]
             ),
             (
-                "Does Phase I need approval?", "Does Phase I need approval?", call, [],
-                ["You send the release notes on Thursday [00:15]."],
-                "User", ["You send the release notes on Thursday."]
+                "Who leads Phase I of the build?", "Who leads Phase I of the build?", call, [],
+                ["Marta leads the Android build [00:30]."],
+                "User", ["Marta leads the Android build."]
             ),
             (
                 "Write a follow-up email.", "Write a follow-up email.", call, [],
