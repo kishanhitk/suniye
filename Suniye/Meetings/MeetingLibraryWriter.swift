@@ -151,14 +151,14 @@ actor MeetingLibraryWriter {
         }
 
         var windows: [[MeetingIndexLine]] = []
-        let starts = Dictionary(uniqueKeysWithValues: scope.map { ($0.id, $0.startedAt) })
+        let places = Dictionary(uniqueKeysWithValues: scope.enumerated().map { ($0.element.id, $0.offset) })
         do {
             let candidates = try await index.candidates(
                 question: MeetingTerms.terms(in: question, tagger: tagger),
                 searchWords: MeetingTerms.terms(in: searchWords, tagger: tagger),
-                in: starts
+                in: places
             )
-            let ranked = Self.rank(candidates.found, starts: starts)
+            let ranked = Self.rank(candidates.found, places: places)
             if !ranked.isEmpty {
                 let used = try await model.tokens(in: prompt.request(summaries).text) - required
                 windows = try await fit(ranked, room: room - used)
@@ -200,17 +200,17 @@ actor MeetingLibraryWriter {
     }
 
     /// The found lines that score at least `MeetingLineSearch.cutoff` of the
-    /// best one, best first: by score, then the newer meeting, then the
-    /// earlier line.
-    private static func rank(_ found: [MeetingIndex.Candidates.Found], starts: [UUID: Date]) -> [MeetingIndexLine] {
+    /// best one, best first: by score, then the meeting's place in the
+    /// scope, then the earlier line.
+    private static func rank(_ found: [MeetingIndex.Candidates.Found], places: [UUID: Int]) -> [MeetingIndexLine] {
         let best = found.map(\.score).max() ?? 0
         return found
             .filter { $0.score >= MeetingLineSearch.cutoff * best }
             .sorted {
                 if $0.score != $1.score { return $0.score > $1.score }
-                let first = starts[$0.line.meetingID] ?? .distantPast
-                let second = starts[$1.line.meetingID] ?? .distantPast
-                if first != second { return first > second }
+                let first = places[$0.line.meetingID] ?? Int.max
+                let second = places[$1.line.meetingID] ?? Int.max
+                if first != second { return first < second }
                 return $0.line.position < $1.line.position
             }
             .map(\.line)
@@ -250,14 +250,16 @@ actor MeetingLibraryWriter {
 struct MeetingQuestionScope {
     let meetings: [MeetingLibraryMeeting]
 
-    /// `meetings` with a start in the time of `dates`; then those with an
-    /// attendee whose first or last name the question holds, or a company
-    /// whose words it holds, when there is one.
+    /// `meetings`, only those with a start in the time of `dates` when the
+    /// time limits them; then those with an attendee whose first or last
+    /// name the question holds, or a company whose words it holds, when
+    /// there is one.
     /// The meetings whose title terms are at least half in the question come
-    /// first, then the others; newest first in each.
+    /// first, then the meetings in the time of `dates`, then the others;
+    /// newest first in each.
     init(question: String, meetings: [MeetingLibraryMeeting], dates: MeetingDateWords?, tagger: NLTagger) {
         var scope = meetings.sorted { $0.startedAt > $1.startedAt }
-        if let dates {
+        if let dates, Self.limits(question, to: dates, tagger: tagger) {
             scope = scope.filter { dates.holds($0.startedAt) }
         }
         let words = Set(MeetingLibraryMeeting.words(in: question))
@@ -270,17 +272,49 @@ struct MeetingQuestionScope {
                 return !parts.isEmpty && words.isSuperset(of: parts)
             }
         }
-        if !named.isEmpty {
-            scope = named
-        }
         let asked = MeetingTerms.terms(in: question, tagger: tagger)
-        let titled = scope.filter { meeting in
-            let title = MeetingTerms.terms(in: meeting.title, tagger: tagger)
-            return !title.isEmpty && title.intersection(asked).count * 2 >= title.count
+        let order = { (scope: [MeetingLibraryMeeting]) -> [MeetingLibraryMeeting] in
+            let titled = scope.filter { meeting in
+                let title = MeetingTerms.terms(in: meeting.title, tagger: tagger)
+                return !title.isEmpty && title.intersection(asked).count * 2 >= title.count
+            }
+            let titledIDs = Set(titled.map(\.id))
+            let inTime = { (meeting: MeetingLibraryMeeting) in dates?.holds(meeting.startedAt) ?? false }
+            let rest = scope.filter { !titledIDs.contains($0.id) }
+            return titled.filter(inTime) + titled.filter { !inTime($0) } + rest.filter(inTime) + rest.filter { !inTime($0) }
         }
-        let titledIDs = Set(titled.map(\.id))
-        self.meetings = titled + scope.filter { !titledIDs.contains($0.id) }
+        self.meetings = order(named.isEmpty ? scope : named)
     }
+
+    /// The time words keep only the meetings of their time when the question
+    /// names no subject, as "What did we decide last week?" and "Give me a
+    /// summary of last week." do. "What was the churn last month?" can have
+    /// its answer in a meeting of this month. A time that holds now limits
+    /// only a question about the past or a report: "What do I have to do
+    /// this week?" can ask for work that a meeting of last week set.
+    static func limits(_ question: String, to dates: MeetingDateWords, tagger: NLTagger) -> Bool {
+        let rest = dates.removed(from: question)
+        guard namesNoSubject(rest, tagger: tagger) else { return false }
+        return !dates.holdsNow || !Set(MeetingLibraryMeeting.words(in: rest)).isDisjoint(with: pastWords)
+    }
+
+    /// `question`, with no time words, holds only words that frame it or ask
+    /// for a report of the meetings. English only.
+    static func namesNoSubject(_ question: String, tagger: NLTagger) -> Bool {
+        MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false)
+            .subtracting(MeetingAnswerRelevance.frameWords)
+            .subtracting(reportWords)
+            .isSubset(of: ["meeting", "call"])
+    }
+
+    /// Words that ask about the past or for a report.
+    private static let pastWords: Set<String> = [
+        "did", "was", "were", "happened", "decided", "agreed", "discussed", "talked", "said", "covered", "came", "met", "missed",
+        "summary", "summarize", "recap", "overview", "highlights",
+    ]
+
+    /// Words that ask for a report of the meetings, not about a subject.
+    private static let reportWords: Set<String> = ["summary", "summarize", "recap", "update", "happen", "give", "tell", "overview", "highlight", "cover"]
 }
 
 /// The request of Ask your meetings.
@@ -410,6 +444,8 @@ struct MeetingDateWords {
     let interval: DateInterval
     /// The date words of the question, lowercased.
     let phrase: String
+    /// "today", "this week" or "this month".
+    let holdsNow: Bool
 
     /// The time of the first date words of the list that the question holds.
     init?(in question: String, now: Date, calendar: Calendar) {
@@ -421,6 +457,7 @@ struct MeetingDateWords {
         else { return nil }
         self.interval = interval
         phrase = question[range].lowercased()
+        holdsNow = back == 0
     }
 
     /// The time holds `date`: it starts in the time, not at its end.

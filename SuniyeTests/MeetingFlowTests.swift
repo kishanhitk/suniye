@@ -916,6 +916,38 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map(\.text), [], "linked facts that share no word with the question do not answer it")
     }
 
+    func testAskYourMeetingsAboutASubjectOfLastMonthReadsAMeetingOfThisMonth() async throws {
+        let churn = try await transcribedMeeting([(.them, "The churn last month was 3.7 percent.")])
+        await summaryModel.answerQuestions(with: ["The churn last month was 3.7 percent [1 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What was the churn last month?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+        XCTAssertEqual(answer.read, [churn.id], "a question with a subject reads meetings outside its time")
+        guard case let .answer(text) = answer.content else { return XCTFail("an answer, not \"You have no meetings from last month.\"") }
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [churn.id])
+    }
+
+    func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
+        clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
+        let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])
+        try await store.saveSummary("## Action items\n- You send the deck to legal by Friday.", for: lastWeek.id)
+        await summaryModel.answerQuestions(with: ["You send the deck to legal by Friday [1]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What do I have to do this week?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("\"this week\" can say when the work is due, not when the meeting was") }
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [lastWeek.id])
+    }
+
     func testAskYourMeetingsAboutAPersonReadsTheirMeetingsAndLinksOnlyTheirLines() async throws {
         let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
         _ = try await linkedMeeting(attendees: [
@@ -2651,7 +2683,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         let words: Set<String> = ["android", "release"]
         func indexed(_ id: UUID) async -> Bool {
-            (try? await coordinator.index.candidates(question: words, searchWords: [], in: [id: .distantPast]).found.isEmpty == false) ?? false
+            (try? await coordinator.index.candidates(question: words, searchWords: [], in: [id: 0]).found.isEmpty == false) ?? false
         }
         let indexedAtLaunch = await waitUntil { await indexed(trashed.id) }
 
@@ -4347,7 +4379,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         /// Nil when the search fails.
         func finds(_ word: String) async -> Bool? {
-            try? await coordinator.index.candidates(question: [word], searchWords: [], in: [meeting.id: meeting.startedAt]).found.isEmpty == false
+            try? await coordinator.index.candidates(question: [word], searchWords: [], in: [meeting.id: 0]).found.isEmpty == false
         }
         let indexed = await waitUntil { await finds(Self.indexMarker) == true }
         let heldBefore = indexFileHolds(Self.indexMarker)

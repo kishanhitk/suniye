@@ -165,8 +165,8 @@ final class MeetingAsks {
     /// Asks across `meetings`, the finished meetings of `scope`, once index
     /// write `indexWrite` has ended; on `engine`, else on the model of the
     /// setting. `me`: the user's email addresses. With no meeting, or none
-    /// in the time that the question names, the page says so and no model
-    /// runs; else false when no model can answer.
+    /// in the time that limits a question with no subject, the page says so
+    /// and no model runs; else false when no model can answer.
     func askLibrary(
         _ request: MeetingAskRequest,
         in scope: MeetingLibraryScope,
@@ -189,7 +189,8 @@ final class MeetingAsks {
             return false
         }
         let asked = now()
-        if case let .question(question) = request, let dates = MeetingDateWords(in: question, now: asked, calendar: .current), !meetings.contains(where: { dates.holds($0.startedAt) }) {
+        if case let .question(question) = request, let dates = MeetingDateWords(in: question, now: asked, calendar: .current),
+           MeetingQuestionScope.limits(question, to: dates, tagger: MeetingTerms.tagger()), !meetings.contains(where: { dates.holds($0.startedAt) }) {
             answerLibrary(request, in: scope, meetings: Set(meetings.map(\.id)), with: .noMeetingsFrom(dates.phrase))
             return true
         }

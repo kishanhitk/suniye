@@ -226,13 +226,13 @@ actor MeetingIndex {
     /// can answer because their writes failed.
     struct SearchError: Error {}
 
-    /// The lines of `meetings`, by their start, that hold a wanted term
-    /// (`MeetingLineSearch.wanted`), weighed by the rarity of the term over
-    /// the same meetings, so a meeting that the Ask does not read changes
-    /// nothing. Between lines of the same score, the lines of the newer
-    /// meeting come first. Reads in one turn of the actor, so no write comes
-    /// between the reads.
-    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: [UUID: Date]) throws -> Candidates {
+    /// The lines of `meetings`, by their place in the Ask's order, that hold
+    /// a wanted term (`MeetingLineSearch.wanted`), weighed by the rarity of
+    /// the term over the same meetings, so a meeting that the Ask does not
+    /// read changes nothing. Between lines of the same score, the lines of
+    /// the meeting with the lower place come first. Reads in one turn of the
+    /// actor, so no write comes between the reads.
+    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: [UUID: Int]) throws -> Candidates {
         guard !meetings.isEmpty else { return Candidates(found: []) }
         let usable = Set(meetings.keys).subtracting(unusable)
         guard !usable.isEmpty else {
@@ -241,14 +241,14 @@ actor MeetingIndex {
         }
         guard open() != nil else { throw SearchError() }
         do {
-            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","), starts: meetings)
+            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","), places: meetings)
         } catch {
             fail("search", error)
             throw SearchError()
         }
     }
 
-    private func candidates(question: Set<String>, searchWords: Set<String>, list: String, starts: [UUID: Date]) throws -> Candidates {
+    private func candidates(question: Set<String>, searchWords: Set<String>, list: String, places: [UUID: Int]) throws -> Candidates {
         var terms: [String: Int] = [:]
         for term in question.union(searchWords) {
             terms[term] = try count(
@@ -273,10 +273,10 @@ actor MeetingIndex {
                 text: searched.sorted().map(Self.phrase).joined(separator: " OR ")
             )
             let best = matches
-                .map { row in (row: row, score: Self.score(row.terms, searched, weights), start: starts[row.line.meetingID] ?? .distantPast) }
+                .map { row in (row: row, score: Self.score(row.terms, searched, weights), place: places[row.line.meetingID] ?? Int.max) }
                 .sorted {
                     if $0.score != $1.score { return $0.score > $1.score }
-                    if $0.start != $1.start { return $0.start > $1.start }
+                    if $0.place != $1.place { return $0.place < $1.place }
                     return ($0.row.line.meetingID.uuidString, $0.row.line.position) < ($1.row.line.meetingID.uuidString, $1.row.line.position)
                 }
                 .prefix(Self.searchLimit)
