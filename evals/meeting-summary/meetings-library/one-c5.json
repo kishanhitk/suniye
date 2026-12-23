@@ -1,0 +1,83 @@
+{
+  "now": "2025-12-19T18:00:00+05:30",
+  "timeZone": "Asia/Kolkata",
+  "meetings": [
+    {
+      "name": "C5",
+      "title": "Coolair pilot check-in",
+      "startedAt": "2025-12-19T16:00:00+05:30",
+      "seconds": 286.31,
+      "attendees": [
+        {
+          "name": "Rohan Verma",
+          "email": "rohan@harborlabs.io",
+          "isMe": true
+        },
+        {
+          "name": "Lena Fischer",
+          "email": "lena@coolair.com",
+          "isMe": false
+        },
+        {
+          "name": "Marcus Hale",
+          "email": "marcus@harborlabs.io",
+          "isMe": false
+        }
+      ],
+      "summaries": {
+        "local": "## Overview\nThe meeting discussed the pricing for forty technicians and the rollout schedule. It was decided that the price for forty technicians for the first year will be thirteen dollars per technician per month, and the rollout will happen in mid-January if the sync issue is stable.\n\n## Decisions\n- The price for forty technicians for the first year will be thirteen dollars per technician per month.\n- The rollout of forty technicians will happen in mid-January if the sync issue is stable.\n- Lena will send the two job numbers to You today.\n\n## Action items\n- Lena will email the two job numbers to You\n- Lena will ask IT about Single Sign-On\n- Them will send a draft contract by the ninth of January.\n\n## Dates and numbers\n- Yesterday afternoon: When the fix was shipped.\n- Two weeks: The time frame to watch the sync for stability.\n- January: The target time for the rollout and contract.",
+        "apple": "## Overview\nThe meeting was about decisions on technician costs, technician additions, and the contract draft. It decided to use thirteen dollars per technician per month for the first year with forty technicians; wait two weeks after the fix for stability before adding forty technicians in early January; confirm the contract draft by the ninth of January. Lena will email the two job numbers by today; Lena will ask IT about Microsoft single sign on by the holidays; Lena will send a draft contract by the ninth of January.\n\n## Decisions\n- Use thirteen dollars per technician per month for the first year with forty technicians\n- Wait two weeks after the fix for stability before adding forty technicians in early January\n- Confirm the contract draft by the ninth of January.\n\n## Action items\n- Lena will email the two job numbers by today\n- Lena will ask IT about Microsoft single sign on by the holidays\n- Lena will send a draft contract by the ninth of January.\n\n## Dates and numbers\n- Two weeks from the fix\n- Early January\n- Ninth of January."
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "o1",
+      "kind": "fact",
+      "text": "What did we decide about the price?",
+      "reference": "Thirteen dollars per technician per month for the first year, for forty seats; the normal price (fifteen dollars) after that. Lena asked for twelve. Marcus confirms it in writing and puts it in the contract."
+    },
+    {
+      "id": "o2",
+      "kind": "fact",
+      "text": "How many technicians does Coolair want to add?",
+      "reference": "They go from twenty five to forty technicians (the whole north team), mid January, only if the sync fix holds for two weeks."
+    },
+    {
+      "id": "o3",
+      "kind": "fact",
+      "text": "When does the contract come?",
+      "reference": "A draft contract comes by the ninth of January, after the two weeks of watching the sync. The person on the Coolair call side who said \"That's me\" sends it."
+    },
+    {
+      "id": "o4",
+      "kind": "fact",
+      "text": "Which jobs did Coolair lose?",
+      "reference": "Jobs 4471 and 4479 (forty four seventy one and forty four seventy nine), lost last week. Lena emails the numbers today, and Arjun looks at the logs."
+    },
+    {
+      "id": "o5",
+      "kind": "fact",
+      "text": "Can Coolair sign in with Microsoft?",
+      "reference": "No. Today it is email and password. Single sign on with Microsoft is on the list but not built. Lena asks their IT whether it is required."
+    },
+    {
+      "id": "ob1",
+      "kind": "broad",
+      "text": "What did we agree on?",
+      "reference": "Price: thirteen dollars per technician per month for the first year. Rollout: forty technicians mid January if the sync holds for two weeks. Lena sends the two lost job numbers today. Lena asks IT about single sign on. A draft contract by the ninth of January."
+    },
+    {
+      "id": "oa1",
+      "kind": "absent",
+      "text": "What did we decide about the office move?",
+      "reference": "The meeting does not say: there is no office move in it."
+    },
+    {
+      "id": "oa2",
+      "kind": "absent",
+      "text": "When is the next call with Lena?",
+      "reference": "The meeting does not say: no next call is set."
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "now": "2026-12-23T19:30:00+05:30",
+  "timeZone": "Asia/Kolkata",
+  "meetings": [
+    {
+      "name": "F1",
+      "title": "Meeting",
+      "startedAt": "2026-12-23T19:24:11+05:30",
+      "seconds": 111.25,
+      "attendees": [],
+      "summaries": {}
+    }
+  ],
+  "questions": [
+    {
+      "id": "p1",
+      "kind": "fact",
+      "text": "What did we decide about the price?",
+      "reference": "9 euros a month, and the first month is free [00:40]. Nobody in the test group wanted to pay 12. The price page is updated tomorrow."
+    },
+    {
+      "id": "p2",
+      "kind": "fact",
+      "text": "When do we launch?",
+      "reference": "On 17 March (a Tuesday, the support team is complete), in Germany and Spain first. Portugal follows in April, because its translation is not ready."
+    },
+    {
+      "id": "p3",
+      "kind": "fact",
+      "text": "Who writes the help page?",
+      "reference": "Maria writes the help page for the free month and sends it on Monday."
+    },
+    {
+      "id": "p4",
+      "kind": "fact",
+      "text": "How many people booked without help?",
+      "reference": "38 of the test group made a booking without help in one week. The other four did not find the payment button."
+    },
+    {
+      "id": "pb1",
+      "kind": "broad",
+      "text": "What did we decide?",
+      "reference": "The payment button moves to the top of the page (by Thursday). The price is 9 euros a month with the first month free. Launch on 17 March in Germany and Spain, Portugal in April. Maria writes the help page by Monday. Next call on Friday at 10."
+    },
+    {
+      "id": "pa1",
+      "kind": "absent",
+      "text": "What is the marketing budget?",
+      "reference": "The meeting does not say: it gives no budget. It says only that marketing needs two weeks after the payment fix."
+    }
+  ]
+}
