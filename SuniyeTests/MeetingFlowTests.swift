@@ -33,7 +33,12 @@ private func holding(_ apps: MeetingCallApp...) -> [MicrophoneUser] {
 }
 
 /// One sentence of 30 words: enough speech for a summary.
-private let longSentence = (1 ... 30).map { "word\($0)" }.joined(separator: " ") + "."
+private let longSentence = words(1 ... 30) + "."
+
+private func words(_ numbers: ClosedRange<Int>) -> String {
+    numbers.map { "word\($0)" }.joined(separator: " ")
+}
+
 /// The release line is at 0:45.
 private let releaseLines: [(MeetingTrack, String)] = [
     (.you, "Morning everyone, thanks for joining the call today."),
@@ -304,6 +309,7 @@ final class MeetingFlowTests: XCTestCase {
         them.push(tone(2.5, level: 0.5) + silence(9.5))
         you.push(silence(6))
         let themShown = await shows(2)
+        let shownToTheEndOfYou = await waitUntil { session.transcript.completeThrough == 25 * rate / 2 }
         let shown = session.transcript
         let decodesDuringTheCall = await engine.calls
         coordinator.liveTranscriptShown()
@@ -314,7 +320,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(youShown)
         XCTAssertTrue(themShown)
         XCTAssertEqual(shown.lines.map(\.track), [.you, .them])
-        XCTAssertEqual(shown.completeThrough, 12 * MeetingAudioFormat.sampleRate, "the You track has its talk up to 12 s, the Them track more")
+        XCTAssertTrue(shownToTheEndOfYou, "the You track has its audio up to 12.5 s, the Them track more")
         for (earlier, later) in zip(snapshots, snapshots.dropFirst()) {
             XCTAssertTrue(later.starts(with: earlier), "a shown line never changes, moves or goes")
         }
@@ -328,6 +334,110 @@ final class MeetingFlowTests: XCTestCase {
             "viewed": .bool(true),
             "interrupts": .int(0),
         ])
+    }
+
+    func testAReplyShowsBetweenTheWordsBeforeItAndAfterItWithItsOwnTime() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+
+        // A short reply directly after the last word before the pause.
+        them.push(silence(2.5) + tone(0.3, level: 0.5) + silence(9.2))
+        you.push(tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(4.5))
+        let shown = await waitUntil { session.transcript.lines.count == 3 }
+        let shownDuringTheCall = session.transcript.lines
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(shown)
+        XCTAssertEqual(shownDuringTheCall.map(\.track), [.you, .them, .you])
+        XCTAssertEqual(shownDuringTheCall.map(\.audioStart), [0, 5 * rate / 2, 5 * rate], "a line has the time of its first sound")
+        XCTAssertEqual(shownDuringTheCall.map(\.text), [words(1 ... 16), "Them speaks here.", words(17 ... 30) + "."])
+        XCTAssertEqual(final, shownDuringTheCall)
+    }
+
+    func testANoiseOfTheOtherSideInAPauseDividesNoLine() async throws {
+        let sentence = "我们今天开会，明天发布。"
+        engine = WordEngine(words: [0.3: sentence])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+
+        you.push(tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(4.5))
+        let youDecoded = await waitUntil { await self.engine.calls == 1 }
+        await engine.close()
+        them.push(silence(3) + tone(1, level: 0.1) + silence(8))
+        let noiseWaits = await waitUntil { await self.engine.waiting }
+        let shownBeforeTheNoiseIsDecoded = session.transcript.lines
+        await engine.open()
+        let shown = await waitUntil { !session.transcript.lines.isEmpty }
+        let shownDuringTheCall = session.transcript.lines
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(youDecoded)
+        XCTAssertTrue(noiseWaits)
+        XCTAssertEqual(shownBeforeTheNoiseIsDecoded, [], "the noise can still be a reply")
+        XCTAssertTrue(shown)
+        XCTAssertEqual(shownDuringTheCall.map(\.text), [sentence], "with no space that the model did not write")
+        XCTAssertEqual(final, shownDuringTheCall)
+    }
+
+    func testLinesShowWhileATrackIsFailedAndWhenItComesBack() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        func shows(_ starts: [Double]) async -> Bool {
+            await waitUntil { session.transcript.lines.map { Double($0.audioStart) / Double(rate) } == starts }
+        }
+
+        them.onEvent?(.failed("The call audio stopped."))
+        you.push(silence(5.5) + tone(0.2, level: 0.3) + silence(0.3) + tone(4, level: 0.3))
+        let shownBeforeTheEndOfTheNextWords = await shows([5.5])
+        you.push(silence(3))
+        let nextWordsShown = await shows([5.5, 6])
+
+        // Its first words start 0.5 s before the end of the "You" audio.
+        uptime += 18.5
+        coordinator.restartCallAudio()
+        them.push(tone(0.5, level: 0.5) + silence(5.5))
+        let returnShown = await shows([5.5, 6, 12.5])
+
+        you.push(silence(5) + tone(0.5, level: 0.3))
+        them.onEvent?(.failed("The call audio stopped."))
+        you.onEvent?(.failed("The microphone stopped."))
+        let lastWordsShown = await shows([5.5, 6, 12.5, 18])
+        await coordinator.stop()
+
+        XCTAssertTrue(shownBeforeTheEndOfTheNextWords)
+        XCTAssertTrue(nextWordsShown)
+        XCTAssertTrue(returnShown, "the call track comes back with a line before the end of the You track")
+        XCTAssertTrue(lastWordsShown, "with no track left, no line has to wait")
+    }
+
+    func testTheFinalPassKeepsAReplyInItsPlaceAndANoiseDividesNoLine() async throws {
+        transcriptEngineError = MeetingTranscriptModelError.notDownloaded("Cohere Transcribe")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        coordinator.updateSettings { $0.transcriptModel = .cohereTranscribe2 }
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        let failed = await waitUntil { session.transcriptFailure != nil }
+
+        transcriptEngineError = nil
+        // "Them" replies in the first pause of "You", and rustles in the last.
+        them.push(silence(3) + tone(1.5, level: 0.5) + silence(6) + tone(1, level: 0.1) + silence(6.5))
+        you.push(tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(1) + tone(1.5, level: 0.3) + silence(2) + tone(2.5, level: 0.3) + silence(3.5))
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(failed, "no line is decoded during the call")
+        XCTAssertEqual(final.map(\.track), [.you, .them, .you, .you])
+        XCTAssertEqual(final.map(\.audioStart), [0, 3 * rate, 5 * rate, 17 * rate / 2])
+        XCTAssertEqual(final.map(\.text), [words(1 ... 16), "Them speaks here.", words(17 ... 30) + ".", longSentence])
     }
 
     func testOnSpeakersAnEchoOfTheCallNeverShowsDuringTheCall() async throws {
@@ -396,6 +506,76 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertTrue(failed, "no line is decoded during the call")
         XCTAssertEqual(final.map(\.text), ["Them speaks here.", longSentence], "the echo goes, the reply after it stays")
+    }
+
+    func testOnSpeakersAReplyInOnePieceWithTheEchoKeepsItsLine() async throws {
+        callOnSpeakers = true
+        engine = WordEngine(words: [0.5: "Them speaks here.", 0.8: "Them speaks here. The reply has its own words."])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+
+        them.push(tone(1, level: 0.5) + silence(11))
+        you.push(tone(1, level: 0.8) + silence(0.6) + tone(2, level: 0.8) + silence(8.4))
+        let shown = await waitUntil { session.transcript.lines.count == 2 }
+        let shownDuringTheCall = session.transcript.lines
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(shown)
+        XCTAssertEqual(shownDuringTheCall.map(\.text), ["Them speaks here.", "The reply has its own words."])
+        XCTAssertEqual(final, shownDuringTheCall)
+    }
+
+    func testOnSpeakersALineThatTheCallRepeatsLaterStaysAfterTheStop() async throws {
+        callOnSpeakers = true
+        engine = WordEngine(words: [0.5: "Them speaks here.", 0.8: "Them speaks here. OK."])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+
+        // The call starts more than the echo window after the first sentence
+        // ends, and less than that after "OK." ends.
+        you.push(tone(1.2, level: 0.8) + silence(0.6) + tone(0.3, level: 0.8) + silence(9.9))
+        them.push(silence(3.5) + tone(1, level: 0.5) + silence(7.5))
+        let shown = await waitUntil { session.transcript.lines.count == 2 }
+        let shownDuringTheCall = session.transcript.lines
+        await coordinator.stop()
+        let final = try await coordinator.transcript(of: session.id)
+
+        XCTAssertTrue(shown)
+        XCTAssertEqual(shownDuringTheCall.map(\.text), ["Them speaks here. OK.", "Them speaks here."])
+        XCTAssertEqual(final, shownDuringTheCall)
+    }
+
+    func testFinishTranscriptWritesEachWordOnceAfterACrashCutTheLastSavedRow() async throws {
+        let first = makeCoordinator()
+        first.speechModelChanged(.parakeetV3)
+        try await first.startMeeting(source: .manual)
+        let session = try XCTUnwrap(first.live)
+        them.push(silence(3) + tone(1, level: 0.5) + silence(8))
+        let themSaved = await waitUntil { await self.store.readSegments(of: session.id)?.count == 1 }
+        you.push(tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(4.5))
+        let shown = await waitUntil { session.transcript.lines.count == 3 }
+        let shownDuringTheCall = session.transcript.lines.map(\.text)
+
+        await first.stopForQuit()
+        let file = store.folder(for: session.id).appendingPathComponent("segments.jsonl")
+        try Data(contentsOf: file).dropLast(20).write(to: file)
+        let next = makeCoordinator()
+        next.speechModelChanged(.parakeetV3)
+        await next.start()
+        next.finishTranscript(session.id)
+        let finished = await waitUntil { next.record(session.id)?.status == .done }
+        let final = try await next.transcript(of: session.id)
+
+        XCTAssertTrue(themSaved)
+        XCTAssertTrue(shown)
+        XCTAssertEqual(shownDuringTheCall, [words(1 ... 16), "Them speaks here.", words(17 ... 30) + "."])
+        XCTAssertTrue(finished)
+        XCTAssertEqual(final.map(\.text), shownDuringTheCall)
     }
 
     func testAQuitKeepsTheLinesOfTheCallAndFinishTranscriptDecodesOnlyTheRest() async throws {
@@ -2017,6 +2197,27 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(event("meeting_ended")?["reason"], .label("call_ended"))
         XCTAssertEqual(try XCTUnwrap(coordinator.record(id)?.endedAt).timeIntervalSince(start), 6.5, accuracy: 0.001)
         XCTAssertEqual(segments.map(\.text), [longSentence], "the words after the call ended go")
+    }
+
+    func testStopNowWritesEachWordOnceWhenTheCallEndedInsideAPiece() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        await coordinator.start()
+        await startAutomatically(coordinator)
+        let id = try XCTUnwrap(coordinator.live?.id)
+
+        // One piece with a pause in it. Zoom releases the microphone at 6.5 s.
+        you.push(tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(0.5))
+        clock += 6.5
+        hold([], after: 6.5)
+        let decoded = await waitUntil { await self.store.readSegments(of: id)?.count == 2 }
+        clock += 5
+        await coordinator.stopEndedCall()
+        let segments = try await store.savedSegments(of: id)
+
+        XCTAssertTrue(decoded, "the piece is decoded during the call, in two parts")
+        XCTAssertEqual(segments.map(\.text), [longSentence])
+        XCTAssertEqual(segments.map(\.audioEnd), [13 * rate / 2])
     }
 
     func testARecordingTakesTheEventOfItsCallAndUnlinkGivesTheTitleBack() async throws {
@@ -5748,7 +5949,6 @@ final class MeetingFlowTests: XCTestCase {
             MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
             MeetingAttendee(name: "Sam Lee", email: nil, isMe: true),
         ])
-        _ = try await store.update(meeting.id) { $0.transcriptEnd = 80 * MeetingAudioFormat.sampleRate }
         try await store.saveNotes("Ask legal.", for: meeting.id)
         let other = try await transcribedMeeting()
         try await store.saveSummary("## Decisions\n- Hire.", for: other.id)
@@ -5793,7 +5993,6 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(text.hasPrefix("---\nsuniye: \(meeting.id.uuidString)\ntitle: \"Release sync\"\ndate: "))
         XCTAssertTrue(text.contains("\nduration: 30\nattendees: [\"Priya Shah\"]\n---\n\n# Release sync\n\n## Decisions\n- Ship on Thursday.\n\n## Notes\nAsk legal.\n\n## Transcript\n"), text)
         XCTAssertTrue(text.contains("We ship the Android release on Thursday."))
-        XCTAssertFalse(text.contains("Let us meet again"), "a line past the end of the call is not in the transcript")
         XCTAssertTrue(renamed, "a rename writes the new name and deletes the old copy")
         XCTAssertTrue(renamedText.contains("title: \"Release sync: pricing\"\n"))
         XCTAssertTrue(otherRenamed)

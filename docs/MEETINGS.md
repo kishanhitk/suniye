@@ -256,7 +256,7 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 ## Transcript
 
 - While the meeting records, the meeting page has two tabs: **Notes** (first) and **Transcript**. The Transcript tab shows the lines a few seconds after the speech, with "You" and "Them". It follows new lines while it is scrolled to the end. The lines have no copy, edit, player or time links until the meeting ends.
-- A shown line never changes, moves or goes during the call. A line shows when no earlier line can still come: the transcript of each track has reached its start. When the call plays on speakers, a "You" line also waits until the "Them" lines near it are written; a "You" line that repeats them (the microphone heard the call) never shows.
+- A shown line never changes, moves or goes during the call. It waits until no earlier line can come and no more words can join it. While one track has failed, the other track holds back its last second of audio. When the call plays on speakers, a "You" line also waits until the "Them" lines near it are written; a "You" line that repeats them (the microphone heard the call) never shows.
 - The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records. A line "Dictation, 14 s" shows in its place, after the dictation ends.
 - A line "Dictation" or "Microphone muted" cannot be edited, has no time link and is not in Copy Transcript or Export as Markdown.
 - Lines are saved as they show. After a quit or a crash, **Finish Transcript** starts after the last saved line.
@@ -264,7 +264,7 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 - When Suniye cannot read the transcript of a finished meeting, the Transcript tab shows "Suniye can’t read the transcript.", and Ask, the matching lines and the change notices are off. Export fails with that cause, and `suniye meetings show` fails with an unreadable error. Search does not match its lines.
 - When the transcript model cannot load at the start, the Transcript tab says "The transcript comes after you stop." with the cause, and the stop tries the model again.
 - The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time. With the pointer over the pill, it shows Pause, Mute Microphone, Stop and Open Notes, and the last 3 lines of the live transcript above it (below it when the pill is at the top of the screen). The lines have no scroll and no copy.
-- After the stop, the transcript model writes the rest of the transcript from the audio files: the audio after the last saved line of each track. The meeting page shows "Finishing the transcript…" with the minutes done. Lines shown during the call stay, except a "You" line that the echo filter drops because the call moved to speakers, and lines after the end of a call that a recording followed.
+- After the stop, the transcript model writes the rest of the transcript from the audio files: the audio after the last saved line of each track. The meeting page shows "Finishing the transcript…" with the minutes done. Lines shown during the call stay, with two exceptions. The echo filter drops a "You" line when the call moved to speakers. When a recording followed a call, a piece of audio that reaches past the end of the call is written again up to that end, and later pieces go.
 - **Settings → Meetings → Transcript model**:
   - **Same as Dictation** (default): the dictation model, on the dictation engine.
   - A model you pick, the dictation model too: it loads on an engine of its own when the meeting starts and unloads after the transcript, so a switch of the dictation model does not change it. Dictation keeps its model. The Mac holds both models in memory for the whole meeting.
@@ -275,6 +275,8 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 - Picking a model that is not on the Mac downloads it. It becomes the transcript model when the download is done.
 - When the transcript model is not on the Mac at the stop, the meeting shows that cause and **Finish Transcript**.
 - The audio goes to the model in pieces of 6 to 12 s, cut at pauses. From the moment the call plays on speakers, the "You" pieces are 2 to 12 s, so a reply right after the call's echo is not dropped with it.
+- The text of a piece is divided at each pause of 0.5 s or more. The place is an estimate: the word that has the same share of the text before it as the pause has of the sound. A reply in that pause shows between the two parts. Parts of one piece with no line of the other side between them are one line. The echo rule checks each part by itself.
+- The time of a line is the time of its first sound.
 - The audio files go when the transcript is final, or later when you keep them (see [Meeting audio](#meeting-audio)).
 
 Measured on 14 Nov 2026 with one hour of a real meeting: AMI Meeting Corpus IN1016, 60.1 min, 4 people in a room. "You" is one person's headset and "Them" the other three; each headset is silent outside its speaker's annotated speech. The dictation model is Parakeet TDT 0.6B v3. The pieces were 2 to 12 s.
