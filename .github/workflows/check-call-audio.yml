@@ -2,7 +2,7 @@ name: Check call audio
 
 on:
   push:
-    branches: [check-call-audio]
+    branches: [check-call-audio-2]
 
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-26, macos-15, xcode-27]
+        machine: [macos-26, xcode-27]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 40
     steps:
@@ -23,9 +23,9 @@ jobs:
         run: |
           swiftc -O -swift-version 5 -target arm64-apple-macos14.4 \
             -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker probe/Info.plist \
-            probe/dead/main.swift -o probe/dead/probe-dead
-          codesign --force --sign - probe/dead/probe-dead
-          clang probe/dead/hiccup.c -o probe/dead/hiccup
+            probe/signs/main.swift -o probe/signs/probe-signs
+          codesign --force --sign - probe/signs/probe-signs
+          clang probe/dead/hiccup.c -o probe/signs/hiccup
 
       - name: Install a virtual audio device
         run: |
@@ -52,11 +52,11 @@ jobs:
           killall tccd || true
           sudo killall tccd || true
 
-      - name: Make the tap silent and repair it
+      - name: Look for a sign of the silent tap
         timeout-minutes: 28
         run: |
           set -o pipefail
-          ./probe/dead/probe-dead 2>&1 | tee dead.txt
+          ./probe/signs/probe-signs 2>&1 | tee signs.txt
 
       - name: Keep the overloads that the audio service names
         if: always()
@@ -69,8 +69,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: silent-${{ matrix.machine }}
+          name: signs-${{ matrix.machine }}
           path: |
-            dead.txt
+            signs.txt
             overloads.txt
           retention-days: 7
