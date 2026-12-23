@@ -89,17 +89,35 @@ func press(_ element: AXUIElement, _ name: String) {
     print("pressed \(name)\(status == .success ? "" : " (status \(status.rawValue))")")
 }
 
-/// A real click of the mouse in the middle of the control.
-func click(_ element: AXUIElement, _ name: String) {
+/// What stands at this point of the screen: the accessibility element, and the windows over it, front first.
+func printPoint(_ point: CGPoint) {
+    var element: AXUIElement?, owner: pid_t = 0
+    let status = AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &element)
+    if let element {
+        AXUIElementGetPid(element, &owner)
+        print("the element there: \(NSRunningApplication(processIdentifier: owner)?.localizedName ?? "process \(owner)"), \(role(element)), \(names(element).joined(separator: " | "))")
+    } else {
+        print("no element there (status \(status.rawValue))")
+    }
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    for window in list {
+        guard let bounds = (window[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }), bounds.contains(point) else { continue }
+        print("a window there: \(window[kCGWindowOwnerName as String] ?? "?"), layer \(window[kCGWindowLayer as String] ?? "?"), \(Int(bounds.width)) x \(Int(bounds.height))")
+    }
+}
+
+/// A real click of the mouse on the control, at this share of its width.
+func click(_ element: AXUIElement, _ name: String, at share: Double) {
     var point = CGPoint.zero, size = CGSize.zero
-    guard let place = attribute(element, kAXPositionAttribute), let extent = attribute(element, kAXSizeAttribute),
-          AXValueGetValue(place as! AXValue, .cgPoint, &point), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { fail("no place of \(name)") }
-    let middle = CGPoint(x: point.x + size.width / 2, y: point.y + size.height / 2)
+    guard let corner = attribute(element, kAXPositionAttribute), let extent = attribute(element, kAXSizeAttribute),
+          AXValueGetValue(corner as! AXValue, .cgPoint, &point), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { fail("no place of \(name)") }
+    let place = CGPoint(x: point.x + size.width * share, y: point.y + size.height / 2)
+    printPoint(place)
     for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: middle, mouseButton: .left)?.post(tap: .cghidEventTap)
+        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: place, mouseButton: .left)?.post(tap: .cghidEventTap)
         usleep(80_000)
     }
-    print("clicked \(name) at \(Int(middle.x)), \(Int(middle.y))")
+    print("clicked \(name) at \(Int(place.x)), \(Int(place.y))")
 }
 
 /// The action of a view that VoiceOver lists by this name, for example Stop of the recording pill.
@@ -130,9 +148,19 @@ func fnKey(down: Bool) {
     event.post(tap: .cghidEventTap)
 }
 
+/// One key with the Command key, or alone.
+func key(_ code: CGKeyCode, command: Bool) {
+    for down in [true, false] {
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { fail("no event") }
+        event.flags = command ? .maskCommand : []
+        event.post(tap: .cghidEventTap)
+        usleep(80_000)
+    }
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|ping|close <pid> | has|wait|press|click|menu|action <pid> <name> [seconds] | fn <seconds> | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | fn <seconds> | key <code> [command] | windows | trusted", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -165,7 +193,7 @@ case "has", "wait":
 case "press", "click":
     let clicks = argument(0) == "click"
     guard let found = control(pid(), argument(2), forClick: clicks, wait: seconds(3)) else { fail("no control \(argument(2))") }
-    if clicks { click(found, argument(2)) } else { press(found, argument(2)) }
+    if clicks { click(found, argument(2), at: arguments.count > 4 ? seconds(4) : 0.5) } else { press(found, argument(2)) }
 case "close":
     let window = elements(pid()).first { string($0, kAXSubroleAttribute) == kAXCloseButtonSubrole }
     guard let window else { fail("no window to close") }
@@ -180,6 +208,8 @@ case "menu":
     press(item, argument(2))
 case "action":
     perform(pid(), argument(2))
+case "key":
+    key(CGKeyCode(argument(1)) ?? 0, command: arguments.contains("command"))
 case "fn":
     fnKey(down: true)
     usleep(UInt32(seconds(1) * 1_000_000))

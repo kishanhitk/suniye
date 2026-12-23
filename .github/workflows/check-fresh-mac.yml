@@ -8,45 +8,61 @@ permissions:
   contents: read
 
 jobs:
-  fresh:
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [macos-15, xcode-27]
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 60
+  released:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: 0.0.107
+      steps: first devices quit
+
+  # The app from the branch check-audio-code: the Xcode of the releases, an ad hoc signature.
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
-      - name: Checkout
+      - name: Checkout the app
         uses: actions/checkout@v5
+        with:
+          ref: check-audio-code
 
-      - name: Build the tools and speak the call
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6'
+
+      - name: Build Suniye
+        env:
+          # The build needs a program here. No model runs in this check.
+          SUNIYE_LLAMA_SERVER_PATH: /usr/bin/true
         run: |
-          swiftc -O ui.swift -o ui
-          # The name of this program makes it a Zoom call for Suniye.
-          swiftc -O zoom.swift -o us.zoom.xos
-          python3 call.py
+          set -o pipefail
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+          xcodebuild -project Suniye.xcodeproj -scheme Suniye -configuration Release -derivedDataPath .derivedData \
+            -destination 'platform=macOS,arch=arm64' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
+            SUNIYE_UPDATES_ENABLED=NO SUNIYE_STABLE_APPCAST_URL= build 2>&1 | tee build.log | tail -n 5
+          codesign --verify --strict .derivedData/Build/Products/Release/Suniye.app
+          # An artifact keeps no permissions of files, a zip of ditto does.
+          ditto -c -k --keepParent .derivedData/Build/Products/Release/Suniye.app Suniye.zip
 
-      - name: Make a virtual device the speakers and the microphone
-        # The microphone hears the call from the speakers, as on a MacBook without headphones.
-        run: |
-          brew install --cask blackhole-2ch
-          brew install switchaudio-osx
-          sudo killall coreaudiod || true
-          sleep 5
-          SwitchAudioSource -t output -s "BlackHole 2ch"
-          SwitchAudioSource -t input -s "BlackHole 2ch"
-
-      - name: Use Suniye as a new user
-        run: ./fresh.sh 0.0.106
-
-      - name: Copy the log of the app
-        if: always()
-        run: cp "$HOME/Library/Application Support/Suniye/logs/app.log" out/
-
-      - name: Upload the result
-        if: always()
+      - name: Upload the app
         uses: actions/upload-artifact@v6
         with:
-          name: fresh-${{ matrix.machine }}
-          path: out
+          name: app
+          path: Suniye.zip
           retention-days: 7
+
+      - name: Upload the log of the build
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 3
+
+  new:
+    needs: build
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: first granted devices quit denied unanswered

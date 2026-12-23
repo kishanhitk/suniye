@@ -1,11 +1,14 @@
 #!/bin/bash
-# fresh.sh <version>: the first use of a released Suniye on a fresh Mac. It installs the app as a user does, goes through
-# the onboarding, and records three calls with the real permission questions of macOS. It answers those questions, plays
-# sound and changes the audio devices, so it runs only on a GitHub machine.
+# fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
+# user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
+# macOS. The steps, in this order: first granted devices quit denied unanswered.
+# It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
+# a GitHub machine.
 set -u
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "only for a GitHub machine" >&2; exit 1; }
 cd "$(dirname "$0")" || exit 1
-VERSION=$1
+case $1 in *.app) BUILT=$1; VERSION= ;; *) BUILT=; VERSION=$1 ;; esac
+shift; STEPS=" $* "
 OUT=$PWD/out; mkdir -p "$OUT"
 SUPPORT="$HOME/Library/Application Support/Suniye"
 ID=dev.suniye.app
@@ -44,6 +47,7 @@ question() { # <seconds>: waits for a question of macOS
 }
 answer() { # <button>: presses it, and clicks it when the same question stays
   local how name p before; before=$(questions)
+  [ -n "$before" ] || { note "!! no question to answer"; return 1; }
   for how in press click; do
     for name in UserNotificationCenter CoreServicesUIAgent; do
       for p in $(pgrep -x "$name"); do ./ui $how "$p" "$1" && note "answered $1 with a $how"; done
@@ -62,6 +66,10 @@ permissions() {
     sudo sqlite3 "$db" "SELECT service, auth_value FROM access WHERE client = '$ID';" < /dev/null 2>/dev/null | tr '\n' ' '
   done
 }
+# The process of the sound: the call, again and again.
+play() { # <times>
+  ( trap 'kill $! 2>/dev/null; exit' TERM; for _ in $(seq "$1"); do afplay call.wav & wait $!; done ) & player=$!
+}
 start_app() {
   open /Applications/Suniye.app
   local _; for _ in $(seq 40); do [ -n "$(app)" ] && break; sleep 0.5; done
@@ -74,36 +82,40 @@ quit_app() {
   for _ in $(seq 20); do kill -0 "$p" 2>/dev/null || return 0; sleep 0.5; done
   note "!! the app did not quit"; kill -9 "$p"
 }
-meetings() { ls "$SUPPORT/meetings" 2>/dev/null | sort; }
-lines_of() { # <meeting folder>: the lines of each side, and the second of its first line
+meetings() { ls "$SUPPORT/meetings" 2>/dev/null | grep -E '^[0-9a-f]{8}-' | sort; }
+lines_of() { # <meeting folder>: the lines of each side, and the seconds of the first and the last one
   python3 -I -c 'import json, sys
-rows = [json.loads(l) for l in open(sys.argv[1] + "/segments.jsonl", encoding="utf-8") if l.strip()]
+rows = [s for r in map(json.loads, filter(str.strip, open(sys.argv[1] + "/segments.jsonl", encoding="utf-8"))) for s in (r if isinstance(r, list) else [r])]
 for track in sorted({r["track"] for r in rows}):
     starts = [r["audioStart"] / 16000 for r in rows if r["track"] == track]
-    print(track, len(starts), "lines, the first at", round(min(starts), 1), "s;", end=" ")' "$1" 2>&1 | tail -1
+    print(track, len(starts), "lines, the first at", round(min(starts), 1), "s, the last at", round(max(starts), 1), "s;", end=" ")' "$1" 2>&1 | tail -1
 }
 stop_recording() { ./ui menu "$(app)" "Stop Recording" || ./ui action "$(app)" Stop || note "!! nothing stops the recording"; }
 keep() { # <name> <meeting folder>: waits for the end of its transcript, then copies its files
   local end=$(($(date +%s) + 150))
+  # With no model for the summary, the status stays "summarizing". The transcript is final then.
   while [ "$(date +%s)" -lt $end ]; do
-    grep -qE '"status" *: *"(done|summaryFailed|noSpeech|notTranscribed)"' "$2/meeting.json" 2>/dev/null && break; sleep 2
+    grep -qE '"status" *: *"(summarizing|done|summaryFailed|noSpeech|notTranscribed|interrupted)"' "$2/meeting.json" 2>/dev/null && break; sleep 2
   done
   cp "$2"/*.json "$2"/*.jsonl "$2"/*.md "$OUT/$1/" 2>/dev/null
   note "$1: status $(grep -oE '"status" *: *"[a-zA-Z]+"' "$2/meeting.json"); $(lines_of "$2")"
 }
 
 install() {
-  note "=== install v$VERSION on $(sw_vers -productVersion), $(sysctl -n hw.memsize | awk '{print $1 / 1073741824}') GB, $(sysctl -n machdep.cpu.brand_string)"
+  note "=== install ${BUILT:-v$VERSION} on $(sw_vers -productVersion), $(sysctl -n hw.memsize | awk '{print $1 / 1073741824}') GB, $(sysctl -n machdep.cpu.brand_string)"
   note "$(./ui trusted | tr '\n' ' ')"
   # No event of this test may reach the analytics.
   echo "0.0.0.0 ingest.suniye.kishans.in" | sudo tee -a /etc/hosts > /dev/null
   sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 1
   if curl -s -m 5 -o /dev/null https://ingest.suniye.kishans.in/; then note "!! the analytics host still answers"; exit 1; fi
+  # Else the app replaces itself with a newer version when it quits.
+  defaults write $ID SUEnableAutomaticChecks -bool false; defaults write $ID SUAutomaticallyUpdate -bool false
+  if [ -n "$BUILT" ]; then
+    ditto "$BUILT" /Applications/Suniye.app; start_app || exit 1; return
+  fi
   curl -sSL -o Suniye.dmg "https://github.com/kishanhitk/suniye/releases/download/v$VERSION/Suniye.dmg" || exit 1
   hdiutil attach -nobrowse -readonly -mountpoint "$PWD/dmg" Suniye.dmg > /dev/null || exit 1
   ditto dmg/Suniye.app /Applications/Suniye.app && hdiutil detach dmg > /dev/null
-  # Else the app replaces itself with a newer version when it quits.
-  defaults write $ID SUEnableAutomaticChecks -bool false; defaults write $ID SUAutomaticallyUpdate -bool false
   # The mark that Safari puts on a download.
   xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" /Applications/Suniye.app
   note "Gatekeeper: $(spctl --assess --type execute -vv /Applications/Suniye.app 2>&1 | tr '\n' ' ')"
@@ -144,9 +156,26 @@ onboarding() {
   open /Applications/Suniye.app; sleep 3; shot main-window
 }
 
+# A change of the audio devices during a call.
+change() { # rate <hertz> | restart
+  if [ "$1" = rate ]; then
+    note "$(($(date +%s) - recorded)) s after Record: the rate of the microphone changes. $(./device "$2")"
+  else
+    sudo killall coreaudiod; note "$(($(date +%s) - recorded)) s after Record: the audio service restarts"
+    # The player from before gives no sound any more. A new one needs the devices.
+    kill $player
+    local _; for _ in $(seq 40); do ./device | grep -q 'microphone: BlackHole.*output: BlackHole' && break; sleep 0.5; done
+    SwitchAudioSource -t output -s "BlackHole 2ch" > /dev/null; SwitchAudioSource -t input -s "BlackHole 2ch" > /dev/null
+    play 1; sleep 2
+    kill -0 $player 2>/dev/null || { note "!! the player ended at once"; play 1; }
+    note "$(($(date +%s) - recorded)) s after Record: the call plays again. $(./device)"
+  fi
+}
+
 # One recording of a call that plays completely, with the texts and a picture of the screen every second or two.
-call() { # <name> <by hand|call> <times that the call plays> <answer to the question, or none> <seconds before the answer> <second in which the page opens>
-  local name=$1 how=$2 times=$3 button=$4 delay=$5 page=$6 player started asked before at files _
+call() { # <name> <by hand|call> <times that the call plays> <answer to the question, or none> <seconds before the answer> <second in which the page opens> [<seconds after Record>:<change>]...
+  local name=$1 how=$2 times=$3 button=$4 delay=$5 page=$6 player started recorded asked before at files next end _
+  shift 6
   MEETING=
   note "=== $name: started $how, the call plays $times times, answer $button after $delay s"
   mkdir -p "$OUT/$name"; files=$(for _ in $(seq "$times"); do printf 'call.wav '; done); before=$(meetings)
@@ -157,10 +186,10 @@ call() { # <name> <by hand|call> <times that the call plays> <answer to the ques
     ./ui wait "$(app)" "Record this" 25 && shot "$name-card" || note "!! no card for the call"
     ./ui press "$(app)" Record 3 || note "!! no Record button"
   else
-    ( for _ in $files; do afplay call.wav; done ) & player=$!; started=$(date +%s)
+    play "$times"; started=$(date +%s)
     sleep 3; ./ui press "$(app)" "Record Meeting" 5 || note "!! no Record Meeting button"
   fi
-  note "Record was pressed $(($(date +%s) - started)) s after the call started"
+  recorded=$(date +%s); note "Record was pressed $((recorded - started)) s after the call started"
   if question 12; then
     asked=$(date +%s); shot "$name-question"
     sudo sample "$(app)" 1 -file "$OUT/$name/sample.txt" > /dev/null 2>&1
@@ -172,8 +201,10 @@ call() { # <name> <by hand|call> <times that the call plays> <answer to the ques
     note "$(($(date +%s) - started)) s after the start of the call; macOS has: $(permissions)"
   fi
   note "the app $(./ui ping "$(app)")"
+  end=$((started + times * CALL_SECONDS + 120))
   # A recording from the card of a call does not open its page.
   while kill -0 $player 2>/dev/null; do
+    [ "$(date +%s)" -lt $end ] || { note "!! the player did not end"; kill $player; break; }
     at=$(($(date +%s) - started))
     if [ -n "$page" ] && [ $at -ge "$page" ]; then
       page=
@@ -181,43 +212,96 @@ call() { # <name> <by hand|call> <times that the call plays> <answer to the ques
       sleep 1; shot "$name-recording"
       ./ui press "$(app)" Transcript 3 || note "!! no Transcript tab"
     fi
+    next=${1:-}
+    if [ -n "$next" ] && [ $(($(date +%s) - recorded)) -ge "${next%%:*}" ]; then
+      shift; change ${next#*:}
+    fi
     ./ui text "$(app)" > "$OUT/$name/live-$(printf '%03d' $at).txt"; screencapture -x -t jpg "$OUT/$name/live-$(printf '%03d' $at).jpg"
     sleep 1
   done
   sleep 6; shot "$name-end-of-call"
-  stop_recording
-  sleep 3; shot "$name-stopped"
   MEETING=$(comm -13 <(echo "$before") <(meetings) | tail -1)
   [ -n "$MEETING" ] || { note "!! no new meeting"; return 1; }
   MEETING=$SUPPORT/meetings/$MEETING
+  # The app deletes the audio when the transcript is written.
+  python3 -I levels.py "$MEETING" > "$OUT/$name/levels.txt" 2>&1; note "$(tail -2 "$OUT/$name/levels.txt" | tr '\n' ';')"
+  stop_recording
+  sleep 3; shot "$name-stopped"
   keep "$name" "$MEETING"
   sleep 2; shot "$name-page"
   ./ui press "$(app)" Transcript 3; sleep 1; shot "$name-transcript"
+}
+
+# The Ask field of a Mac with no model is dimmed. Which of these opens the panel about the model?
+ask_field() {
+  local how before after; before=$(./ui text "$(app)" | sort)
+  for how in 0.5 0.1 0.95 command-j; do
+    if [ $how = command-j ]; then ./ui key 38 command; else note "$(./ui click "$(app)" "Ask about this meeting" 3 $how | tr '\n' ';')"; fi
+    sleep 2; after=$(./ui text "$(app)" | sort)
+    note "Ask field, $how: new on the page: $(comm -13 <(echo "$before") <(echo "$after") | tr '\n' '|')"
+    shot "ask-$how"; ./ui key 53; sleep 1
+  done
+}
+
+quit_while_macos_asks() {
+  local player before p end from new
+  note "=== quit: Quit Suniye while macOS asks"
+  mkdir -p "$OUT/quit"; before=$(meetings); touch before-quit
+  open /Applications/Suniye.app; sleep 1
+  ./ui press "$(app)" main-window-section-meetings 5; play 2; sleep 1
+  ./ui press "$(app)" "Record Meeting" 5 || note "!! no Record Meeting button"
+  question 12 || { kill $player; return 1; }
+  sleep 8; p=$(app); note "the app $(./ui ping "$p")"
+  ./ui menu "$p" "Quit Suniye" || note "!! the menu of the app does not open"
+  sleep 2; shot quit-dialog
+  end=$(($(date +%s) + 60))
+  until ./ui press "$p" "Stop and Quit" 1; do
+    kill -0 "$p" 2>/dev/null || { note "!! the app quit with no question of its own"; break; }
+    [ "$(date +%s)" -lt $end ] || { note "!! no Stop and Quit button"; break; }
+  done
+  from=$(date +%s)
+  while kill -0 "$p" 2>/dev/null && [ $(($(date +%s) - from)) -lt 60 ]; do sleep 0.2; done
+  if kill -0 "$p" 2>/dev/null; then
+    note "!! the app still runs after 60 s"
+    sudo sample "$p" 1 -file "$OUT/quit/sample.txt" > /dev/null 2>&1; kill -9 "$p"
+  else
+    note "the app was gone $(($(date +%s) - from)) s after Stop and Quit"
+  fi
+  kill $player
+  # macOS writes the report of a crash some seconds after it.
+  sleep 10; note "crash reports: $(find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -newer before-quit -iname '*suniye*' 2>/dev/null | tr '\n' ' ')"
+  note "the question is $([ -n "$(questions)" ] && echo open || echo gone)"
+  [ -z "$(questions)" ] || answer Allow
+  start_app; ./ui press "$(app)" main-window-section-meetings 5; sleep 2; shot quit-list
+  new=$(comm -13 <(echo "$before") <(meetings) | tail -1)
+  [ -n "$new" ] || { note "!! no new meeting"; return 1; }
+  ./ui press "$(app)" "Finish Transcript" 3 || note "!! no Finish Transcript button"
+  sleep 3; keep quit "$SUPPORT/meetings/$new"
+  shot quit-finished
 }
 
 forget_answer() { # the next recording asks again
   quit_app; tccutil reset AudioCapture $ID; note "macOS has: $(permissions)"; start_app
 }
 
+step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+CALL_SECONDS=$(python3 -I -c 'import json; print(round(json.load(open("call.json"))[-1]["end"]))') || exit 1
+cp call.json "$OUT/"
 install
 onboarding
 note "macOS has: $(permissions)"
-call first "by hand" 1 Allow 8 0
-# This Mac has no model that writes summaries or answers.
-./ui press "$(app)" Summary 3; sleep 1; shot no-model-summary
-./ui click "$(app)" "Ask about this meeting" 3; sleep 2; shot no-model-ask
-call granted call 1 Allow 0 0
-forget_answer
-# The app warns after 2 minutes with no sound: first with a toast, then on the page.
-call denied call 2 "Don’t Allow" 3 180
-forget_answer
-call unanswered "by hand" 3 none 210 0
-if [ -n "$(questions)" ]; then
-  shot late-question; answer Allow
-  sleep 10; note "after the late answer the app $(./ui ping "$(app)")"; shot after-the-late-answer
-  if [ -n "$MEETING" ] && grep -qE '"status" *: *"(recording|paused)"' "$MEETING/meeting.json"; then
-    stop_recording; sleep 3; keep unanswered "$MEETING"
-  fi
+if step first; then
+  call first "by hand" 1 Allow 8 0
+  # This Mac has no model that writes summaries or answers.
+  ./ui press "$(app)" Summary 3; sleep 1; shot no-model-summary
+  ask_field
 fi
-cp call.json "$OUT/"
+step granted && call granted call 1 Allow 0 0
+step devices && call devices "by hand" 2 Allow 0 0 "25:rate 24000" "50:rate 48000" "75:restart"
+step quit && { forget_answer; quit_while_macos_asks; }
+# The app warns after 2 minutes with no sound: first with a toast, then on the page.
+step denied && { forget_answer; call denied call 2 "Don’t Allow" 3 180; }
+# macOS gives up the first start after 180 s. The answer comes after that, while the meeting still records.
+step unanswered && { forget_answer; call unanswered "by hand" 4 Allow 210 0; }
 note "=== done"
