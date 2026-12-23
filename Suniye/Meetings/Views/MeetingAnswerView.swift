@@ -212,7 +212,7 @@ struct MeetingAskModelCard: View {
             MeetingAskCard(title: "Answers need a model", close: close) {
                 Text("Download the local model to ask about your meetings.")
                     .foregroundStyle(MainWindowPalette.secondaryText)
-                MeetingModelDownload(appState: appState)
+                MeetingModelDownload(appState: appState, alignment: .leading)
             }
         }
     }

@@ -3,8 +3,8 @@ import os
 import XCTest
 @testable import Suniye
 
-/// Speech model downloads from Settings, with the download server stubbed,
-/// and the model a launch starts with.
+/// Downloads of the speech models and the local model, with the download server
+/// stubbed, and the model a launch starts with.
 @MainActor
 final class ModelDownloadFlowTests: XCTestCase {
     func testALaunchWithoutTheChosenModelsFilesStartsWithAnInstalledModel() async throws {
@@ -134,6 +134,22 @@ final class ModelDownloadFlowTests: XCTestCase {
         XCTAssertEqual(requests.withLock { $0 }, [model.primaryURLs[0]])
         await app.dictate(saying: "Still works.")
         XCTAssertEqual(app.focusedApp.text, "Still works.")
+    }
+
+    func testAFailedDownloadOfTheLocalModelGivesItsCauseAndACancelIsNoFailure() async throws {
+        let app = try FlowApp(self)
+        await app.launch()
+        let modelURL = app.appState.localGemmaModelEntry.downloadURL
+        StubURLProtocol.serve([modelURL: .init(statusCode: 504)])
+
+        app.appState.startLocalGemmaDownload()
+        await waitUntil(timeout: 10) { !app.appState.localGemmaInstallState.isActive }
+        XCTAssertEqual(app.appState.localGemmaInstallState, .failed("Model download returned HTTP 504."))
+
+        app.appState.startLocalGemmaDownload()
+        app.appState.cancelLocalGemmaDownload()
+        await waitUntil(timeout: 10) { !app.appState.localGemmaInstallState.isActive }
+        XCTAssertEqual(app.appState.localGemmaInstallState, .notInstalled)
     }
 
     private static func recordRequests(serving responses: [URL: StubURLProtocol.Response]) -> OSAllocatedUnfairLock<[URL]> {
