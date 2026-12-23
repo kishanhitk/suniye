@@ -26,8 +26,6 @@ enum MeetingLiveInput: Sendable {
     case paused
     /// The track's source failed, so its audio can stop.
     case trackFailed(MeetingTrack)
-    /// The track's source started again after a failure.
-    case trackStarted(MeetingTrack)
 }
 
 /// The lines that a recording shows. They only grow at the end: a line never
@@ -67,6 +65,9 @@ actor MeetingTranscriber {
 
     static let maximumAttempts = 5
     static let stepSamples = 60 * MeetingAudioFormat.sampleRate
+    /// The audio of a closed track can come back with a line that starts up to
+    /// this much before the end of the audio of the other tracks.
+    static let returnSamples = MeetingAudioFormat.sampleRate
 
     private struct ChunkID: Hashable {
         let track: MeetingTrack
@@ -103,11 +104,8 @@ actor MeetingTranscriber {
         /// For each track, the end of the audio before its first chunk with
         /// no result; it stops at a hole.
         var heard: [MeetingTrack: Int] = [:]
-        /// Tracks whose source failed; one opens again when its source
-        /// starts or its audio comes, whichever is first.
+        /// Tracks whose source failed; one opens again when its audio comes.
         var closed: Set<MeetingTrack> = []
-        /// Opened tracks whose first audio gets a cut of its own.
-        var cutsFirstBlock: Set<MeetingTrack> = []
         var callPlaysOnSpeakers: Bool
     }
 
@@ -278,48 +276,31 @@ actor MeetingTranscriber {
         switch input {
         case let .audio(output):
             let track = output.track
-            guard segmenters[track] != nil else { return }
-            if live?.closed.remove(track) != nil {
-                live?.cutsFirstBlock.insert(track)
-            }
-            let cutsBlock = live?.cutsFirstBlock.remove(track) != nil
-            let minimum = minimumSamples(of: track, callPlaysOnSpeakers: live?.callPlaysOnSpeakers == true)
-            if let chunks = segmenters[track]?.append(MeetingAudioFormat.stored(output.samples), at: output.position, minimum: minimum) {
-                pending += chunks
-            }
-            // The recorder pads a gap with silence in a block of its own;
-            // a cut after it keeps the silence out of the next line.
-            if cutsBlock, let chunk = segmenters[track]?.flush() {
-                pending.append(chunk)
-            }
+            live?.closed.remove(track)
+            cut(MeetingAudioFormat.stored(output.samples), of: track, at: output.position, callPlaysOnSpeakers: live?.callPlaysOnSpeakers == true)
             live?.received[track] = output.position + output.samples.count
         case .paused:
             flushSegmenters()
         case let .trackFailed(track):
             live?.closed.insert(track)
-            live?.cutsFirstBlock.remove(track)
             if let chunk = segmenters[track]?.flush() {
                 pending.append(chunk)
-            }
-        case let .trackStarted(track):
-            if live?.closed.remove(track) != nil {
-                live?.cutsFirstBlock.insert(track)
             }
         }
         decodeIfIdle()
         releaseLines()
     }
 
-    /// No line of `track` can start before the returned position: the
-    /// earliest audio with no result, or the end of the audio received. Nil
-    /// for a failed track whose audio all has a result.
+    /// No line of `track` can start before the returned position: the first
+    /// sound with no result, or the end of the audio received. Nil for a
+    /// failed track whose audio all has a result.
     private func bound(of track: MeetingTrack, in live: Live) -> Int? {
-        var starts = pending.filter { $0.track == track }.map(\.start)
-        if let start = segmenters[track]?.unresolvedStart {
+        var starts = pending.filter { $0.track == track }.compactMap(\.soundStart)
+        if let inFlight, inFlight.track == track, let start = inFlight.soundStart {
             starts.append(start)
         }
-        if let chunk = inFlight, chunk.track == track {
-            starts.append(chunk.start)
+        if let start = segmenters[track]?.unresolvedStart {
+            starts.append(start)
         }
         if let earliest = starts.min() {
             return earliest
@@ -328,14 +309,20 @@ actor MeetingTranscriber {
     }
 
     /// Shows the stored lines that start before every track's bound, in time
-    /// order. With the call on speakers, a "You" line also waits until the
-    /// call track has a result past its end and the echo window; the echo
-    /// rule then drops it or shows it. A line that starts before the lines
-    /// already shown waits for the final transcript.
+    /// order. While a track is closed, the others show their lines only up to
+    /// `returnSamples` before the end of their audio. With the call on
+    /// speakers, a "You" line also waits until the call track has a result
+    /// past its end and the echo window; the echo rule then drops it or shows
+    /// it. A line that starts before the lines already shown waits for the
+    /// final transcript.
     private func releaseLines() {
         guard var live else { return }
         let bounds = tracks.compactMap { bound(of: $0, in: live) }
         var release = bounds.min() ?? live.received.values.max() ?? 0
+        let openEnds = tracks.filter { !live.closed.contains($0) }.compactMap { live.received[$0] }
+        if bounds.count < tracks.count, let end = openEnds.max() {
+            release = min(release, end - Self.returnSamples)
+        }
         let checksEcho = self.checksEcho(callPlaysOnSpeakers: live.callPlaysOnSpeakers)
         // A failed call track adds no line before it returns, so its lines
         // are all there.
@@ -401,9 +388,8 @@ actor MeetingTranscriber {
                 let lower = max(position, from)
                 guard lower < stepEnd else { continue }
                 let samples = try readSamples(of: track, in: lower ..< stepEnd)
-                let minimum = minimumSamples(of: track, callPlaysOnSpeakers: callPlayedOnSpeakers)
-                if !samples.isEmpty, let chunks = segmenters[track]?.append(samples, at: lower, minimum: minimum) {
-                    pending += chunks
+                if !samples.isEmpty {
+                    cut(samples, of: track, at: lower, callPlaysOnSpeakers: callPlayedOnSpeakers)
                 }
             }
             if stepEnd == nextCut {
@@ -423,6 +409,11 @@ actor MeetingTranscriber {
     }
 
     // MARK: - Chunks
+
+    private func cut(_ samples: [Float], of track: MeetingTrack, at position: Int, callPlaysOnSpeakers: Bool) {
+        let minimum = minimumSamples(of: track, callPlaysOnSpeakers: callPlaysOnSpeakers)
+        pending += segmenters[track]?.append(samples, at: position, minimum: minimum) ?? []
+    }
 
     private func flushSegmenters() {
         for track in tracks {
@@ -482,7 +473,7 @@ actor MeetingTranscriber {
         if let hole = holes[chunk.track], chunk.start > hole {
             return .done
         }
-        guard chunk.hasSound else {
+        guard let soundStart = chunk.soundStart else {
             stats.silent += 1
             stats.chunks += 1
             live?.heard[chunk.track] = chunk.end
@@ -497,7 +488,7 @@ actor MeetingTranscriber {
             guard !cancelled else { return .done }
             stats.decodeSeconds += (ContinuousClock.now - started) / .seconds(1)
             attempts[id] = nil
-            await save(text, of: chunk)
+            await save(text, of: chunk, from: soundStart)
             stats.chunks += 1
             if holes[chunk.track] == nil {
                 live?.heard[chunk.track] = chunk.end
@@ -537,13 +528,13 @@ actor MeetingTranscriber {
         }
     }
 
-    private func save(_ text: String, of chunk: MeetingAudioChunk) async {
+    private func save(_ text: String, of chunk: MeetingAudioChunk, from soundStart: Int) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let segment = MeetingSegment(
             id: UUID(),
             track: chunk.track,
-            audioStart: chunk.start,
+            audioStart: soundStart,
             audioEnd: chunk.end,
             text: trimmed
         )

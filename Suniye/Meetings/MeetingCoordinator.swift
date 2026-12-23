@@ -1944,8 +1944,6 @@ final class MeetingCoordinator {
                 transcriber.enqueue(.paused)
             case let .trackFailed(track, _):
                 transcriber.enqueue(.trackFailed(track))
-            case let .trackStarted(track):
-                transcriber.enqueue(.trackStarted(track))
             default:
                 break
             }

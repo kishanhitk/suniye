@@ -256,7 +256,7 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 ## Transcript
 
 - While the meeting records, the meeting page has two tabs: **Notes** (first) and **Transcript**. The Transcript tab shows the lines a few seconds after the speech, with "You" and "Them". It follows new lines while it is scrolled to the end. The lines have no copy, edit, player or time links until the meeting ends.
-- A shown line never changes, moves or goes during the call. A line shows when no earlier line can still come: the transcript of each track has reached its start. When the call plays on speakers, a "You" line also waits until the "Them" lines near it are written; a "You" line that repeats them (the microphone heard the call) never shows.
+- A shown line never changes, moves or goes during the call. A line shows when no earlier line can still come: the transcript of each track has reached its start. While one track has failed, a line of the other track shows when it starts at least 1 s before the end of that track's audio. When the call plays on speakers, a "You" line also waits until the "Them" lines near it are written; a "You" line that repeats them (the microphone heard the call) never shows.
 - The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records. A line "Dictation, 14 s" shows in its place, after the dictation ends.
 - A line "Dictation" or "Microphone muted" cannot be edited, has no time link and is not in Copy Transcript or Export as Markdown.
 - Lines are saved as they show. After a quit or a crash, **Finish Transcript** starts after the last saved line.
@@ -275,6 +275,7 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 - Picking a model that is not on the Mac downloads it. It becomes the transcript model when the download is done.
 - When the transcript model is not on the Mac at the stop, the meeting shows that cause and **Finish Transcript**.
 - The audio goes to the model in pieces of 6 to 12 s, cut at pauses. From the moment the call plays on speakers, the "You" pieces are 2 to 12 s, so a reply right after the call's echo is not dropped with it.
+- Each piece is one line. Its time is the time of its first sound.
 - The audio files go when the transcript is final, or later when you keep them (see [Meeting audio](#meeting-audio)).
 
 Measured on 14 Nov 2026 with one hour of a real meeting: AMI Meeting Corpus IN1016, 60.1 min, 4 people in a room. "You" is one person's headset and "Them" the other three; each headset is silent outside its speaker's annotated speech. The dictation model is Parakeet TDT 0.6B v3. The pieces were 2 to 12 s.

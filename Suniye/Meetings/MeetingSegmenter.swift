@@ -5,8 +5,9 @@ struct MeetingAudioChunk: Equatable, Sendable {
     let track: MeetingTrack
     let start: Int
     let end: Int
-    /// False when no 100 ms window rose above `MeetingAudioFormat.silenceLevel`.
-    let hasSound: Bool
+    /// Where its first sound starts, which is the time of its line; nil when
+    /// no 100 ms window rose above `MeetingAudioFormat.silenceLevel`.
+    let soundStart: Int?
 }
 
 /// Cuts one track into chunks while the meeting records. A chunk ends at the
@@ -25,11 +26,14 @@ struct MeetingSegmenter {
     /// A window is quiet below a tenth (-20 dB) of the chunk's loudest window,
     /// and always below `MeetingAudioFormat.silenceLevel`.
     static let quietRatio: Float = 0.1
+    /// The first consonant of a word can be quiet beside its vowel: the first
+    /// sound of a chunk starts up to this many windows before the first
+    /// window that is not quiet, but not in silence.
+    static let onsetWindows = 2
 
     let track: MeetingTrack
     private var pending: [Float] = []
     private var pendingStart: Int
-    private var analyzedWindows = 0
     /// The level of each analyzed window of the chunk in progress.
     private var levels: [Float] = []
     private var loudest: Float = 0
@@ -40,9 +44,12 @@ struct MeetingSegmenter {
         pendingStart = startPosition
     }
 
-    /// The start of the audio that is in no chunk yet; nil when there is none.
+    /// No line of the audio that is in no chunk yet can start before this
+    /// position; nil when there is no such audio.
     var unresolvedStart: Int? {
-        pending.isEmpty ? nil : pendingStart
+        guard !pending.isEmpty else { return nil }
+        let silentWindows = levels.firstIndex { $0 >= MeetingAudioFormat.silenceLevel } ?? levels.count
+        return pendingStart + silentWindows * Self.windowSamples
     }
 
     /// `position` is where `samples` start in the track's file. Audio that does
@@ -72,14 +79,12 @@ struct MeetingSegmenter {
     }
 
     private mutating func nextChunk(minimum: Int) -> MeetingAudioChunk? {
-        while (analyzedWindows + 1) * Self.windowSamples <= pending.count {
-            let window = analyzedWindows * Self.windowSamples ..< (analyzedWindows + 1) * Self.windowSamples
-            analyzedWindows += 1
+        while (levels.count + 1) * Self.windowSamples <= pending.count {
+            let window = levels.count * Self.windowSamples ..< (levels.count + 1) * Self.windowSamples
             let level = MeetingAudioFormat.rms(pending[window])
             levels.append(level)
             loudest = max(loudest, level)
-            let quiet = level < max(MeetingAudioFormat.silenceLevel, loudest * Self.quietRatio)
-            quietRun = quiet ? quietRun + 1 : 0
+            quietRun = level < Self.quietLevel(besideLoudest: loudest) ? quietRun + 1 : 0
             // Silence counts as one long pause, so a silent track still moves
             // forward in steps of the minimum.
             if quietRun >= Self.pauseWindows, window.upperBound >= minimum {
@@ -103,14 +108,36 @@ struct MeetingSegmenter {
     /// Returns `pending[..<position]` as a chunk and analyzes the rest again
     /// as the start of the next chunk.
     private mutating func cut(at position: Int) -> MeetingAudioChunk {
-        let hasSound = MeetingAudioFormat.hasSound(pending[..<position])
-        let chunk = MeetingAudioChunk(track: track, start: pendingStart, end: pendingStart + position, hasSound: hasSound)
+        let windows = stride(from: 0, to: position, by: Self.windowSamples).map { start in
+            MeetingAudioFormat.rms(pending[start ..< min(start + Self.windowSamples, position)])
+        }
+        let chunk = MeetingAudioChunk(
+            track: track,
+            start: pendingStart,
+            end: pendingStart + position,
+            soundStart: Self.firstSound(in: windows).map { pendingStart + $0 * Self.windowSamples }
+        )
         pending.removeFirst(position)
         pendingStart += position
-        analyzedWindows = 0
         levels = []
         loudest = 0
         quietRun = 0
         return chunk
+    }
+
+    /// The window where the first sound of `levels` starts; nil when all of
+    /// them are silent.
+    private static func firstSound(in levels: [Float]) -> Int? {
+        let quiet = quietLevel(besideLoudest: levels.max() ?? 0)
+        guard var first = levels.firstIndex(where: { $0 >= quiet }) else { return nil }
+        let earliest = max(0, first - onsetWindows)
+        while first > earliest, levels[first - 1] >= MeetingAudioFormat.silenceLevel {
+            first -= 1
+        }
+        return first
+    }
+
+    private static func quietLevel(besideLoudest loudest: Float) -> Float {
+        max(MeetingAudioFormat.silenceLevel, loudest * quietRatio)
     }
 }

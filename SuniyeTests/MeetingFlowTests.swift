@@ -304,6 +304,7 @@ final class MeetingFlowTests: XCTestCase {
         them.push(tone(2.5, level: 0.5) + silence(9.5))
         you.push(silence(6))
         let themShown = await shows(2)
+        let shownToTheEndOfYou = await waitUntil { session.transcript.completeThrough == 25 * rate / 2 }
         let shown = session.transcript
         let decodesDuringTheCall = await engine.calls
         coordinator.liveTranscriptShown()
@@ -314,7 +315,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(youShown)
         XCTAssertTrue(themShown)
         XCTAssertEqual(shown.lines.map(\.track), [.you, .them])
-        XCTAssertEqual(shown.completeThrough, 12 * MeetingAudioFormat.sampleRate, "the You track has its talk up to 12 s, the Them track more")
+        XCTAssertTrue(shownToTheEndOfYou, "the You track has its audio up to 12.5 s, the Them track more")
         for (earlier, later) in zip(snapshots, snapshots.dropFirst()) {
             XCTAssertTrue(later.starts(with: earlier), "a shown line never changes, moves or goes")
         }
@@ -328,6 +329,39 @@ final class MeetingFlowTests: XCTestCase {
             "viewed": .bool(true),
             "interrupts": .int(0),
         ])
+    }
+
+    func testLinesShowWhileATrackIsFailedAndWhenItComesBack() async throws {
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        func shows(_ starts: [Double]) async -> Bool {
+            await waitUntil { session.transcript.lines.map { Double($0.audioStart) / Double(rate) } == starts }
+        }
+
+        them.onEvent?(.failed("The call audio stopped."))
+        you.push(silence(5.5) + tone(0.2, level: 0.3) + silence(0.3) + tone(4, level: 0.3))
+        let shownBeforeTheEndOfTheNextWords = await shows([5.5])
+        you.push(silence(3))
+        let nextWordsShown = await shows([5.5, 6])
+
+        // Its first words start 0.5 s before the end of the "You" audio.
+        uptime += 18.5
+        coordinator.restartCallAudio()
+        them.push(tone(0.5, level: 0.5) + silence(5.5))
+        let returnShown = await shows([5.5, 6, 12.5])
+
+        you.push(silence(5) + tone(0.5, level: 0.3))
+        them.onEvent?(.failed("The call audio stopped."))
+        you.onEvent?(.failed("The microphone stopped."))
+        let lastWordsShown = await shows([5.5, 6, 12.5, 18])
+        await coordinator.stop()
+
+        XCTAssertTrue(shownBeforeTheEndOfTheNextWords)
+        XCTAssertTrue(nextWordsShown)
+        XCTAssertTrue(returnShown, "the call track comes back with a line before the end of the You track")
+        XCTAssertTrue(lastWordsShown, "with no track left, no line has to wait")
     }
 
     func testOnSpeakersAnEchoOfTheCallNeverShowsDuringTheCall() async throws {
