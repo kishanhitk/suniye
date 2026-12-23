@@ -1,7 +1,7 @@
 #!/bin/bash
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: first model granted devices quit denied unanswered hour.
+# macOS. The steps, in this order: first model granted devices pause quit denied unanswered calendar reminders files hour.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -13,6 +13,7 @@ OUT=$PWD/out; mkdir -p "$OUT"
 SUPPORT="$HOME/Library/Application Support/Suniye"
 ID=dev.suniye.app
 N=0
+MEETING=
 
 note() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/log.txt"; }
 app() { pgrep -x Suniye | head -1; }
@@ -158,9 +159,12 @@ onboarding() {
 }
 
 # A change of the audio devices during a call.
-change() { # rate <hertz> | restart | ask
+change() { # rate <hertz> | restart | ask | pause | resume
   if [ "$1" = ask ]; then
     ask live-answer "Ask about this meeting so far" "What did I miss?"
+  elif [ "$1" = pause ] || [ "$1" = resume ]; then
+    ./ui menu "$(app)" "$([ "$1" = pause ] && echo Pause || echo Resume) Recording" || note "!! no menu item for $1"
+    note "$(($(date +%s) - started)) s after the start of the call: $1"; sleep 1; shot "$1"
   elif [ "$1" = rate ]; then
     note "$(($(date +%s) - recorded)) s after Record: the rate of the microphone changes. $(./device "$2")"
   else
@@ -176,7 +180,7 @@ change() { # rate <hertz> | restart | ask
 }
 
 # One recording of a call that plays completely, with the texts and a picture of the screen every second or two.
-call() { # <name> <by hand|call> <times that the call plays> <answer to the question, or none> <seconds before the answer> <second in which the page opens> [<seconds after Record>:<change>]...
+call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the question, or none> <seconds before the answer> <second in which the page opens> [<seconds after Record>:<change>]...
   local name=$1 how=$2 times=$3 button=$4 delay=$5 page=$6 player started recorded asked before at files next end _
   shift 6
   MEETING=
@@ -189,8 +193,12 @@ call() { # <name> <by hand|call> <times that the call plays> <answer to the ques
     ./ui wait "$(app)" "Record this" 25 && shot "$name-card" || note "!! no card for the call"
     ./ui press "$(app)" Record 3 || note "!! no Record button"
   else
-    play "$times"; started=$(date +%s)
-    sleep 3; ./ui press "$(app)" "Record Meeting" 5 || note "!! no Record Meeting button"
+    play "$times"; started=$(date +%s); sleep 3
+    if [ "$how" = menu ]; then
+      ./ui close "$(app)"; ./ui menu "$(app)" "Record Meeting" || note "!! no Record Meeting in the menu bar"
+    else
+      ./ui press "$(app)" "Record Meeting" 5 || note "!! no Record Meeting button"
+    fi
   fi
   recorded=$(date +%s); note "Record was pressed $((recorded - started)) s after the call started"
   if question 12; then
@@ -205,13 +213,13 @@ call() { # <name> <by hand|call> <times that the call plays> <answer to the ques
   fi
   note "the app $(./ui ping "$(app)")"
   end=$((started + times * CALL_SECONDS + 120))
-  # A recording from the card of a call does not open its page.
+  # A recording from the card of a call or from the menu bar does not open its page.
   while kill -0 $player 2>/dev/null; do
     [ "$(date +%s)" -lt $end ] || { note "!! the player did not end"; kill $player; break; }
     at=$(($(date +%s) - started))
     if [ -n "$page" ] && [ $at -ge "$page" ]; then
       page=
-      [ "$how" != call ] || ./ui menu "$(app)" "Open Meeting Notes" || note "!! no menu item for the page"
+      [ "$how" = "by hand" ] || ./ui menu "$(app)" "Open Meeting Notes" || note "!! no menu item for the page"
       sleep 1; shot "$name-recording"
       ./ui press "$(app)" Transcript 3 || note "!! no Transcript tab"
     fi
@@ -362,6 +370,8 @@ forget_answer() { # the next recording asks again
   quit_app; tccutil reset AudioCapture $ID; note "macOS has: $(permissions)"; start_app
 }
 
+. ./personal.sh
+
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 CALL_SECONDS=$(python3 -I -c 'import json; print(round(json.load(open("call.json"))[-1]["end"]))') || exit 1
@@ -378,10 +388,14 @@ fi
 step model && model
 step granted && call granted call 1 Allow 0 0
 step devices && call devices "by hand" 2 Allow 0 0 "25:rate 24000" "50:rate 48000" "75:restart"
+step pause && call pause menu 1 Allow 0 0 "25:pause" "40:resume" "60:pause" "70:resume"
 step quit && { forget_answer; quit_while_macos_asks; }
 # The app warns after 2 minutes with no sound: first with a toast, then on the page.
 step denied && { forget_answer; call denied call 2 "Don’t Allow" 3 180; }
 # macOS gives up the first start after 180 s. The answer comes after that, while the meeting still records.
 step unanswered && { forget_answer; call unanswered "by hand" 4 Allow 210 0; }
+step calendar && { calendar; calendar_denied; }
+step reminders && { reminders; reminders_denied; }
+step files && files
 step hour && hour
 note "=== done"

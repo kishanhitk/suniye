@@ -47,10 +47,13 @@ func elements(_ pid: pid_t) -> [AXUIElement] {
 
 let pressable: Set<String> = ["AXButton", "AXMenuItem", "AXMenuButton", "AXRadioButton", "AXCheckBox", "AXPopUpButton", "AXLink"]
 
-func fits(_ text: String, _ name: String) -> Bool { name.hasSuffix("*") ? text.hasPrefix(name.dropLast()) : text == name }
+/// A star at the end of the name, or at both ends, stands for any text.
+func fits(_ text: String, _ name: String) -> Bool {
+    guard name.hasSuffix("*") else { return text == name }
+    return name.hasPrefix("*") ? text.contains(name.dropFirst().dropLast()) : text.hasPrefix(name.dropLast())
+}
 
-/// The first enabled control with this name. A star at the end of the name stands for any text. A click also goes to a
-/// text field, and to a dimmed one, as a user can click it.
+/// The first enabled control with this name. A click also goes to a text field, and to a dimmed one, as a user can click it.
 func control(_ pid: pid_t, _ name: String, forClick: Bool, wait seconds: Double) -> AXUIElement? {
     let end = Date().addingTimeInterval(seconds)
     repeat {
@@ -106,18 +109,56 @@ func printPoint(_ point: CGPoint) {
     }
 }
 
-/// A real click of the mouse on the control, at this share of its width.
-func click(_ element: AXUIElement, _ name: String, at share: Double) {
+func frame(_ element: AXUIElement) -> CGRect? {
     var point = CGPoint.zero, size = CGSize.zero
     guard let corner = attribute(element, kAXPositionAttribute), let extent = attribute(element, kAXSizeAttribute),
-          AXValueGetValue(corner as! AXValue, .cgPoint, &point), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { fail("no place of \(name)") }
-    let place = CGPoint(x: point.x + size.width * share, y: point.y + size.height / 2)
+          AXValueGetValue(corner as! AXValue, .cgPoint, &point), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+    return CGRect(origin: point, size: size)
+}
+
+func mouse(_ type: CGEventType, _ place: CGPoint, button: CGMouseButton = .left, pause: UInt32 = 80_000) {
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: place, mouseButton: button)?.post(tap: .cghidEventTap)
+    usleep(pause)
+}
+
+/// A real click of the mouse on the control, at this share of its width.
+func click(_ element: AXUIElement, _ name: String, at share: Double) {
+    guard let frame = frame(element) else { fail("no place of \(name)") }
+    let place = CGPoint(x: frame.minX + frame.width * share, y: frame.midY)
     printPoint(place)
-    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: place, mouseButton: .left)?.post(tap: .cghidEventTap)
-        usleep(80_000)
-    }
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(type, place) }
     print("clicked \(name) at \(Int(place.x)), \(Int(place.y))")
+}
+
+/// Where this text stands on the screen: its words in a text view, else the control or the label that holds it.
+func place(of text: String, in pid: pid_t, wait seconds: Double) -> CGPoint {
+    let end = Date().addingTimeInterval(seconds)
+    repeat {
+        for element in elements(pid) {
+            if role(element) == "AXTextArea", let value = string(element, kAXValueAttribute), let words = value.range(of: text) {
+                let range = NSRange(words, in: value)
+                var cfRange = CFRange(location: range.location, length: range.length), bounds: AnyObject?, rect = CGRect.zero
+                if let argument = AXValueCreate(.cfRange, &cfRange),
+                   AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString, argument, &bounds) == .success,
+                   let bounds, AXValueGetValue(bounds as! AXValue, .cgRect, &rect), rect.width > 0 { return CGPoint(x: rect.midX, y: rect.midY) }
+            } else if names(element).contains(where: { $0.contains(text) }), let frame = frame(element), frame.width > 0 {
+                return CGPoint(x: frame.midX, y: frame.midY)
+            }
+        }
+        usleep(250_000)
+    } while Date() < end
+    fail("no text \(text)")
+}
+
+/// Moves the pointer to the place, as a hand does: with some events near it.
+func point(at place: CGPoint) {
+    for offset in [30.0, 12, 4, 1, 0] { mouse(.mouseMoved, CGPoint(x: place.x - offset, y: place.y), pause: 40_000) }
+}
+
+func window(of pid: pid_t) -> AXUIElement {
+    let windows = attribute(application(pid), kAXWindowsAttribute) as? [AXUIElement] ?? []
+    guard let window = windows.first(where: { string($0, kAXSubroleAttribute) == kAXStandardWindowSubrole }) else { fail("no window") }
+    return window
 }
 
 /// The action of a view that VoiceOver lists by this name, for example Stop of the recording pill.
@@ -148,11 +189,11 @@ func fnKey(down: Bool) {
     event.post(tap: .cghidEventTap)
 }
 
-/// One key with the Command key, or alone.
-func key(_ code: CGKeyCode, command: Bool) {
+/// One key, alone or with modifier keys.
+func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
     for down in [true, false] {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { fail("no event") }
-        event.flags = command ? .maskCommand : []
+        event.flags = flags
         event.post(tap: .cghidEventTap)
         usleep(80_000)
     }
@@ -173,7 +214,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | fn <seconds> | key <code> [command] | type <text> | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -221,8 +262,44 @@ case "menu":
     press(item, argument(2))
 case "action":
     perform(pid(), argument(2))
+case "over", "left", "right":
+    let place = place(of: argument(2), in: pid(), wait: seconds(3))
+    point(at: place)
+    if argument(0) != "over" {
+        let isLeft = argument(0) == "left"
+        mouse(isLeft ? .leftMouseDown : .rightMouseDown, place, button: isLeft ? .left : .right)
+        mouse(isLeft ? .leftMouseUp : .rightMouseUp, place, button: isLeft ? .left : .right)
+    }
+    print("\(argument(0)): \(argument(2)) at \(Int(place.x)), \(Int(place.y))")
+case "area":
+    guard let area = elements(pid()).first(where: { role($0) == "AXTextArea" }), let frame = frame(area) else { fail("no text area") }
+    let place = CGPoint(x: frame.minX + min(60, frame.width / 2), y: frame.minY + min(14, frame.height / 2))
+    printPoint(place)
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(type, place) }
+case "window":
+    let window = window(of: pid())
+    var corner = CGPoint(x: seconds(2), y: seconds(3)), size = CGSize(width: seconds(4), height: seconds(5))
+    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &corner)!)
+    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
+    print("the window is at \(frame(window).map { "\(Int($0.minX)), \(Int($0.minY)), \(Int($0.width)) x \(Int($0.height))" } ?? "?")")
+case "drag":
+    let from = place(of: argument(2), in: pid(), wait: 5)
+    guard let target = pid_t(argument(3)), let goal = frame(window(of: target)) else { fail("no target") }
+    let to = CGPoint(x: goal.midX, y: goal.midY)
+    point(at: from)
+    mouse(.leftMouseDown, from, pause: 300_000)
+    for step in 1 ... 40 {
+        let share = Double(step) / 40
+        mouse(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share), pause: 25_000)
+    }
+    usleep(800_000)
+    mouse(.leftMouseUp, to, pause: 300_000)
+    print("dragged \(argument(2)) from \(Int(from.x)), \(Int(from.y)) to \(Int(to.x)), \(Int(to.y))")
 case "key":
-    key(CGKeyCode(argument(1)) ?? 0, command: arguments.contains("command"))
+    var flags: CGEventFlags = []
+    if arguments.contains("command") { flags.insert(.maskCommand) }
+    if arguments.contains("shift") { flags.insert(.maskShift) }
+    key(CGKeyCode(argument(1)) ?? 0, flags)
 case "type":
     type(argument(1))
 case "fn":
