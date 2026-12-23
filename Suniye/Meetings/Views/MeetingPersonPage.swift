@@ -64,7 +64,7 @@ struct MeetingPersonPage: View {
     private var actionItems: some View {
         let shown = rows.filter { !$0.item.isDone || checks.checkedHere.contains($0.id) }
         if !shown.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 sectionHeader("Open action items")
                 ForEach(shown) { row in
                     if let record = meetings.record(row.meetingID) {
@@ -87,7 +87,7 @@ struct MeetingPersonPage: View {
     /// Their live recording, their events of today and tomorrow, then their
     /// recorded meetings, newest first.
     private var meetingList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             sectionHeader("Meetings")
             if let live = meetings.live, meetingIDs.contains(live.id) {
                 LiveMeetingRow(session: live) { open(live.id, tab: nil) }
