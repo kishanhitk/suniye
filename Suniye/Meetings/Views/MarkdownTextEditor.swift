@@ -19,11 +19,14 @@ struct MarkdownTextEditor: NSViewRepresentable {
     var isEditable = false
     /// Puts the caret in the text when the editor opens.
     var focusesOnOpen = false
+    /// Marks words that the spelling and grammar check does not know. Read
+    /// once, when the editor opens.
+    var checksSpelling = true
     var marks: MarkdownLineMarks?
     var edited: Edited = { _, _, _ in }
 
     func makeNSView(context: Context) -> Host {
-        let model = Model(markdown: markdown, documentID: documentID)
+        let model = Model(markdown: markdown, documentID: documentID, checksSpelling: checksSpelling)
         model.isEditable = isEditable
         return Host(model: model, focusesOnOpen: focusesOnOpen)
     }
@@ -52,6 +55,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
             didSet { focusChanged() }
         }
         var documentID: String
+        let checksSpelling: Bool
         @ObservationIgnored var edited: Edited = { _, _, _ in }
         /// The Markdown that the page gave last; an edit that comes back from
         /// the page is no new text.
@@ -59,10 +63,11 @@ struct MarkdownTextEditor: NSViewRepresentable {
         /// The user changed the text since the edit began.
         @ObservationIgnored private var changed = false
 
-        init(markdown: String, documentID: String) {
+        init(markdown: String, documentID: String, checksSpelling: Bool) {
             text = markdown
             source = markdown
             self.documentID = documentID
+            self.checksSpelling = checksSpelling
         }
 
         /// Text from the page: it shows, and it is no edit.
@@ -198,7 +203,7 @@ struct MarkdownTextEditor: NSViewRepresentable {
         var body: some View {
             NativeTextViewWrapper(
                 text: Binding(get: { model.text }, set: model.typed),
-                configuration: MarkdownTextEditor.configuration,
+                configuration: MarkdownTextEditor.configuration(checksSpelling: model.checksSpelling),
                 fontSize: MarkdownTextEditor.bodyFont.pointSize,
                 documentId: model.documentID,
                 isEditable: model.isEditable,
@@ -210,8 +215,10 @@ struct MarkdownTextEditor: NSViewRepresentable {
 
     static let bodyFont = NSFont.preferredFont(forTextStyle: .body)
 
-    static var configuration: MarkdownEditorConfiguration {
+    static func configuration(checksSpelling: Bool) -> MarkdownEditorConfiguration {
         var configuration = MarkdownEditorConfiguration.default
+        configuration.spellChecking.continuousSpellChecking = checksSpelling
+        configuration.spellChecking.grammarChecking = checksSpelling
         configuration.headings = HeadingStyle(
             fontMultipliers: [1.3, 1, 1, 1, 1, 1],
             topSpacingEm: [0.6, 0.6, 0.5, 0.5, 0.5, 0.5]
