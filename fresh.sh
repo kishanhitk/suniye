@@ -1,7 +1,7 @@
 #!/bin/bash
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: first granted devices quit denied unanswered.
+# macOS. The steps, in this order: first model granted devices quit denied unanswered hour.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -157,8 +157,10 @@ onboarding() {
 }
 
 # A change of the audio devices during a call.
-change() { # rate <hertz> | restart
-  if [ "$1" = rate ]; then
+change() { # rate <hertz> | restart | ask
+  if [ "$1" = ask ]; then
+    ask live-answer "Ask about this meeting so far" "What did I miss?"
+  elif [ "$1" = rate ]; then
     note "$(($(date +%s) - recorded)) s after Record: the rate of the microphone changes. $(./device "$2")"
   else
     sudo killall coreaudiod; note "$(($(date +%s) - recorded)) s after Record: the audio service restarts"
@@ -243,6 +245,42 @@ ask_field() {
   done
 }
 
+# A question as a user types it: a click into the field, the keys, Return. The page says "Reading ..." while the model works.
+ask() { # <picture> <field> <question>
+  local before from took; before=$(./ui text "$(app)" | sort)
+  note "$(./ui click "$(app)" "$2" 5 | tail -1)"; sleep 1
+  ./ui type "$3"; sleep 0.5; ./ui key 36; from=$(date +%s)
+  ./ui wait "$(app)" "Reading " 5 || note "!! nothing reads after Return"
+  while ./ui has "$(app)" "Reading " && [ $(($(date +%s) - from)) -lt 300 ]; do sleep 1; done
+  took=$(($(date +%s) - from)); sleep 1; shot "$1"
+  note "\"$3\" took $took s: $(comm -13 <(echo "$before") <(./ui text "$(app)" | sort) | tr '\n' '|')"
+}
+# The model for summaries and answers, with the button that the page of the first meeting shows.
+model() {
+  local from state seen
+  note "=== model: download, summary, questions"
+  ./ui press "$(app)" Summary 3
+  ./ui press "$(app)" "Download*" 5 || { note "!! no Download button"; return 1; }
+  from=$(date +%s); sleep 4; shot model-download
+  while [ $(($(date +%s) - from)) -lt 1800 ]; do
+    state=$(grep -oE '"status" *: *"[a-zA-Z]+"' "$MEETING/meeting.json")
+    case $state in *done* | *summaryFailed*) break ;; esac
+    seen=$(./ui text "$(app)" | sed -n '/RadioButton Transcript/,/field Ask/p' | grep -v '^\[' | head -4 | tr '\n' '|')
+    note "$(($(date +%s) - from)) s: $seen"
+    sleep 15
+  done
+  note "the summary: $state after $(($(date +%s) - from)) s; $(pgrep -l llama-server | tr '\n' ' ')"
+  sleep 2; shot model-summary; mkdir -p "$OUT/model"; cp "$MEETING"/*.md "$MEETING/meeting.json" "$OUT/model/" 2>/dev/null
+  ask answer-decide "Ask about this meeting" "What did we decide?"
+  ask answer-task "Ask about this meeting" "what does Daniel have to do"
+  ask answer-date "Ask about this meeting" "When do we launch, and where?"
+  ask answer-summary "Ask about this meeting" "tldr"
+  ask answer-absent "Ask about this meeting" "What did they say about the office party?"
+  ./ui press "$(app)" "Back to Meetings" 3; sleep 1
+  ask answer-library "Ask your meetings" "What did we decide about the price?"
+  call live "by hand" 1 none 0 0 "70:ask"
+}
+
 quit_while_macos_asks() {
   local player before p end from new
   note "=== quit: Quit Suniye while macOS asks"
@@ -280,6 +318,45 @@ quit_while_macos_asks() {
   shot quit-finished
 }
 
+# A meeting of one hour. The microphone hears the call from the speakers, so both tracks have speech all the time.
+hour() {
+  local player started recorded before p minute=0
+  note "=== hour: a call of $(python3 -I -c 'import json; print(round(json.load(open("hour.json"))[-1]["end"] / 60, 1))') minutes, recorded by hand"
+  mkdir -p "$OUT/hour"; cp hour.json "$OUT/hour/"; before=$(meetings)
+  open /Applications/Suniye.app; sleep 1; p=$(app)
+  ./ui press "$p" main-window-section-meetings 5; sleep 1
+  afplay hour.wav & player=$!; started=$(date +%s)
+  sleep 3; ./ui press "$p" "Record Meeting" 5 || note "!! no Record Meeting button"
+  recorded=$(date +%s); note "Record was pressed $((recorded - started)) s after the call started"
+  question 12 && answer Allow
+  sleep 3; ./ui press "$p" Transcript 3 || note "!! no Transcript tab"
+  MEETING=$SUPPORT/meetings/$(comm -13 <(echo "$before") <(meetings) | tail -1)
+  echo "minute,memory MB,footprint MB,CPU s,threads,slowest answer ms,live lines,end of the last line s,recorded s" > "$OUT/hour/samples.csv"
+  while kill -0 $player 2>/dev/null; do
+    kill -0 "$p" 2>/dev/null || { note "!! the app is gone"; kill $player; return 1; }
+    if [ $(($(date +%s) - recorded)) -ge $((minute * 60)) ]; then
+      sample_hour $minute "$p" $recorded
+      [ $((minute % 10)) = 5 ] && shot "hour-$minute"
+      minute=$((minute + 1))
+    fi
+    sleep 2
+  done
+  sleep 10; shot hour-end; sample_hour $minute "$p" $recorded
+  python3 -I levels.py "$MEETING" > "$OUT/hour/levels.txt" 2>&1; note "$(tail -2 "$OUT/hour/levels.txt" | tr '\n' ';')"
+  stop_recording; started=$(date +%s)
+  # Up to 20 minutes for the lines that are left and the last pass.
+  while grep -qE '"status" *: *"(recording|finishing)"' "$MEETING/meeting.json" && [ $(($(date +%s) - started)) -lt 1200 ]; do sleep 1; done
+  note "the transcript was ready $(($(date +%s) - started)) s after Stop"
+  sample_hour after "$p" $recorded
+  keep hour "$MEETING"
+  ./ui press "$p" Transcript 3; sleep 2; shot hour-transcript
+}
+sample_hour() { # <minute> <process> <time of Record>
+  echo "$1,$(ps -o rss= -p "$2" | awk '{printf "%d", $1 / 1024}'),$(sudo footprint -p "$2" 2>/dev/null | awk '/phys_footprint:/ {print $2 $3; exit}'),$(ps -o time= -p "$2" | awk -F'[:.]' '{print $1 * 60 + $2}'),$(ps -M -p "$2" | wc -l | tr -d ' '),$(./answer "$2" 20 100),$(python3 -I -c 'import json, sys
+rows = [s for r in map(json.loads, filter(str.strip, open(sys.argv[1] + "/segments.jsonl", encoding="utf-8"))) for s in (r if isinstance(r, list) else [r])]
+print(len(rows), round(max((r["audioEnd"] for r in rows), default=0) / 16000), sep=",")' "$MEETING" 2>/dev/null || echo "0,0"),$(($(date +%s) - $3))" >> "$OUT/hour/samples.csv"
+}
+
 forget_answer() { # the next recording asks again
   quit_app; tccutil reset AudioCapture $ID; note "macOS has: $(permissions)"; start_app
 }
@@ -297,6 +374,7 @@ if step first; then
   ./ui press "$(app)" Summary 3; sleep 1; shot no-model-summary
   ask_field
 fi
+step model && model
 step granted && call granted call 1 Allow 0 0
 step devices && call devices "by hand" 2 Allow 0 0 "25:rate 24000" "50:rate 48000" "75:restart"
 step quit && { forget_answer; quit_while_macos_asks; }
@@ -304,4 +382,5 @@ step quit && { forget_answer; quit_while_macos_asks; }
 step denied && { forget_answer; call denied call 2 "Don’t Allow" 3 180; }
 # macOS gives up the first start after 180 s. The answer comes after that, while the meeting still records.
 step unanswered && { forget_answer; call unanswered "by hand" 4 Allow 210 0; }
+step hour && hour
 note "=== done"

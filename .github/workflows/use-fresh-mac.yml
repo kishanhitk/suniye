@@ -11,15 +11,22 @@ on:
         description: The steps of fresh.sh
         type: string
         required: true
+      machines:
+        type: string
+        default: '["macos-15", "macos-26", "xcode-27"]'
+      run:
+        description: The run that built the app, when it is another one
+        type: string
+        default: ''
 
 jobs:
   fresh:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-15, macos-26, xcode-27]
+        machine: ${{ fromJSON(inputs.machines) }}
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -29,14 +36,20 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: app
+          run-id: ${{ inputs.run || github.run_id }}
+          github-token: ${{ inputs.run && github.token || '' }}
 
       - name: Build the tools and speak the call
+        env:
+          STEPS: ${{ inputs.steps }}
         run: |
           swiftc -O ui.swift -o ui
           swiftc -O device.swift -o device
           # The name of this program makes it a Zoom call for Suniye.
           swiftc -O zoom.swift -o us.zoom.xos
-          python3 call.py
+          swiftc -O answer.swift -o answer
+          python3 call.py call
+          case "$STEPS" in *hour*) python3 call.py hour ;; esac
 
       - name: Make a virtual device the speakers and the microphone
         # The microphone hears the call from the speakers, as on a MacBook without headphones.

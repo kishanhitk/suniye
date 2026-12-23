@@ -158,9 +158,22 @@ func key(_ code: CGKeyCode, command: Bool) {
     }
 }
 
+/// Types the text into the field that has the focus, as a keyboard does.
+func type(_ text: String) {
+    for character in text {
+        var units = Array(String(character).utf16)
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { fail("no event") }
+            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+            event.post(tap: .cghidEventTap)
+            usleep(15_000)
+        }
+    }
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | fn <seconds> | key <code> [command] | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | fn <seconds> | key <code> [command] | type <text> | windows | trusted", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -210,6 +223,8 @@ case "action":
     perform(pid(), argument(2))
 case "key":
     key(CGKeyCode(argument(1)) ?? 0, command: arguments.contains("command"))
+case "type":
+    type(argument(1))
 case "fn":
     fnKey(down: true)
     usleep(UInt32(seconds(1) * 1_000_000))
