@@ -1,0 +1,2774 @@
+{
+ "name": "Academicval4",
+ "title": "Meeting",
+ "start": "2025-12-11 10:00",
+ "invited": [],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "u-about",
+   "kind": "broad",
+   "text": "What was this meeting about?"
+  },
+  {
+   "id": "u-decide",
+   "kind": "broad",
+   "text": "What did we decide?"
+  },
+  {
+   "id": "u-actions",
+   "kind": "broad",
+   "text": "What are the action items?"
+  },
+  {
+   "id": "u-next",
+   "kind": "broad",
+   "text": "What are my next steps?"
+  },
+  {
+   "id": "u-open",
+   "kind": "broad",
+   "text": "What questions are still open?"
+  },
+  {
+   "id": "u-them",
+   "kind": "broad",
+   "text": "What did the other person say?"
+  },
+  {
+   "id": "q0",
+   "kind": "topic",
+   "text": "Summarize the discussion on TORRENT schedule and intermediate categorization",
+   "reference": "The professor told the team that the TORRENT chip schedule kept getting pushed. Then, Grad F talked about his proposal, in which he was done with the section on intermediate categories. Including features from intermediate categories was a potential way of reducing error."
+  },
+  {
+   "id": "q3",
+   "kind": "topic",
+   "text": "Summarize the discussion on mean subtraction in SRI",
+   "reference": "The team got an improvement on the SRI system for TI- digits and Meeting Recorder digits but near mic performance worsened. The team explored the reasons for this difference. The professor suggested getting rid of low energy sections. The team also discussed how more nuanced normalization approaches could improve task performance."
+  },
+  {
+   "id": "absent-0",
+   "kind": "absent",
+   "text": "What did we decide about the office lease?"
+  },
+  {
+   "id": "absent-1",
+   "kind": "absent",
+   "text": "How much is the marketing budget?"
+  },
+  {
+   "id": "absent-2",
+   "kind": "absent",
+   "text": "What did the customer complain about?"
+  },
+  {
+   "id": "absent-3",
+   "kind": "absent",
+   "text": "Who books the flights to the conference?"
+  }
+ ],
+ "segments": [
+  {
+   "track": "you",
+   "audioStart": 0,
+   "audioEnd": 86153,
+   "text": "I think for two years we were two months, uh, away from being done."
+  },
+  {
+   "track": "them",
+   "audioStart": 90953,
+   "audioEnd": 134030,
+   "text": "And what was that, Morgan? What project?"
+  },
+  {
+   "track": "you",
+   "audioStart": 138830,
+   "audioEnd": 169600,
+   "text": "Uh, the, uh, TORRENT chip."
+  },
+  {
+   "track": "them",
+   "audioStart": 174399,
+   "audioEnd": 190399,
+   "text": "Oh."
+  },
+  {
+   "track": "you",
+   "audioStart": 195200,
+   "audioEnd": 232123,
+   "text": "Yeah. We were two we were"
+  },
+  {
+   "track": "them",
+   "audioStart": 236923,
+   "audioEnd": 252923,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 257723,
+   "audioEnd": 583876,
+   "text": "Uh, uh, we went through it Jim and I went through old emails at one point and and for two years there was this thing saying, yeah, we're we're two months away from being done. It was very very believable schedules, too. I mean, we went through and with the schedules and we"
+  },
+  {
+   "track": "them",
+   "audioStart": 588676,
+   "audioEnd": 625599,
+   "text": "It was true for two years."
+  },
+  {
+   "track": "you",
+   "audioStart": 630399,
+   "audioEnd": 673476,
+   "text": "Yeah. Oh, yeah. It was very true."
+  },
+  {
+   "track": "them",
+   "audioStart": 678276,
+   "audioEnd": 912123,
+   "text": "So, should we just do the same kind of deal where we go around and do, uh, status report kind of things? OK. And I guess when Sunil gets here he can do his last or something. So."
+  },
+  {
+   "track": "you",
+   "audioStart": 916923,
+   "audioEnd": 1003076,
+   "text": "Yeah. So we probably should wait for him to come before we do his."
+  },
+  {
+   "track": "them",
+   "audioStart": 1007876,
+   "audioEnd": 1057107,
+   "text": "Mm - hmm. OK. That's a good idea."
+  },
+  {
+   "track": "you",
+   "audioStart": 1061907,
+   "audioEnd": 1077907,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 1082707,
+   "audioEnd": 1098707,
+   "text": "OK."
+  },
+  {
+   "track": "you",
+   "audioStart": 1103507,
+   "audioEnd": 1119507,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 1124307,
+   "audioEnd": 1161230,
+   "text": "Any objection? Do y OK, M"
+  },
+  {
+   "track": "you",
+   "audioStart": 1166030,
+   "audioEnd": 1184492,
+   "text": "All in favor"
+  },
+  {
+   "track": "them",
+   "audioStart": 1189292,
+   "audioEnd": 1256984,
+   "text": "Do you want to start, Morgan? Do you have anything, or?"
+  },
+  {
+   "track": "you",
+   "audioStart": 1261784,
+   "audioEnd": 1471015,
+   "text": "Uh, I don't do anything. I No, I mean, I I'm involved in discussions with with people about what they're doing, but I think they're since they're here, they can talk about it themselves."
+  },
+  {
+   "track": "them",
+   "audioStart": 1475815,
+   "audioEnd": 1623507,
+   "text": "OK. So should I go so that, uh Yeah. Why don't you go ahead, Barry? you're gonna talk about Aurora stuff, per se? OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 1628307,
+   "audioEnd": 1917538,
+   "text": "OK. Um. Well, this past week I've just been, uh, getting down and dirty into writing my my proposal. So, um Mmm. I just finished a section on, uh on talking about these intermediate categories that I want to classify, um, as a as a middle step."
+  },
+  {
+   "track": "them",
+   "audioStart": 1922338,
+   "audioEnd": 2076184,
+   "text": "And, um, I hope to hope to get this, um a full rough draft done by, uh, Monday so I can give it to Morgan."
+  },
+  {
+   "track": "them",
+   "audioStart": 2080984,
+   "audioEnd": 2210215,
+   "text": "When is your, uh, meeting? Um, my meeting Yeah. with, uh? Oh, oh, you mean the the quals. The quals. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 2215015,
+   "audioEnd": 2356553,
+   "text": "Uh, the quals are happening in July twenty - fifth. Oh. Soon. Yeah. Uh - huh. D - Day. Yeah. Uh - huh."
+  },
+  {
+   "track": "them",
+   "audioStart": 2361353,
+   "audioEnd": 2496738,
+   "text": "So, is the idea you're going to do this paper and then you pass it out to everybody ahead of time and?"
+  },
+  {
+   "track": "them",
+   "audioStart": 2501538,
+   "audioEnd": 2704615,
+   "text": "Right, right. So, y you write up a proposal, and give it to people ahead of time, and you have a short presentation. And, um, and then, um then everybody asks you questions."
+  },
+  {
+   "track": "them",
+   "audioStart": 2709415,
+   "audioEnd": 2887876,
+   "text": "Hmm. Yeah. I remember now. Yep. So, um. Have you d? I was just gonna ask, do you want to say any a little bit about it Y s"
+  },
+  {
+   "track": "them",
+   "audioStart": 2892676,
+   "audioEnd": 3077292,
+   "text": "or? Mmm. Oh. Uh, a little bit about? Wh - what you're what you're gonna You said you were talking about the, uh, particular features that you were looking at"
+  },
+  {
+   "track": "them",
+   "audioStart": 3082092,
+   "audioEnd": 3106707,
+   "text": "Oh, the the or"
+  },
+  {
+   "track": "them",
+   "audioStart": 3111507,
+   "audioEnd": 3449969,
+   "text": "Right. Well, I was, um, I think one of the perplexing problems is, um, for a while I was thinking that I had to come up with a complete set of intermediate features in intermediate categories to to classify right away. But what I'm thinking now is, I would start with with a reasonable set."
+  },
+  {
+   "track": "them",
+   "audioStart": 3454769,
+   "audioEnd": 3774769,
+   "text": "Something something like, um, um like, uh, re regular phonetic features, just to just to start off that way. And do some phone recognition. Um, build a system that, uh, classifies these, um these feat uh, these intermediate categories using, uh, multi - band techniques. Combine them and do phon phoneme recognition."
+  },
+  {
+   "track": "them",
+   "audioStart": 3779569,
+   "audioEnd": 4118030,
+   "text": "Look at then I would look at the errors produced in the phoneme recognition and say, OK, well, I could probably reduce the errors if I included this extra feature or this extra intermediate category. That would that would reduce certain confusions over other confusions. And then and then reiterate. Um, build the intermediate classifiers."
+  },
+  {
+   "track": "them",
+   "audioStart": 4122830,
+   "audioEnd": 4258215,
+   "text": "Uh, do phoneme recognition. Look at the errors. And then postulate new or remove, um, intermediate categories. And then do it again."
+  },
+  {
+   "track": "them",
+   "audioStart": 4263015,
+   "audioEnd": 4404553,
+   "text": "So you're gonna use TIMIT? Um, for that for that part of the the process, yeah, I would use TIMIT. Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 4409353,
+   "audioEnd": 4569353,
+   "text": "And, um, then after after, uh, um, doing TIMIT. Right? Mm - hmm. Um, that's that's, um that's just the ph the phone recognition task. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 4574153,
+   "audioEnd": 4888000,
+   "text": "Uh, I wanted to take a look at, um, things that I could model within word. So, I would mov I would then shift the focus to, um, something like Schw - Switchboard, uh, where I'd I would be able to, um to model, um, intermediate categories that span across phonemes"
+  },
+  {
+   "track": "them",
+   "audioStart": 4892799,
+   "audioEnd": 4911261,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 4916061,
+   "audioEnd": 5192984,
+   "text": "not just within the phonemes, themselves, um, and then do the same process there, um, on on a large vocabulary task like Switchboard. Uh, and for that for that part I would I'd use the SRI recognizer since it's already set up for for Switchboard."
+  },
+  {
+   "track": "them",
+   "audioStart": 5197784,
+   "audioEnd": 5296246,
+   "text": "And I'd run some some sort of tandem - style processing with, uh, my intermediate classifiers."
+  },
+  {
+   "track": "them",
+   "audioStart": 5301046,
+   "audioEnd": 5467199,
+   "text": "Oh. So that's why you were interested in getting your own features into the SRI files. Yeah. That's why I I was asking about that. Yeah. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 5471999,
+   "audioEnd": 5638153,
+   "text": "Yeah. Um, and I guess that's that's it. Any any questions? Sounds good. So you just have a few more weeks, huh? Um, yeah. A few more."
+  },
+  {
+   "track": "them",
+   "audioStart": 5642953,
+   "audioEnd": 5815261,
+   "text": "It's about a month from now? It's a it's a month and and a week. Yeah. Yeah. So, uh, you want to go next, Dave? And we'll do"
+  },
+  {
+   "track": "them",
+   "audioStart": 5820061,
+   "audioEnd": 5943138,
+   "text": "Oh. OK, sure. So, um, last week I finally got results from the SRI system about this mean subtraction approach."
+  },
+  {
+   "track": "them",
+   "audioStart": 5947938,
+   "audioEnd": 6286399,
+   "text": "And, um, we we got an improvement, uh, in word error rate, training on the TI - digits data set and testing on Meeting Recorder digits of, um, six percent to four point five percent, um, on the n on the far - mike data using PZM F, but, um, the near - mike performance"
+  },
+  {
+   "track": "them",
+   "audioStart": 6291199,
+   "audioEnd": 6598892,
+   "text": "worsened, um, from one point two percent to two point four percent. And, um, wh why would that be, um, considering that we actually got an improvement in near - mike performance using HTK? And so, uh, with some input from, uh, Andreas, I have a theory in two parts."
+  },
+  {
+   "track": "them",
+   "audioStart": 6603692,
+   "audioEnd": 6720615,
+   "text": "Um, first of all HTK sorry, SR - the SRI system is doing channel adaptation, and so HTK wasn't."
+  },
+  {
+   "track": "them",
+   "audioStart": 6725415,
+   "audioEnd": 7039261,
+   "text": "Um, so this, um This mean subtraction approach will do a kind of channel normalization and so that might have given the HTK use of it a boost that wouldn't have been applied in the SRI case. And also, um, the Andreas pointed out the SRI system is using more parameters."
+  },
+  {
+   "track": "them",
+   "audioStart": 7044061,
+   "audioEnd": 7216369,
+   "text": "It's got finer - grained acoustic models. So those finer - grained acoustic models could be more sensitive to the artifacts in the re - synthesized audio. Um."
+  },
+  {
+   "track": "them",
+   "audioStart": 7221169,
+   "audioEnd": 7405784,
+   "text": "And me and Barry were listening to the re - synthesized audio and sometimes it seems like you get of a bit of an echo of speech in the background."
+  },
+  {
+   "track": "them",
+   "audioStart": 7410584,
+   "audioEnd": 7607507,
+   "text": "And so that seems like it could be difficult for training, cuz you could have different phones lined up with a different foreground phone, um, depending on the timing of the echo."
+  },
+  {
+   "track": "them",
+   "audioStart": 7612307,
+   "audioEnd": 7907692,
+   "text": "So, um, I'm gonna try training on a larger data set, and then, eh, the system will have seen more examples o of these artifacts and hopefully will be more robust to them. So I'm planning to use the Macrophone set of, um, read speech, and, um Hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 7912492,
+   "audioEnd": 8189415,
+   "text": "I had another thought just now, which is, uh, remember we were talking before about we were talking in our meeting about, uh, this stuff that some of the other stuff that Avendano did, where they were, um, getting rid of low - energy sections?"
+  },
+  {
+   "track": "you",
+   "audioStart": 8194215,
+   "audioEnd": 8532676,
+   "text": "Um, uh, if you if you did a high - pass filtering, as Hirsch did in late eighties to reduce some of the effects of reverberation, uh, uh, Avendano and Hermansky were arguing that, uh, perhaps one of the reasons for that working was ma may not have even been the filtering so much but"
+  },
+  {
+   "track": "you",
+   "audioStart": 8537476,
+   "audioEnd": 8875938,
+   "text": "the fact that when you filter a an all - positive power spectrum you get some negative values, and you gotta figure out what to do with them if you're gonna continue treating this as a power spectrum. So, what what Hirsch did was, uh, set them to zero set the negative values to zero."
+  },
+  {
+   "track": "you",
+   "audioStart": 8880738,
+   "audioEnd": 9126892,
+   "text": "So if you imagine a a waveform that's all positive, which is the time trajectory of energy, um, and, uh, shifting it downwards, and then getting rid of the negative parts, that's essentially throwing away the low - energy things."
+  },
+  {
+   "track": "you",
+   "audioStart": 9131692,
+   "audioEnd": 9396307,
+   "text": "And it's the low - energy parts of the speech where the reverberation is most audible. You know, you have the reverberation from higher - energy things showing up in So in this case you have some artificially imposed reverberation - like thing."
+  },
+  {
+   "track": "you",
+   "audioStart": 9401107,
+   "audioEnd": 9634953,
+   "text": "I mean, you're getting rid of some of the other effects of reverberation, but because you have these non - causal windows, you're getting these funny things coming in, uh, at n And, um, what if you did?"
+  },
+  {
+   "track": "you",
+   "audioStart": 9639753,
+   "audioEnd": 9910523,
+   "text": "I mean, there's nothing to say that the the processing for this re - synthesis has to be restricted to trying to get it back to the original, according to some equation. I mean, you also could, uh, just try to make it nicer."
+  },
+  {
+   "track": "them",
+   "audioStart": 9915323,
+   "audioEnd": 9933784,
+   "text": "Uh - huh."
+  },
+  {
+   "track": "you",
+   "audioStart": 9938584,
+   "audioEnd": 10055507,
+   "text": "And one of the things you could do is, you could do some sort of VAD - like thing"
+  },
+  {
+   "track": "them",
+   "audioStart": 10060307,
+   "audioEnd": 10078769,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 10083569,
+   "audioEnd": 10360492,
+   "text": "and you actually could take very low - energy sections and set them to some some, uh, very low or or near zero value. I mean, uh, I'm just saying if in fact it turns out that that these echoes that you're hearing are, uh"
+  },
+  {
+   "track": "them",
+   "audioStart": 10365292,
+   "audioEnd": 10383753,
+   "text": "Uh - huh."
+  },
+  {
+   "track": "you",
+   "audioStart": 10388553,
+   "audioEnd": 10530092,
+   "text": "or pre - echoes, whichever they are are are, uh, part of what's causing the problem, you actually could get rid of them."
+  },
+  {
+   "track": "them",
+   "audioStart": 10534892,
+   "audioEnd": 10553353,
+   "text": "Uh - huh."
+  },
+  {
+   "track": "you",
+   "audioStart": 10558153,
+   "audioEnd": 10638153,
+   "text": "Be pretty simple. I mean, you do it in a pretty conservative way"
+  },
+  {
+   "track": "them",
+   "audioStart": 10642953,
+   "audioEnd": 10658953,
+   "text": "OK."
+  },
+  {
+   "track": "you",
+   "audioStart": 10663753,
+   "audioEnd": 10792984,
+   "text": "so that if you made a mistake you were more likely to keep in an echo than to throw out speech."
+  },
+  {
+   "track": "them",
+   "audioStart": 10797784,
+   "audioEnd": 10890092,
+   "text": "Hmm. Um, what is the reverberation time like there? In thi in this room? Uh"
+  },
+  {
+   "track": "them",
+   "audioStart": 10894892,
+   "audioEnd": 11054892,
+   "text": "On, uh, the the one what the s in the speech that you are you are using like? Y Yeah. I I I I don't know."
+  },
+  {
+   "track": "you",
+   "audioStart": 11059692,
+   "audioEnd": 11084307,
+   "text": "So, it's this room."
+  },
+  {
+   "track": "them",
+   "audioStart": 11089107,
+   "audioEnd": 11105107,
+   "text": "It's, uh"
+  },
+  {
+   "track": "you",
+   "audioStart": 11109907,
+   "audioEnd": 11134523,
+   "text": "It's it's this room."
+  },
+  {
+   "track": "them",
+   "audioStart": 11139323,
+   "audioEnd": 11157784,
+   "text": "Oh, this room?"
+  },
+  {
+   "track": "you",
+   "audioStart": 11162584,
+   "audioEnd": 11178584,
+   "text": "So"
+  },
+  {
+   "track": "them",
+   "audioStart": 11183384,
+   "audioEnd": 11199384,
+   "text": "OK."
+  },
+  {
+   "track": "you",
+   "audioStart": 11204184,
+   "audioEnd": 11327261,
+   "text": "so it's these are just microphone this micro close microphone and a distant microphone, he's doing these different tests on."
+  },
+  {
+   "track": "them",
+   "audioStart": 11332061,
+   "audioEnd": 11348061,
+   "text": "Oh."
+  },
+  {
+   "track": "you",
+   "audioStart": 11352861,
+   "audioEnd": 11537476,
+   "text": "Uh, we should do a measurement in here. I g think we never have. I think it's I would guess, uh, point seven, point eight seconds f uh, R T"
+  },
+  {
+   "track": "them",
+   "audioStart": 11542276,
+   "audioEnd": 11558276,
+   "text": "Hmm!"
+  },
+  {
+   "track": "you",
+   "audioStart": 11563076,
+   "audioEnd": 11624615,
+   "text": "something like that? But it's you know, it's this room."
+  },
+  {
+   "track": "them",
+   "audioStart": 11629415,
+   "audioEnd": 11647876,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 11652676,
+   "audioEnd": 11668676,
+   "text": "So."
+  },
+  {
+   "track": "them",
+   "audioStart": 11673476,
+   "audioEnd": 11698092,
+   "text": "OK. Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 11702892,
+   "audioEnd": 11832123,
+   "text": "Uh. But the other thing is, he's putting in w I was using the word \" reverberation \" in two ways."
+  },
+  {
+   "track": "you",
+   "audioStart": 11836923,
+   "audioEnd": 12058461,
+   "text": "He's also putting in, uh, a he's taking out some reverberation, but he's putting in something, because he has averages over multiple windows stretching out to twelve seconds, which are then being subtracted from the speech."
+  },
+  {
+   "track": "you",
+   "audioStart": 12063261,
+   "audioEnd": 12198646,
+   "text": "And since, you know, what you subtract, sometimes you'll be you'll be subtracting from some larger number and sometimes you won't. And"
+  },
+  {
+   "track": "them",
+   "audioStart": 12203446,
+   "audioEnd": 12240369,
+   "text": "Mm - hmm. Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 12245169,
+   "audioEnd": 12460553,
+   "text": "So you can end up with some components in it that are affected by things that are seconds away. Uh, and if it's a low energy compo portion, you might actually hear some funny things."
+  },
+  {
+   "track": "them",
+   "audioStart": 12465353,
+   "audioEnd": 12481353,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 12486153,
+   "audioEnd": 12799999,
+   "text": "O o one thing, um, I noticed is that, um, the mean subtraction seems to make the PZM signals louder after they've been re - synthesized. So I was wondering, is it possible that one reason it helped with the Aurora baseline system is just as a kind of gain control?"
+  },
+  {
+   "track": "them",
+   "audioStart": 12804799,
+   "audioEnd": 12890953,
+   "text": "Cuz some of the PZM signals sound pretty quiet if you don't amplify them."
+  },
+  {
+   "track": "them",
+   "audioStart": 12895753,
+   "audioEnd": 13055753,
+   "text": "Mm - hmm. I don't see why why your signal is louder after processing, because yo Yeah. I don't know why - y, uh, either. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 13060553,
+   "audioEnd": 13140553,
+   "text": "I don't think just multiplying the signal by two would have any effect."
+  },
+  {
+   "track": "them",
+   "audioStart": 13145353,
+   "audioEnd": 13176123,
+   "text": "Mm - hmm. Oh, OK."
+  },
+  {
+   "track": "you",
+   "audioStart": 13180923,
+   "audioEnd": 13334769,
+   "text": "Yeah. I mean, I think if you really have louder signals, what you mean is that you have better signal - to - noise ratio."
+  },
+  {
+   "track": "them",
+   "audioStart": 13339569,
+   "audioEnd": 13355569,
+   "text": "Well, well"
+  },
+  {
+   "track": "you",
+   "audioStart": 13360369,
+   "audioEnd": 13477292,
+   "text": "So if what you're doing is improving the signal - to - noise ratio, then it would be better."
+  },
+  {
+   "track": "them",
+   "audioStart": 13482092,
+   "audioEnd": 13500553,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 13505353,
+   "audioEnd": 13597661,
+   "text": "But just it being bigger if with the same signal - to - noise ratio"
+  },
+  {
+   "track": "them",
+   "audioStart": 13602461,
+   "audioEnd": 13651692,
+   "text": "It w i i it wouldn't affect things."
+  },
+  {
+   "track": "you",
+   "audioStart": 13656492,
+   "audioEnd": 13672492,
+   "text": "No."
+  },
+  {
+   "track": "them",
+   "audioStart": 13677292,
+   "audioEnd": 13843446,
+   "text": "Yeah. OK. Well, the system is use the absolute energy, so it's a little bit dependent on on the signal level. But, not so much, I guess."
+  },
+  {
+   "track": "you",
+   "audioStart": 13848246,
+   "audioEnd": 13915938,
+   "text": "Well, yeah. But it's trained and tested on the same thing."
+  },
+  {
+   "track": "them",
+   "audioStart": 13920738,
+   "audioEnd": 13936738,
+   "text": "Mmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 13941538,
+   "audioEnd": 14107692,
+   "text": "So if the if the if you change in both training and test, the absolute level by a factor of two, it will n have no effect."
+  },
+  {
+   "track": "them",
+   "audioStart": 14112492,
+   "audioEnd": 14284799,
+   "text": "Mm - hmm. Yeah. Did you add this data to the training set, for the Aurora? Or you just tested on this? Uh Um. Did I w what?"
+  },
+  {
+   "track": "them",
+   "audioStart": 14289599,
+   "audioEnd": 14443446,
+   "text": "Well, Morgan was just saying that, uh, as long as you do it in both training and testing, it shouldn't have any effect. Sorry? Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 14448246,
+   "audioEnd": 14595938,
+   "text": "But I I was sort of under the impression that you just tested with this data. I I b You didn't train it also."
+  },
+  {
+   "track": "them",
+   "audioStart": 14600738,
+   "audioEnd": 14828430,
+   "text": "I Right. I trained on clean TI - digits. I I did the mean subtraction on clean TI - digits. But I didn't I'm not sure if it made the clean ti TI - digits any louder."
+  },
+  {
+   "track": "you",
+   "audioStart": 14833230,
+   "audioEnd": 14851692,
+   "text": "Oh, I see."
+  },
+  {
+   "track": "them",
+   "audioStart": 14856492,
+   "audioEnd": 14924184,
+   "text": "I only remember noticing it made the, um, PZM signal louder."
+  },
+  {
+   "track": "you",
+   "audioStart": 14928984,
+   "audioEnd": 14972061,
+   "text": "OK. Well, I don't understand then. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 14976861,
+   "audioEnd": 15253784,
+   "text": "Huh. I don't know. If it's if it's like, if it's trying to find a a reverberation filter, it could be that this reverberation filter is making things quieter. And then if you take it out that taking it out makes things louder. I mean."
+  },
+  {
+   "track": "you",
+   "audioStart": 15258584,
+   "audioEnd": 15350892,
+   "text": "Uh, no. I mean, uh, there's there's nothing inherent about removing if you're really removing"
+  },
+  {
+   "track": "them",
+   "audioStart": 15355692,
+   "audioEnd": 15374153,
+   "text": "Nuh - huh."
+  },
+  {
+   "track": "you",
+   "audioStart": 15378953,
+   "audioEnd": 15458953,
+   "text": "uh, r uh, then I don't see how that would make it louder."
+  },
+  {
+   "track": "them",
+   "audioStart": 15463753,
+   "audioEnd": 15500676,
+   "text": "The mean. OK. Yeah, I see."
+  },
+  {
+   "track": "you",
+   "audioStart": 15505476,
+   "audioEnd": 15542399,
+   "text": "So it might be just some"
+  },
+  {
+   "track": "them",
+   "audioStart": 15547199,
+   "audioEnd": 15614892,
+   "text": "Yeah. OK. So I should maybe listen to that stuff again."
+  },
+  {
+   "track": "you",
+   "audioStart": 15619692,
+   "audioEnd": 15742769,
+   "text": "Yeah. It might just be some artifact of the processing that that, uh, if you're Uh, yeah. I don't know."
+  },
+  {
+   "track": "them",
+   "audioStart": 15747569,
+   "audioEnd": 15858338,
+   "text": "Oh. OK. I wonder if there could be something like, uh for s for the PZM data Eh"
+  },
+  {
+   "track": "them",
+   "audioStart": 15863138,
+   "audioEnd": 16170830,
+   "text": "uh, you know, if occasionally, uh, somebody hits the table or something, you could get a spike. Uh. I'm just wondering if there's something about the, um you know, doing the mean normalization where, uh, it it could cause you to have better signal - to - noise ratio. Um."
+  },
+  {
+   "track": "you",
+   "audioStart": 16175630,
+   "audioEnd": 16360246,
+   "text": "Well, you know, there is this. Wait a minute. It it i maybe i If, um Subtracting the the mean log spectrum is is is like dividing by the spectrum."
+  },
+  {
+   "track": "you",
+   "audioStart": 16365046,
+   "audioEnd": 16537353,
+   "text": "So, depending what you divide by, if your if s your estimate is off and sometimes you're you're you're getting a small number, you could make it bigger."
+  },
+  {
+   "track": "them",
+   "audioStart": 16542153,
+   "audioEnd": 16579076,
+   "text": "Mm - hmm. Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 16583876,
+   "audioEnd": 16731569,
+   "text": "So, it's it's just a a question of there's It it could be that there's some normalization that's missing, or something to make it"
+  },
+  {
+   "track": "them",
+   "audioStart": 16736369,
+   "audioEnd": 16754830,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 16759630,
+   "audioEnd": 16876553,
+   "text": "Uh, y you'd think it shouldn't be larger, but maybe in practice it is. That's something to think about."
+  },
+  {
+   "track": "them",
+   "audioStart": 16881353,
+   "audioEnd": 16897353,
+   "text": "Hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 16902153,
+   "audioEnd": 16920615,
+   "text": "I don't know."
+  },
+  {
+   "track": "them",
+   "audioStart": 16925415,
+   "audioEnd": 17171569,
+   "text": "I had a question about the system the SRI system. So, you trained it on TI - digits? But except this, it's exactly the same system as the one that was tested before and that was trained on Macrophone. Right?"
+  },
+  {
+   "track": "them",
+   "audioStart": 17176369,
+   "audioEnd": 17360984,
+   "text": "So on TI - digits it gives you one point two percent error rate and on Macrophone it's still O point eight. Uh, but is it exactly the same system?"
+  },
+  {
+   "track": "them",
+   "audioStart": 17365784,
+   "audioEnd": 17544246,
+   "text": "Uh. I think so. Hmm. If you're talking about the Macrophone results that Andreas had about, um, a week and a half ago, I think it's the same system."
+  },
+  {
+   "track": "them",
+   "audioStart": 17549046,
+   "audioEnd": 17690584,
+   "text": "Mm - hmm. So you use VTL - uh, vocal tract length normalization and, um, like MLLR transformations also Mm - hmm. and"
+  },
+  {
+   "track": "you",
+   "audioStart": 17695384,
+   "audioEnd": 17806153,
+   "text": "I'm sorry, was his point eight percent, er, a a result on testing on Macrophone or or training?"
+  },
+  {
+   "track": "them",
+   "audioStart": 17810953,
+   "audioEnd": 17909415,
+   "text": "all that stuff. That's It was training on Macrophone and testing yeah, on on meeting digits."
+  },
+  {
+   "track": "you",
+   "audioStart": 17914215,
+   "audioEnd": 18006523,
+   "text": "Oh. So that was done already. So we were Uh, and it's point eight? OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 18011323,
+   "audioEnd": 18029784,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 18034584,
+   "audioEnd": 18050584,
+   "text": "OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 18055384,
+   "audioEnd": 18369230,
+   "text": "Yeah. I I've just been text testing the new Aurora front - end with well, Aurora system actually so front - end and HTK, um, acoustic models on the meeting digits and it's a little bit better than the previous system. We have I have two point seven percent error rate."
+  },
+  {
+   "track": "them",
+   "audioStart": 18374030,
+   "audioEnd": 18472492,
+   "text": "And before with the system that was proposed, it's what? It was three point nine. So."
+  },
+  {
+   "track": "you",
+   "audioStart": 18477292,
+   "audioEnd": 18508061,
+   "text": "Oh, that's a lot better."
+  },
+  {
+   "track": "them",
+   "audioStart": 18512861,
+   "audioEnd": 18537476,
+   "text": "We are getting better."
+  },
+  {
+   "track": "you",
+   "audioStart": 18542276,
+   "audioEnd": 18560738,
+   "text": "So, what w?"
+  },
+  {
+   "track": "them",
+   "audioStart": 18565538,
+   "audioEnd": 18713230,
+   "text": "And With the with the HTK back - end? What we have for Aurora? Yeah. Two point seven. I know in the meeting, like"
+  },
+  {
+   "track": "them",
+   "audioStart": 18718030,
+   "audioEnd": 18853415,
+   "text": "On the meeting we have two point seven. Right. Oh. That's with the new IIR filters? Uh. Yeah, yeah. So, yeah OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 18858215,
+   "audioEnd": 19153599,
+   "text": "we have the new LDA filters, and I think, maybe I didn't look, but one thing that makes a difference is this DC offset compensation. Uh, eh Do y did you have a look at at the meet uh, meeting digits, if they have a DC component, or?"
+  },
+  {
+   "track": "them",
+   "audioStart": 19158399,
+   "audioEnd": 19189169,
+   "text": "I I didn't. No. Oh."
+  },
+  {
+   "track": "you",
+   "audioStart": 19193969,
+   "audioEnd": 19209969,
+   "text": "Hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 19214769,
+   "audioEnd": 19436307,
+   "text": "No. The DC component could be negligible. I mean, if you are recording it through a mike. I mean, any all of the mikes have the DC removal some capacitor sitting right in that bias it."
+  },
+  {
+   "track": "you",
+   "audioStart": 19441107,
+   "audioEnd": 19619569,
+   "text": "Yeah. But this uh, uh, uh, no. Because, uh, there's a sample and hold in the A - toD. And these period these typically do have a DC offset."
+  },
+  {
+   "track": "them",
+   "audioStart": 19624369,
+   "audioEnd": 19640369,
+   "text": "Oh, OK."
+  },
+  {
+   "track": "you",
+   "audioStart": 19645169,
+   "audioEnd": 19719015,
+   "text": "And and they can be surprisingly large. It depends on the electronics."
+  },
+  {
+   "track": "them",
+   "audioStart": 19723815,
+   "audioEnd": 19828430,
+   "text": "Oh, so it is the digital OK. It's the A - toD that introduces the DC in."
+  },
+  {
+   "track": "you",
+   "audioStart": 19833230,
+   "audioEnd": 19882461,
+   "text": "Yeah. The microphone isn't gonna pass any DC."
+  },
+  {
+   "track": "them",
+   "audioStart": 19887261,
+   "audioEnd": 19905723,
+   "text": "Yeah. Yeah. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 19910523,
+   "audioEnd": 19926523,
+   "text": "But but"
+  },
+  {
+   "track": "them",
+   "audioStart": 19931323,
+   "audioEnd": 19947323,
+   "text": "OK."
+  },
+  {
+   "track": "you",
+   "audioStart": 19952123,
+   "audioEnd": 20069046,
+   "text": "typi you know, unless Actually, there are instrumentation mikes that that do pass go down to DC. But but"
+  },
+  {
+   "track": "them",
+   "audioStart": 20073846,
+   "audioEnd": 20092307,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 20097107,
+   "audioEnd": 20146338,
+   "text": "uh, no, it's the electronics. And they and"
+  },
+  {
+   "track": "them",
+   "audioStart": 20151138,
+   "audioEnd": 20169599,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 20174399,
+   "audioEnd": 20420553,
+   "text": "then there's amplification afterwards. And you can get, I think it was I think it was in the Wall Street Journal data that that I can't remember, one of the DARPA things. There was this big DC - DC offset"
+  },
+  {
+   "track": "them",
+   "audioStart": 20425353,
+   "audioEnd": 20443815,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 20448615,
+   "audioEnd": 20762461,
+   "text": "we didn't we didn't know about for a while, while we were messing with it. And we were getting these terrible results. And then we were talking to somebody and they said, \" Oh, yeah. Didn't you know? Everybody knows that. There's all this DC offset in th \" So, yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 20767261,
+   "audioEnd": 20816492,
+   "text": "You can have DC offset in the data."
+  },
+  {
+   "track": "them",
+   "audioStart": 20821292,
+   "audioEnd": 20837292,
+   "text": "Oh, OK."
+  },
+  {
+   "track": "you",
+   "audioStart": 20842092,
+   "audioEnd": 20858092,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 20862892,
+   "audioEnd": 20912123,
+   "text": "OK. So was that was that everything, Dave?"
+  },
+  {
+   "track": "them",
+   "audioStart": 20916923,
+   "audioEnd": 21101538,
+   "text": "Oh. And I also, um, did some experiments about normalizing the phase. Um. So I c I came up with a web page that people can take a look at."
+  },
+  {
+   "track": "them",
+   "audioStart": 21106338,
+   "audioEnd": 21364799,
+   "text": "And, um, the interesting thing that I tried was, um, Adam and Morgan had this idea, um, since my original attempts to, um, take the mean of the phase spectra over time and normalize using that, by subtracting that off, didn't work."
+  },
+  {
+   "track": "them",
+   "audioStart": 21369599,
+   "audioEnd": 21671138,
+   "text": "Um, so, well, that we thought that might be due to, um, problems with, um, the arithmetic of phases. They they add in this modulo two pi way and, um, there's reason to believe that that approach of taking the mean of the phase spectrum wasn't really mathematically correct."
+  },
+  {
+   "track": "them",
+   "audioStart": 21675938,
+   "audioEnd": 21934399,
+   "text": "So, what I did instead is I took the mean of the FFT spectrum without taking the log or anything, and then I took the phase of that, and I subtracted that phase off to normalize. But that, um, didn't work either."
+  },
+  {
+   "track": "you",
+   "audioStart": 21939199,
+   "audioEnd": 22154584,
+   "text": "See, we have a different interpretation of this. He says it doesn't work. I said, I think it works magnificently, but just not for the task we intended. Uh, it gets rid of the speech."
+  },
+  {
+   "track": "them",
+   "audioStart": 22159384,
+   "audioEnd": 22220923,
+   "text": "What does it leave? Uh, gets rid of the speech."
+  },
+  {
+   "track": "you",
+   "audioStart": 22225723,
+   "audioEnd": 22330338,
+   "text": "Uh, it leaves you know, it leaves the junk. I mean, I I think it's it's tremendous."
+  },
+  {
+   "track": "them",
+   "audioStart": 22335138,
+   "audioEnd": 22351138,
+   "text": "Oh, wow."
+  },
+  {
+   "track": "you",
+   "audioStart": 22355938,
+   "audioEnd": 22485169,
+   "text": "You see, all he has to do is go back and reverse what he did before, and he's really got something."
+  },
+  {
+   "track": "them",
+   "audioStart": 22489969,
+   "audioEnd": 22563815,
+   "text": "Well, could you take what was left over and then subtract that?"
+  },
+  {
+   "track": "you",
+   "audioStart": 22568615,
+   "audioEnd": 22611692,
+   "text": "Ex - exactly. Yeah, you got it."
+  },
+  {
+   "track": "them",
+   "audioStart": 22616492,
+   "audioEnd": 22632492,
+   "text": "Yeah. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 22637292,
+   "audioEnd": 22674215,
+   "text": "So, it's it's a general rule."
+  },
+  {
+   "track": "them",
+   "audioStart": 22679015,
+   "audioEnd": 22695015,
+   "text": "Oh, it's"
+  },
+  {
+   "track": "you",
+   "audioStart": 22699815,
+   "audioEnd": 22804430,
+   "text": "Just listen very carefully to what I say and do the opposite. Including what I just said."
+  },
+  {
+   "track": "them",
+   "audioStart": 22809230,
+   "audioEnd": 22883076,
+   "text": "And, yeah, that's everything. All set? Do you want to go, Stephane?"
+  },
+  {
+   "track": "them",
+   "audioStart": 22887876,
+   "audioEnd": 23090953,
+   "text": "Um. Yeah. Maybe, concerning these d still, these meeting digits. I'm more interested in trying to figure out what's still the difference between the SRI system and the Aurora system. And Um. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 23095753,
+   "audioEnd": 23434215,
+   "text": "So, I think I will maybe train, like, gender - dependent models, because this is also one big difference between the two systems. Um, the other differences were the fact that maybe the acoustic models of the SRI are more SRI system are more complex. But, uh, Chuck, you did some experiments with this and"
+  },
+  {
+   "track": "them",
+   "audioStart": 23439015,
+   "audioEnd": 23580553,
+   "text": "It didn't seem to help in the HTK system. it was hard t to to have some exper some improvement with this. Um."
+  },
+  {
+   "track": "you",
+   "audioStart": 23585353,
+   "audioEnd": 23708430,
+   "text": "Well, it sounds like they also have he he's saying they have all these, uh, uh, different kinds of adaptation."
+  },
+  {
+   "track": "them",
+   "audioStart": 23713230,
+   "audioEnd": 23731692,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 23736492,
+   "audioEnd": 23798030,
+   "text": "You know, they have channel adaptation. They have speaker adaptation."
+  },
+  {
+   "track": "them",
+   "audioStart": 23802830,
+   "audioEnd": 23845907,
+   "text": "Yeah. Right. Well, there's also the normalization."
+  },
+  {
+   "track": "you",
+   "audioStart": 23850707,
+   "audioEnd": 23866707,
+   "text": "Yeah. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 23871507,
+   "audioEnd": 24013046,
+   "text": "Yeah. Yeah. Like they do, um I'm not sure how they would do it when they're working with the digits The vocal tr"
+  },
+  {
+   "track": "them",
+   "audioStart": 24017846,
+   "audioEnd": 24140923,
+   "text": "but, like, in the Switchboard data, there's, um conversation - side normalization for the non - C - zero components"
+  },
+  {
+   "track": "them",
+   "audioStart": 24145723,
+   "audioEnd": 24256492,
+   "text": "Yeah. Yeah. This is another difference. Their normalization works like on on the utterance levels. Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 24261292,
+   "audioEnd": 24365907,
+   "text": "But we have to do it We have a system that does it on - line. Right."
+  },
+  {
+   "track": "them",
+   "audioStart": 24370707,
+   "audioEnd": 24499938,
+   "text": "So, it might be it might be better with it might be worse if the channel is constant Yeah. or Nnn."
+  },
+  {
+   "track": "them",
+   "audioStart": 24504738,
+   "audioEnd": 24689353,
+   "text": "And the acoustic models are like - k triphone models or or is it the whole word? SRI it's it's tr SRI. Yeah. Yeah. I guess it's triphones. It's triphone."
+  },
+  {
+   "track": "you",
+   "audioStart": 24694153,
+   "audioEnd": 24737230,
+   "text": "I think it's probably more than that."
+  },
+  {
+   "track": "them",
+   "audioStart": 24742030,
+   "audioEnd": 24758030,
+   "text": "Huh."
+  },
+  {
+   "track": "you",
+   "audioStart": 24762830,
+   "audioEnd": 24996676,
+   "text": "I mean, so they they have I I thin think they use these, uh, uh, genone things. So there's there's these kind of, uh, uh, pooled models and and they can go out to all sorts of dependencies."
+  },
+  {
+   "track": "them",
+   "audioStart": 25001476,
+   "audioEnd": 25038399,
+   "text": "Oh. It's like the tied state."
+  },
+  {
+   "track": "you",
+   "audioStart": 25043199,
+   "audioEnd": 25059199,
+   "text": "So."
+  },
+  {
+   "track": "them",
+   "audioStart": 25063999,
+   "audioEnd": 25082461,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 25087261,
+   "audioEnd": 25265723,
+   "text": "They have tied states and I think I I I don't real I'm talk I'm just guessing here. But I think I think they they don't just have triphones."
+  },
+  {
+   "track": "them",
+   "audioStart": 25270523,
+   "audioEnd": 25286523,
+   "text": "OK."
+  },
+  {
+   "track": "you",
+   "audioStart": 25291323,
+   "audioEnd": 25352861,
+   "text": "I think they have a range of of, uh, dependencies."
+  },
+  {
+   "track": "them",
+   "audioStart": 25357661,
+   "audioEnd": 25419199,
+   "text": "Mm - hmm. Mm - hmm. Mm - hmm. Hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 25423999,
+   "audioEnd": 25663999,
+   "text": "And Yeah. Well. Um. Well, the first thing I that I want to do is just maybe these gender things. Uh. And maybe see with Andreas if Well, I I don't know how much it helps, what's the model."
+  },
+  {
+   "track": "them",
+   "audioStart": 25668799,
+   "audioEnd": 25859569,
+   "text": "So so the n stuff on the numbers you got, the two point seven, is that using the same training data that the SRI system used and got one point two?"
+  },
+  {
+   "track": "them",
+   "audioStart": 25864369,
+   "audioEnd": 26048984,
+   "text": "That's right. So it's the clean TI - digits training set. So exact same training data? Right. OK. Mm - hmm. I guess you used the clean training set. Right."
+  },
+  {
+   "track": "them",
+   "audioStart": 26053784,
+   "audioEnd": 26109169,
+   "text": "Mm - hmm. For with the SRI system Well."
+  },
+  {
+   "track": "them",
+   "audioStart": 26113969,
+   "audioEnd": 26452430,
+   "text": "You know, the the Aurora baseline is set up with these, um this version of the clean training set that's been filtered with this G - seven - one - two filter, and, um, to train the SRI system on digits S - Andreas used the original TI - digits, um, under U doctor -"
+  },
+  {
+   "track": "them",
+   "audioStart": 26457230,
+   "audioEnd": 26567999,
+   "text": "speech data TI - digits, which don't have this filter. But I don't think there's any other difference."
+  },
+  {
+   "track": "them",
+   "audioStart": 26572799,
+   "audioEnd": 26615876,
+   "text": "Mm - hmm. Mm - hmm. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 26620676,
+   "audioEnd": 26897599,
+   "text": "So is that? Uh, are are these results comparable? So you you were getting with the, uh, Aurora baseline something like two point four percent on clean TI - digits, when, uh, training the SRI system with clean TR digits TI - digits. Right? And"
+  },
+  {
+   "track": "them",
+   "audioStart": 26902399,
+   "audioEnd": 26927015,
+   "text": "Um. Uh - huh."
+  },
+  {
+   "track": "you",
+   "audioStart": 26931815,
+   "audioEnd": 27042584,
+   "text": "Yeah. And, so, is your two point seven comparable, where you're, uh, uh, using, uh, the submitted system?"
+  },
+  {
+   "track": "them",
+   "audioStart": 27047384,
+   "audioEnd": 27071999,
+   "text": "Yeah. I think so."
+  },
+  {
+   "track": "you",
+   "audioStart": 27076799,
+   "audioEnd": 27092799,
+   "text": "OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 27097599,
+   "audioEnd": 27113599,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 27118399,
+   "audioEnd": 27149169,
+   "text": "So it's about the same"
+  },
+  {
+   "track": "them",
+   "audioStart": 27153969,
+   "audioEnd": 27172430,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 27177230,
+   "audioEnd": 27201846,
+   "text": "maybe a little worse."
+  },
+  {
+   "track": "them",
+   "audioStart": 27206646,
+   "audioEnd": 27286646,
+   "text": "W w it was one one point two Ye with the SRI system"
+  },
+  {
+   "track": "you",
+   "audioStart": 27291446,
+   "audioEnd": 27307446,
+   "text": "I'm sorry."
+  },
+  {
+   "track": "them",
+   "audioStart": 27312246,
+   "audioEnd": 27373784,
+   "text": "Yeah. I The complete SRI system is one point two."
+  },
+  {
+   "track": "you",
+   "audioStart": 27378584,
+   "audioEnd": 27403199,
+   "text": "You you were HTK."
+  },
+  {
+   "track": "them",
+   "audioStart": 27407999,
+   "audioEnd": 27423999,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 27428799,
+   "audioEnd": 27459569,
+   "text": "Right? OK. That's right. So"
+  },
+  {
+   "track": "them",
+   "audioStart": 27464369,
+   "audioEnd": 27482830,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 27487630,
+   "audioEnd": 27641476,
+   "text": "OK, so the comparable number then, uh for what you were talking about then, since it was HTK, would be the um, two point f"
+  },
+  {
+   "track": "them",
+   "audioStart": 27646276,
+   "audioEnd": 27732430,
+   "text": "It was four point something. Right? The HTK system with, uh, b D d"
+  },
+  {
+   "track": "you",
+   "audioStart": 27737230,
+   "audioEnd": 27767999,
+   "text": "Oh, right, right, right, right."
+  },
+  {
+   "track": "them",
+   "audioStart": 27772799,
+   "audioEnd": 27788799,
+   "text": "MFCC features"
+  },
+  {
+   "track": "them",
+   "audioStart": 27793599,
+   "audioEnd": 28015138,
+   "text": "Do you mean the b? The baseline Aurora - two system, trained on TI - digits, tested on Meeting Recorder near, I think we saw in it today, and it was about six point six percent."
+  },
+  {
+   "track": "you",
+   "audioStart": 28019938,
+   "audioEnd": 28044553,
+   "text": "Right. Right, right, right."
+  },
+  {
+   "track": "them",
+   "audioStart": 28049353,
+   "audioEnd": 28065353,
+   "text": "Oh."
+  },
+  {
+   "track": "you",
+   "audioStart": 28070153,
+   "audioEnd": 28119384,
+   "text": "OK. Alright. So He's doing some different things."
+  },
+  {
+   "track": "them",
+   "audioStart": 28124184,
+   "audioEnd": 28204184,
+   "text": "So Yeah. The only difference is the features, right now, between this and"
+  },
+  {
+   "track": "you",
+   "audioStart": 28208984,
+   "audioEnd": 28252061,
+   "text": "Yes. OK, good. So they are helping."
+  },
+  {
+   "track": "them",
+   "audioStart": 28256861,
+   "audioEnd": 28275323,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 28280123,
+   "audioEnd": 28310892,
+   "text": "That's good to hear. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 28315692,
+   "audioEnd": 28537230,
+   "text": "They are helping. Yeah. Um. Yeah. And another thing I I maybe would like to do is to just test the SRI system that's trained on Macrophone test it on, uh, the noisy TI - digits"
+  },
+  {
+   "track": "you",
+   "audioStart": 28542030,
+   "audioEnd": 28558030,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 28562830,
+   "audioEnd": 28882830,
+   "text": "cuz I'm still wondering where this improvement comes from. When you train on Macrophone, it seems better on meeting digits. But I wonder if it's just because maybe Macrophone is acoustically closer to the meeting digits than than TI - digit is, which is TI - digits are very clean recorded digits"
+  },
+  {
+   "track": "you",
+   "audioStart": 28887630,
+   "audioEnd": 28906092,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 28910892,
+   "audioEnd": 29089353,
+   "text": "and You know, it would also be interesting to see, uh to do the regular Aurora test Uh, f s um, but use the SRI system instead of HTK."
+  },
+  {
+   "track": "them",
+   "audioStart": 29094153,
+   "audioEnd": 29260307,
+   "text": "That's Yeah. That's what I wanted, just, uh Yeah. So, just using the SRI system, test it on and test it on Aurora TI - digits. Right."
+  },
+  {
+   "track": "them",
+   "audioStart": 29265107,
+   "audioEnd": 29400492,
+   "text": "Why not the full Aurora, uh, test? Um. Yeah. There is this problem of multilinguality yet. Mm - hmm. So we don't"
+  },
+  {
+   "track": "you",
+   "audioStart": 29405292,
+   "audioEnd": 29485292,
+   "text": "You'd have to train the SRI system with with all the different languages."
+  },
+  {
+   "track": "them",
+   "audioStart": 29490092,
+   "audioEnd": 29600861,
+   "text": "i i Right. We would have to train on Yeah. That's what I mean. Yeah. So, like, comple"
+  },
+  {
+   "track": "you",
+   "audioStart": 29605661,
+   "audioEnd": 29667199,
+   "text": "It'd be a lot of work. That's the only thing."
+  },
+  {
+   "track": "them",
+   "audioStart": 29671999,
+   "audioEnd": 29850461,
+   "text": "Yeah. Mmm. It's Well, I mean Mmm. uh, uh, I guess the work would be into getting the the files in the right formats, or something. Right? I mean"
+  },
+  {
+   "track": "them",
+   "audioStart": 29855261,
+   "audioEnd": 30009107,
+   "text": "Mm - hmm. Because when you train up the Aurora system, you're, uh you're also training on all the data. That's right. I mean, it's"
+  },
+  {
+   "track": "them",
+   "audioStart": 30013907,
+   "audioEnd": 30093907,
+   "text": "Yeah. Yeah. I see. Oh, so, OK. Right. I see what you mean."
+  },
+  {
+   "track": "you",
+   "audioStart": 30098707,
+   "audioEnd": 30252553,
+   "text": "That's true, but I think that also when we've had these meetings week after week, oftentimes people have not done the full arrange of things"
+  },
+  {
+   "track": "them",
+   "audioStart": 30257353,
+   "audioEnd": 30275815,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 30280615,
+   "audioEnd": 30397538,
+   "text": "because on on whatever it is they're trying, because it's a lot of work, even just with the HTK."
+  },
+  {
+   "track": "them",
+   "audioStart": 30402338,
+   "audioEnd": 30420799,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 30425599,
+   "audioEnd": 30530215,
+   "text": "So, it's it's a good idea, but it seems like it makes sense to do some pruning"
+  },
+  {
+   "track": "them",
+   "audioStart": 30535015,
+   "audioEnd": 30553476,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 30558276,
+   "audioEnd": 30632123,
+   "text": "first with a a test or two that makes sense for you"
+  },
+  {
+   "track": "them",
+   "audioStart": 30636923,
+   "audioEnd": 30652923,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 30657723,
+   "audioEnd": 30713107,
+   "text": "and then take the likely candidates and go further."
+  },
+  {
+   "track": "them",
+   "audioStart": 30717907,
+   "audioEnd": 30733907,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 30738707,
+   "audioEnd": 30911015,
+   "text": "Mm - hmm. Yeah. But, just testing on TI - digits would already give us some information about what's going on. And mm - hmm. Uh, yeah. OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 30915815,
+   "audioEnd": 31254276,
+   "text": "Uh, the next thing is this this VAD problem that, um, um So, I'm just talking about the the curves that I I sent I sent you so, whi that shows that when the SNR decrease, uh, the current VAD approach doesn't drop much frames for some particular noises, uh, which might be then noises"
+  },
+  {
+   "track": "them",
+   "audioStart": 31259076,
+   "audioEnd": 31302153,
+   "text": "that are closer to speech, uh, acoustically."
+  },
+  {
+   "track": "you",
+   "audioStart": 31306953,
+   "audioEnd": 31460799,
+   "text": "I i Just to clarify something for me. I They were supp Supposedly, in the next evaluation, they're going to be supplying us with boundaries."
+  },
+  {
+   "track": "them",
+   "audioStart": 31465599,
+   "audioEnd": 31484061,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 31488861,
+   "audioEnd": 31581169,
+   "text": "So does any of this matter? I mean, other than our interest in it. Uh"
+  },
+  {
+   "track": "them",
+   "audioStart": 31585969,
+   "audioEnd": 31813661,
+   "text": "Uh Well. First of all, the boundaries might be, uh like we would have t two hundred milliseconds or before and after speech. Uh. So removing more than that might still make a difference in the results."
+  },
+  {
+   "track": "you",
+   "audioStart": 31818461,
+   "audioEnd": 31904615,
+   "text": "Do we? I mean, is there some reason that we think that's the case?"
+  },
+  {
+   "track": "them",
+   "audioStart": 31909415,
+   "audioEnd": 31977107,
+   "text": "And No. Because we don't didn't looked that much at that."
+  },
+  {
+   "track": "you",
+   "audioStart": 31981907,
+   "audioEnd": 31997907,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 32002707,
+   "audioEnd": 32051938,
+   "text": "But, still, I think it's an interesting problem."
+  },
+  {
+   "track": "you",
+   "audioStart": 32056738,
+   "audioEnd": 32072738,
+   "text": "Oh, yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 32077538,
+   "audioEnd": 32095999,
+   "text": "And Um. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 32100799,
+   "audioEnd": 32254646,
+   "text": "But maybe we'll get some insight on that when when, uh, the gang gets back from Crete. Because there's lots of interesting problems, of course."
+  },
+  {
+   "track": "them",
+   "audioStart": 32259446,
+   "audioEnd": 32277907,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 32282707,
+   "audioEnd": 32467323,
+   "text": "And then the thing is if if they really are going to have some means of giving us fairly tight, uh, boundaries, then that won't be so much the issue."
+  },
+  {
+   "track": "them",
+   "audioStart": 32472123,
+   "audioEnd": 32521353,
+   "text": "Yeah, yeah. Mm - hmm. Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 32526153,
+   "audioEnd": 32556923,
+   "text": "Um But I don't know."
+  },
+  {
+   "track": "them",
+   "audioStart": 32561723,
+   "audioEnd": 32715569,
+   "text": "Because w we were wondering whether that VAD is going to be, like, a realistic one or is it going to be some manual segmentation."
+  },
+  {
+   "track": "them",
+   "audioStart": 32720369,
+   "audioEnd": 32917292,
+   "text": "And then, like, if if that VAD is going to be a realistic one, then we can actually use their markers to shift the point around, I mean, the way we want"
+  },
+  {
+   "track": "you",
+   "audioStart": 32922092,
+   "audioEnd": 32940553,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 32945353,
+   "audioEnd": 33111507,
+   "text": "to find a I mean, rather than keeping the twenty frames, we can actually move the marker to a point which we find more suitable for us."
+  },
+  {
+   "track": "you",
+   "audioStart": 33116307,
+   "audioEnd": 33132307,
+   "text": "Right."
+  },
+  {
+   "track": "them",
+   "audioStart": 33137107,
+   "audioEnd": 33278646,
+   "text": "But if that is going to be something like a manual, uh, segmenter, then we can't use that information anymore Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 33283446,
+   "audioEnd": 33375753,
+   "text": "because that's not going to be the one that is used in the final evaluation."
+  },
+  {
+   "track": "you",
+   "audioStart": 33380553,
+   "audioEnd": 33396553,
+   "text": "Right."
+  },
+  {
+   "track": "them",
+   "audioStart": 33401353,
+   "audioEnd": 33493661,
+   "text": "So. We don't know what is the type of VAD which they're going to provide."
+  },
+  {
+   "track": "you",
+   "audioStart": 33498461,
+   "audioEnd": 33514461,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 33519261,
+   "audioEnd": 33839261,
+   "text": "Yeah. And actually there's Yeah. There's an uh, I think it's still for even for the evaluation, uh, it might still be interesting to work on this because the boundaries apparently that they would provide is just, um, starting of speech and end of speech uh, at the utterance level. And Um."
+  },
+  {
+   "track": "them",
+   "audioStart": 33844061,
+   "audioEnd": 34010215,
+   "text": "With some some gap. So I mean, with some pauses in the center, provided they meet that whatever the hang - over time which they are talking."
+  },
+  {
+   "track": "them",
+   "audioStart": 34015015,
+   "audioEnd": 34199630,
+   "text": "Yeah. But when you have like, uh, five or six frames, both Yeah. Then the they will just fill fill it up. it it with I mean, th Yeah. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 34204430,
+   "audioEnd": 34265969,
+   "text": "So if you could get at some of that, uh"
+  },
+  {
+   "track": "them",
+   "audioStart": 34270769,
+   "audioEnd": 34286769,
+   "text": "So"
+  },
+  {
+   "track": "you",
+   "audioStart": 34291569,
+   "audioEnd": 34316184,
+   "text": "although that'd be hard."
+  },
+  {
+   "track": "them",
+   "audioStart": 34320984,
+   "audioEnd": 34450215,
+   "text": "Yeah. It might be useful for, like, noise estimation, and a lot of other things that we want to work on."
+  },
+  {
+   "track": "you",
+   "audioStart": 34455015,
+   "audioEnd": 34473476,
+   "text": "But but Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 34478276,
+   "audioEnd": 34494276,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 34499076,
+   "audioEnd": 34515076,
+   "text": "Right. OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 34519876,
+   "audioEnd": 34815261,
+   "text": "But Mmm. Yeah. So I did I just started to test putting together two VAD which was was not much work actually. Um, I im re - implemented a VAD that's very close to the, um, energy - based VAD that, uh, the other Aurora guys use. Um."
+  },
+  {
+   "track": "them",
+   "audioStart": 34820061,
+   "audioEnd": 34887753,
+   "text": "So, which is just putting a threshold on the noise energy"
+  },
+  {
+   "track": "you",
+   "audioStart": 34892553,
+   "audioEnd": 34911015,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 34915815,
+   "audioEnd": 35161969,
+   "text": "and, detect detecting the first group of four frames that have a energy that's above this threshold, and, uh, from this point, uh, tagging the frames there as speech. So it removes the first silent portion portion of each utterance."
+  },
+  {
+   "track": "them",
+   "audioStart": 35166769,
+   "audioEnd": 35283692,
+   "text": "And it really removes it, um, still o on the noises where our MLP VAD doesn't work a lot."
+  },
+  {
+   "track": "you",
+   "audioStart": 35288492,
+   "audioEnd": 35304492,
+   "text": "Mmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 35309292,
+   "audioEnd": 35325292,
+   "text": "Uh"
+  },
+  {
+   "track": "you",
+   "audioStart": 35330092,
+   "audioEnd": 35403938,
+   "text": "Cuz I would have thought that having some kind of spectral information"
+  },
+  {
+   "track": "them",
+   "audioStart": 35408738,
+   "audioEnd": 35424738,
+   "text": "and"
+  },
+  {
+   "track": "you",
+   "audioStart": 35429538,
+   "audioEnd": 35688000,
+   "text": "uh uh, you know, in the old days people would use energy and zero crossings, for instance uh, would give you some better performance. Right? Cuz you might have low - energy fricatives or or, uh stop consonants, or something like that."
+  },
+  {
+   "track": "them",
+   "audioStart": 35692800,
+   "audioEnd": 35711261,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 35716061,
+   "audioEnd": 35732061,
+   "text": "Uh."
+  },
+  {
+   "track": "them",
+   "audioStart": 35736861,
+   "audioEnd": 35804553,
+   "text": "Yeah. So, your point is will be to u use whatever"
+  },
+  {
+   "track": "you",
+   "audioStart": 35809353,
+   "audioEnd": 36024738,
+   "text": "Oh, that if you d if you use purely energy and don't look at anything spectral, then you don't have a good way of distinguishing between low - energy speech components and nonspeech. And, um"
+  },
+  {
+   "track": "them",
+   "audioStart": 36029538,
+   "audioEnd": 36048000,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 36052800,
+   "audioEnd": 36317415,
+   "text": "just as a gross generalization, most nonsp many nonspeech noises have a low - pass kind of characteristic, some sort of slope. And and most, um, low - energy speech components that are unvoiced have a a high - pass kind of characteristic"
+  },
+  {
+   "track": "them",
+   "audioStart": 36322215,
+   "audioEnd": 36340676,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 36345476,
+   "audioEnd": 36400861,
+   "text": "an upward slope. So having some kind of a"
+  },
+  {
+   "track": "them",
+   "audioStart": 36405661,
+   "audioEnd": 36421661,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 36426461,
+   "audioEnd": 36586461,
+   "text": "uh, you know, at the beginning of a of a of an S sound for instance, just starting in, it might be pretty low - energy"
+  },
+  {
+   "track": "them",
+   "audioStart": 36591261,
+   "audioEnd": 36609723,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 36614523,
+   "audioEnd": 36903753,
+   "text": "but it will tend to have this high - frequency component. Whereas, a a lot of rumble, and background noises, and so forth will be predominantly low - frequency. Uh, you know, by itself it's not enough to tell you, but it plus energy is sort of"
+  },
+  {
+   "track": "them",
+   "audioStart": 36908553,
+   "audioEnd": 36924553,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 36929353,
+   "audioEnd": 36984738,
+   "text": "it plus energy plus timing information is sort of"
+  },
+  {
+   "track": "them",
+   "audioStart": 36989538,
+   "audioEnd": 37008000,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 37012800,
+   "audioEnd": 37178953,
+   "text": "I mean, if you look up in Rabiner and Schafer from like twenty - five years ago or something, that's sort of what they were using then."
+  },
+  {
+   "track": "them",
+   "audioStart": 37183753,
+   "audioEnd": 37202215,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 37207015,
+   "audioEnd": 37237784,
+   "text": "So it's it's not a"
+  },
+  {
+   "track": "them",
+   "audioStart": 37242584,
+   "audioEnd": 37267200,
+   "text": "Mm - hmm. Hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 37272000,
+   "audioEnd": 37413538,
+   "text": "So, yeah. It it might be that what I did is so, removes like low, um, uh low - energy, uh, speech frames."
+  },
+  {
+   "track": "them",
+   "audioStart": 37418338,
+   "audioEnd": 37713723,
+   "text": "Because the way I do it is I just I just combine the two decisions so, the one from the MLP and the one from the energy - based with the with the and operator. So, I only keep the frames where the two agree that it's speech."
+  },
+  {
+   "track": "them",
+   "audioStart": 37718523,
+   "audioEnd": 37841600,
+   "text": "So if the energy - based dropped dropped low - energy speech, mmm, they they are they are lost. Mmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 37846400,
+   "audioEnd": 37864861,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 37869661,
+   "audioEnd": 38060430,
+   "text": "But s still, the way it's done right now it it helps on on the noises where it seems to help on the noises where our VAD was not very good."
+  },
+  {
+   "track": "you",
+   "audioStart": 38065230,
+   "audioEnd": 38268307,
+   "text": "Well, I guess I mean, one could imagine combining them in different ways. But but, I guess what you're saying is that the the MLP - based one has the spectral information. So."
+  },
+  {
+   "track": "them",
+   "audioStart": 38273107,
+   "audioEnd": 38359261,
+   "text": "Yeah. But Yeah. But the way it's combined wi is maybe done Well, yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 38364061,
+   "audioEnd": 38388676,
+   "text": "Well, you can imagine"
+  },
+  {
+   "track": "them",
+   "audioStart": 38393476,
+   "audioEnd": 38491938,
+   "text": "The way I use a an a \" AND \" operator is So, it I, uh"
+  },
+  {
+   "track": "you",
+   "audioStart": 38496738,
+   "audioEnd": 38512738,
+   "text": "Is?"
+  },
+  {
+   "track": "them",
+   "audioStart": 38517538,
+   "audioEnd": 38665230,
+   "text": "The frames that are dropped by the energy - based system are are, uh, dropped, even if the, um, MLP decides to keep them."
+  },
+  {
+   "track": "you",
+   "audioStart": 38670030,
+   "audioEnd": 38719261,
+   "text": "Right. Right. And that might not be optimal"
+  },
+  {
+   "track": "them",
+   "audioStart": 38724061,
+   "audioEnd": 38740061,
+   "text": "But, yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 38744861,
+   "audioEnd": 38760861,
+   "text": "but"
+  },
+  {
+   "track": "them",
+   "audioStart": 38765661,
+   "audioEnd": 38790276,
+   "text": "Mm - hmm. No"
+  },
+  {
+   "track": "you",
+   "audioStart": 38795076,
+   "audioEnd": 38961230,
+   "text": "but I mean, I guess in principle what you'd want to do is have a uh, a probability estimated by each one and and put them together."
+  },
+  {
+   "track": "them",
+   "audioStart": 38966030,
+   "audioEnd": 38990646,
+   "text": "Yeah. Mmm. M Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 38995446,
+   "audioEnd": 39260061,
+   "text": "Something that that I've used in the past is, um when just looking at the energy, is to look at the derivative. And you make your decision when the derivative is increasing for so many frames. Then you say that's beginning of speech."
+  },
+  {
+   "track": "them",
+   "audioStart": 39264861,
+   "audioEnd": 39283323,
+   "text": "Uh - huh."
+  },
+  {
+   "track": "them",
+   "audioStart": 39288123,
+   "audioEnd": 39515815,
+   "text": "But, I'm I'm trying to remember if that requires that you keep some amount of speech in a buffer. I guess it depends on how you do it. But I mean, that's that's been a useful thing."
+  },
+  {
+   "track": "you",
+   "audioStart": 39520615,
+   "audioEnd": 39536615,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 39541415,
+   "audioEnd": 39726030,
+   "text": "Mm - hmm. Mm - hmm. Yeah. Well, every everywhere has a delay associated with it. I mean, you still have to k always keep a buffer Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 39730830,
+   "audioEnd": 39866215,
+   "text": "then only make a decision because you still need to smooth the decision further. Right. Right. So that's always there. Yeah. OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 39871015,
+   "audioEnd": 40104861,
+   "text": "Well, actually if I don't maybe don't want to work too much of on it right now. I just wanted to to see if it's what I observed was the re was caused by this this VAD problem."
+  },
+  {
+   "track": "you",
+   "audioStart": 40109661,
+   "audioEnd": 40128123,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 40132923,
+   "audioEnd": 40409846,
+   "text": "And it seems to be the case. Um. Uh, the second thing is the this spectral subtraction. Um. Um, which I've just started yesterday to launch a bunch of, uh, twenty - five experiments, uh, with different, uh, values for the parameters that are used."
+  },
+  {
+   "track": "them",
+   "audioStart": 40414646,
+   "audioEnd": 40716184,
+   "text": "So, it's the Makhoul - type spectral subtraction which use an over - estimation factor. So, we substr I subtract more, um, noise than the noise spectra that is estimated on the noise portion of the s uh, the utterances. So I tried several, uh, over - estimation factors."
+  },
+  {
+   "track": "them",
+   "audioStart": 40720984,
+   "audioEnd": 40862523,
+   "text": "And after subtraction, I also add a constant noise, and I also try different, uh, noise, uh, values and we'll see what happen."
+  },
+  {
+   "track": "you",
+   "audioStart": 40867323,
+   "audioEnd": 40883323,
+   "text": "Hmm. OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 40888123,
+   "audioEnd": 41177353,
+   "text": "Mm - hmm. Mm - hmm. But st still when we look at the, um Well, it depends on the parameters that you use, but for moderate over - estimation factors and moderate noise level that you add, you st have a lot of musical noise. Um."
+  },
+  {
+   "track": "them",
+   "audioStart": 41182153,
+   "audioEnd": 41452923,
+   "text": "On the other hand, when you subtract more and when you add more noise, you get rid of this musical noise but maybe you distort a lot of speech. So. Well. Mmm. Well, it until now, it doesn't seem to help. But We'll see."
+  },
+  {
+   "track": "them",
+   "audioStart": 41457723,
+   "audioEnd": 41728492,
+   "text": "So the next thing, maybe I what I will try to to do is just to try to smooth mmm, the, um to smooth the d the result of the subtraction, to get rid of the musical noise, using some kind of filter, or"
+  },
+  {
+   "track": "them",
+   "audioStart": 41733292,
+   "audioEnd": 41837907,
+   "text": "Can smooth the SNR estimate, also. Yeah. Right. Mmm. Your filter is a function of SNR. Hmm?"
+  },
+  {
+   "track": "them",
+   "audioStart": 41842707,
+   "audioEnd": 41990400,
+   "text": "Yeah. So, to get something that's would be closer to what you tried to do with Wiener filtering. Yeah. And Mm - hmm. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 41995200,
+   "audioEnd": 42149046,
+   "text": "Actually, it's, uh Uh. I don't know, it's go ahead. It And it's Maybe you can go ahead. I think it's That's it for me."
+  },
+  {
+   "track": "them",
+   "audioStart": 42153846,
+   "audioEnd": 42473846,
+   "text": "OK. So, uh u th I've been playing with this Wiener filter, like. And there are there were some bugs in the program, so I was p initially trying to clear them up. Because one of the bug was I was assuming that always the VAD uh, the initial frames were silence."
+  },
+  {
+   "track": "them",
+   "audioStart": 42478646,
+   "audioEnd": 42687876,
+   "text": "It always started in the silence state, but it wasn't for some utterances. So the it wasn't estimating the noise initially, and then it never estimated, because I assumed that it was always silence."
+  },
+  {
+   "track": "them",
+   "audioStart": 42692676,
+   "audioEnd": 42815753,
+   "text": "Mm - hmm. So this is on SpeechDat - Car Italian? Yeah. So, in some cases s there are also"
+  },
+  {
+   "track": "them",
+   "audioStart": 42820553,
+   "audioEnd": 42949784,
+   "text": "SpeechDat - Car Italian. Yeah. There're a few cases, actually, which I found later, that there are. o Uh - huh."
+  },
+  {
+   "track": "them",
+   "audioStart": 42954584,
+   "audioEnd": 43249969,
+   "text": "So that was one of the bugs that was there in estimating the noise. And, uh, so once it was cleared, uh, I ran a few experiments with different ways of smoothing the estimated clean speech and how t estimated the noise and, eh, smoothing the SNR also."
+  },
+  {
+   "track": "them",
+   "audioStart": 43254769,
+   "audioEnd": 43525538,
+   "text": "And so the the trend seems to be like, uh, smoothing the current estimate of the clean speech for deriving the SNR, which is like deriving the Wiener filter, seems to be helping. Then updating it quite fast using a very small time constant."
+  },
+  {
+   "track": "them",
+   "audioStart": 43530338,
+   "audioEnd": 43782646,
+   "text": "So we'll have, like, a few results where the estimating the the More smoothing is helping. But still it's like it's still comparable to the baseline. I haven't got anything beyond the baseline. But that's, like, not using any Wiener filter."
+  },
+  {
+   "track": "them",
+   "audioStart": 43787446,
+   "audioEnd": 44039753,
+   "text": "And, uh, so I'm I'm trying a few more experiments with different time constants for smoothing the noise spectrum, and smoothing the clean speech, and smoothing SNR. So there are three time constants that I have. So, I'm just playing around."
+  },
+  {
+   "track": "them",
+   "audioStart": 44044553,
+   "audioEnd": 44321476,
+   "text": "So, one is fixed in the line, like Smoothing the clean speech is is helping, so I'm not going to change it that much. But, the way I'm estimating the noise and the way I'm estimating the SNR, I'm just trying trying a little bit."
+  },
+  {
+   "track": "them",
+   "audioStart": 44326276,
+   "audioEnd": 44597046,
+   "text": "So, that h And the other thing is, like, putting a floor on the, uh, SNR, because that if some In some cases the clean speech is, like when it's estimated, it goes to very low values, so the SNR is, like, very low."
+  },
+  {
+   "track": "them",
+   "audioStart": 44601846,
+   "audioEnd": 44884923,
+   "text": "And so that actually creates a lot of variance in the low - energy region of the speech. So, I'm thinking of, like, putting a floor also for the SNR so that it doesn't vary a lot in the low - energy regions. And, uh. So."
+  },
+  {
+   "track": "them",
+   "audioStart": 44889723,
+   "audioEnd": 45105107,
+   "text": "The results are, like So far I've been testing only with the baseline, which is which doesn't have any LDA filtering and on - line normalization. I just want to separate the the contributions out."
+  },
+  {
+   "track": "them",
+   "audioStart": 45109907,
+   "audioEnd": 45282215,
+   "text": "So it's just VAD, plus the Wiener filter, plus the baseline system, which is, uh, just the spectral I mean, the mel sp mel, uh, frequency coefficients. Um."
+  },
+  {
+   "track": "them",
+   "audioStart": 45287015,
+   "audioEnd": 45570092,
+   "text": "And the other thing that I tried was but I just took of those, uh, Carlos filters, which Hynek had, to see whether it really h helps or not. I mean, it was just a a run to see whether it really degrades or it helps."
+  },
+  {
+   "track": "them",
+   "audioStart": 45574892,
+   "audioEnd": 45913353,
+   "text": "And it's it seems to be like it's not hurting a lot by just blindly picking up one filter which is nothing but a four hertz a band - pass m m filter on the cubic root of the power spectrum. So, that was the filter that Hy - uh, Carlos had. And so Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 45918153,
+   "audioEnd": 46250461,
+   "text": "Just just to see whether it really it's it's is it worth trying or not. So, it doesn't seems to be degrading a lot on that. So there must be something that I can that can be done with that type of noise compensation also, which I guess I would ask Carlos about that."
+  },
+  {
+   "track": "them",
+   "audioStart": 46255261,
+   "audioEnd": 46513723,
+   "text": "I mean, how how he derived those filters and and where d if he has any filters which are derived on OGI stories, added with some type of noise which what we are using currently, or something like that. So maybe I'll"
+  },
+  {
+   "track": "you",
+   "audioStart": 46518523,
+   "audioEnd": 46561600,
+   "text": "This is cubic root of power spectra?"
+  },
+  {
+   "track": "them",
+   "audioStart": 46566400,
+   "audioEnd": 46603323,
+   "text": "Yeah. Cubic root of power spectrum."
+  },
+  {
+   "track": "you",
+   "audioStart": 46608123,
+   "audioEnd": 46718892,
+   "text": "So, if you have this band - pass filter, you probably get n you get negative values. Right?"
+  },
+  {
+   "track": "them",
+   "audioStart": 46723692,
+   "audioEnd": 46791384,
+   "text": "Yeah. And I'm, like, floating it to z zeros right now."
+  },
+  {
+   "track": "you",
+   "audioStart": 46796184,
+   "audioEnd": 46812184,
+   "text": "OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 46816984,
+   "audioEnd": 47124676,
+   "text": "So it has, like the spectrogram has, like Uh, it actually, uh, enhances the onset and offset of I mean, the the begin and the end of the speech. So it's there seems to be, like, deep valleys in the begin and the end of, like, high - energy regions"
+  },
+  {
+   "track": "you",
+   "audioStart": 47129476,
+   "audioEnd": 47147938,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 47152738,
+   "audioEnd": 47232738,
+   "text": "because the filter has, like, a sort of Mexican - hat type structure."
+  },
+  {
+   "track": "you",
+   "audioStart": 47237538,
+   "audioEnd": 47256000,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 47260800,
+   "audioEnd": 47506953,
+   "text": "So, those are the regions where there are, like when I look at the spectrogram, there are those deep valleys on the begin and the end of the speech. But the rest of it seems to be, like, pretty nice."
+  },
+  {
+   "track": "you",
+   "audioStart": 47511753,
+   "audioEnd": 47530215,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 47535015,
+   "audioEnd": 47811938,
+   "text": "So. That's something I observe using that filter. And Yeah. There are a few very not a lot of because the filter doesn't have a really a deep negative portion, so that it's not really creating a lot of negative values in the cubic root."
+  },
+  {
+   "track": "them",
+   "audioStart": 47816738,
+   "audioEnd": 48069046,
+   "text": "So, I'll I'll s may continue with that for some w I'll I'll Maybe I'll ask Carlos a little more about how to play with those filters, and but while making this Wiener filter better. So. Yeah. That that's it, Morgan."
+  },
+  {
+   "track": "you",
+   "audioStart": 48073846,
+   "audioEnd": 48153846,
+   "text": "Uh, last week you were also talking about building up the subspace stuff?"
+  },
+  {
+   "track": "them",
+   "audioStart": 48158646,
+   "audioEnd": 48324800,
+   "text": "Yeah. I I I would actually m m didn't get enough time to work on the subspace last week. It was mostly about finding those bugs and"
+  },
+  {
+   "track": "you",
+   "audioStart": 48329600,
+   "audioEnd": 48345600,
+   "text": "OK."
+  },
+  {
+   "track": "them",
+   "audioStart": 48350400,
+   "audioEnd": 48442707,
+   "text": "th you know, things, and I didn't work much on that. How about you, Carmen?"
+  },
+  {
+   "track": "them",
+   "audioStart": 48447507,
+   "audioEnd": 48669046,
+   "text": "Well, I am still working with, eh, VTS. And, one of the things that last week, eh, say here is that maybe the problem was with the diff because the signal have different level of energy."
+  },
+  {
+   "track": "you",
+   "audioStart": 48673846,
+   "audioEnd": 48689846,
+   "text": "Hmm?"
+  },
+  {
+   "track": "them",
+   "audioStart": 48694646,
+   "audioEnd": 48946953,
+   "text": "And, maybe, talking with Stephane and with Sunil, we decide that maybe it was interesting to to apply on - line normalization before applying VTS. But then we decided that that's it doesn't work absolutely, because we modified also the noise."
+  },
+  {
+   "track": "them",
+   "audioStart": 48951753,
+   "audioEnd": 49185600,
+   "text": "And Well, thinking about that, we we then we decide that maybe is a good idea. We don't know. I don't hav I don't this is I didn't do the experiment yet to apply VTS in cepstral domain."
+  },
+  {
+   "track": "you",
+   "audioStart": 49190400,
+   "audioEnd": 49405784,
+   "text": "The other thing is So so, in i i and Not and C - zero would be a different So you could do a different normalization for C - zero than for other things anyway."
+  },
+  {
+   "track": "you",
+   "audioStart": 49410584,
+   "audioEnd": 49693661,
+   "text": "I mean, the other thing I was gonna suggest is that you could have two kinds of normalization with with, uh, different time constants. So, uh, you could do some normalization s uh, before the VTS, and then do some other normalization after. I don't know."
+  },
+  {
+   "track": "you",
+   "audioStart": 49698461,
+   "audioEnd": 49772307,
+   "text": "But but C - zero certainly acts differently than the others do"
+  },
+  {
+   "track": "them",
+   "audioStart": 49777107,
+   "audioEnd": 49793107,
+   "text": "Uh."
+  },
+  {
+   "track": "you",
+   "audioStart": 49797907,
+   "audioEnd": 49813907,
+   "text": "so that's"
+  },
+  {
+   "track": "them",
+   "audioStart": 49818707,
+   "audioEnd": 50003323,
+   "text": "Mm - hmm. Well, we s decide to m to to obtain the new expression if we work in the cepstral domain. And Well. I am working in that now"
+  },
+  {
+   "track": "you",
+   "audioStart": 50008123,
+   "audioEnd": 50026584,
+   "text": "Uh - huh."
+  },
+  {
+   "track": "them",
+   "audioStart": 50031384,
+   "audioEnd": 50191384,
+   "text": "but I'm not sure if that will be usefu useful. I don't know. It's k it's k It's quite a lot It's a lot of work."
+  },
+  {
+   "track": "you",
+   "audioStart": 50196184,
+   "audioEnd": 50214646,
+   "text": "Uh - huh."
+  },
+  {
+   "track": "them",
+   "audioStart": 50219446,
+   "audioEnd": 50274830,
+   "text": "Well, it's not too much, but this it's work."
+  },
+  {
+   "track": "you",
+   "audioStart": 50279630,
+   "audioEnd": 50295630,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 50300430,
+   "audioEnd": 50638892,
+   "text": "And I want to know if if we have some feeling that the result I I would like to know if I don't have any feeling if this will work better than apply VTS aft in cepstral domain will work better than apply in m mel in filter bank domain. I r I'm not sure."
+  },
+  {
+   "track": "them",
+   "audioStart": 50643692,
+   "audioEnd": 50686769,
+   "text": "I don't I don't know absolutely nothing."
+  },
+  {
+   "track": "them",
+   "audioStart": 50691569,
+   "audioEnd": 50710030,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 50714830,
+   "audioEnd": 50899446,
+   "text": "Yeah. Well, you're I think you're the first one here to work with VTS, so, uh, maybe we could call someone else up who has, ask them their opinion. Uh"
+  },
+  {
+   "track": "them",
+   "audioStart": 50904246,
+   "audioEnd": 50922707,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 50927507,
+   "audioEnd": 50995200,
+   "text": "I don't I don't have a good feeling for it. Um."
+  },
+  {
+   "track": "them",
+   "audioStart": 51000000,
+   "audioEnd": 51184615,
+   "text": "Pratibha. Actually, the VTS that you tested before was in the log domain and so the codebook is e e kind of dependent on the level of the speech signal."
+  },
+  {
+   "track": "them",
+   "audioStart": 51189415,
+   "audioEnd": 51361723,
+   "text": "Yeah? And So I expect it If if you have something that's independent of this, I expect it to it to, uh, be a better model of speech."
+  },
+  {
+   "track": "them",
+   "audioStart": 51366523,
+   "audioEnd": 51397292,
+   "text": "To have better And. Well."
+  },
+  {
+   "track": "you",
+   "audioStart": 51402092,
+   "audioEnd": 51519015,
+   "text": "You you wouldn't even need to switch to cepstra. Right? I mean, you can just sort of normalize the"
+  },
+  {
+   "track": "them",
+   "audioStart": 51523815,
+   "audioEnd": 51585353,
+   "text": "No. We could normali norm I mean, remove the median."
+  },
+  {
+   "track": "you",
+   "audioStart": 51590153,
+   "audioEnd": 51713230,
+   "text": "Yeah. Yeah. And then you have one number which is very dependent on the level cuz it is the level"
+  },
+  {
+   "track": "them",
+   "audioStart": 51718030,
+   "audioEnd": 51736492,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 51741292,
+   "audioEnd": 51772061,
+   "text": "and the other which isn't."
+  },
+  {
+   "track": "them",
+   "audioStart": 51776861,
+   "audioEnd": 51924553,
+   "text": "Mm - hmm. Yeah. But here also we would have to be careful about removing the mean of speech and not of noise. Ye"
+  },
+  {
+   "track": "them",
+   "audioStart": 51929353,
+   "audioEnd": 52015507,
+   "text": "Because it's like first doing general normalization Yea and then noise removal, which is"
+  },
+  {
+   "track": "them",
+   "audioStart": 52020307,
+   "audioEnd": 52143384,
+   "text": "Yeah. We I was thinking to to to estimate the noise with the first frames and then apply the VAD"
+  },
+  {
+   "track": "you",
+   "audioStart": 52148184,
+   "audioEnd": 52166646,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 52171446,
+   "audioEnd": 52325292,
+   "text": "Mm - hmm. before the on - line normalization. Mm - hmm. We we see Well, I am thinking about that and working about that"
+  },
+  {
+   "track": "you",
+   "audioStart": 52330092,
+   "audioEnd": 52346092,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 52350892,
+   "audioEnd": 52393969,
+   "text": "but I don't have result this week."
+  },
+  {
+   "track": "you",
+   "audioStart": 52398769,
+   "audioEnd": 52663384,
+   "text": "Sure. I mean, one of the things we've talked about maybe it might be star time to start thinking about pretty soon, is as we look at the pros and cons of these different methods, how do they fit in with one another?"
+  },
+  {
+   "track": "you",
+   "audioStart": 52668184,
+   "audioEnd": 52828184,
+   "text": "Because we've talked about potentially doing some combination of a couple of them. Maybe maybe pretty soon we'll have some sense of what their characteristics are"
+  },
+  {
+   "track": "them",
+   "audioStart": 52832984,
+   "audioEnd": 52851446,
+   "text": "Mm - hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 52856246,
+   "audioEnd": 52905476,
+   "text": "so we can see what should be combined."
+  },
+  {
+   "track": "them",
+   "audioStart": 52910276,
+   "audioEnd": 52953353,
+   "text": "Mm - hmm. Is that it? OK?"
+  },
+  {
+   "track": "you",
+   "audioStart": 52958153,
+   "audioEnd": 53001230,
+   "text": "OK. Why don't we read some digits?"
+  },
+  {
+   "track": "them",
+   "audioStart": 53006030,
+   "audioEnd": 53042953,
+   "text": "Yep. Want to go ahead, Morgan?"
+  },
+  {
+   "track": "you",
+   "audioStart": 53047753,
+   "audioEnd": 53063753,
+   "text": "Sure."
+  },
+  {
+   "track": "them",
+   "audioStart": 53068553,
+   "audioEnd": 53105476,
+   "text": "Transcript L dash two one five."
+  },
+  {
+   "track": "you",
+   "audioStart": 53110276,
+   "audioEnd": 53126276,
+   "text": "O K."
+  }
+ ]
+}

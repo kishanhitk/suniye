@@ -1,0 +1,1778 @@
+{
+ "name": "Committeeval1",
+ "title": "Meeting",
+ "start": "2025-12-11 10:00",
+ "invited": [],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "u-about",
+   "kind": "broad",
+   "text": "What was this meeting about?"
+  },
+  {
+   "id": "u-decide",
+   "kind": "broad",
+   "text": "What did we decide?"
+  },
+  {
+   "id": "u-actions",
+   "kind": "broad",
+   "text": "What are the action items?"
+  },
+  {
+   "id": "u-next",
+   "kind": "broad",
+   "text": "What are my next steps?"
+  },
+  {
+   "id": "u-open",
+   "kind": "broad",
+   "text": "What questions are still open?"
+  },
+  {
+   "id": "u-them",
+   "kind": "broad",
+   "text": "What did the other person say?"
+  },
+  {
+   "id": "q0",
+   "kind": "topic",
+   "text": "What were the three main causes for the financial challenges facing the universities?",
+   "reference": "Dr David Blaney introduced that the first was the impact of the demographic dip of 18-year-olds and as a result there was an increased pension cost generally. Second, current uncertainty also came as a result of the political environment like the Augar review in England and Brexit. This might deepen the funding gap. Third, due to the political decision to invest in students, universities were faced with challenges of providing more services under limited funding."
+  },
+  {
+   "id": "q1",
+   "kind": "topic",
+   "text": "What did the meeting discuss about universities that had secured funding for investing in their estates?",
+   "reference": "Bethan Owen took Cardiff University as an example and he believed that in the short term, the reserves of Cardiff would appear as though they have significant cash balances. However, the investing was much restricted and it could not be a long-term solution towards the serious financial stress. To help with this process as well as monitoring the regulated approaches, the government received forecasts, around five-year forecasts which indicated that, for 2018-19, there would be a sector that was roughly in a break-even position, since the income was not increasing, which was the biggest problem. But luckily, they were not likely to lose any of the universities."
+  },
+  {
+   "id": "q2",
+   "kind": "topic",
+   "text": "What was the government's plan towards the structural change?",
+   "reference": "Angela Burns AM shared with the findings from multiple representations from students and brought up the concerns of the consistency of funding. Dr David Blaney commented that causing a run was a serious consideration and it was a legal obligation to meet the commitments. So the current structural change would not equal that certain offshoots or divisions might close since the oversight and monitoring, the governments' primary consideration was always the interest of the students. Unless there was a suitable solution to all, material uncertainty for students should not be brought up."
+  },
+  {
+   "id": "absent-0",
+   "kind": "absent",
+   "text": "What did we decide about the logo redesign?"
+  },
+  {
+   "id": "absent-1",
+   "kind": "absent",
+   "text": "When does the mobile app launch?"
+  },
+  {
+   "id": "absent-2",
+   "kind": "absent",
+   "text": "What did they say about parking on the campus?"
+  },
+  {
+   "id": "absent-3",
+   "kind": "absent",
+   "text": "Who broke the coffee machine?"
+  }
+ ],
+ "segments": [
+  {
+   "track": "them",
+   "audioStart": 0,
+   "audioEnd": 313846,
+   "text": "Good morning, everyone. Welcome to the Children, Young People and Education Committee. We've received apologies for absence from Suzy Davies, and I'm very pleased to welcome Angela Burns, who is substituting for Suzy this morning. We've also received apologies from Dawn Bowden. Can I also welcome Siân Gwenllian to the meeting?"
+  },
+  {
+   "track": "them",
+   "audioStart": 318646,
+   "audioEnd": 460184,
+   "text": "Siân is joining us from her constituency office via video-conference. Can I ask Members if they've got any declarations of interest, please? Hefin."
+  },
+  {
+   "track": "them",
+   "audioStart": 464984,
+   "audioEnd": 606523,
+   "text": "Apologies. I'm currently registered as an associate lecturer at Cardiff Metropolitan University, although I haven't done any work for them for some time."
+  },
+  {
+   "track": "them",
+   "audioStart": 611323,
+   "audioEnd": 777476,
+   "text": "Okay. Thank you very much. We'll move on, then, to item 2 this morning, which is our evidence session on the higher education new academic year allocations."
+  },
+  {
+   "track": "them",
+   "audioStart": 782276,
+   "audioEnd": 1065353,
+   "text": "I'm very pleased to welcome David Blaney, who is chief executive of the Higher Education Funding Council for Wales, and Bethan Owen, who is deputy chief executive of HEFCW. Thank you, both, for attending this morning. We're looking forward to hearing what you've got to say."
+  },
+  {
+   "track": "them",
+   "audioStart": 1070153,
+   "audioEnd": 1180923,
+   "text": "If you're happy, we'll go straight into questions from Members, and the first questions are from Angela Burns."
+  },
+  {
+   "track": "them",
+   "audioStart": 1185723,
+   "audioEnd": 1413415,
+   "text": "Good morning. Thank you very much, indeed. I just wanted to talk about, really, the financial sustainability of the higher education sector because, as we know, there's been all sorts of things going on in the press."
+  },
+  {
+   "track": "them",
+   "audioStart": 1418215,
+   "audioEnd": 1658215,
+   "text": "So, can I just start with, actually, quite a technical question and ask you what the financial indicators look like for the universities here in Wales, and are there particular indicators that are really flashing warning signals to you?"
+  },
+  {
+   "track": "you",
+   "audioStart": 1663015,
+   "audioEnd": 1853784,
+   "text": "Well, shall I just start with a couple of contextualising comments and Bethan can come in then with some detail? It's undeniably the case there are financial challenges facing our universities."
+  },
+  {
+   "track": "you",
+   "audioStart": 1858584,
+   "audioEnd": 2104738,
+   "text": "They result from three main causes: one is the impact of the demographic dip of 18-year-olds, which is deeper and longer in Wales than it is elsewhere in the UK. There are increased pension costs and, actually, increased costs generally."
+  },
+  {
+   "track": "you",
+   "audioStart": 2109538,
+   "audioEnd": 2411076,
+   "text": "And, of course, we also have current uncertainty as a result of the Augar review in England, and whether that might play into Wales, and also Brexit. These challenges are not unique to Wales; the majority of the UK universities are actually taking out cost one way or another."
+  },
+  {
+   "track": "you",
+   "audioStart": 2415876,
+   "audioEnd": 2754338,
+   "text": "So, this is not a Welsh issue. Before the Diamond review of fees and funding in Wales, there was a pre-existing funding gap in resource between England and Wales, and even now, that's still the case. So, Welsh higher education institutions are approximately £40 million worse off than they would be in the English system."
+  },
+  {
+   "track": "you",
+   "audioStart": 2759138,
+   "audioEnd": 3060676,
+   "text": "That's a challenge, and that is a result from a political decision to invest in students, and that's fine. The money's gone into the system but it hasn't gone into universities, necessarily. So, these are serious challenges for institutions to manage, but I think it is a managed situation."
+  },
+  {
+   "track": "you",
+   "audioStart": 3065476,
+   "audioEnd": 3305476,
+   "text": "We're not seeing a crisis; we are seeing some real challenges, and there is a distinction, I think, between—. We have to understand, though, that taking out cost to balance the books has a detrimental effect on the capacity."
+  },
+  {
+   "track": "you",
+   "audioStart": 3310276,
+   "audioEnd": 3587200,
+   "text": "Obviously it impacts on the people who lose their jobs immediately, but there's a medium to longer term impact on the capacity of the system to deliver for Wales. They are taking out capacity; they're not cutting at fat now, they're cutting out core capacity."
+  },
+  {
+   "track": "you",
+   "audioStart": 3592000,
+   "audioEnd": 3758153,
+   "text": "And so, the range of the curriculum, the range of research and innovation, the range of the contribution that universities can make will be diminished by that."
+  },
+  {
+   "track": "you",
+   "audioStart": 3762953,
+   "audioEnd": 4033723,
+   "text": "And against that backdrop, the introduction of the Diamond reforms is hugely important—delivery of that is going to be really important—and we are really pleased to see the Minister able to meet her commitments in respect of that. The Diamond money is coming in."
+  },
+  {
+   "track": "you",
+   "audioStart": 4038523,
+   "audioEnd": 4358523,
+   "text": "This forthcoming year will be the first year we see an increase in the resource, through us, to higher education. And the projections in future years are better still, and that will be extremely important. The performance of the sector is very good; we had the national student survey results out yesterday."
+  },
+  {
+   "track": "you",
+   "audioStart": 4363323,
+   "audioEnd": 4603323,
+   "text": "Wales is still the best in the UK, which is excellent. We have the best impact from research in Wales across the UK. So, all of that is very positive, but that is also being done at some cost."
+  },
+  {
+   "track": "you",
+   "audioStart": 4608123,
+   "audioEnd": 4774276,
+   "text": "There are some very tired staff in universities, and we've seen some stuff in the press recently about some of the impact of stress there as well."
+  },
+  {
+   "track": "them",
+   "audioStart": 4779076,
+   "audioEnd": 4939076,
+   "text": "Can I bring you back to the financial element of that? Can I just ask a question: what are the university reserves looking like at present?"
+  },
+  {
+   "track": "you",
+   "audioStart": 4943876,
+   "audioEnd": 4986953,
+   "text": "Here, I refer to my learned friend."
+  },
+  {
+   "track": "them",
+   "audioStart": 4991753,
+   "audioEnd": 5219446,
+   "text": "The reserves are a measure. There's a difference between the distributable reserves—I don't have those numbers before me, but looking at reserves, what is more important are those reserves that are available as cash or liquid cash."
+  },
+  {
+   "track": "them",
+   "audioStart": 5224246,
+   "audioEnd": 5544246,
+   "text": "So, universities have reserves, but a large amount of that is tied up in their estates, so they're not immediately realisable. So, one of the key measures that we're looking at, which is even more important than surpluses and deficit, is the operating cash that our universities are generating at the moment."
+  },
+  {
+   "track": "them",
+   "audioStart": 5549046,
+   "audioEnd": 5758276,
+   "text": "When we look at operating cash in 2017-18, they were generating, as a percentage of income, about 7.6 per cent, which contrasts with nearly 10 per cent for the same year for English institutions."
+  },
+  {
+   "track": "them",
+   "audioStart": 5763076,
+   "audioEnd": 6070769,
+   "text": "And that represents their capacity to generate surplus cash to meet their costs, which now, increasingly, include the costs of servicing their borrowings. So, again, because capital funding has not been as available to universities as it was, they've invested in their estates and that's largely been funded by borrowings."
+  },
+  {
+   "track": "them",
+   "audioStart": 6075569,
+   "audioEnd": 6235569,
+   "text": "The costs of those borrowings have to be met on an annual basis, so that's becoming an increasing proportion of the operating cash that universities have."
+  },
+  {
+   "track": "them",
+   "audioStart": 6240369,
+   "audioEnd": 6548061,
+   "text": "I just asked that question because I know that about four years ago, the universities were sitting on substantial reserves and were less than keen to deploy them back into actually using them for the students—it was more about building up the war chest, if you like, of the universities."
+  },
+  {
+   "track": "them",
+   "audioStart": 6552861,
+   "audioEnd": 6743630,
+   "text": "And I just really wanted to have an understanding of how that picture might have changed over the last four years and are they actually skinnier cats now, rather than before."
+  },
+  {
+   "track": "them",
+   "audioStart": 6748430,
+   "audioEnd": 6988430,
+   "text": "We can get you that analysis, but even four years ago, I think the definition of exactly what's meant by reserves, it's really important to look at what are distributable reserves as opposed to the assets that universities have."
+  },
+  {
+   "track": "them",
+   "audioStart": 6993230,
+   "audioEnd": 7030153,
+   "text": "Yes, I do understand the difference."
+  },
+  {
+   "track": "them",
+   "audioStart": 7034953,
+   "audioEnd": 7262646,
+   "text": "And, there are also differences in the way that universities have secured funding for investing in their estates. So, for example, Cardiff University have had a bond rather than borrowing, which you draw down as you're spending."
+  },
+  {
+   "track": "them",
+   "audioStart": 7267446,
+   "audioEnd": 7525907,
+   "text": "So, in the short term, the reserves of Cardiff will appear as though they have significant cash balances, but all of those are restricted for investment in the estate and, over the next two or three years, will be utilised for that."
+  },
+  {
+   "track": "them",
+   "audioStart": 7530707,
+   "audioEnd": 7832246,
+   "text": "So, overall, you're painting a picture of a sector that's under a significant degree of financial stress, and this is obviously using your key financial indicators. Do you monitor each and every university, or do you wait for them to come back and tell you what their situation is?"
+  },
+  {
+   "track": "them",
+   "audioStart": 7837046,
+   "audioEnd": 7935507,
+   "text": "We monitor, we receive forecasts, five-year forecasts, and we meet frequently with all our universities now."
+  },
+  {
+   "track": "them",
+   "audioStart": 7940307,
+   "audioEnd": 8272615,
+   "text": "It varies, depending on the risks of the universities, as to how frequently we meet, but we're actually meeting with every university because even the forecast that we received last July, the changes, even in the 12-month period, are significant enough for us to need a better understanding of what the latest position is."
+  },
+  {
+   "track": "them",
+   "audioStart": 8277415,
+   "audioEnd": 8382030,
+   "text": "The forecasts, if I just run through—. We had a sector that, in 2017-18, had a deficit."
+  },
+  {
+   "track": "them",
+   "audioStart": 8386830,
+   "audioEnd": 8725292,
+   "text": "Although it had a turnover and income of £1.5 billion, which had increased, nonetheless it had a small deficit of 0.4 per cent of income in 2017-18, which was an improvement on the deficit the year before of 1.7 per cent, but notably, again, the sector in England were looking at surpluses of 3 per"
+  },
+  {
+   "track": "them",
+   "audioStart": 8730092,
+   "audioEnd": 8785476,
+   "text": "cent to 4 per cent in the same period."
+  },
+  {
+   "track": "them",
+   "audioStart": 8790276,
+   "audioEnd": 9128738,
+   "text": "The forecasts that we had this time last year were indicating that, for 2018-19, we should have a sector that's roughly in a break-even position, but that has to be caveated with waiting for new forecasts in July, where there will have to be a reflection of the pension costs, and there have been significant"
+  },
+  {
+   "track": "them",
+   "audioStart": 9133538,
+   "audioEnd": 9435076,
+   "text": "changes in pension costs, both for the teachers' pension scheme and the universities' superannuation scheme as well, and those will be significant costs that universities have to build into their forecasts at a time when their income, certainly their fee income, is not increasing, and that is the challenge."
+  },
+  {
+   "track": "them",
+   "audioStart": 9439876,
+   "audioEnd": 9519876,
+   "text": "Are we going to lose any universities in the next couple of years?"
+  },
+  {
+   "track": "you",
+   "audioStart": 9524676,
+   "audioEnd": 9666215,
+   "text": "I don't think so. As I said earlier on, we're not seeing a crisis, we're seeing really challenging circumstances for institutions to manage."
+  },
+  {
+   "track": "you",
+   "audioStart": 9671015,
+   "audioEnd": 10009476,
+   "text": "At the moment, our sense is they are managing them, so one of the things we try to do is to make sure that, insofar as we can see it, we are making sure that the institutions are alert to the challenges they're facing, and are actually engaging those challenges properly, and we are seeing"
+  },
+  {
+   "track": "you",
+   "audioStart": 10014276,
+   "audioEnd": 10291199,
+   "text": "that at the moment. So I think what we will see if the pressure continues unabated is more costs being taken out, so more jobs being lost, more capacity being lost, but that's not the same as falling over. I don't see people falling over."
+  },
+  {
+   "track": "you",
+   "audioStart": 10296000,
+   "audioEnd": 10548307,
+   "text": "There is always the possibility of structural change within the sector, and that might be one of the solutions that institutions think about, but it's not a policy position, and it's not always a good short-term response to crisis anyway, actually."
+  },
+  {
+   "track": "you",
+   "audioStart": 10553107,
+   "audioEnd": 10731569,
+   "text": "But I think, as I say, we're in a managed situation, but the challenges are quite acute. But I don't see an institution falling over in the foreseeable future."
+  },
+  {
+   "track": "them",
+   "audioStart": 10736369,
+   "audioEnd": 10853292,
+   "text": "When you talk about structural change, are you referring to the fact that certain offshoots or divisions might close?"
+  },
+  {
+   "track": "them",
+   "audioStart": 10858092,
+   "audioEnd": 11196553,
+   "text": "I bring this up because I'm the Assembly Member for Carmarthen West and South Pembrokeshire, and I have had multiple representations from students, and their parents, who are about to go to Lampeter and who've been told that courses are being restructured, there's a massive staff loss, and they have concerns about whether the three-year"
+  },
+  {
+   "track": "them",
+   "audioStart": 11201353,
+   "audioEnd": 11299815,
+   "text": "commitment they're about to make to a course is going to be able to be sustained."
+  },
+  {
+   "track": "them",
+   "audioStart": 11304615,
+   "audioEnd": 11569230,
+   "text": "So I am trying to drill down a little bit, because I think it's only fair for the students to know what they're up against, and also it's a bit like in the great depression—you can start a run on something, can't you?"
+  },
+  {
+   "track": "them",
+   "audioStart": 11574030,
+   "audioEnd": 11740184,
+   "text": "Because if enough people believe it, then suddenly enough people will stop going to what is an excellent little university, really top-quality in medieval literature, in archaeology."
+  },
+  {
+   "track": "them",
+   "audioStart": 11744984,
+   "audioEnd": 12083446,
+   "text": "And I'm just talking about one, but I know there are problems in other universities around Wales, so I just wondered if you could comment on that and also what processes you as HEFCW might have in place to protect any student who does find themselves in a situation where their course appears to be"
+  },
+  {
+   "track": "them",
+   "audioStart": 12088246,
+   "audioEnd": 12112861,
+   "text": "disappearing before their eyes."
+  },
+  {
+   "track": "you",
+   "audioStart": 12117661,
+   "audioEnd": 12314584,
+   "text": "So, there's quite a lot in that question, actually. Let me try not to forget any of the elements. First of all, your comment about causing a run is a serious consideration."
+  },
+  {
+   "track": "you",
+   "audioStart": 12319384,
+   "audioEnd": 12577846,
+   "text": "So, if we look at the debate that happened in the Senedd last week, from my reading of the transcript, it was actually quite a balanced debate where pretty much every contributor made reference to the contribution that higher education is making."
+  },
+  {
+   "track": "you",
+   "audioStart": 12582646,
+   "audioEnd": 12798030,
+   "text": "There was reference to the national student survey scores, and in many ways Wales is the best place in the UK to come and be a student, because you are looked after properly in Wales."
+  },
+  {
+   "track": "you",
+   "audioStart": 12802830,
+   "audioEnd": 13048984,
+   "text": "But there was also a perfectly legitimate exploration of whether or not there's a crisis, and if you look at the way in which that was represented in the media, the crisis bit stuck and the rest of it didn't."
+  },
+  {
+   "track": "you",
+   "audioStart": 13053784,
+   "audioEnd": 13201476,
+   "text": "At the point where the sector is trying very hard to recruit students, it's really quite unhelpful that you get that sort of representation."
+  },
+  {
+   "track": "you",
+   "audioStart": 13206276,
+   "audioEnd": 13477046,
+   "text": "So we do need to make sure, I think, all of us, that we try to avoid a situation where there can be media amplification of a problem that's not actually as acute as the media are portraying it, and that is very harsh."
+  },
+  {
+   "track": "you",
+   "audioStart": 13481846,
+   "audioEnd": 13654153,
+   "text": "I'm not being critical of the political process here, but it has ripples and we do need to be careful that we don't start a run on this."
+  },
+  {
+   "track": "you",
+   "audioStart": 13658953,
+   "audioEnd": 13923569,
+   "text": "In terms of the specifics at Lampeter, we understand that there are no plans to close any of the departments, and there certainly will not be plans to pull the rug out from under continuing students. That is just not what institutions do."
+  },
+  {
+   "track": "you",
+   "audioStart": 13928369,
+   "audioEnd": 14063753,
+   "text": "So there's an absolute obligation on them to meet their commitments, and that's a contractual obligation anyway, so it's a legal obligation."
+  },
+  {
+   "track": "you",
+   "audioStart": 14068553,
+   "audioEnd": 14296246,
+   "text": "But we also have a quality machinery that we operate where we would expect institutions to be able to demonstrate that they've put in place appropriate arrangements to ensure that students can finish their programmes of study."
+  },
+  {
+   "track": "you",
+   "audioStart": 14301046,
+   "audioEnd": 14584123,
+   "text": "So they're not going to be recruiting students to programmes that they're not planning to continue—they just are not going to do that. And if you think about it in a market context, it would be suicidal for a university to treat their students like that."
+  },
+  {
+   "track": "them",
+   "audioStart": 14588923,
+   "audioEnd": 14742769,
+   "text": "But I have to ask these questions because the auditor was very clear that there was a material uncertainty in Trinity Saint David's financial plans."
+  },
+  {
+   "track": "you",
+   "audioStart": 14747569,
+   "audioEnd": 15012184,
+   "text": "Yes, I understand that, so let’s come back to the material uncertainty. [Interruption.] No, I understand, and that's fine. What I'm hoping to try and express is that we have absolute confidence that the institutions will not do the dirty on their students."
+  },
+  {
+   "track": "you",
+   "audioStart": 15016984,
+   "audioEnd": 15189292,
+   "text": "They will look after their students and if they're recruiting to programmes, they are recruiting to programmes that they are planning to run, and run through to completion."
+  },
+  {
+   "track": "you",
+   "audioStart": 15194092,
+   "audioEnd": 15532553,
+   "text": "And the expectations that we place on them in terms of our quality assurance machinery is precisely that—when they are engaged in portfolio change, they have to look after the interest of the students that they currently have. In terms of our oversight and monitoring, our primary consideration, again, is the interest of the students."
+  },
+  {
+   "track": "you",
+   "audioStart": 15537353,
+   "audioEnd": 15826584,
+   "text": "They are the people who have, in many ways, least influence over what happens in terms of the way an institution is managed. Although, they do have a voice and, actually, the arrangements for the student voice in Wales are, again, better than elsewhere in the UK."
+  },
+  {
+   "track": "you",
+   "audioStart": 15831384,
+   "audioEnd": 16163692,
+   "text": "But, nonetheless, we do not wish to see students becoming innocent victims of difficulties of management and financing. And so that is our primary consideration when we're looking at these institutions. Our institutional risk review process is fundamentally designed to make sure that institutions are grappling with their problems before they become a crisis."
+  },
+  {
+   "track": "you",
+   "audioStart": 16168492,
+   "audioEnd": 16420800,
+   "text": "So, we have machinery, which has 70/80 different factors and hundreds of questions that we ask twice a year, to interrogate the performance of the institutions and to make sure that we are seeing them managing the issues that they're facing."
+  },
+  {
+   "track": "you",
+   "audioStart": 16425599,
+   "audioEnd": 16764061,
+   "text": "So, it's not the challenges you face, it's the way you face your challenges—it's a cliché—and, at the moment, they are managing them, but if we were in any way concerned that they weren't, the people who are most at risk in that context are the students and we will be intervening to make sure"
+  },
+  {
+   "track": "you",
+   "audioStart": 16768861,
+   "audioEnd": 16842707,
+   "text": "that they were cited, and we do intervene when we have to."
+  },
+  {
+   "track": "them",
+   "audioStart": 16847507,
+   "audioEnd": 17118276,
+   "text": "Well, following on from what you said, I've just got two really specific technical questions, then, to ask, because you said that you look across the whole scope to make sure that they are meeting all of their correct liquidity ratios and so on."
+  },
+  {
+   "track": "them",
+   "audioStart": 17123076,
+   "audioEnd": 17301538,
+   "text": "So, considering how much is invested in their estates, are you happy that each university's estates strategy and its financing is prudent and has appropriate governing-body oversight in place?"
+  },
+  {
+   "track": "you",
+   "audioStart": 17306338,
+   "audioEnd": 17614030,
+   "text": "Yes, so the estates strategies that institutions operate are overseen by either the full governing body or relevant sub-committees in respect of every institution, so there is proper governance oversight. And in all of those instances, there is staff and student engagement as well in the strategic approach on estates."
+  },
+  {
+   "track": "you",
+   "audioStart": 17618830,
+   "audioEnd": 17655753,
+   "text": "So, the machinery is in place—"
+  },
+  {
+   "track": "them",
+   "audioStart": 17660553,
+   "audioEnd": 17740553,
+   "text": "Because it's the big thing that drives most of university borrowing, isn't it?"
+  },
+  {
+   "track": "you",
+   "audioStart": 17745353,
+   "audioEnd": 17763815,
+   "text": "Indeed, it is."
+  },
+  {
+   "track": "them",
+   "audioStart": 17768615,
+   "audioEnd": 18014769,
+   "text": "So, if our universities are on a sticky wicket, we just need to know that the borrowing that they're undertaking is absolutely prudently assessed and is appropriate. So, as long as you're content, if I can hear you say that—[Laughter.]"
+  },
+  {
+   "track": "you",
+   "audioStart": 18019569,
+   "audioEnd": 18308800,
+   "text": "Okay. We're content on two fronts: one is that the governance machinery within the institutions is structured appropriately to look at that, but also that if the institutions are wanting to engage in anything other than relatively trivial borrowing, they have to get our consent as well."
+  },
+  {
+   "track": "you",
+   "audioStart": 18313600,
+   "audioEnd": 18541292,
+   "text": "And what we don't do is second-guess everything, but what we do do is make sure that the governing body, or its relevant committees, have been asking the right questions. So, there are two bits to this."
+  },
+  {
+   "track": "them",
+   "audioStart": 18546092,
+   "audioEnd": 18619938,
+   "text": "And then—sorry. Can I just add to that, then? Yes, of course."
+  },
+  {
+   "track": "them",
+   "audioStart": 18624738,
+   "audioEnd": 18735507,
+   "text": "In asking for the forecasts, we have reinforced this year the importance of universities looking at different scenarios."
+  },
+  {
+   "track": "them",
+   "audioStart": 18740307,
+   "audioEnd": 19060307,
+   "text": "So, to be looking at the demographic and maybe in the past, where there's potentially been growth in the system and universities have built that into their forecast, we have explicitly asked this year that we are provided—not just the governing body—with the scenario where there is no growth in the income."
+  },
+  {
+   "track": "them",
+   "audioStart": 19065107,
+   "audioEnd": 19329723,
+   "text": "That's not the core forecast, but a scenario, so that it's quite clear how reliant the forecasts are on that growth, and if that growth doesn't come through, what the contingency plans are for ensuring that all the cost commitments can be met."
+  },
+  {
+   "track": "them",
+   "audioStart": 19334523,
+   "audioEnd": 19568369,
+   "text": "And we should probably just differentiate between—we have a role before borrowings are entered into, but all the best forecasts in the world can never quite predict, certainly what's happened in the last two years, probably, in universities."
+  },
+  {
+   "track": "them",
+   "audioStart": 19573169,
+   "audioEnd": 19807015,
+   "text": "So, there are significant borrowings that are now committed to and the key measures we are looking at are universities' capacity to meet their covenants and their repayments under those borrowings, because that's essential for maintaining their liquidity."
+  },
+  {
+   "track": "them",
+   "audioStart": 19811815,
+   "audioEnd": 20039507,
+   "text": "Which actually, neatly, thank you, brings me to my last question, which is: have any universities broken those loan covenants or been close to breaking them, unable to pay their borrowings as and when they fall due?"
+  },
+  {
+   "track": "them",
+   "audioStart": 20044307,
+   "audioEnd": 20241230,
+   "text": "There was a significant change in accounting standards in 2015, financial reporting standard 102, so most universities had to renegotiate their covenants, but it was because the accounts were looking very different."
+  },
+  {
+   "track": "them",
+   "audioStart": 20246030,
+   "audioEnd": 20430646,
+   "text": "The accounting standards brought about changes in how income was recognised and how some service concession arrangements, largely student accommodation arrangements, and pension costs, significantly, were recognised in the accounts."
+  },
+  {
+   "track": "them",
+   "audioStart": 20435446,
+   "audioEnd": 20773907,
+   "text": "So, most universities have had to renegotiate covenants, but we're not aware of any who've had to renegotiate due to covenant breaches, other than one which the University of Wales Trinity Saint David disclosed in their financial statements—that they did need to renegotiate their financing arrangements, which they have done earlier this year, and they"
+  },
+  {
+   "track": "them",
+   "audioStart": 20778707,
+   "audioEnd": 21080246,
+   "text": "have now negotiated new covenants. It's a core part of financial management in universities now that you manage your relationship with your lender as well as with us. Breaching covenants in themselves is different to doing that with your lender being unaware and the factors being within your control."
+  },
+  {
+   "track": "them",
+   "audioStart": 21085046,
+   "audioEnd": 21263507,
+   "text": "So, again, from that perspective, we have the covenants built into our forecasts, we require the forecasts to show how the university are planning to be within their covenants."
+  },
+  {
+   "track": "them",
+   "audioStart": 21268307,
+   "audioEnd": 21576000,
+   "text": "The nature of those covenants vary, but most of them require a measure of cash flow, a ratio between the cash generated and the cost of debt, so there is close monitoring that is required because of the borrowing in the system, as well as our ongoing monitoring as well."
+  },
+  {
+   "track": "them",
+   "audioStart": 21580800,
+   "audioEnd": 21599261,
+   "text": "Thank you, Bethan."
+  },
+  {
+   "track": "them",
+   "audioStart": 21604061,
+   "audioEnd": 21837907,
+   "text": "Thank you. Just before we move on to Hefin David, can I just ask you what your view, then, is on the statement included by auditors in the accounts of Trinity Saint David that there is material uncertainty?"
+  },
+  {
+   "track": "them",
+   "audioStart": 21842707,
+   "audioEnd": 21879630,
+   "text": "Yes, I'll pick up on that."
+  },
+  {
+   "track": "them",
+   "audioStart": 21884430,
+   "audioEnd": 22210584,
+   "text": "The material uncertainty largely relates—there is a note in the accounts that explains the factors that are being taken into account, but it largely relates to some significant cash receipts that have been subject to timing delays and the fact that the timing of these is essentially outside the control of the institution."
+  },
+  {
+   "track": "them",
+   "audioStart": 22215384,
+   "audioEnd": 22363076,
+   "text": "The main delay relates to the receipt of funding for the Egin project, which was due to be received from the Swansea city deal."
+  },
+  {
+   "track": "them",
+   "audioStart": 22367876,
+   "audioEnd": 22669415,
+   "text": "That funding has been delayed, but the sums due to the university are still due to the university—it's the issue of the timing of those receipts that is causing a cash pressure. Receipt of that funding would certainly reduce the cash flow pressure at the university at the moment."
+  },
+  {
+   "track": "them",
+   "audioStart": 22674215,
+   "audioEnd": 22994215,
+   "text": "Just in terms of cash flows, all universities have to ensure that they are maintaining enough cash in their system to meet their payments as they fall due. Most of their costs are incurred on a monthly basis, staff costs in particular, but the income flows into universities are now less regular."
+  },
+  {
+   "track": "them",
+   "audioStart": 22999015,
+   "audioEnd": 23202092,
+   "text": "In days gone by, that funding would largely flow from us and that would also come on a monthly basis. The funding from the Student Loans Company now, for example, comes in chunks."
+  },
+  {
+   "track": "them",
+   "audioStart": 23206892,
+   "audioEnd": 23514584,
+   "text": "A quarter of that money comes in in October, a quarter in February, and the majority of it, half of it, doesn't come into the university in cash until May. So, that's quite a different cash management scenario for universities to manage; it requires holding cash balances to do it."
+  },
+  {
+   "track": "them",
+   "audioStart": 23519384,
+   "audioEnd": 23796307,
+   "text": "Okay, thank you. Just before I bring Hefin in, we're going to need to have a bit of agility, as Dai Lloyd would call it, in our questioning and our answers if we're going to cover the ground that we need to cover. So, Hefin."
+  },
+  {
+   "track": "them",
+   "audioStart": 23801107,
+   "audioEnd": 23911876,
+   "text": "How can we be assured that governance arrangements across the eight institutions are sufficiently rigorous but also consistent?"
+  },
+  {
+   "track": "you",
+   "audioStart": 23916676,
+   "audioEnd": 24015138,
+   "text": "So, the first point to make, of course, is that universities are autonomous, as you know—"
+  },
+  {
+   "track": "them",
+   "audioStart": 24019938,
+   "audioEnd": 24056861,
+   "text": "I've just written 'independent and autonomous'."
+  },
+  {
+   "track": "you",
+   "audioStart": 24061661,
+   "audioEnd": 24344738,
+   "text": "Yes, all of that. And they are charities and so on, so they have expectations in respect of that in any case. The university governing body obviously is an important part of the machinery, particularly in terms of generating constructive challenge for the executive within universities."
+  },
+  {
+   "track": "you",
+   "audioStart": 24349538,
+   "audioEnd": 24638769,
+   "text": "The governing bodies all are expected to behave in a way that is consistent with the guidance produced by the Committee of University Chairs, the CUC guide, which identifies good practice. So, it’s a higher education code of governance and all Welsh universities work to that code."
+  },
+  {
+   "track": "you",
+   "audioStart": 24643569,
+   "audioEnd": 24957415,
+   "text": "That code is itself up for review at the moment. So, that is an opportunity for that to be strengthened. Just in terms of governing bodies, it's also important that governing bodies engage in a process of continual refreshing, because that gives you a greater variety of perspectives, which is important."
+  },
+  {
+   "track": "you",
+   "audioStart": 24962215,
+   "audioEnd": 25300676,
+   "text": "But it’s also important they have people who understand the higher education business as well as from other contexts. Getting that mix right is important. As it happens at the moment, there are also issues about ethnicity and gender balance. Half the chairs of Welsh university governing bodies are female. Half the vice-chancellors are female."
+  },
+  {
+   "track": "you",
+   "audioStart": 25305476,
+   "audioEnd": 25576246,
+   "text": "That’s a positive position for Wales to be in. But I think our view would be that when you get an increase in the contextual pressures that we’ve been discussing already this morning, the role of the governing body actually becomes even more significant."
+  },
+  {
+   "track": "you",
+   "audioStart": 25581046,
+   "audioEnd": 25864123,
+   "text": "So, we have encouraged the sector, both the chairmen of the university councils, but also the vice-chancellors, to engage in a process of an independent review of governance in Wales. We’ll be alongside that. We’ll be supporting that. But, actually, it’s important that they own it."
+  },
+  {
+   "track": "you",
+   "audioStart": 25868923,
+   "audioEnd": 25992000,
+   "text": "And it hasn’t been hard for us to encourage that—they have been keen to take this opportunity to take stock."
+  },
+  {
+   "track": "you",
+   "audioStart": 25996800,
+   "audioEnd": 26335261,
+   "text": "The Welsh higher education system is part of a UK system—they don’t want to be a million miles away from the rest of the UK in terms of expectations, but there is scope in Wales, given the scale of the sector, to actually construct something that is more challenging, I think, in terms of expectations,"
+  },
+  {
+   "track": "you",
+   "audioStart": 26340061,
+   "audioEnd": 26500061,
+   "text": "than might be the common denominator across the UK, and maybe some more exemplification. Importantly, in this exercise, we are not just interested in governance process."
+  },
+  {
+   "track": "you",
+   "audioStart": 26504861,
+   "audioEnd": 26843323,
+   "text": "It’s going to be quite hard to do this, but I’m very keen that we engage—and the sector are up for this—in governance culture, because, actually, you can do process checks and you’ll have the right structure of committees and have the right sort of papers going, but, in the end, it’s the dynamic within"
+  },
+  {
+   "track": "you",
+   "audioStart": 26848123,
+   "audioEnd": 27057353,
+   "text": "that room and who’s asking which questions and how well informed they are, and whether it's an open culture or is it a defensive culture—these are really what influences the quality of decision making."
+  },
+  {
+   "track": "them",
+   "audioStart": 27062153,
+   "audioEnd": 27111384,
+   "text": "And how different are those cultures across institutions?"
+  },
+  {
+   "track": "you",
+   "audioStart": 27116184,
+   "audioEnd": 27380800,
+   "text": "I think it’s very hard to say. We don’t sit in the governing bodies of those institutions. Very occasionally we get to observe one. Typically, that’s at a point where there are sufficient difficulties going on that we feel that we need to—"
+  },
+  {
+   "track": "them",
+   "audioStart": 27385600,
+   "audioEnd": 27447138,
+   "text": "Do you have the option to observe at any point?"
+  },
+  {
+   "track": "you",
+   "audioStart": 27451938,
+   "audioEnd": 27488861,
+   "text": "We can't insist, I don't think."
+  },
+  {
+   "track": "them",
+   "audioStart": 27493661,
+   "audioEnd": 27518276,
+   "text": "We can ask to."
+  },
+  {
+   "track": "you",
+   "audioStart": 27523076,
+   "audioEnd": 27806153,
+   "text": "We can ask. But in the main, actually, our presence would change the dynamic of that anyway, so I'm not sure that's necessarily helpful. But we are keen to see what we can achieve with the sector in addressing these issues of what constitutes constructive challenge."
+  },
+  {
+   "track": "them",
+   "audioStart": 27810953,
+   "audioEnd": 27958646,
+   "text": "I take from that that there might be different approaches in different institutions. Is your aim to see consistency in the same approaches, then?"
+  },
+  {
+   "track": "you",
+   "audioStart": 27963446,
+   "audioEnd": 28191138,
+   "text": "I think we’d like to see a consistent minimum set of expectations. I think there are differences, because there are people involved. In the end, it’s about personalities, it’s about people’s background and it’s about their knowledge."
+  },
+  {
+   "track": "you",
+   "audioStart": 28195938,
+   "audioEnd": 28460553,
+   "text": "And we have a role to play in this as well, so we have a toolkit that we produce for governors, which, essentially, is a set of information that locates their university in the context of the UK, across a number of factors."
+  },
+  {
+   "track": "you",
+   "audioStart": 28465353,
+   "audioEnd": 28736123,
+   "text": "So, if they had been told something that is not perhaps as true as it might be by the executive, they can see that in the data. Whether that toolkit needs a refresh—I’m sure it probably does, it’s been there for a while now—."
+  },
+  {
+   "track": "you",
+   "audioStart": 28740923,
+   "audioEnd": 28857846,
+   "text": "So, part of that is what information we can provide to help governing bodies be properly informed as well."
+  },
+  {
+   "track": "them",
+   "audioStart": 28862646,
+   "audioEnd": 29016492,
+   "text": "Yes, and this is the independence and autonomy thing. This is quite distant from Government—unlike other institutions, where you can prescribe some of these approaches."
+  },
+  {
+   "track": "you",
+   "audioStart": 29021292,
+   "audioEnd": 29175138,
+   "text": "Yes, and in the end I don't think there's any pushback from the sector in terms of wanting to operate in accordance with best practice."
+  },
+  {
+   "track": "them",
+   "audioStart": 29179938,
+   "audioEnd": 29229169,
+   "text": "Yes, and I totally defend independence and autonomy."
+  },
+  {
+   "track": "you",
+   "audioStart": 29233969,
+   "audioEnd": 29313969,
+   "text": "Absolutely. The challenge is all of us being clear what constitutes best practice."
+  },
+  {
+   "track": "them",
+   "audioStart": 29318769,
+   "audioEnd": 29466461,
+   "text": "So, what about risk appetite? Do you feel that any governing bodies are exhibiting what might be considered to be an imprudent risk appetite?"
+  },
+  {
+   "track": "you",
+   "audioStart": 29471261,
+   "audioEnd": 29723569,
+   "text": "I don't think so, and this manifests itself in two ways. So, we would see this coming through in forecasts, and we would see it coming through in requests for borrowings, predominantly. Actually, we'd see it in other ways as well."
+  },
+  {
+   "track": "you",
+   "audioStart": 29728369,
+   "audioEnd": 30060676,
+   "text": "Our links into institutions are many and various, and we have our formal stuff, but we all have links into institutions that are informal and we—. One of the beauties of the scale of the sector in Wales is we can see the institutions in a way that they can't hope to in England."
+  },
+  {
+   "track": "you",
+   "audioStart": 30065476,
+   "audioEnd": 30391630,
+   "text": "It's just completely different. And so we would see it in other ways. But we have, in some instances, I think it's fair to say, helped institutions to think again about some of their aspirations. So, where we've seen things and we think, 'That just looks ridiculously optimistic,' we've just asked the questions."
+  },
+  {
+   "track": "you",
+   "audioStart": 30396430,
+   "audioEnd": 30568738,
+   "text": "We don't say, 'No, you can't do that,' because they are autonomous, they make the decisions, but we try to make sure that they're asking the right questions."
+  },
+  {
+   "track": "them",
+   "audioStart": 30573538,
+   "audioEnd": 30887384,
+   "text": "So, would you see that governing bodies are falling short in doing that themselves, in that, where they become strategic decisions that require due diligence, are the governing bodies themselves presenting that challenge? Or the fact you've just said that, does that suggest to us that, actually, they are falling short?"
+  },
+  {
+   "track": "you",
+   "audioStart": 30892184,
+   "audioEnd": 31095261,
+   "text": "I think there's a mixture of things going on. We have a slightly different perspective and we have a perspective that is very intimately informed in terms of how the institution is performing."
+  },
+  {
+   "track": "you",
+   "audioStart": 31100061,
+   "audioEnd": 31432369,
+   "text": "So, you have a governing body with a range of perspectives, and you will also have people who are very committed and very enthusiastic about the institution, and just occasionally it's helpful to get a slightly external perspective on these things. So, I don't think it's a shortfall as such, but I just think—"
+  },
+  {
+   "track": "them",
+   "audioStart": 31437169,
+   "audioEnd": 31486400,
+   "text": "The kind of honest broker role, kind of."
+  },
+  {
+   "track": "you",
+   "audioStart": 31491200,
+   "audioEnd": 31657353,
+   "text": "The machinery depends on having a body like HEFCW doing some of that role, and the people who lend money to institutions are absolutely clear about that."
+  },
+  {
+   "track": "you",
+   "audioStart": 31662153,
+   "audioEnd": 31877538,
+   "text": "So, we have relationships with the banks; they come and see us every now and again—typically not to talk about individual clients but just to talk about what we do and how we do it."
+  },
+  {
+   "track": "you",
+   "audioStart": 31882338,
+   "audioEnd": 32196184,
+   "text": "Interestingly, for example, when Michael Barber got up before Christmas and said there will be no bail-outs of universities, we had banks on the phone to us within a couple of days, wanting just to talk about how it is in Wales and is it still how it used to be."
+  },
+  {
+   "track": "you",
+   "audioStart": 32200984,
+   "audioEnd": 32348676,
+   "text": "So, they are very keenly aware of what we do. So, it's not really a governance failure; it's just that the machinery includes us."
+  },
+  {
+   "track": "them",
+   "audioStart": 32353476,
+   "audioEnd": 32630400,
+   "text": "Okay, that's important. And one of the things, from a distance—I mean, I've been involved in different ways in an institution, and looking at the institutions from a distance. There are people, as you say, involved, and people always make the difference in different cultures."
+  },
+  {
+   "track": "them",
+   "audioStart": 32635200,
+   "audioEnd": 32832123,
+   "text": "Do you find that the relationships between executive teams and governors is effective, and are they sufficiently robust and challenging as well? Those executive permanent staff and the governors—is there challenge there?"
+  },
+  {
+   "track": "you",
+   "audioStart": 32836923,
+   "audioEnd": 33175384,
+   "text": "I would say, in the main, yes. Occasionally, we help the governors to ask the right questions, so occasionally that external perspective we've just discussed is helpful in that regard. Actually, there are times when there are tensions between the executive and governing bodies, inevitably—that's not something that's remarkable—and we can feel that as well."
+  },
+  {
+   "track": "you",
+   "audioStart": 33180184,
+   "audioEnd": 33235569,
+   "text": "We have conversations with both governing bodies and executives."
+  },
+  {
+   "track": "them",
+   "audioStart": 33240369,
+   "audioEnd": 33344984,
+   "text": "And that can become apparent from a public point of view as well—you know, media reports and—."
+  },
+  {
+   "track": "you",
+   "audioStart": 33349784,
+   "audioEnd": 33534400,
+   "text": "Yes, sometimes these things can spill, and the governing bodies also include student representation, staff representation, who are typically union reps, and so, you know, there are all sorts of—."
+  },
+  {
+   "track": "you",
+   "audioStart": 33539200,
+   "audioEnd": 33766892,
+   "text": "I'm not in any way saying that people are indiscreet, but there are all sorts of interests that are sitting around that table that have to be managed within a governance context. So, sometimes it can spill."
+  },
+  {
+   "track": "you",
+   "audioStart": 33771692,
+   "audioEnd": 33944000,
+   "text": "And these tensions are not all-out war, but there are sometimes differences of view and they have to be worked through, and that's governance working properly, I think."
+  },
+  {
+   "track": "them",
+   "audioStart": 33948800,
+   "audioEnd": 34022646,
+   "text": "Okay, which is—some of the work you've suggested will help towards that."
+  },
+  {
+   "track": "you",
+   "audioStart": 34027446,
+   "audioEnd": 34043446,
+   "text": "Yes."
+  },
+  {
+   "track": "them",
+   "audioStart": 34048246,
+   "audioEnd": 34195938,
+   "text": "And a last question: you've identified one university as high risk, five as medium, and two as low in the short to medium term."
+  },
+  {
+   "track": "them",
+   "audioStart": 34200738,
+   "audioEnd": 34428430,
+   "text": "You're obviously not going to tell us which, but what I'm interested in is the direction of travel, and whether those that are 'medium'—are they at any point at risk of becoming 'high' in the near future?"
+  },
+  {
+   "track": "you",
+   "audioStart": 34433230,
+   "audioEnd": 34654769,
+   "text": "I think it's fair to say that the direction of travel is that we're seeing an increased risk profile in the sector in Wales, and it's about the financial pressures that we've already discussed this morning."
+  },
+  {
+   "track": "you",
+   "audioStart": 34659569,
+   "audioEnd": 34838030,
+   "text": "And that is why the efforts that the Minister has gone to to secure the Diamond settlement, and, indeed, other bits of money now and again, are so important."
+  },
+  {
+   "track": "you",
+   "audioStart": 34842830,
+   "audioEnd": 35150523,
+   "text": "So, she's doing what she can, and that's really good, but we always knew that, between the point of the Diamond recommendations being made and the full implementation, there was going to be a valley to cross. The new machinery costs more as you phase out the old as well."
+  },
+  {
+   "track": "you",
+   "audioStart": 35155323,
+   "audioEnd": 35370707,
+   "text": "So, the amount of funding was always going to be under pressure; there's a demographic dip, and there are the other contextual factors we've discussed. We always knew there was going to be a valley."
+  },
+  {
+   "track": "you",
+   "audioStart": 35375507,
+   "audioEnd": 35633969,
+   "text": "And the institutions have been working very hard to try not to take cost out now that they really don't have to take out, because they don't want to reduce capacity, which they'll struggle to recover again when the financial position improves."
+  },
+  {
+   "track": "you",
+   "audioStart": 35638769,
+   "audioEnd": 35872615,
+   "text": "So, they are seeing deficits, which are managed deficits, where they're spending more than their income in order just to keep the capacity in. So, they're being as responsible as we could expect them to be in this."
+  },
+  {
+   "track": "them",
+   "audioStart": 35877415,
+   "audioEnd": 36148184,
+   "text": "And, if you're back in a year or two's time, the next few years, are we confident that there won't be more in the high-risk category? You said you don't see collapse, but are we confident there won't be more in the high-risk category?"
+  },
+  {
+   "track": "you",
+   "audioStart": 36152984,
+   "audioEnd": 36349907,
+   "text": "Well, I think what I would always say about this process is that it doesn't guarantee 100 per cent accuracy. We can only go on what we can see. So, I wouldn't—."
+  },
+  {
+   "track": "you",
+   "audioStart": 36354707,
+   "audioEnd": 36502400,
+   "text": "HEFCW is innately cautious as an organisation, so I'm not going to say we're confident, but that doesn't mean to say we're worried either."
+  },
+  {
+   "track": "them",
+   "audioStart": 36507200,
+   "audioEnd": 36624123,
+   "text": "Right, okay. So, to answer my question: are we likely to see more in the high-risk category or not?"
+  },
+  {
+   "track": "you",
+   "audioStart": 36628923,
+   "audioEnd": 36644923,
+   "text": "We might."
+  },
+  {
+   "track": "them",
+   "audioStart": 36649723,
+   "audioEnd": 36665723,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 36670523,
+   "audioEnd": 36996676,
+   "text": "And, just to add, I think the key bit of that is maintaining the attractiveness of Welsh universities to students, because a large proportion are coming not from just Wales, but from England and internationally—so, that's a key part—and also that our research portfolio is invested in, and that also brings economic benefits."
+  },
+  {
+   "track": "them",
+   "audioStart": 37001476,
+   "audioEnd": 37198400,
+   "text": "So, I think those are the two that we are [correction: need to be] able to maintain: the institutions as attractive options for students, and that our research capacity is invested in."
+  },
+  {
+   "track": "them",
+   "audioStart": 37203200,
+   "audioEnd": 37381661,
+   "text": "Thank you. I've got a supplementary from Siân Gwenllian. Just in the interest of transparency, are you able to tell us which universities are in which categories of risk?"
+  },
+  {
+   "track": "you",
+   "audioStart": 37386461,
+   "audioEnd": 37484923,
+   "text": "We don't publish that; we publish numbers. So, that's, I'm afraid, where we're going to stick."
+  },
+  {
+   "track": "them",
+   "audioStart": 37489723,
+   "audioEnd": 37594338,
+   "text": "They didn't even try to—[Inaudible.] [Laughter.] Okay. Thank you. The next questions then are from Janet Finch-Saunders."
+  },
+  {
+   "track": "them",
+   "audioStart": 37599138,
+   "audioEnd": 37722215,
+   "text": "Good morning. Can you explain your overall approach to the 2019-20 allocations and what your priority for allocations has been?"
+  },
+  {
+   "track": "them",
+   "audioStart": 37727015,
+   "audioEnd": 38028553,
+   "text": "We publish our funding allocations, and we published the 2019-20 allocations on 4 June. For 2019-20, we're allocating £149 million, and, as David said, this is the first year that we've been able to start putting funding, additional funding, in from the Diamond recommendations for investment in the sector."
+  },
+  {
+   "track": "them",
+   "audioStart": 38033353,
+   "audioEnd": 38365661,
+   "text": "So, that means we've been able to increase our recurrent teaching funding by £7 million—not a significant amount, but it's a start. And we have maintained QR, which is our funding for research, quality research, and postgraduate research, at least at the same levels of £76 million, as it's been that in previous years."
+  },
+  {
+   "track": "them",
+   "audioStart": 38370461,
+   "audioEnd": 38696615,
+   "text": "We've increased part-time funding by £1 million to £26 million, and we've started to increase support for expensive subjects—that's medicine, dentistry and conservatoire provision—and higher cost subjects—those are the sciences and the STEM. So, we made a start on that and increased that support by about £6 million to £20 million in total."
+  },
+  {
+   "track": "them",
+   "audioStart": 38701415,
+   "audioEnd": 38966030,
+   "text": "And, in addition to that, we have strategic funding that we're maintaining for Reaching Wider projects and the Sêr Cymru project. And then, in addition to our recurrent funding, we have had strategic funding in our remit letters for the last two years."
+  },
+  {
+   "track": "them",
+   "audioStart": 38970830,
+   "audioEnd": 39266215,
+   "text": "So, we're developing programmes for civic mission, community engagement, collaborations between higher education and further education, and, more recently, we had funding at the end of March to start to implement the recommendations of Graeme Reid's report for research investment, and also for developing mental health and well-being."
+  },
+  {
+   "track": "them",
+   "audioStart": 39271015,
+   "audioEnd": 39455630,
+   "text": "That strategic funding is very welcome, but to be able to build those activities into our core funding, which we hope Diamond will bring, would be more sustainable for institutions."
+  },
+  {
+   "track": "them",
+   "audioStart": 39460430,
+   "audioEnd": 39626584,
+   "text": "Thank you. Now, the Minister talks of one skills system. How do your allocations to the 2019-20 academic year support and incentivise collaboration between HE and FE?"
+  },
+  {
+   "track": "you",
+   "audioStart": 39631384,
+   "audioEnd": 39816000,
+   "text": "So, there are probably two dimensions to this. First of all, we have provided £3.5 million of separate funding specifically targeted to improve and increase collaboration between HE and FE."
+  },
+  {
+   "track": "you",
+   "audioStart": 39820800,
+   "audioEnd": 40134646,
+   "text": "So, we put out a circular inviting proposals for that, and it was competitive, so we funded what was the best of the proposals, and we constrained it to be available only to pump-prime new activity or to add value to existing activity, but not just to keep things ticking over."
+  },
+  {
+   "track": "you",
+   "audioStart": 40139446,
+   "audioEnd": 40305600,
+   "text": "We had seven bids submitted from across the three Welsh regions on a whole range of activities, which we probably haven't got time to go into now."
+  },
+  {
+   "track": "you",
+   "audioStart": 40310400,
+   "audioEnd": 40593476,
+   "text": "I've got a long list here, but, for example, in south-east Wales, the University of South Wales is leading on a bid partnering with Cardiff University, Cardiff Met, with the Open University and all the FE players in the region. So, we were really pleased, actually."
+  },
+  {
+   "track": "you",
+   "audioStart": 40598276,
+   "audioEnd": 40862892,
+   "text": "We tried to get it within regions, because that's how you get the biggest impact for learners in the area and also for smaller enterprises in terms of innovation work. So, that is a specific bit of funding designed to incentivise HE-FE collaboration."
+  },
+  {
+   "track": "you",
+   "audioStart": 40867692,
+   "audioEnd": 41076923,
+   "text": "And then we direct fund a couple of FE institutions for delivery of higher education for historical reasons, and we also have our funding going through to support franchise activity between HE and FE."
+  },
+  {
+   "track": "you",
+   "audioStart": 41081723,
+   "audioEnd": 41266338,
+   "text": "There are about 5,000 students who are studying HE programmes under franchise in FE colleges in Wales, and our funding method has, historically for some time now, protected that money."
+  },
+  {
+   "track": "you",
+   "audioStart": 41271138,
+   "audioEnd": 41455753,
+   "text": "So, we try to prevent universities from taking the money out of franchise and onto campus, because we think it's important to try to encourage local provision within particular localities."
+  },
+  {
+   "track": "you",
+   "audioStart": 41460553,
+   "audioEnd": 41675938,
+   "text": "And, certainly in areas where public transport infrastructure is perhaps not what it might be, for people to move to universities can be quite a disincentive, so—. But we encourage it that way as well."
+  },
+  {
+   "track": "them",
+   "audioStart": 41680738,
+   "audioEnd": 41976123,
+   "text": "Thank you. Then, finally from me, the council's remit letter for the 2019-20 academic year from the Minister does ask you to consider how you'd increase openness and transparency around the use of fee income. So, what are the issues here, and how will you take this forward?"
+  },
+  {
+   "track": "them",
+   "audioStart": 41980923,
+   "audioEnd": 42276307,
+   "text": "The reporting of the income and expenditure is largely provided, probably more so in narrative form in the accounts and the financial statements and annual reports of institutions. A number of institutions also provide graphs and more easily accessible information to understand the income and expenditure of universities."
+  },
+  {
+   "track": "them",
+   "audioStart": 42281107,
+   "audioEnd": 42539569,
+   "text": "But we would accept that this information isn't easy to access at the moment. There are examples of good practice across the sector in presenting as simply as possible what the income sources are for universities and how they spend their money."
+  },
+  {
+   "track": "them",
+   "audioStart": 42544369,
+   "audioEnd": 42833600,
+   "text": "And we're going to be working with the Welsh universities and sector bodies to improve the accessibility of that information for Welsh institutions. More transparent reporting of income and expenditure, and not just fee income, is actually very important for understanding how income cross-flows work in universities."
+  },
+  {
+   "track": "them",
+   "audioStart": 42838400,
+   "audioEnd": 43176861,
+   "text": "Some reasonably simplistic analyses can assume that all the student fee just covers the direct costs of academic provision, but there's much more to the student experience than that, so there are costs: there are the infrastructure costs, the student support costs, even the community engagement and all the research activities bring benefits to the"
+  },
+  {
+   "track": "them",
+   "audioStart": 43181661,
+   "audioEnd": 43507815,
+   "text": "teaching and fee provision. So, more transparency of all the universities' income sources and expenditure and a better understanding of the income cross-flows and why you can't look at universities in isolation of student provision and research, you have to look at the whole—so, we'll be working with them to improve that information."
+  },
+  {
+   "track": "them",
+   "audioStart": 43512615,
+   "audioEnd": 43629538,
+   "text": "Thank you. Thank you. We're going to go to Hefin David now for some questions on part-time student funding."
+  },
+  {
+   "track": "them",
+   "audioStart": 43634338,
+   "audioEnd": 43880492,
+   "text": "Part-time student numbers are bucking the trend in Wales, as I understand it, and we are seeing a bigger increase in Wales of part-time numbers than elsewhere in the UK. How is that going to be sustainable within current arrangements?"
+  },
+  {
+   "track": "them",
+   "audioStart": 43885292,
+   "audioEnd": 44186830,
+   "text": "We've allocated £26.5 million in 2019-20 to support part-time provision, and we have been able in 2019-20 to fund some growth. So, there is growth in that funding to allow those institutions and incentivise those institutions who have recruited more students than last year to continue to do so."
+  },
+  {
+   "track": "them",
+   "audioStart": 44191630,
+   "audioEnd": 44456246,
+   "text": "That came at an overall additional cost of £1.9 million, and, based on what we're hearing from student support, we're expecting to see that requirement increase. So, it's one of the areas where we'll need to look at how we prioritise Diamond funding."
+  },
+  {
+   "track": "them",
+   "audioStart": 44461046,
+   "audioEnd": 44602584,
+   "text": "And at the moment, our intention—but subject to knowing the quantum of it—is to continue to support and fund growth in part-time provision."
+  },
+  {
+   "track": "them",
+   "audioStart": 44607384,
+   "audioEnd": 44748923,
+   "text": "So, is it possible—? With the Welsh Government's policy of developing lifelong learning, is it possible that will be ever spread more thinly?"
+  },
+  {
+   "track": "you",
+   "audioStart": 44753723,
+   "audioEnd": 44944492,
+   "text": "That is the challenge, and there's a piece of work that we have in our sights to look again at part-time and what it is and what the various drivers are."
+  },
+  {
+   "track": "you",
+   "audioStart": 44949292,
+   "audioEnd": 45164676,
+   "text": "There's a temptation, I think, at times, to see it solely in terms of skills for an economy, and it is important for reskilling and upskilling, but actually, it's important for other things as well."
+  },
+  {
+   "track": "you",
+   "audioStart": 45169476,
+   "audioEnd": 45489476,
+   "text": "If we see higher education solely in terms of skilling an economy, we've missed an important part of the contribution that higher education makes. But part-time is really quite difficult, because there's part-time that is about upskilling, part time that's about reskilling, there's part-time for social purposes, there's employer-supported part-time, there's student—."
+  },
+  {
+   "track": "you",
+   "audioStart": 45494276,
+   "audioEnd": 45525046,
+   "text": "So, there's a complexity there."
+  },
+  {
+   "track": "them",
+   "audioStart": 45529846,
+   "audioEnd": 45585230,
+   "text": "But they are more reactive to rises in fees."
+  },
+  {
+   "track": "you",
+   "audioStart": 45590030,
+   "audioEnd": 45860800,
+   "text": "Well, there is a sense that they are more price sensitive, yes, and so the support regime that the Government is putting in place is important, and that probably has made a difference to the numbers of part-timers entering the system this last year."
+  },
+  {
+   "track": "you",
+   "audioStart": 45865600,
+   "audioEnd": 46056369,
+   "text": "But I think we need to stake stock of what is important about part-time, what the market will deliver, what the market won't deliver, what we should fund and so on."
+  },
+  {
+   "track": "you",
+   "audioStart": 46061169,
+   "audioEnd": 46319630,
+   "text": "And there's a complexity around all that, as I've indicated, which we need to do a bit of work on with the sector, with the student body as well, just to take some stock of this over the next year or so."
+  },
+  {
+   "track": "them",
+   "audioStart": 46324430,
+   "audioEnd": 46392123,
+   "text": "Could we end up seeing significant fee increases for part-time students?"
+  },
+  {
+   "track": "you",
+   "audioStart": 46396923,
+   "audioEnd": 46716923,
+   "text": "My sense is we won't. The Government wishes us to monitor, so we monitor, and that in itself is not straightforward, actually. But your comment about price sensitivity, I think, is really the nub of it. There's a limit to how much a fee increase would be acceptable to the part-time market."
+  },
+  {
+   "track": "you",
+   "audioStart": 46721723,
+   "audioEnd": 46912492,
+   "text": "So, I think it's kind of self-regulating in that respect. I don't think we'll see massive fee increases; we might see a bit, but we won't see masses, I don't think."
+  },
+  {
+   "track": "them",
+   "audioStart": 46917292,
+   "audioEnd": 46933292,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 46938092,
+   "audioEnd": 47122707,
+   "text": "Thank you. We've got some questions now on funding for research and innovation, and also we'd like to talk a bit about a replacement for European Union funds. Siân Gwenllian."
+  },
+  {
+   "track": "them",
+   "audioStart": 47127507,
+   "audioEnd": 47435200,
+   "text": "Thank you very much. If I could turn specifically to research, we know, of course, that both the Diamond and Reid reviews called for QR funding to be maintained in real terms, but the allocation is exactly the same for 2019-20 as it has been for the past nine years."
+  },
+  {
+   "track": "them",
+   "audioStart": 47440000,
+   "audioEnd": 47593846,
+   "text": "Have you carried out any kind of assessment of the impact of this level of research funding on universities and, indeed, on the Welsh economy?"
+  },
+  {
+   "track": "you",
+   "audioStart": 47598646,
+   "audioEnd": 47684800,
+   "text": "I'm sorry; I missed the beginning of that because I couldn't hear this headset."
+  },
+  {
+   "track": "them",
+   "audioStart": 47689600,
+   "audioEnd": 47806523,
+   "text": "Siân, could you repeat the question? Sorry. We had a bit of a problem with translation at the beginning."
+  },
+  {
+   "track": "them",
+   "audioStart": 47811323,
+   "audioEnd": 48106707,
+   "text": "Yes, no problem. I was talking about the Diamond and Reid reviews at the beginning of my question and the fact that they had recommended that QR funding should be maintained in real terms. But, of course, the sum hasn't actually increased over a period of nine years."
+  },
+  {
+   "track": "you",
+   "audioStart": 48111507,
+   "audioEnd": 48363815,
+   "text": "Okay. The reason the sum hasn't increased is because we haven't had enough money to be able to increase it and still meet the obligations we have to other bits of the HE system. We would dearly love to increase it."
+  },
+  {
+   "track": "you",
+   "audioStart": 48368615,
+   "audioEnd": 48534769,
+   "text": "Both Ian Diamond and Graeme Reid were very clear about the importance of being able to invest in our QR research funding, for a number of reasons."
+  },
+  {
+   "track": "you",
+   "audioStart": 48539569,
+   "audioEnd": 48804184,
+   "text": "The capacity of the sector to be able to respond to funding opportunities elsewhere in the UK and across the rest of the world is itself determined by the size and the strength of the research base, which is sustained by QR funding."
+  },
+  {
+   "track": "you",
+   "audioStart": 48808984,
+   "audioEnd": 49110523,
+   "text": "If they go for UK-based competitive research funding, that is typically constructed on the absolute assumption that QR will be part of that mix. So, they tend to fund to 80 per cent of the actual cost of the research, with the expectation that QR will plug the gap."
+  },
+  {
+   "track": "you",
+   "audioStart": 49115323,
+   "audioEnd": 49435323,
+   "text": "And we know that, although the Welsh research base is extraordinarily productive, and really is punching above its weight in many ways—and I mentioned earlier the impact of the research base in the last research excellence framework—we know that, actually, it could do so much more, if it just had more scale."
+  },
+  {
+   "track": "you",
+   "audioStart": 49440123,
+   "audioEnd": 49661661,
+   "text": "So, we fully endorse the reports from both Ian Diamond and Graeme Reid that QR is important, and it's important also to be able to allow institutions to invest in research areas that emerge over time."
+  },
+  {
+   "track": "you",
+   "audioStart": 49666461,
+   "audioEnd": 49912615,
+   "text": "It's almost impossible for a body like us, far less the Government, to know where these emerging strengths are going to come from, and QR provides the flexibility for institutions, which is absolutely fundamental to keeping the research base dynamic."
+  },
+  {
+   "track": "them",
+   "audioStart": 49917415,
+   "audioEnd": 50145107,
+   "text": "Therefore, you do have concerns that this isn't increasing—you have that concern of a lack of increase in the level of investment. But has any particular assessment been made of the impact of not increasing that funding?"
+  },
+  {
+   "track": "you",
+   "audioStart": 50149907,
+   "audioEnd": 50328369,
+   "text": "So, there is—. Graeme Reid's report produced an assessment of the correlation between QR funding and capacity to generate funding from other sources, and there's a very close correlation—"
+  },
+  {
+   "track": "them",
+   "audioStart": 50333169,
+   "audioEnd": 50443938,
+   "text": "Has HEFCW done any assessment to look at the effect of underfunding research, to all intents and purposes?"
+  },
+  {
+   "track": "you",
+   "audioStart": 50448738,
+   "audioEnd": 50627200,
+   "text": "Not directly. We've relied on the expert assessment of people like Graeme Reid. It's sometimes more effective to have external experts making these points than us or the sector."
+  },
+  {
+   "track": "them",
+   "audioStart": 50632000,
+   "audioEnd": 50859692,
+   "text": "Your remit requires you to encourage universities to continue to develop one particular element of research, which is educational research. How does your allocation for 2019-20 contribute to that in terms of pedagogy and educational research specifically?"
+  },
+  {
+   "track": "you",
+   "audioStart": 50864492,
+   "audioEnd": 50919876,
+   "text": "Bethan, did you want to say something on this?"
+  },
+  {
+   "track": "them",
+   "audioStart": 50924676,
+   "audioEnd": 51263138,
+   "text": "I was just going to add that, when we look at the funding that comes into our sector in Wales, compared with the rest of the UK, it's easy to see from the figures that our percentage of income that comes from research is smaller than in England, so the figures show that we receive"
+  },
+  {
+   "track": "them",
+   "audioStart": 51267938,
+   "audioEnd": 51495630,
+   "text": "less of the money that's available, which is a factor that results from us having less QR as a percentage, so we're in a situation where we get less of that UK funding that's available as well."
+  },
+  {
+   "track": "them",
+   "audioStart": 51500430,
+   "audioEnd": 51648123,
+   "text": "So, there's a knock-on to that; that's what you're trying to say. But from the point of view of my question on educational research—?"
+  },
+  {
+   "track": "you",
+   "audioStart": 51652923,
+   "audioEnd": 51991384,
+   "text": "So, we have provided funding in 2017-18 and 2018-19 to WISERD Education, which is a research collaboration between a number of the Welsh universities, specifically looking at educational issues, and we're providing additional funding to that to add value to the Welsh Government's existing evaluation of the progress of pioneer schools in developing the three-to-15"
+  },
+  {
+   "track": "you",
+   "audioStart": 51996184,
+   "audioEnd": 52230030,
+   "text": "curriculum in Wales. I won't go into the full detail of it now, but it's a five-partner project feeding into this with researchers from Cardiff, Cardiff Met, Trinity Saint David, Aber, Bangor and the University of South Wales."
+  },
+  {
+   "track": "you",
+   "audioStart": 52234830,
+   "audioEnd": 52468676,
+   "text": "So, it's a collaborative effort, and we have, in the past, also funded WISERD Education, so it's an important research facility and increasingly being used, I'm delighted to say, by Welsh Government in underpinning its own policy thinking."
+  },
+  {
+   "track": "them",
+   "audioStart": 52473476,
+   "audioEnd": 52541169,
+   "text": "And likewise, in 2019-20, there will be allocations specifically for this."
+  },
+  {
+   "track": "you",
+   "audioStart": 52545969,
+   "audioEnd": 52761353,
+   "text": "It's a bit early to say yet. We haven't allocated anything specifically in the main allocations that we've put out. There might be others to come, but we're not yet in a position to say."
+  },
+  {
+   "track": "them",
+   "audioStart": 52766153,
+   "audioEnd": 52883076,
+   "text": "Okay. Well, could you provide the remit letter from—[Inaudible.]—do that? You have to do everything in the remit letters."
+  },
+  {
+   "track": "you",
+   "audioStart": 52887876,
+   "audioEnd": 53084800,
+   "text": "We do what we can to pay due regard to the remit letters, as the wording goes. So, we have it in our sights, but we're not yet ready to make announcements."
+  },
+  {
+   "track": "them",
+   "audioStart": 53089600,
+   "audioEnd": 53348061,
+   "text": "And then turning to the impact of the loss of funds were we to leave the European Union. Of course, this is going to have a far-reaching impact on future research, and the Reid review has made recommendations to mitigate this impact."
+  },
+  {
+   "track": "them",
+   "audioStart": 53352861,
+   "audioEnd": 53482092,
+   "text": "So, what assessment have you made of how allocations will be able to help universities to transition away from EU funding?"
+  },
+  {
+   "track": "you",
+   "audioStart": 53486892,
+   "audioEnd": 53819200,
+   "text": "So, again, the Reid review has done a lot of the heavy lifting in terms of an impact assessment for us. And we endorse, just as the Government has endorsed, the recommendations from Reid. The Government has committed in principle to delivering Reid. The challenge is finding the money, and we fully understand that."
+  },
+  {
+   "track": "you",
+   "audioStart": 53824000,
+   "audioEnd": 54144000,
+   "text": "There has been an additional £6.6 million allocated for research very recently by the Government, which we have put out specifically in line with some of the recommendations from Reid. So, that's a start, but that's not sustainable funding, and it's not enough, really, but it is a good and welcome start."
+  },
+  {
+   "track": "you",
+   "audioStart": 54148800,
+   "audioEnd": 54333415,
+   "text": "Reid was also not just talking about the money, but also talking about the way in which the Welsh research base both represents itself and also engages with UK-wide developments."
+  },
+  {
+   "track": "you",
+   "audioStart": 54338215,
+   "audioEnd": 54676676,
+   "text": "And in response to that, we have recently issued our own vision for research and innovation, which was developed over a number of months, following the Reid report closely, working with stakeholders, including the Welsh Government, in order to try and set a vision for how we respond to the challenges facing research in the"
+  },
+  {
+   "track": "you",
+   "audioStart": 54681476,
+   "audioEnd": 54983015,
+   "text": "future, including the reduction, potentially, of access to EU funds. And a lot of that is—. These Reid recommendations all come together; they're coherent. A lot of that requires investment in the Welsh research base in order to be able to go for competitive funding at a UK level."
+  },
+  {
+   "track": "you",
+   "audioStart": 54987815,
+   "audioEnd": 55289353,
+   "text": "Since it seems possible at least, and possibly even likely, that any money retrieved from not having to invest in the EU will sit in London rather than necessarily being devolved to the devolved administrations—we understand fully the Welsh Government's position on that, and we don't disagree with it."
+  },
+  {
+   "track": "you",
+   "audioStart": 55294153,
+   "audioEnd": 55435692,
+   "text": "But either way, we need a research base that's able to compete, and that's why the investment recommendations of Reid are so important."
+  },
+  {
+   "track": "them",
+   "audioStart": 55440492,
+   "audioEnd": 55649723,
+   "text": "Yes. I think Reid was saying that there may be pots of money out there that aren't being accessed at the moment by Welsh universities. Are you able to help then within that process?"
+  },
+  {
+   "track": "them",
+   "audioStart": 55654523,
+   "audioEnd": 55986830,
+   "text": "One aspect that we do intend to fund—and this is from Diamond, as well as Reid—is to place funding back into the system for innovation. We're consulting currently, with the intention, if the funding is available to us, clearly, in the year 2020-21, to provide £15 million back into the sector in innovation funding."
+  },
+  {
+   "track": "them",
+   "audioStart": 55991630,
+   "audioEnd": 56176246,
+   "text": "That's funding that we had to take out when the new fee system came in. That is part of promoting the innovation, and part of the research portfolio as well."
+  },
+  {
+   "track": "them",
+   "audioStart": 56181046,
+   "audioEnd": 56365661,
+   "text": "Is that part of the UKRI funding? There is some £7 billion in the hands of that organisation, as I understand it, and there may be some possibilities there too."
+  },
+  {
+   "track": "them",
+   "audioStart": 56370461,
+   "audioEnd": 56690461,
+   "text": "That £15 million will be money that comes from us, but the intention is that the money will go in in order to improve universities' ability to access that funding from UKRI. So, Innovate UK would be the part of UKRI—and that we improve our ability to get funding from outside Wales."
+  },
+  {
+   "track": "them",
+   "audioStart": 56695261,
+   "audioEnd": 56830646,
+   "text": "And, then, Graeme Reid says the same thing in terms of research—that we need more funding to do the same thing there."
+  },
+  {
+   "track": "you",
+   "audioStart": 56835446,
+   "audioEnd": 57173907,
+   "text": "And, then, there's also the recommendation from Reid that Wales needs to be better embedded in the conversations that are going on on a UK-wide basis, so the Welsh Government has established a presence in London in respect of research, and we have a colleague in HEFCW who is fractionally embedded in the United Kingdom"
+  },
+  {
+   "track": "you",
+   "audioStart": 57178707,
+   "audioEnd": 57486400,
+   "text": "Research and Innovation specifically to respond to that recommendation. And that is actually paying dividends; we are strengthening our relationship with the UK machinery, which is essential if we're to understand where they're heading and what their funding bids are all about, and even to be able to influence those."
+  },
+  {
+   "track": "them",
+   "audioStart": 57491200,
+   "audioEnd": 57583507,
+   "text": "Okay, Siân? So, as far as research is concerned, it's not all doom and gloom."
+  },
+  {
+   "track": "you",
+   "audioStart": 57588307,
+   "audioEnd": 57809846,
+   "text": "Yes, I mean, you know, things are looking up. There is money coming in and if the Government, as it is able to, can find money and can invest in this area, then that will help."
+  },
+  {
+   "track": "them",
+   "audioStart": 57814646,
+   "audioEnd": 57839261,
+   "text": "Thank you very much."
+  },
+  {
+   "track": "them",
+   "audioStart": 57844061,
+   "audioEnd": 58145600,
+   "text": "Thank you. Just a couple of questions from me, then, before you close: what is your recent work on the 'basket of goods' show regarding student accommodation costs? And have any institutions used their 2019-20 fee and access plans to make commitments to more affordable accommodation for under-represented groups?"
+  },
+  {
+   "track": "you",
+   "audioStart": 58150400,
+   "audioEnd": 58488861,
+   "text": "First of all, on the basket of goods, the work we're doing now—we're currently in train in terms of analysing the data in respect of the basket of goods, so this is slightly premature, but our early look at the data indicates that there are no increases in costs, accommodation or other, that would cause"
+  },
+  {
+   "track": "you",
+   "audioStart": 58493661,
+   "audioEnd": 58641353,
+   "text": "us concern. So, it doesn't look like institutions are succumbing to the temptation to up their income streams from other costs. So, that's good."
+  },
+  {
+   "track": "you",
+   "audioStart": 58646153,
+   "audioEnd": 58972307,
+   "text": "In terms of the fee and access plans, the sector has committed over £28 million of investment in student support-related activities from the fee and access plans, and that includes, in many instances, bursaries that are designed to help students cope with the costs of accommodation and the cost of living more generally."
+  },
+  {
+   "track": "you",
+   "audioStart": 58977107,
+   "audioEnd": 59260184,
+   "text": "The support is provided for a range of purposes, but a couple of examples, just very quickly: Trinity Saint David, since we've talked about them a lot today, they offer £1,000 bursary to care leavers, which is in addition to local authority support for care leavers."
+  },
+  {
+   "track": "you",
+   "audioStart": 59264984,
+   "audioEnd": 59578830,
+   "text": "Bangor also offer targeted support for care leavers, and these are often also extended, so they apply not just in term time, but throughout the holiday time as well, because people still need to live during the holidays. So, there is investment going in from the fee plans in that support."
+  },
+  {
+   "track": "them",
+   "audioStart": 59583630,
+   "audioEnd": 59854400,
+   "text": "Okay, thank you. And just one final question from me then, going back to Trinity Saint David: are you concerned that the governing body of Trinity Saint David has taken decisions that have led to that material uncertainty, and is that unprecedented in Wales?"
+  },
+  {
+   "track": "you",
+   "audioStart": 59859200,
+   "audioEnd": 60037661,
+   "text": "My view is that the decisions that the governing body made were, in our view, perfectly rational decisions to have made, given the information they had at the time."
+  },
+  {
+   "track": "you",
+   "audioStart": 60042461,
+   "audioEnd": 60374769,
+   "text": "So, what's happened is that a number of unforeseen events have arisen, which, actually, I don't think it's reasonable to expect them to have foreseen, and it's just a combination of these that has caused the cash pressure. So, I don't see this as a governance failure, and they are engaging with those challenges."
+  },
+  {
+   "track": "them",
+   "audioStart": 60379569,
+   "audioEnd": 60711876,
+   "text": "Okay, thank you. We've come to the end of our time, so can I thank you both for attending and for answering all our questions this morning? You did say that you would give the committee a note on reserves for the last four years, so we'd be grateful if we could receive that."
+  },
+  {
+   "track": "them",
+   "audioStart": 60716676,
+   "audioEnd": 60858215,
+   "text": "And, as usual, you'll be sent a transcript to check for accuracy following the meeting. Thank you, again, for your time this morning."
+  },
+  {
+   "track": "you",
+   "audioStart": 60863015,
+   "audioEnd": 60879015,
+   "text": "Thank you."
+  },
+  {
+   "track": "them",
+   "audioStart": 60883815,
+   "audioEnd": 60908430,
+   "text": "Thank you very much."
+  },
+  {
+   "track": "them",
+   "audioStart": 60913230,
+   "audioEnd": 61140923,
+   "text": "Item 3, then, is papers to note. Paper to note 1 is a letter from me to the Deputy Minister requesting further information for our scrutiny of the Children (Abolition of Defence of Reasonable Punishment) (Wales) Bill."
+  },
+  {
+   "track": "them",
+   "audioStart": 61145723,
+   "audioEnd": 61484184,
+   "text": "Paper to note 2 is a letter from me to the Children's Commissioner for Wales also asking for further information to pursue our scrutiny of the Bill. And paper to note 3 is a letter to the Minister for Education asking for an update on the framework for young people educated other than at school."
+  },
+  {
+   "track": "them",
+   "audioStart": 61488984,
+   "audioEnd": 61772061,
+   "text": "Are Members happy to note those? Thank you. Item 4, then, is a motion under Standing Order 17.42 to propose that we resolve to meet in private for the remainder of this meeting and for the whole meeting on 10 July. Are Members content? Thank you."
+  }
+ ]
+}

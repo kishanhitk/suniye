@@ -1,0 +1,2834 @@
+{
+ "name": "Producttest2",
+ "title": "Meeting",
+ "start": "2025-12-11 10:00",
+ "invited": [],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "u-about",
+   "kind": "broad",
+   "text": "What was this meeting about?"
+  },
+  {
+   "id": "u-decide",
+   "kind": "broad",
+   "text": "What did we decide?"
+  },
+  {
+   "id": "u-actions",
+   "kind": "broad",
+   "text": "What are the action items?"
+  },
+  {
+   "id": "u-next",
+   "kind": "broad",
+   "text": "What are my next steps?"
+  },
+  {
+   "id": "u-open",
+   "kind": "broad",
+   "text": "What questions are still open?"
+  },
+  {
+   "id": "u-them",
+   "kind": "broad",
+   "text": "What did the other person say?"
+  },
+  {
+   "id": "q0",
+   "kind": "topic",
+   "text": "What did the team decide on in the last meeting?",
+   "reference": "Teletext will not be used and there will not be a control for everything. The buttons should be easy to find. The image of the company is to be incorporated in the design and a flip design is decided. Voice recognition is left out. The shape of the remote will be different than normal, like a shell or something along those lines. An alarm will be added in case the remote is lost. The target market will be young business people."
+  },
+  {
+   "id": "q1",
+   "kind": "topic",
+   "text": "Summarize the discussion about the feedback on the design of the remote control device.",
+   "reference": "Market research was done with a hundred subjects and Marketing concluded the most important aspect required in the device is a fancy look and feel. The second and third important aspects are technologically innovative and being easy to use. Fruits and vegetables can be taken into consideration when thinking about design themes as they were the themes of fashion fairs in Paris and Milan. There is also a trend towards a spongy feel to materials."
+  },
+  {
+   "id": "q2",
+   "kind": "topic",
+   "text": "What are the actual components found in most remote controls that will be included in this remote design?",
+   "reference": "Industrial Designer explained that TA11835 is a chip used in pretty much every remote control to send out standard signals based on the input. On the other hand, most current remotes use a silicone printed circuit board (PCB board) which connects the circuits so that the messages would be sent to the chip. The size should be decided as the board can be custom made."
+  },
+  {
+   "id": "absent-0",
+   "kind": "absent",
+   "text": "What did we decide about the office lease?"
+  },
+  {
+   "id": "absent-1",
+   "kind": "absent",
+   "text": "Who will hire the new accountant?"
+  },
+  {
+   "id": "absent-2",
+   "kind": "absent",
+   "text": "What did the lawyers say about the contract?"
+  },
+  {
+   "id": "absent-3",
+   "kind": "absent",
+   "text": "Which shop will sell the remote control first?"
+  }
+ ],
+ "segments": [
+  {
+   "track": "you",
+   "audioStart": 0,
+   "audioEnd": 49230,
+   "text": "I'll wait until you're all um hooked up."
+  },
+  {
+   "track": "them",
+   "audioStart": 54030,
+   "audioEnd": 78646,
+   "text": "Oh good grief. 'Kay."
+  },
+  {
+   "track": "you",
+   "audioStart": 83446,
+   "audioEnd": 99446,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 104246,
+   "audioEnd": 120246,
+   "text": "Oh."
+  },
+  {
+   "track": "you",
+   "audioStart": 125046,
+   "audioEnd": 161969,
+   "text": "Put it on in that way."
+  },
+  {
+   "track": "them",
+   "audioStart": 166769,
+   "audioEnd": 182769,
+   "text": "Oops."
+  },
+  {
+   "track": "you",
+   "audioStart": 187569,
+   "audioEnd": 203569,
+   "text": "Thanks. Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 208369,
+   "audioEnd": 224369,
+   "text": "Mm."
+  },
+  {
+   "track": "you",
+   "audioStart": 229169,
+   "audioEnd": 272246,
+   "text": "Welcome back everybody, hope you've had fun."
+  },
+  {
+   "track": "them",
+   "audioStart": 277046,
+   "audioEnd": 295507,
+   "text": "After lunch. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 300307,
+   "audioEnd": 349538,
+   "text": "Right um this is our conceptual design meeting"
+  },
+  {
+   "track": "them",
+   "audioStart": 354338,
+   "audioEnd": 370338,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 375138,
+   "audioEnd": 448984,
+   "text": "um I think we're slightly ahead of ourselves from the last meeting"
+  },
+  {
+   "track": "them",
+   "audioStart": 453784,
+   "audioEnd": 515323,
+   "text": "Mm-hmm. Yeah, yeah I was getting that impression as well."
+  },
+  {
+   "track": "you",
+   "audioStart": 520123,
+   "audioEnd": 563200,
+   "text": "I th I I think yeah um."
+  },
+  {
+   "track": "them",
+   "audioStart": 568000,
+   "audioEnd": 584000,
+   "text": "Mm."
+  },
+  {
+   "track": "you",
+   "audioStart": 588800,
+   "audioEnd": 662646,
+   "text": "This is where we talk about um properties, materials, user-interface and trend-watching."
+  },
+  {
+   "track": "them",
+   "audioStart": 667446,
+   "audioEnd": 683446,
+   "text": "Etcetera. Mm-hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 688246,
+   "audioEnd": 854400,
+   "text": "So I think we've touched on a few things to do with that already, but we'll just go over it. Um the minutes from the last time."
+  },
+  {
+   "track": "you",
+   "audioStart": 859199,
+   "audioEnd": 1105353,
+   "text": "Um we had a couple of um changes in our plans in that we couldn't use teletext, it wasn't gonna be a control for everything um and that we had to incorporate the image of the company into it somehow."
+  },
+  {
+   "track": "you",
+   "audioStart": 1110153,
+   "audioEnd": 1442461,
+   "text": "Um we have decided on a leaving out the voice recognition, we've decided on there being a flip design and um a different shape from what's normal. We were thinking a shell, but something along those lines, just a different shape from what's normal, um. You were going to look into the rechargeable batteries"
+  },
+  {
+   "track": "them",
+   "audioStart": 1447261,
+   "audioEnd": 1463261,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 1468061,
+   "audioEnd": 1578830,
+   "text": "and we were gonna think about the port and an alarm for getting it lost things like that"
+  },
+  {
+   "track": "them",
+   "audioStart": 1583630,
+   "audioEnd": 1599630,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 1604430,
+   "audioEnd": 1684430,
+   "text": "um and our market was going to be young, business, kind of range."
+  },
+  {
+   "track": "them",
+   "audioStart": 1689230,
+   "audioEnd": 1705230,
+   "text": "'Kay."
+  },
+  {
+   "track": "you",
+   "audioStart": 1710030,
+   "audioEnd": 1765415,
+   "text": "Okay, so shall we start with the first presentation?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1770215,
+   "audioEnd": 1788676,
+   "text": "Shall I? Yep."
+  },
+  {
+   "track": "you",
+   "audioStart": 1793476,
+   "audioEnd": 1818092,
+   "text": "Yes if you feel"
+  },
+  {
+   "track": "them",
+   "audioStart": 1822892,
+   "audioEnd": 1853661,
+   "text": "Okay. We just connect up."
+  },
+  {
+   "track": "them",
+   "audioStart": 1858461,
+   "audioEnd": 2018461,
+   "text": "Thank you. There we go. Okay um so we decided on our market and so this feedback from the marketing department is really about trend watching."
+  },
+  {
+   "track": "them",
+   "audioStart": 2023261,
+   "audioEnd": 2355569,
+   "text": "Um the methods we used to decide on uh current trends and so on, market trends, were that we did our traditional uh our usual market research study uh with a hundred subjects and the the general feedback from them is that the most im uh w I'm sorry I'm slightly tongue-tied after lunch"
+  },
+  {
+   "track": "you",
+   "audioStart": 2360369,
+   "audioEnd": 2376369,
+   "text": "It's okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 2381169,
+   "audioEnd": 2596553,
+   "text": "sorry Project Manager. Um we decided on the most important aspect i uh required in a remote control device and we'll come to that later. So that was one of the first things we did."
+  },
+  {
+   "track": "them",
+   "audioStart": 2601353,
+   "audioEnd": 2798276,
+   "text": "Also with our company um being forerunners in uh putting fashion into technology, we also looked at a fashion update um using our consultants on fashion and design in Paris and Milan."
+  },
+  {
+   "track": "them",
+   "audioStart": 2803076,
+   "audioEnd": 3049230,
+   "text": "Uh so the general findings from that was uh in the market trends the most important aspect for remote controls were people want a fancy look and feel, rather than the the current functional look and feel of remote controls."
+  },
+  {
+   "track": "them",
+   "audioStart": 3054030,
+   "audioEnd": 3201723,
+   "text": "They also also want a remote control to be technologically innovative, and of course, as we predicted, that it should be easy to use."
+  },
+  {
+   "track": "them",
+   "audioStart": 3206523,
+   "audioEnd": 3452676,
+   "text": "Now I should point out that the first of those findings, fancy look and feel, is the most important, is twice as important as the second, technologically innovative, which is in turn twice as important as being easy to use."
+  },
+  {
+   "track": "them",
+   "audioStart": 3457476,
+   "audioEnd": 3642092,
+   "text": "So possibly that the feature that we put first is actually third is still important, but it's third in order of preference for the the subject group we looked at."
+  },
+  {
+   "track": "you",
+   "audioStart": 3646892,
+   "audioEnd": 3662892,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 3667692,
+   "audioEnd": 3987692,
+   "text": "Okay, um, now the fashion update which relates to very personal preferences among our subject group, um we found from our um consultants in Paris and Milan who des attended all the design and fashion fairs there, that fruit and vegetables are going to be the theme for clothes, shoes and furniture."
+  },
+  {
+   "track": "them",
+   "audioStart": 3992492,
+   "audioEnd": 4220184,
+   "text": "So should we be thinking of using something like that in our remote control design too? There also seems to be um a trend towards a spongy feel to materials, uh again in contrast to last year."
+  },
+  {
+   "track": "them",
+   "audioStart": 4224984,
+   "audioEnd": 4421907,
+   "text": "So a lot of interesting feedback there, both from our market research departments and from our people in Paris and Milan. Be interesting to see what our design people make of that."
+  },
+  {
+   "track": "them",
+   "audioStart": 4426707,
+   "audioEnd": 4442707,
+   "text": "'Kay."
+  },
+  {
+   "track": "you",
+   "audioStart": 4447507,
+   "audioEnd": 4484430,
+   "text": "Okay thank you very much. Um"
+  },
+  {
+   "track": "them",
+   "audioStart": 4489230,
+   "audioEnd": 4505230,
+   "text": "Yep."
+  },
+  {
+   "track": "you",
+   "audioStart": 4510030,
+   "audioEnd": 4571569,
+   "text": "let's start from the inside and work our way out."
+  },
+  {
+   "track": "them",
+   "audioStart": 4576369,
+   "audioEnd": 4662523,
+   "text": "Fine. It's okay with me. Yeah, okay. Unless anyone has any questions about that?"
+  },
+  {
+   "track": "you",
+   "audioStart": 4667323,
+   "audioEnd": 4704246,
+   "text": "I don't think so, not yet."
+  },
+  {
+   "track": "them",
+   "audioStart": 4709046,
+   "audioEnd": 4727507,
+   "text": "Not yet? 'Kay."
+  },
+  {
+   "track": "you",
+   "audioStart": 4732307,
+   "audioEnd": 4756923,
+   "text": "Um, yes, thank you."
+  },
+  {
+   "track": "them",
+   "audioStart": 4761723,
+   "audioEnd": 4786338,
+   "text": "That screwed in? Okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 4791138,
+   "audioEnd": 4821907,
+   "text": "I hate those little things"
+  },
+  {
+   "track": "them",
+   "audioStart": 4826707,
+   "audioEnd": 4842707,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 4847507,
+   "audioEnd": 4964430,
+   "text": "especially if you do them on too tight and you can't get the leverage on them to undo them."
+  },
+  {
+   "track": "them",
+   "audioStart": 4969230,
+   "audioEnd": 4987692,
+   "text": "I know. 'Kay"
+  },
+  {
+   "track": "you",
+   "audioStart": 4992492,
+   "audioEnd": 5008492,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 5013292,
+   "audioEnd": 5216369,
+   "text": "Okay. Um this is uh all about the design of the actual components and the availability of the components we have in stock at the moment. Okay, first uh the Into the method."
+  },
+  {
+   "track": "them",
+   "audioStart": 5221169,
+   "audioEnd": 5448861,
+   "text": "The the main idea of the whole thing is just so you sh you just press buttons and it should activate things on the T_V_ and we discussed last meeting that it should be easy to find."
+  },
+  {
+   "track": "them",
+   "audioStart": 5453661,
+   "audioEnd": 5644430,
+   "text": "Um also in this study I've looked into the availability of some of the materials, 'cause some of the things that we looked at last time aren't un unfortunately aren't available."
+  },
+  {
+   "track": "you",
+   "audioStart": 5649230,
+   "audioEnd": 5665230,
+   "text": "'Kay.."
+  },
+  {
+   "track": "them",
+   "audioStart": 5670030,
+   "audioEnd": 5725415,
+   "text": "Um, findings, I've got my nice little picture there."
+  },
+  {
+   "track": "them",
+   "audioStart": 5730215,
+   "audioEnd": 6019446,
+   "text": "This is uh the chip called the T_A_ double one eight three five which is what's used in pretty much every remote control 'cause it sends out standard signals, based on your input and um it's pretty much used for all all T_V_ remotes at the moment."
+  },
+  {
+   "track": "you",
+   "audioStart": 6024246,
+   "audioEnd": 6040246,
+   "text": "'Kay."
+  },
+  {
+   "track": "them",
+   "audioStart": 6045046,
+   "audioEnd": 6106584,
+   "text": "Um and then we we're loo looking into battery options."
+  },
+  {
+   "track": "them",
+   "audioStart": 6111384,
+   "audioEnd": 6406769,
+   "text": "There's um actually no rechargeable option available, so we I saw the um the standard double A_ and triple A_ which we thought were a bit bit too bulky at the moment, dynamo charging, I thought that that might be a bit silly to be to be honest"
+  },
+  {
+   "track": "you",
+   "audioStart": 6411569,
+   "audioEnd": 6442338,
+   "text": "Wa can you explain that?"
+  },
+  {
+   "track": "them",
+   "audioStart": 6447138,
+   "audioEnd": 6496369,
+   "text": "people won't it's it's basically like wind-up radio."
+  },
+  {
+   "track": "you",
+   "audioStart": 6501169,
+   "audioEnd": 6525784,
+   "text": "Like a right, okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 6530584,
+   "audioEnd": 6598276,
+   "text": "So you wind up your remote control before you use it."
+  },
+  {
+   "track": "you",
+   "audioStart": 6603076,
+   "audioEnd": 6683076,
+   "text": "How what kind of how l long can you get out of that"
+  },
+  {
+   "track": "them",
+   "audioStart": 6687876,
+   "audioEnd": 6703876,
+   "text": "It might"
+  },
+  {
+   "track": "you",
+   "audioStart": 6708676,
+   "audioEnd": 6844061,
+   "text": "I mean can you pick it up and then wind it for two minutes and then that's it for the night? Or"
+  },
+  {
+   "track": "them",
+   "audioStart": 6848861,
+   "audioEnd": 7187323,
+   "text": "You Yeah, yeah, oh yeah I presu you wouldn't have to wind it for very long, but I don't I don't think it's really sort of necessary when you th you think of the next two options, like the the solar charging, 'cause most people have the light on in the room anyway so they"
+  },
+  {
+   "track": "them",
+   "audioStart": 7192123,
+   "audioEnd": 7235200,
+   "text": "could get when when you got T_V_."
+  },
+  {
+   "track": "you",
+   "audioStart": 7240000,
+   "audioEnd": 7276923,
+   "text": "That doesn't count though does it?"
+  },
+  {
+   "track": "them",
+   "audioStart": 7281723,
+   "audioEnd": 7330953,
+   "text": "Does does light charge as as sunlight does?"
+  },
+  {
+   "track": "you",
+   "audioStart": 7335753,
+   "audioEnd": 7372676,
+   "text": "I thought it was U_V_ like"
+  },
+  {
+   "track": "them",
+   "audioStart": 7377476,
+   "audioEnd": 7420553,
+   "text": "No. Artificial light? Is it? Alright i"
+  },
+  {
+   "track": "you",
+   "audioStart": 7425353,
+   "audioEnd": 7441353,
+   "text": "Any, any"
+  },
+  {
+   "track": "them",
+   "audioStart": 7446153,
+   "audioEnd": 7470769,
+   "text": "Has to be solar."
+  },
+  {
+   "track": "them",
+   "audioStart": 7475569,
+   "audioEnd": 7709415,
+   "text": "Yep. Regarding those sizes, which one you think will be light because we we have to take into consideration size also, so maybe a standard triple A_ might take lesser space or and dynamo might take more space."
+  },
+  {
+   "track": "them",
+   "audioStart": 7714215,
+   "audioEnd": 7861907,
+   "text": "Yeah it would the d yeah the dynamo would take more space 'cause you actually need a physical sort of handle to wind up."
+  },
+  {
+   "track": "you",
+   "audioStart": 7866707,
+   "audioEnd": 7922092,
+   "text": "I'm pretty sure that solar is from the sun."
+  },
+  {
+   "track": "them",
+   "audioStart": 7926892,
+   "audioEnd": 7942892,
+   "text": "Yeah, okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 7947692,
+   "audioEnd": 7996923,
+   "text": "Uh, I don't think it counts electric lights"
+  },
+  {
+   "track": "them",
+   "audioStart": 8001723,
+   "audioEnd": 8026338,
+   "text": "Mm. Artificial light, no."
+  },
+  {
+   "track": "you",
+   "audioStart": 8031138,
+   "audioEnd": 8111138,
+   "text": "no, but I mean not many you don't want to limit your market."
+  },
+  {
+   "track": "them",
+   "audioStart": 8115938,
+   "audioEnd": 8134400,
+   "text": "That's going to"
+  },
+  {
+   "track": "you",
+   "audioStart": 8139200,
+   "audioEnd": 8243815,
+   "text": "I mean people who live in basement flats there's not that many people, but there are people."
+  },
+  {
+   "track": "them",
+   "audioStart": 8248615,
+   "audioEnd": 8359384,
+   "text": "Uh I know But different parts of the world too, if we're if we're marketing internationally. Yeah Right."
+  },
+  {
+   "track": "them",
+   "audioStart": 8364184,
+   "audioEnd": 8456492,
+   "text": "and most people most people also watch T_V_ in the in the night anyway. Night."
+  },
+  {
+   "track": "you",
+   "audioStart": 8461292,
+   "audioEnd": 8645907,
+   "text": "Mm, but then it would be charging through the day, I think the point is that it charges through the day and then you've got it charged for the evening."
+  },
+  {
+   "track": "them",
+   "audioStart": 8650707,
+   "audioEnd": 8730707,
+   "text": "But I I think I think the the next one's the best anyway."
+  },
+  {
+   "track": "you",
+   "audioStart": 8735507,
+   "audioEnd": 8751507,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 8756307,
+   "audioEnd": 8867076,
+   "text": "The the kinetic charging which is like you get it in r you get it in wrist watches"
+  },
+  {
+   "track": "you",
+   "audioStart": 8871876,
+   "audioEnd": 8890338,
+   "text": "Yeah I've seen"
+  },
+  {
+   "track": "them",
+   "audioStart": 8895138,
+   "audioEnd": 9178215,
+   "text": "and you d you don't even notice it. I mean the amount the amount of probably moving around you'd be doing all the time would would charge it up, I don't think you'd ever need to actually physically start shaking it up to make it work."
+  },
+  {
+   "track": "them",
+   "audioStart": 9183015,
+   "audioEnd": 9306092,
+   "text": "And are these like uh what are the life of the kinetic battery, it like it runs for long time?"
+  },
+  {
+   "track": "them",
+   "audioStart": 9310892,
+   "audioEnd": 9501661,
+   "text": "Um yeah it's it charges into um some form of it's a smaller cell which it charges into and uh the si the size sort of a watch a watch battery"
+  },
+  {
+   "track": "them",
+   "audioStart": 9506461,
+   "audioEnd": 9568000,
+   "text": "Mm-hmm. 'cause they use them quite frequently in watches. Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 9572800,
+   "audioEnd": 9757415,
+   "text": "And that'll that would l would last for um well I do I d I'm not entirely sure how long it would last but I've never seen one run out."
+  },
+  {
+   "track": "them",
+   "audioStart": 9762215,
+   "audioEnd": 9778215,
+   "text": "We c"
+  },
+  {
+   "track": "you",
+   "audioStart": 9783015,
+   "audioEnd": 9936861,
+   "text": "But then if you think about a watch, it's on your wrist so it's on your whole bod it's on your body the whole time"
+  },
+  {
+   "track": "them",
+   "audioStart": 9941661,
+   "audioEnd": 9957661,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 9962461,
+   "audioEnd": 10067076,
+   "text": "so you're walking around, you're doing things, it is moving a lot of the time. If you'd"
+  },
+  {
+   "track": "them",
+   "audioStart": 10071876,
+   "audioEnd": 10087876,
+   "text": "Yeah and"
+  },
+  {
+   "track": "you",
+   "audioStart": 10092676,
+   "audioEnd": 10277292,
+   "text": "I mean you switch the T_V_ on, then you put it on the side, then you pick it up to change it and then you put it on the side."
+  },
+  {
+   "track": "them",
+   "audioStart": 10282092,
+   "audioEnd": 10312861,
+   "text": "Mm-hmm. Yeah but then again"
+  },
+  {
+   "track": "you",
+   "audioStart": 10317661,
+   "audioEnd": 10354584,
+   "text": "Is it really gonna be enough?"
+  },
+  {
+   "track": "them",
+   "audioStart": 10359384,
+   "audioEnd": 10624000,
+   "text": "I I think it is because if you think about it, the watch, although it's only a tiny amount it's it's um it's always moving for the whole day and they don't run out over night when you leave them on the side."
+  },
+  {
+   "track": "you",
+   "audioStart": 10628800,
+   "audioEnd": 10644800,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 10649599,
+   "audioEnd": 10840369,
+   "text": "And th for the same the same reason, you're only using it for a v incredibly short amount of time just to send the signal and then you're finished with it"
+  },
+  {
+   "track": "you",
+   "audioStart": 10845169,
+   "audioEnd": 10894400,
+   "text": "So it's not the draw on it isn't"
+  },
+  {
+   "track": "them",
+   "audioStart": 10899199,
+   "audioEnd": 11028430,
+   "text": "and you put it Hmm. no no I do I don't think the the draw on it would be Mm-hmm. Mm."
+  },
+  {
+   "track": "you",
+   "audioStart": 11033230,
+   "audioEnd": 11049230,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 11054030,
+   "audioEnd": 11158646,
+   "text": "Could I just ask referring back to solar charging, is that compatible with um standard batteries? Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 11163446,
+   "audioEnd": 11311138,
+   "text": "I mean, could people put standard batteries in but with a s you know they could leave it in the sunlight for solar charging"
+  },
+  {
+   "track": "them",
+   "audioStart": 11315938,
+   "audioEnd": 11457476,
+   "text": "Ye yeah I think I th uh g y you could have a dual um power thing or the two things not compatible?"
+  },
+  {
+   "track": "you",
+   "audioStart": 11462276,
+   "audioEnd": 11493046,
+   "text": "Like a dual kind of."
+  },
+  {
+   "track": "them",
+   "audioStart": 11497846,
+   "audioEnd": 11750153,
+   "text": "but the the thing with the solar cells is you would need to put them on the case and they because, if you lie on a calculator they they're qui they're quite big and they all they all look i identical."
+  },
+  {
+   "track": "them",
+   "audioStart": 11754953,
+   "audioEnd": 11828800,
+   "text": "Mm. So that affects the exterior design. Solar would be slightly expensives."
+  },
+  {
+   "track": "you",
+   "audioStart": 11833599,
+   "audioEnd": 11907446,
+   "text": "Expensive as well. What kind of price are we looking at for"
+  },
+  {
+   "track": "them",
+   "audioStart": 11912246,
+   "audioEnd": 11967630,
+   "text": "They're they're expensive, they don't It's twelve point f"
+  },
+  {
+   "track": "you",
+   "audioStart": 11972430,
+   "audioEnd": 12021661,
+   "text": "I presume the normal batteries are the cheapest?"
+  },
+  {
+   "track": "them",
+   "audioStart": 12026461,
+   "audioEnd": 12229538,
+   "text": "Yeah the normal batteries would be the cheapest I'd presume then it would actually be the the solar charging ones, um but the It's i I think they're not very resistant to dropping"
+  },
+  {
+   "track": "you",
+   "audioStart": 12234338,
+   "audioEnd": 12250338,
+   "text": "Solar."
+  },
+  {
+   "track": "them",
+   "audioStart": 12255138,
+   "audioEnd": 12328984,
+   "text": "'cause if you drop stuff yeah if you if you have y"
+  },
+  {
+   "track": "you",
+   "audioStart": 12333784,
+   "audioEnd": 12358399,
+   "text": "Well they're not designed"
+  },
+  {
+   "track": "them",
+   "audioStart": 12363199,
+   "audioEnd": 12510892,
+   "text": "the size you'd need to charge a remote wouldn't be that big but I mean if remotes always get thrown around and stuff, so."
+  },
+  {
+   "track": "you",
+   "audioStart": 12515692,
+   "audioEnd": 12531692,
+   "text": "Practical-wise okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 12536492,
+   "audioEnd": 12653415,
+   "text": "Y I think yeah, practically. I mean calculators you don't really throw around a lot whereas remotes you do"
+  },
+  {
+   "track": "you",
+   "audioStart": 12658215,
+   "audioEnd": 12701292,
+   "text": "You do get a bit of wear"
+  },
+  {
+   "track": "them",
+   "audioStart": 12706092,
+   "audioEnd": 12724553,
+   "text": "they can t"
+  },
+  {
+   "track": "you",
+   "audioStart": 12729353,
+   "audioEnd": 12790892,
+   "text": "but don't calculators have a battery in them as well?"
+  },
+  {
+   "track": "them",
+   "audioStart": 12795692,
+   "audioEnd": 12900307,
+   "text": "Yeah they do, they yeah they've got dual things, but they're the batteries are smaller I think."
+  },
+  {
+   "track": "you",
+   "audioStart": 12905107,
+   "audioEnd": 12921107,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 12925907,
+   "audioEnd": 12975138,
+   "text": "Mm. Another question is like Again it de"
+  },
+  {
+   "track": "them",
+   "audioStart": 12979938,
+   "audioEnd": 13146092,
+   "text": "sorry. W w which one would last the longest, because we don't want customers to be like you know charging like a mobile phone every day. Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 13150892,
+   "audioEnd": 13261661,
+   "text": "A remote control, like W m yeah so we have to s look at the life also. Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 13266461,
+   "audioEnd": 13574153,
+   "text": "so the Yeah the the s if you if you had something du uh using the standard batteries and the solar charging, um, I don't think you'd I think the it would d well you know how long the standard double A_s would last in or triple A_s would last."
+  },
+  {
+   "track": "them",
+   "audioStart": 13578953,
+   "audioEnd": 13757415,
+   "text": "It would just detract from the attractiveness of the of the whole feature Yeah I think i I think it would, yeah. i it's not gonna add anything, okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 13762215,
+   "audioEnd": 13829907,
+   "text": "Okay, can we add in uh an attachment to closing feature?"
+  },
+  {
+   "track": "them",
+   "audioStart": 13834707,
+   "audioEnd": 13850707,
+   "text": "Okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 13855507,
+   "audioEnd": 13941661,
+   "text": "Can we think about that? 'Cause if we're doing the kinetic thing and it's"
+  },
+  {
+   "track": "them",
+   "audioStart": 13946461,
+   "audioEnd": 14063384,
+   "text": "Yeah. Shouldn't we do some market research on that first before we add it in because I I personally"
+  },
+  {
+   "track": "you",
+   "audioStart": 14068184,
+   "audioEnd": 14117415,
+   "text": "Well add it in to think about um"
+  },
+  {
+   "track": "them",
+   "audioStart": 14122215,
+   "audioEnd": 14138215,
+   "text": "right, okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 14143015,
+   "audioEnd": 14352246,
+   "text": "because, where am I? If it is the kinetic thing and it is small and it is portable and it is a different shape and the kinetic is something people don't do kind of"
+  },
+  {
+   "track": "them",
+   "audioStart": 14357046,
+   "audioEnd": 14373046,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 14377846,
+   "audioEnd": 14593230,
+   "text": "we're doing something original and different um but if you wore it if it's something you could just clip on your pocket then you would have that less, you you wouldn't lose it so much."
+  },
+  {
+   "track": "them",
+   "audioStart": 14598030,
+   "audioEnd": 14614030,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 14618830,
+   "audioEnd": 14711138,
+   "text": "But then maybe that's looking at someone who's just sitting on their own rather than"
+  },
+  {
+   "track": "them",
+   "audioStart": 14715938,
+   "audioEnd": 14731938,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 14736738,
+   "audioEnd": 14785969,
+   "text": "the eternal battle for control of the controls."
+  },
+  {
+   "track": "them",
+   "audioStart": 14790769,
+   "audioEnd": 14889230,
+   "text": "It's not something that's come up in any of our uh focus groups and market research"
+  },
+  {
+   "track": "you",
+   "audioStart": 14894030,
+   "audioEnd": 14910030,
+   "text": "No."
+  },
+  {
+   "track": "them",
+   "audioStart": 14914830,
+   "audioEnd": 14970215,
+   "text": "it's not a thing that people are looking for"
+  },
+  {
+   "track": "you",
+   "audioStart": 14975015,
+   "audioEnd": 14991015,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 14995815,
+   "audioEnd": 15137353,
+   "text": "So when we threw it open to the field yeah. Okay. But it's something to put on the side to think about maybe."
+  },
+  {
+   "track": "you",
+   "audioStart": 15142153,
+   "audioEnd": 15158153,
+   "text": "Okay, right."
+  },
+  {
+   "track": "them",
+   "audioStart": 15162953,
+   "audioEnd": 15193723,
+   "text": "Okay, well I'll move on."
+  },
+  {
+   "track": "you",
+   "audioStart": 15198523,
+   "audioEnd": 15214523,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 15219323,
+   "audioEnd": 15557784,
+   "text": "Um, my second part of my findings uh the mo most current remotes use this silicone uh P_C_B_ board which pr printed circuit board, which basically has these contacts that are really close together and then when you press down on the rubber button, it'll connect the circuit and each each switch is connected to"
+  },
+  {
+   "track": "them",
+   "audioStart": 15562584,
+   "audioEnd": 15821046,
+   "text": "two uh different legs on the chip and so sends a different message and that then uh gets translated by the chip into a code and then it's fired out of this L_E_D_ in the sequence of l on and off bursts."
+  },
+  {
+   "track": "you",
+   "audioStart": 15825846,
+   "audioEnd": 16053538,
+   "text": "What kind of things do we have to consider there? Can we what kind of size, does it come in varying sizes or is it just one size and we would have to fit the design of"
+  },
+  {
+   "track": "them",
+   "audioStart": 16058338,
+   "audioEnd": 16396799,
+   "text": "Well well this the thi the thing about is um they they can be as big or as small as you want them to be because you can you can print circuit board like that that it's it's simply spaced like that so you can have fit the n the size of the nine buttons"
+  },
+  {
+   "track": "them",
+   "audioStart": 16401599,
+   "audioEnd": 16616984,
+   "text": "in. If you if you see how thin the tracks are, you could you could s you could put them virtually right next to each other and have a much smaller switch on each one"
+  },
+  {
+   "track": "you",
+   "audioStart": 16621784,
+   "audioEnd": 16637784,
+   "text": "Mm-hmm. Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 16642584,
+   "audioEnd": 16876430,
+   "text": "if you if you wanted to but um the there is an option to do to do it like that, or you could have some sort of array of switches which I'll speak about in the next bit"
+  },
+  {
+   "track": "you",
+   "audioStart": 16881230,
+   "audioEnd": 16897230,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 16902030,
+   "audioEnd": 17055876,
+   "text": "so that And then to uh yeah, so to conserve battery life the remote should be in a standby mode no while not being used."
+  },
+  {
+   "track": "them",
+   "audioStart": 17060676,
+   "audioEnd": 17380676,
+   "text": "Now what I was thinking about that was 'cause sometimes when y when you have these things, they've got little lights on behind the buttons, so you can see what all the buttons are, like on a mobile phone, they do it more often than on a than on a T_V_ remote"
+  },
+  {
+   "track": "you",
+   "audioStart": 17385476,
+   "audioEnd": 17401476,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 17406276,
+   "audioEnd": 17422276,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 17427076,
+   "audioEnd": 17660923,
+   "text": "but you could you could have lights behind the buttons and um after like five or ten seconds of not being used I'd have that turned off, if we decided to go for buttons that could light up."
+  },
+  {
+   "track": "them",
+   "audioStart": 17665723,
+   "audioEnd": 17681723,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 17686523,
+   "audioEnd": 17895753,
+   "text": "Um, the case material, I've a been sent what the factory can actually give us, the there's the plastic which I think we were gonna go for anyway as the main case case housing"
+  },
+  {
+   "track": "you",
+   "audioStart": 17900553,
+   "audioEnd": 17916553,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 17921353,
+   "audioEnd": 18099815,
+   "text": "and the the main problems with the well you could go for wood but I think it would be a bit impractical. Titanium um very expensive just to process"
+  },
+  {
+   "track": "you",
+   "audioStart": 18104615,
+   "audioEnd": 18120615,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 18125415,
+   "audioEnd": 18303876,
+   "text": "which to make it is expensive, and rubber, well you're saying that people like this uh spongy feel this year, so perhaps uh some something made of rubber Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 18308676,
+   "audioEnd": 18530215,
+   "text": "but I was thinking more of the buttons, because the buttons which they've they've said that they've they've put across are what is used in some stress ball manufacture and it's meant to be anti R_S_I_."
+  },
+  {
+   "track": "them",
+   "audioStart": 18535015,
+   "audioEnd": 18551015,
+   "text": "Okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 18555815,
+   "audioEnd": 18571815,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 18576615,
+   "audioEnd": 18902769,
+   "text": "I'm no I'm not sure how that would work because surely your fingers would still be moving over the short distances but that's what they said. Um the problem with the casing is that uh there's quite um there's quite a few design restrictions that they've got on the shape of the case."
+  },
+  {
+   "track": "them",
+   "audioStart": 18907569,
+   "audioEnd": 19209107,
+   "text": "If you go for titanium they can only do a standard box shape, whereas if you come to plastic they can they can be a little more they can they can do sort of curved shapes. But whether whether or not because we'd have it in two separate units"
+  },
+  {
+   "track": "them",
+   "audioStart": 19213907,
+   "audioEnd": 19232369,
+   "text": "Second thing is"
+  },
+  {
+   "track": "you",
+   "audioStart": 19237169,
+   "audioEnd": 19253169,
+   "text": "Hinged, yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 19257969,
+   "audioEnd": 19411815,
+   "text": "for the flip phone. yeah and second question is like, a mobile you can change the cover, you call it a skin or whatever. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 19416615,
+   "audioEnd": 19588923,
+   "text": "So in this case if you're looking at like a customer can change the colour like from green, parrot green to chilli red or something like that. Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 19593723,
+   "audioEnd": 19716799,
+   "text": "So is that feature available in like uh titanium Yeah I th or it's like only specific to plastic or"
+  },
+  {
+   "track": "them",
+   "audioStart": 19721599,
+   "audioEnd": 19850830,
+   "text": "Uh. Yeah in in titanium I don't I don't think it would be available at all really, the ju just Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 19855630,
+   "audioEnd": 20077169,
+   "text": "it w well you could make it available in the titanium, it was just it would be so expensive to buy a new case for it, because of the expense of how much titanium is is"
+  },
+  {
+   "track": "them",
+   "audioStart": 20081969,
+   "audioEnd": 20211199,
+   "text": "Mm-hmm. it's light and strong but I think it should be left for aircraft design rather than for for a remote."
+  },
+  {
+   "track": "them",
+   "audioStart": 20215999,
+   "audioEnd": 20400615,
+   "text": "It does mark quite easily too if you let it fall. I've got a mobile phone myself which is titanium and it does mark very easily if you drop it."
+  },
+  {
+   "track": "them",
+   "audioStart": 20405415,
+   "audioEnd": 20565415,
+   "text": "Yeah, yeah. I was just wondering if we make the basic mould out of plastic but have like a rubber cover that goes over Rubber, yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 20570215,
+   "audioEnd": 20736369,
+   "text": "that would give the spongy feel, that also allows us to kind of have different fasciae for the phone. And you can peel them off yeah. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 20741169,
+   "audioEnd": 20858092,
+   "text": "So instead of the fascia that comes off being plastic, the fascia that comes off would be the rubber"
+  },
+  {
+   "track": "them",
+   "audioStart": 20862892,
+   "audioEnd": 20912123,
+   "text": "Like a rubber sleeve almost, yeah. Something like"
+  },
+  {
+   "track": "you",
+   "audioStart": 20916923,
+   "audioEnd": 21021538,
+   "text": "like those pens that you get with the grip, that you can you can pull that off."
+  },
+  {
+   "track": "them",
+   "audioStart": 21026338,
+   "audioEnd": 21161723,
+   "text": "Yeah. Alright. Yeah. Mm. That could be a good idea. Hmm. Mm. It could it would be comfortable to hold on also."
+  },
+  {
+   "track": "you",
+   "audioStart": 21166523,
+   "audioEnd": 21182523,
+   "text": "Okay. Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 21187323,
+   "audioEnd": 21328861,
+   "text": "T Very cheap way of changing the look of it and people can just buy a new one if they want to. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 21333661,
+   "audioEnd": 21419815,
+   "text": "Well that's been really popular with mobile phones so I don't see why not."
+  },
+  {
+   "track": "them",
+   "audioStart": 21424615,
+   "audioEnd": 21449230,
+   "text": "Mm. Yeah. Also the"
+  },
+  {
+   "track": "you",
+   "audioStart": 21454030,
+   "audioEnd": 21470030,
+   "text": "'Kay."
+  },
+  {
+   "track": "them",
+   "audioStart": 21474830,
+   "audioEnd": 21622523,
+   "text": "just just going back to the interface designs with the buttons, the I kno we were planning to do some sort of touch screen."
+  },
+  {
+   "track": "you",
+   "audioStart": 21627323,
+   "audioEnd": 21643323,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 21648123,
+   "audioEnd": 21986584,
+   "text": "Now what I was saying before about instead of having you could have just a bare P_C_B_ circuit board and I'm sure you could probably get it in different colours and so just by touching it with your finger it'd make the connection over if you had them close enough, that would be one option."
+  },
+  {
+   "track": "them",
+   "audioStart": 21991384,
+   "audioEnd": 22329846,
+   "text": "Um the second option th they offer rubber buttons, but I thought that an L_C_D_ type of screen 'cause one they're incredibly thin um and don't take up much space, two they you can have them in a sort of array and you can arrange the buttons on the screen in a sort of set"
+  },
+  {
+   "track": "them",
+   "audioStart": 22334646,
+   "audioEnd": 22390030,
+   "text": "thing and you could have them like a touch"
+  },
+  {
+   "track": "them",
+   "audioStart": 22394830,
+   "audioEnd": 22480984,
+   "text": "Sorry I didn't get the last part, you're talking of display. Uh what what"
+  },
+  {
+   "track": "them",
+   "audioStart": 22485784,
+   "audioEnd": 22590399,
+   "text": "Just what you said I I didn't get the uh meaning of it completely, you're saying like"
+  },
+  {
+   "track": "them",
+   "audioStart": 22595199,
+   "audioEnd": 22687507,
+   "text": "Oh on the on the L_C_D_ screen you could becau you could fit it Uh-huh."
+  },
+  {
+   "track": "them",
+   "audioStart": 22692307,
+   "audioEnd": 22827692,
+   "text": "the problem with it basically is that it's flat and so you can't do lots of curve curved things with it Okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 22832492,
+   "audioEnd": 22848492,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 22853292,
+   "audioEnd": 23062523,
+   "text": "but um you can you wouldn't have with the L_C_D_ you'd have the wires coming off, you wouldn't have that with the with the L_C_D_, you'd only have that with the printed circuit board."
+  },
+  {
+   "track": "them",
+   "audioStart": 23067323,
+   "audioEnd": 23104246,
+   "text": "Mm. With W also with the"
+  },
+  {
+   "track": "them",
+   "audioStart": 23109046,
+   "audioEnd": 23281353,
+   "text": "I don't s sorry to interrupt, I don't see why the curved thing is a problem, if we for example had a shell, once we open that Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 23286153,
+   "audioEnd": 23323076,
+   "text": "Oh it would be flat inside."
+  },
+  {
+   "track": "them",
+   "audioStart": 23327876,
+   "audioEnd": 23420184,
+   "text": "You could have a flat screen inside, yeah yeah, so it'd be f yeah, yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 23424984,
+   "audioEnd": 23440984,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 23445784,
+   "audioEnd": 23624246,
+   "text": "but I'm just wondering whether we want an L_C_D_ screen inside. Have I misunderstood you? It wouldn't be like full colour, it would just be black and white Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 23629046,
+   "audioEnd": 23672123,
+   "text": "but there'd be touch touch buttons 'Kay."
+  },
+  {
+   "track": "them",
+   "audioStart": 23676923,
+   "audioEnd": 23824615,
+   "text": "so you wouldn't be pressing down on 'em, w or we could have rubber buttons which are made of this material which is anti-R_S_I_."
+  },
+  {
+   "track": "you",
+   "audioStart": 23829415,
+   "audioEnd": 24050953,
+   "text": "I think it would be good to have a contrast between, if the whole thing is gonna be this rubber thing it would be good to open it up and see something quite fancy looking inside."
+  },
+  {
+   "track": "them",
+   "audioStart": 24055753,
+   "audioEnd": 24086523,
+   "text": "Mm-hmm. Is rubber. Mm. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 24091323,
+   "audioEnd": 24220553,
+   "text": "Now how would you distinguish, if you had it bare, how would you distinguish where you had to press, I mean"
+  },
+  {
+   "track": "them",
+   "audioStart": 24225353,
+   "audioEnd": 24299199,
+   "text": "Yeah I hadn't I hadn't really thought of that to be honest."
+  },
+  {
+   "track": "you",
+   "audioStart": 24303999,
+   "audioEnd": 24319999,
+   "text": "Uh"
+  },
+  {
+   "track": "them",
+   "audioStart": 24324799,
+   "audioEnd": 24657107,
+   "text": "I just had another idea, I don't know if it helps with that, but just to do with the R_S_I_. Is it possible, just as an option, when we open it up, people can use their fingers to press the button, or we have inside like a small pointer thing when people want to."
+  },
+  {
+   "track": "them",
+   "audioStart": 24661907,
+   "audioEnd": 24754215,
+   "text": "Yeah you could, you could have some sort of stylus that you could pull out"
+  },
+  {
+   "track": "you",
+   "audioStart": 24759015,
+   "audioEnd": 24802092,
+   "text": "Like one of the palm pop thing."
+  },
+  {
+   "track": "them",
+   "audioStart": 24806892,
+   "audioEnd": 24966892,
+   "text": "but I I think they could get a bit easily lost Mm. Absolutely, f for somebody who very often, if he would 'cause I had Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 24971692,
+   "audioEnd": 25008615,
+   "text": "It would have to be attached."
+  },
+  {
+   "track": "them",
+   "audioStart": 25013415,
+   "audioEnd": 25062646,
+   "text": "They're easy to replace as well, cheap. Hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 25067446,
+   "audioEnd": 25221292,
+   "text": "a person who switches channels very often or does use a particular function very often will find it very irritating to use a Yeah. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 25226092,
+   "audioEnd": 25392246,
+   "text": "and he might spoil the touch-pad very fast compared to a button like, if you keep punching with an pointer or whatever. Mm-hmm. Yeah. Mm. Yeah okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 25397046,
+   "audioEnd": 25575507,
+   "text": "Yeah just a thought they wouldn't actually need one and they could use anything they've got, couldn't they? A pencil or a pen, so they wouldn't really need a"
+  },
+  {
+   "track": "you",
+   "audioStart": 25580307,
+   "audioEnd": 25641846,
+   "text": "Okay, we'll talk about that so if you finish your"
+  },
+  {
+   "track": "them",
+   "audioStart": 25646646,
+   "audioEnd": 25662646,
+   "text": "Yeah that's"
+  },
+  {
+   "track": "you",
+   "audioStart": 25667446,
+   "audioEnd": 25704369,
+   "text": "and we'll come back to that."
+  },
+  {
+   "track": "them",
+   "audioStart": 25709169,
+   "audioEnd": 25758399,
+   "text": "yeah that that's the end of m my"
+  },
+  {
+   "track": "you",
+   "audioStart": 25763199,
+   "audioEnd": 25787815,
+   "text": "That's you, right okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 25792615,
+   "audioEnd": 25977230,
+   "text": "And just one small question before like you are, regarding the circuit, since we are hav having a flip-top, we can customise the two circuits for different type of buttons"
+  },
+  {
+   "track": "them",
+   "audioStart": 25982030,
+   "audioEnd": 26154338,
+   "text": "Yeah. like we are keeping the standard buttons on the top and the more complex buttons under this thing, so we can divide the circuit like you know."
+  },
+  {
+   "track": "them",
+   "audioStart": 26159138,
+   "audioEnd": 26226830,
+   "text": "Uh yeah. Yeah yeah that that would be fairly simple Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 26231630,
+   "audioEnd": 26410092,
+   "text": "I mean you'd you'd actually have two separate you'd have two separate circuit boards but they'd be joined by wires or like some cabling between them Okay. Okay. Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 26414892,
+   "audioEnd": 26488738,
+   "text": "'cause in the in the actual flip bit you'd have some linking."
+  },
+  {
+   "track": "them",
+   "audioStart": 26493538,
+   "audioEnd": 26671999,
+   "text": "I'll just raise another point while it occurs to me, it kind of applies to both our designers here, so I'm not sure how it would fit in. Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 26676799,
+   "audioEnd": 26898338,
+   "text": "If we flip open, now you know how you've got some mirrors in nightclubs that are mirrors when you turn to them and you turn away and it gives like an advertising display, you seen those?"
+  },
+  {
+   "track": "you",
+   "audioStart": 26903138,
+   "audioEnd": 26919138,
+   "text": "No."
+  },
+  {
+   "track": "them",
+   "audioStart": 26923938,
+   "audioEnd": 27207015,
+   "text": "And they kind of respond to the turn of your body. Is it possible that when we open our flip-top shell it's a little compact mirror and when you press a button it then goes onto the phone display th uh the remote control display thing."
+  },
+  {
+   "track": "you",
+   "audioStart": 27211815,
+   "audioEnd": 27279507,
+   "text": "We're marketing to guys as much as we are to women."
+  },
+  {
+   "track": "them",
+   "audioStart": 27284307,
+   "audioEnd": 27339692,
+   "text": "Um. They don't look at themselves? Just a thought."
+  },
+  {
+   "track": "you",
+   "audioStart": 27344492,
+   "audioEnd": 27584492,
+   "text": "Well it's a remote control, you were sitting watching T_V_ are you gonna want to sort of open it and say oh shit I should go and have a shower and do my hair before I put the T_"
+  },
+  {
+   "track": "them",
+   "audioStart": 27589292,
+   "audioEnd": 27687753,
+   "text": "Yeah. I know what you mean, it's with us using the ideas for a mobile ph"
+  },
+  {
+   "track": "them",
+   "audioStart": 27692553,
+   "audioEnd": 27803323,
+   "text": "it's with us using the ideas for mobile phones I kinda got sidetracked onto that I think, okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 27808123,
+   "audioEnd": 27826584,
+   "text": "Yeah, no, no."
+  },
+  {
+   "track": "them",
+   "audioStart": 27831384,
+   "audioEnd": 27923692,
+   "text": "trying to think of other features we can build in that wouldn't cost too much"
+  },
+  {
+   "track": "you",
+   "audioStart": 27928492,
+   "audioEnd": 27944492,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 27949292,
+   "audioEnd": 28010830,
+   "text": "but maybe we'll leave that one on the side. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 28015630,
+   "audioEnd": 28031630,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 28036430,
+   "audioEnd": 28052430,
+   "text": "'Kay."
+  },
+  {
+   "track": "them",
+   "audioStart": 28057230,
+   "audioEnd": 28247999,
+   "text": "I mean you can you could do it, you could have a 'cause if you if you just put the full charge through an L_C_D_ display it'll completely blank it out"
+  },
+  {
+   "track": "them",
+   "audioStart": 28252799,
+   "audioEnd": 28406646,
+   "text": "Mm. but I don't know if you could get any mirror effect on it, I'm not sure about Oh I think forget about the mirror"
+  },
+  {
+   "track": "you",
+   "audioStart": 28411446,
+   "audioEnd": 28427446,
+   "text": "Okay, okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 28432246,
+   "audioEnd": 28487630,
+   "text": "that was just a very quick passing thought yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 28492430,
+   "audioEnd": 28750892,
+   "text": "Okay, uh would like to share something which I did here. First thing is uh basically on design we just took the input from the previous meeting, especially from the marketing and industrial design, to check on the customer needs and feasibility."
+  },
+  {
+   "track": "them",
+   "audioStart": 28755692,
+   "audioEnd": 29032615,
+   "text": "Second is we checked into competitors, the picture here shows one of the standard models offered by competitors here. So y you generally see there's not much of variety and like marketing team said uh, people need trendy, they are bored of black and white."
+  },
+  {
+   "track": "you",
+   "audioStart": 29037415,
+   "audioEnd": 29053415,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 29058215,
+   "audioEnd": 29236676,
+   "text": "So you generally see rectangular shape, very monotonous kind of designs here. Yeah. And uh second thing is there's too much of confusion here. No particular remote is standard."
+  },
+  {
+   "track": "you",
+   "audioStart": 29241476,
+   "audioEnd": 29257476,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 29262276,
+   "audioEnd": 29594584,
+   "text": "Like, some some people have a Here you see this? This is on a I I I found th that uh only common feature is the ch uh channel control and uh volume control, rest other buttons, they are in a very disorganized and they are not consistent th with other models and all."
+  },
+  {
+   "track": "you",
+   "audioStart": 29599384,
+   "audioEnd": 29615384,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 29620184,
+   "audioEnd": 29798646,
+   "text": "Okay, and second as already discussed with William, we are going to have m maybe a G_ G_U_I_ interface in the f in the middle of the flip-top Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 29803446,
+   "audioEnd": 29871138,
+   "text": "and g graphic user interface Sorry what does that stand for?"
+  },
+  {
+   "track": "you",
+   "audioStart": 29875938,
+   "audioEnd": 29891938,
+   "text": "Which means"
+  },
+  {
+   "track": "them",
+   "audioStart": 29896738,
+   "audioEnd": 30019815,
+   "text": "basically which is what we d do in computer, have icons or touch pad or whatever Okay. Yeah. which is"
+  },
+  {
+   "track": "them",
+   "audioStart": 30024615,
+   "audioEnd": 30135384,
+   "text": "If you if yeah if you have like buttons that appear on the screen in this L_C_D_ screen."
+  },
+  {
+   "track": "them",
+   "audioStart": 30140184,
+   "audioEnd": 30281723,
+   "text": "Like you have on a l uh icons or something y you have is a good example of G_U_I_ graphic user interface. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 30286523,
+   "audioEnd": 30302523,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 30307323,
+   "audioEnd": 30436553,
+   "text": "So basically not point or click Press any particular device, he just has to click on that particular icon to simplify."
+  },
+  {
+   "track": "you",
+   "audioStart": 30441353,
+   "audioEnd": 30457353,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 30462153,
+   "audioEnd": 30745230,
+   "text": "And on the top m repetitive buttons which are like volume or channel changing and all could be on the pointing device, that means the use of button. So he need not use a pointer to keep changing the channel if a person is frequent surfer."
+  },
+  {
+   "track": "you",
+   "audioStart": 30750030,
+   "audioEnd": 30766030,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 30770830,
+   "audioEnd": 30955446,
+   "text": "So we are having a combination of boards, so f on the s simpler board, on the top we have this button, rubber buttons, to keep frequently changing the channels."
+  },
+  {
+   "track": "you",
+   "audioStart": 30960246,
+   "audioEnd": 31089476,
+   "text": "Can we swap that round so th that the ones that we use all the time are on the bottom part?"
+  },
+  {
+   "track": "you",
+   "audioStart": 31094276,
+   "audioEnd": 31217353,
+   "text": "'Cause if you're thinking about holding it you would be using your thumbs to press, just like a mobile phone."
+  },
+  {
+   "track": "them",
+   "audioStart": 31222153,
+   "audioEnd": 31238153,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 31242953,
+   "audioEnd": 31366030,
+   "text": "No you'd hold it you don't if you flip it open then you'd be Wouldn't you? Isn't that the idea?"
+  },
+  {
+   "track": "them",
+   "audioStart": 31370830,
+   "audioEnd": 31604676,
+   "text": "You us if we just use the shell as an example again, you open that, you've got your L_C_D_ display there and you've got the buttons there so you're holding it in the palm of your hand, yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 31609476,
+   "audioEnd": 31652553,
+   "text": "Yeah. That's what I was just saying"
+  },
+  {
+   "track": "them",
+   "audioStart": 31657353,
+   "audioEnd": 31731199,
+   "text": "Yeah, yeah but you can do it with your thumb li But"
+  },
+  {
+   "track": "you",
+   "audioStart": 31735999,
+   "audioEnd": 31809846,
+   "text": "and then have the and then have the L_C_D_ at the top"
+  },
+  {
+   "track": "them",
+   "audioStart": 31814646,
+   "audioEnd": 31830646,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 31835446,
+   "audioEnd": 31903138,
+   "text": "and then be able to touch that for the other controls"
+  },
+  {
+   "track": "them",
+   "audioStart": 31907938,
+   "audioEnd": 31957169,
+   "text": "Mm-hmm. Mm-hmm. Okay and you mean to the"
+  },
+  {
+   "track": "you",
+   "audioStart": 31961969,
+   "audioEnd": 32035815,
+   "text": "so have the um the volume and the programme, things like that"
+  },
+  {
+   "track": "them",
+   "audioStart": 32040615,
+   "audioEnd": 32065230,
+   "text": "And the lower distance."
+  },
+  {
+   "track": "you",
+   "audioStart": 32070030,
+   "audioEnd": 32094646,
+   "text": "on the lower side."
+  },
+  {
+   "track": "them",
+   "audioStart": 32099446,
+   "audioEnd": 32117907,
+   "text": "Oh f perfect."
+  },
+  {
+   "track": "you",
+   "audioStart": 32122707,
+   "audioEnd": 32138707,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 32143507,
+   "audioEnd": 32159507,
+   "text": "Hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 32164307,
+   "audioEnd": 32348923,
+   "text": "So the findings are too many cluttered buttons. Repetition of certain but buttons which I already explained, example the volume and channel control buttons. All are confusing and in inconsistent."
+  },
+  {
+   "track": "them",
+   "audioStart": 32353723,
+   "audioEnd": 32513723,
+   "text": "Okay we had a latest finding of voice recognition, there was a mail which mentions that our division has developed a new speech recognition s feature."
+  },
+  {
+   "track": "them",
+   "audioStart": 32518523,
+   "audioEnd": 32783138,
+   "text": "We have to check into the for financial f feasibility whether we can incorporate it this at a low cost, but for like we had g um s response from the customers that they would like to have the feature of finding it."
+  },
+  {
+   "track": "them",
+   "audioStart": 32787938,
+   "audioEnd": 32898707,
+   "text": "Yeah. So it could be like, where is the remote, and the remote answers I am here. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 32903507,
+   "audioEnd": 33008123,
+   "text": "Some kind of thing or it gives a b bleep sound or some kind of sound Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 33012923,
+   "audioEnd": 33142153,
+   "text": "and if this can be incorporated this would be more uh you can say trendy also? And technologically innovative also. Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 33146953,
+   "audioEnd": 33220799,
+   "text": "So we we can check into the financial feasibility of incorporating this."
+  },
+  {
+   "track": "them",
+   "audioStart": 33225599,
+   "audioEnd": 33508676,
+   "text": "My personal preferences would be like, as already uh marketing department, they want something to do with fruit so I wouldn't say the design should be like a fruit, but yeah we can take inspiration from fruit colours, like the vibrant colours, uh red chilli uh"
+  },
+  {
+   "track": "them",
+   "audioStart": 33513476,
+   "audioEnd": 33685784,
+   "text": "Mm. Yeah. tomato red or whatever and second thing is cer certain standard buttons we should have, like for example, i if you see the previous slide uh"
+  },
+  {
+   "track": "them",
+   "audioStart": 33690584,
+   "audioEnd": 33709046,
+   "text": "Well, yeah we"
+  },
+  {
+   "track": "them",
+   "audioStart": 33713846,
+   "audioEnd": 33892307,
+   "text": "I think most of the users would now be well acquainted with this cer central pattern, here, so we we we would not change h that particular pattern Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 33897107,
+   "audioEnd": 33970953,
+   "text": "because i this is the most consistent thing in all remote controls."
+  },
+  {
+   "track": "you",
+   "audioStart": 33975753,
+   "audioEnd": 34043446,
+   "text": "I can't see that, is that play and stop and things?"
+  },
+  {
+   "track": "them",
+   "audioStart": 34048246,
+   "audioEnd": 34091323,
+   "text": "This is central one, the one you"
+  },
+  {
+   "track": "you",
+   "audioStart": 34096123,
+   "audioEnd": 34133046,
+   "text": "Or is that volume and channel?"
+  },
+  {
+   "track": "them",
+   "audioStart": 34137846,
+   "audioEnd": 34334769,
+   "text": "yeah volume and channel. So keep that m that standardised because that's the most common feature across all models, if you look at all the models, it's here. This and voice recognition."
+  },
+  {
+   "track": "you",
+   "audioStart": 34339569,
+   "audioEnd": 34554953,
+   "text": "Okay. Right. Okay. Um I'm not sure how long we've got left, but we need to make a decision about um the things we've discussed. So, we agree on Do we agree on the battery?"
+  },
+  {
+   "track": "them",
+   "audioStart": 34559753,
+   "audioEnd": 34578215,
+   "text": "The kinetic. Kinetic?"
+  },
+  {
+   "track": "you",
+   "audioStart": 34583015,
+   "audioEnd": 34599015,
+   "text": "Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 34603815,
+   "audioEnd": 34619815,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 34624615,
+   "audioEnd": 34766153,
+   "text": "Um, that means that there's no function for li the port, you know that it sits in, then pressing the button then having"
+  },
+  {
+   "track": "them",
+   "audioStart": 34770953,
+   "audioEnd": 34786953,
+   "text": "Mm."
+  },
+  {
+   "track": "you",
+   "audioStart": 34791753,
+   "audioEnd": 34853292,
+   "text": "so we could incorporate voice recognition for the finding it."
+  },
+  {
+   "track": "them",
+   "audioStart": 34858092,
+   "audioEnd": 34876553,
+   "text": "Yeah I think"
+  },
+  {
+   "track": "you",
+   "audioStart": 34881353,
+   "audioEnd": 34961353,
+   "text": "It's a bi i it's like a g it's a gadget, it's a"
+  },
+  {
+   "track": "them",
+   "audioStart": 34966153,
+   "audioEnd": 35064615,
+   "text": "I mean if Yeah it is it is qui it's quite a cool feature to have"
+  },
+  {
+   "track": "you",
+   "audioStart": 35069415,
+   "audioEnd": 35085415,
+   "text": "selling point."
+  },
+  {
+   "track": "them",
+   "audioStart": 35090215,
+   "audioEnd": 35231753,
+   "text": "and also if they've got it if they've got these parts already in stock, then it won't be cheap to re-manufacture them Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 35236553,
+   "audioEnd": 35433476,
+   "text": "uh or it will be cheap sorry to re-manufacture them. So do you reckon that's a good idea that, where's the remote, I'm here thing? I think that would be quite fun."
+  },
+  {
+   "track": "you",
+   "audioStart": 35438276,
+   "audioEnd": 35462892,
+   "text": "I think the only"
+  },
+  {
+   "track": "them",
+   "audioStart": 35467692,
+   "audioEnd": 35483692,
+   "text": "Mm."
+  },
+  {
+   "track": "you",
+   "audioStart": 35488492,
+   "audioEnd": 35654646,
+   "text": "I think the only pitfall that we would have would be how much it's going to cost if that means we have to cut down somewhere else"
+  },
+  {
+   "track": "them",
+   "audioStart": 35659446,
+   "audioEnd": 35675446,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 35680246,
+   "audioEnd": 35760246,
+   "text": "but I think pretty much we've used cheap relatively cheap and simple things."
+  },
+  {
+   "track": "them",
+   "audioStart": 35765046,
+   "audioEnd": 35781046,
+   "text": "Yeah. Mm."
+  },
+  {
+   "track": "you",
+   "audioStart": 35785846,
+   "audioEnd": 35810461,
+   "text": "The L_C_D_'s not cheap."
+  },
+  {
+   "track": "them",
+   "audioStart": 35815261,
+   "audioEnd": 35999876,
+   "text": "Yeah to s th well it's it's not as expensive as it would be if it was full colour 'cause if we've just got a black and white one Hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 36004676,
+   "audioEnd": 36053907,
+   "text": "I mean they use them in calculators so."
+  },
+  {
+   "track": "you",
+   "audioStart": 36058707,
+   "audioEnd": 36074707,
+   "text": "Yeah, okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 36079507,
+   "audioEnd": 36184123,
+   "text": "Maybe we could start with the black and white. Yeah. That that way we could upgrade later."
+  },
+  {
+   "track": "you",
+   "audioStart": 36188923,
+   "audioEnd": 36219692,
+   "text": "And you could yeah. Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 36224492,
+   "audioEnd": 36409107,
+   "text": "Yeah, we talked about kinetic charging Mm. we've deci seem to have decided on that, did we decide on double A_ or triple A_ batteries? Mm. Well you cou um."
+  },
+  {
+   "track": "you",
+   "audioStart": 36413907,
+   "audioEnd": 36450830,
+   "text": "Do you want like a back-up?"
+  },
+  {
+   "track": "them",
+   "audioStart": 36455630,
+   "audioEnd": 36640246,
+   "text": "No, one of the decisions we had to make was whether we had double A_ or triple A_ batteries 'cause they've still got to be charged this way haven't they?"
+  },
+  {
+   "track": "them",
+   "audioStart": 36645046,
+   "audioEnd": 36823507,
+   "text": "K no the kinetic ones come come with um a sort of w watch a battery that goes in a watch. I oh I see. Right, okay, got you."
+  },
+  {
+   "track": "them",
+   "audioStart": 36828307,
+   "audioEnd": 36920615,
+   "text": "So it's a lot smaller, so it would Got you on that okay, didn't realise."
+  },
+  {
+   "track": "you",
+   "audioStart": 36925415,
+   "audioEnd": 37030030,
+   "text": "Um, okay so we've got battery. The inside components is pretty standardised across the board isn't it?"
+  },
+  {
+   "track": "them",
+   "audioStart": 37034830,
+   "audioEnd": 37050830,
+   "text": "Yeah. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 37055630,
+   "audioEnd": 37209476,
+   "text": "So there's not a really a decision to be made there, um. The buttons what did you give us as our The bare-board L_C_D_ or"
+  },
+  {
+   "track": "them",
+   "audioStart": 37214276,
+   "audioEnd": 37386584,
+   "text": "Yeah the well I think were we're going for the L_C_D_ on that one, on the buttons on the on the on on the top one we're gonna"
+  },
+  {
+   "track": "you",
+   "audioStart": 37391384,
+   "audioEnd": 37446769,
+   "text": "On the top one okay you've got the touch"
+  },
+  {
+   "track": "them",
+   "audioStart": 37451569,
+   "audioEnd": 37467569,
+   "text": "yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 37472369,
+   "audioEnd": 37490830,
+   "text": "okay and then"
+  },
+  {
+   "track": "them",
+   "audioStart": 37495630,
+   "audioEnd": 37587938,
+   "text": "On the bottom we were gonna have the rubber, the rubber ones, the anti-R_S_I_ ones."
+  },
+  {
+   "track": "you",
+   "audioStart": 37592738,
+   "audioEnd": 37608738,
+   "text": "Okay, okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 37613538,
+   "audioEnd": 37656615,
+   "text": "Sorry could you repeat that last part?"
+  },
+  {
+   "track": "them",
+   "audioStart": 37661415,
+   "audioEnd": 37827569,
+   "text": "Um, okay on we've got the flip the flip-screen, the top one is gonna be the L_C_D_ and the bottom one is gonna be the rubberised buttons."
+  },
+  {
+   "track": "them",
+   "audioStart": 37832369,
+   "audioEnd": 37881600,
+   "text": "L_C_D_ screen. Mm-hmm. Okay. And for the sorry."
+  },
+  {
+   "track": "you",
+   "audioStart": 37886400,
+   "audioEnd": 37904861,
+   "text": "No, it's fine."
+  },
+  {
+   "track": "them",
+   "audioStart": 37909661,
+   "audioEnd": 38008123,
+   "text": "For the body design I think plastic, uh w yeah Plastic we could use the body"
+  },
+  {
+   "track": "you",
+   "audioStart": 38012923,
+   "audioEnd": 38031384,
+   "text": "For the inside."
+  },
+  {
+   "track": "them",
+   "audioStart": 38036184,
+   "audioEnd": 38171569,
+   "text": "okay. for the inside and uh rubber as a padding or for the grip, something like to add to the design. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 38176369,
+   "audioEnd": 38192369,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 38197169,
+   "audioEnd": 38307938,
+   "text": "Mm-hmm so we decided on a rubber casing for the plastic shell, a variety of designs Plast right."
+  },
+  {
+   "track": "you",
+   "audioStart": 38312738,
+   "audioEnd": 38355815,
+   "text": "Oh I think so, I think so."
+  },
+  {
+   "track": "them",
+   "audioStart": 38360615,
+   "audioEnd": 38656000,
+   "text": "okay. and it is just uh although it's rubberised and spongy, apart from that we're just going to go for sort of vegetable and fruit colours, we're not gonna try and make it actually a vegetable or fruit design or anything else, like a shell that we discussed"
+  },
+  {
+   "track": "them",
+   "audioStart": 38660800,
+   "audioEnd": 38676800,
+   "text": "Mm no."
+  },
+  {
+   "track": "you",
+   "audioStart": 38681600,
+   "audioEnd": 38706215,
+   "text": "No I think I"
+  },
+  {
+   "track": "them",
+   "audioStart": 38711015,
+   "audioEnd": 38747938,
+   "text": "just go for the colours. It's"
+  },
+  {
+   "track": "you",
+   "audioStart": 38752738,
+   "audioEnd": 38838892,
+   "text": "we don't wanna be tacky if we've got a kind of different shape anyway"
+  },
+  {
+   "track": "them",
+   "audioStart": 38843692,
+   "audioEnd": 38859692,
+   "text": "Okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 38864492,
+   "audioEnd": 39098338,
+   "text": "um the fact the m the material that we would be using would be cheap, so we could make it red, we could make it um psychedelic, you know, we could make it black and white zebra stripes"
+  },
+  {
+   "track": "them",
+   "audioStart": 39103138,
+   "audioEnd": 39119138,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 39123938,
+   "audioEnd": 39228553,
+   "text": "but that's not really what we're focusing on, what we're focusing on is the m you know"
+  },
+  {
+   "track": "them",
+   "audioStart": 39233353,
+   "audioEnd": 39249353,
+   "text": "The feel."
+  },
+  {
+   "track": "you",
+   "audioStart": 39254153,
+   "audioEnd": 39297230,
+   "text": "yes. So we could just pick anything."
+  },
+  {
+   "track": "them",
+   "audioStart": 39302030,
+   "audioEnd": 39542030,
+   "text": "'Kay. Mm-hmm. Is that going to be this image I've got in my head of something kind of shaped like that, maybe about that size, made of plastic, fits into the palm of the hand, rubberised cover that's spongy."
+  },
+  {
+   "track": "them",
+   "audioStart": 39546830,
+   "audioEnd": 39669907,
+   "text": "Is that really going to fit fancy look and feel which was the major thing that people wanted, market research"
+  },
+  {
+   "track": "them",
+   "audioStart": 39674707,
+   "audioEnd": 39699323,
+   "text": "Uh I it's different."
+  },
+  {
+   "track": "you",
+   "audioStart": 39704123,
+   "audioEnd": 39722584,
+   "text": "It's just different"
+  },
+  {
+   "track": "them",
+   "audioStart": 39727384,
+   "audioEnd": 39745846,
+   "text": "is that fancy?"
+  },
+  {
+   "track": "you",
+   "audioStart": 39750646,
+   "audioEnd": 39855261,
+   "text": "it's just different from everything else and I mean, I'm trying to imagine um clean looking houses"
+  },
+  {
+   "track": "them",
+   "audioStart": 39860061,
+   "audioEnd": 39876061,
+   "text": "Mm."
+  },
+  {
+   "track": "you",
+   "audioStart": 39880861,
+   "audioEnd": 39911630,
+   "text": "sort of beige and black"
+  },
+  {
+   "track": "them",
+   "audioStart": 39916430,
+   "audioEnd": 39932430,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 39937230,
+   "audioEnd": 40041846,
+   "text": "um so you either want something that goes with that, which is what's on the market anyway"
+  },
+  {
+   "track": "them",
+   "audioStart": 40046646,
+   "audioEnd": 40062646,
+   "text": "Mm-hmm. Mm-hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 40067446,
+   "audioEnd": 40252061,
+   "text": "or you want something that contrasts as you know like you get clocks now that are more of a talking point than an actual clock because they're so interesting and"
+  },
+  {
+   "track": "them",
+   "audioStart": 40256861,
+   "audioEnd": 40272861,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 40277661,
+   "audioEnd": 40523815,
+   "text": "Mm-hmm. Yeah. I'm just kind of pushing at that to see if you came out with anything else, but I mean I totally agree. We looked at those remotes, I mean they are kind of anonymous, very similar looking things."
+  },
+  {
+   "track": "you",
+   "audioStart": 40528615,
+   "audioEnd": 40544615,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 40549415,
+   "audioEnd": 40660184,
+   "text": "This would definitely be different enough, I just wondered if anybody could come up with something even more"
+  },
+  {
+   "track": "you",
+   "audioStart": 40664984,
+   "audioEnd": 40898830,
+   "text": "And you would just have an across the b you would have so many different options that you could do, you could have um a plain black one, you could have sparkly pink glittery ones for your little"
+  },
+  {
+   "track": "them",
+   "audioStart": 40903630,
+   "audioEnd": 41229784,
+   "text": "Well the thing is the rubberised covers are going to be s relatively cheap to produce, that if in a year's time we we get feedback from the design fairs that show something else is coming I mean it's so easy for us to just produce that and it can be slipped on"
+  },
+  {
+   "track": "you",
+   "audioStart": 41234584,
+   "audioEnd": 41250584,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 41255384,
+   "audioEnd": 41271384,
+   "text": "Right."
+  },
+  {
+   "track": "you",
+   "audioStart": 41276184,
+   "audioEnd": 41325415,
+   "text": "And ones tha ones that have rubbery spikes"
+  },
+  {
+   "track": "them",
+   "audioStart": 41330215,
+   "audioEnd": 41367138,
+   "text": "which is another beauty of it."
+  },
+  {
+   "track": "you",
+   "audioStart": 41371938,
+   "audioEnd": 41439630,
+   "text": "y you know, you could just go so far with it"
+  },
+  {
+   "track": "them",
+   "audioStart": 41444430,
+   "audioEnd": 41518276,
+   "text": "You can you can just Acupressure, you could talk of acupressures. Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 41523076,
+   "audioEnd": 41646153,
+   "text": "like a puffer fish, you could just, you could take it wherever so I think that's quite a flexible thing."
+  },
+  {
+   "track": "them",
+   "audioStart": 41650953,
+   "audioEnd": 41792492,
+   "text": "Yeah. And finally the body should be retouchable, may maybe ch you can change the body or the case casing the case outside"
+  },
+  {
+   "track": "you",
+   "audioStart": 41797292,
+   "audioEnd": 41813292,
+   "text": "Yes."
+  },
+  {
+   "track": "them",
+   "audioStart": 41818092,
+   "audioEnd": 41984246,
+   "text": "it should be moulded it with the design in such a way you can change it every time. Yeah, yeah j with these rubber these rubberised ca"
+  },
+  {
+   "track": "you",
+   "audioStart": 41989046,
+   "audioEnd": 42005046,
+   "text": "Mm."
+  },
+  {
+   "track": "them",
+   "audioStart": 42009846,
+   "audioEnd": 42126769,
+   "text": "not the actual uh plastic outside case, just the rubber thing that goes round the outside. Okay. The rubber."
+  },
+  {
+   "track": "you",
+   "audioStart": 42131569,
+   "audioEnd": 42223876,
+   "text": "Yeah. Okay we've got five minutes, um, or that might've been up for a while."
+  },
+  {
+   "track": "them",
+   "audioStart": 42228676,
+   "audioEnd": 42290215,
+   "text": "Fine. Mm, so can I just recap uh Sarah Yeah."
+  },
+  {
+   "track": "them",
+   "audioStart": 42295015,
+   "audioEnd": 42571938,
+   "text": "for the decisions that we've made, kinetic charging, the watch-type batteries, um L_C_D_ display on th the top side of the flip top, rubberised buttons on the bottom side, we're gonna use fruit and vegetable colours for the rubber cover, the case itself is plastic."
+  },
+  {
+   "track": "them",
+   "audioStart": 42576738,
+   "audioEnd": 42675200,
+   "text": "That's how far we've got, what else do we have to add to our decisions here?"
+  },
+  {
+   "track": "them",
+   "audioStart": 42680000,
+   "audioEnd": 42840000,
+   "text": "Fine, uh we were talking of voice recognition also Mm. because that we are not for how to look it uh remote control if it's lost."
+  },
+  {
+   "track": "you",
+   "audioStart": 42844800,
+   "audioEnd": 42860800,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "them",
+   "audioStart": 42865600,
+   "audioEnd": 42902523,
+   "text": "So, are we looking at voice?"
+  },
+  {
+   "track": "them",
+   "audioStart": 42907323,
+   "audioEnd": 43061169,
+   "text": "Yes, it was just, there was just a cost issue with that, but it's a good idea we just need to check on the cost"
+  },
+  {
+   "track": "them",
+   "audioStart": 43065969,
+   "audioEnd": 43225969,
+   "text": "Or maybe like uh William was suggesting in the last thing some devices you put on key chains. is that right? For l yeah, the whistle."
+  },
+  {
+   "track": "them",
+   "audioStart": 43230769,
+   "audioEnd": 43409230,
+   "text": "Oh yeah, yeah the whistle ones, yeah. So we can if financially voice recognition is not feasible we could go for a whistle. And incorporating the company logo? Yep."
+  },
+  {
+   "track": "you",
+   "audioStart": 43414030,
+   "audioEnd": 43430030,
+   "text": "Have you"
+  },
+  {
+   "track": "them",
+   "audioStart": 43434830,
+   "audioEnd": 43520984,
+   "text": "Uh sorry I didn't mention this, but we'll be incorporating in the design. Mm."
+  },
+  {
+   "track": "you",
+   "audioStart": 43525784,
+   "audioEnd": 43541784,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 43546584,
+   "audioEnd": 43805046,
+   "text": "'Cause I took it from the feedback you gave in the last meeting from y from y your report, it's not just a case of having a little R_R_ hidden somewhere, they do want it to be obvious that it's our product"
+  },
+  {
+   "track": "you",
+   "audioStart": 43809846,
+   "audioEnd": 43828307,
+   "text": "Well they do"
+  },
+  {
+   "track": "them",
+   "audioStart": 43833107,
+   "audioEnd": 43849107,
+   "text": "don't they?"
+  },
+  {
+   "track": "you",
+   "audioStart": 43853907,
+   "audioEnd": 43896984,
+   "text": "but I think we can you could"
+  },
+  {
+   "track": "them",
+   "audioStart": 43901784,
+   "audioEnd": 44000246,
+   "text": "Since it's the only one of its kind on the market it's obviously gonna be ours."
+  },
+  {
+   "track": "you",
+   "audioStart": 44005046,
+   "audioEnd": 44091200,
+   "text": "well it is, it is, I think you just address that with um advertising."
+  },
+  {
+   "track": "them",
+   "audioStart": 44096000,
+   "audioEnd": 44112000,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 44116800,
+   "audioEnd": 44190646,
+   "text": "Um, you associate the name with the individual product that it is"
+  },
+  {
+   "track": "them",
+   "audioStart": 44195446,
+   "audioEnd": 44211446,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 44216246,
+   "audioEnd": 44259323,
+   "text": "and that does the work for you."
+  },
+  {
+   "track": "them",
+   "audioStart": 44264123,
+   "audioEnd": 44280123,
+   "text": "Okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 44284923,
+   "audioEnd": 44506461,
+   "text": "Obviously it'll have a logo on it just like everything, but everything else has a logo on it. The point is that it's got to stand out somehow differently but I think it does, without that"
+  },
+  {
+   "track": "them",
+   "audioStart": 44511261,
+   "audioEnd": 44527261,
+   "text": "Okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 44532061,
+   "audioEnd": 44568984,
+   "text": "so I'm not worried about that."
+  },
+  {
+   "track": "them",
+   "audioStart": 44573784,
+   "audioEnd": 44801476,
+   "text": "Okay. Did we I know at the last meeting we spoke about a beeper, I think that was you talked about a beeper for a location, have we just rejected that in favour of voice recognition then?"
+  },
+  {
+   "track": "you",
+   "audioStart": 44806276,
+   "audioEnd": 44830892,
+   "text": "Depending on how i"
+  },
+  {
+   "track": "them",
+   "audioStart": 44835692,
+   "audioEnd": 44878769,
+   "text": "Yeah, depending on the expense of it."
+  },
+  {
+   "track": "you",
+   "audioStart": 44883569,
+   "audioEnd": 44982030,
+   "text": "I mean we've got this memo saying that it's something that the company's looking into, so"
+  },
+  {
+   "track": "them",
+   "audioStart": 44986830,
+   "audioEnd": 45029907,
+   "text": "And they've got in stock, so yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 45034707,
+   "audioEnd": 45262400,
+   "text": "um that seems to make sense, but if it turns out that it's hugely expensive we'd have to cut down somewhere else, then it's worth thinking about. But I think we'll find out more about cost afterwards."
+  },
+  {
+   "track": "them",
+   "audioStart": 45267200,
+   "audioEnd": 45283200,
+   "text": "Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 45288000,
+   "audioEnd": 45337230,
+   "text": "Right I'm going to wrap it up there."
+  },
+  {
+   "track": "them",
+   "audioStart": 45342030,
+   "audioEnd": 45358030,
+   "text": "Okay. Fine."
+  },
+  {
+   "track": "you",
+   "audioStart": 45362830,
+   "audioEnd": 45424369,
+   "text": "I got a end meeting now message on my mo"
+  },
+  {
+   "track": "them",
+   "audioStart": 45429169,
+   "audioEnd": 45445169,
+   "text": "Mm-hmm."
+  },
+  {
+   "track": "you",
+   "audioStart": 45449969,
+   "audioEnd": 45465969,
+   "text": "yeah"
+  },
+  {
+   "track": "them",
+   "audioStart": 45470769,
+   "audioEnd": 45489230,
+   "text": "Did it? Yeah."
+  },
+  {
+   "track": "you",
+   "audioStart": 45494030,
+   "audioEnd": 45510030,
+   "text": "so. Um"
+  },
+  {
+   "track": "them",
+   "audioStart": 45514830,
+   "audioEnd": 45539446,
+   "text": "Again a questionnaire huh?"
+  },
+  {
+   "track": "you",
+   "audioStart": 45544246,
+   "audioEnd": 45624246,
+   "text": "so I think we've probably got it says, closing we have forty minutes"
+  },
+  {
+   "track": "them",
+   "audioStart": 45629046,
+   "audioEnd": 45659815,
+   "text": "You got to go through."
+  },
+  {
+   "track": "you",
+   "audioStart": 45664615,
+   "audioEnd": 45750769,
+   "text": "so I um think we've probably got about that time before we come back."
+  },
+  {
+   "track": "you",
+   "audioStart": 45755569,
+   "audioEnd": 45890953,
+   "text": "It's either that or we only had forty minutes to discuss what we just discussed and don't know how long that took."
+  },
+  {
+   "track": "them",
+   "audioStart": 45895753,
+   "audioEnd": 45963446,
+   "text": "I think we are pretty going in a clear direction now."
+  },
+  {
+   "track": "you",
+   "audioStart": 45968246,
+   "audioEnd": 45992861,
+   "text": "Is everyone happy? Okay."
+  }
+ ]
+}
