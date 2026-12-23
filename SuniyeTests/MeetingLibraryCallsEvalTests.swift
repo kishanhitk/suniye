@@ -4,7 +4,8 @@ import XCTest
 /// Opt-in driver: asks the questions of SUNIYE_LIBRARY_EVAL_SET across its
 /// meetings, with the model of SUNIYE_SUMMARY_EVAL_MODEL, through the app's
 /// MeetingIndex, MeetingStore and MeetingLibraryWriter. Each meeting gets its
-/// event's attendees and the saved summary of that model. It writes
+/// event's attendees, the saved summary of that model, and the segments of
+/// `<set folder>/../conversations/<name>.json`. It writes
 /// `<SUNIYE_SUMMARY_EVAL_OUT>/library-<model>.json` with the checked answers,
 /// and `swift.<model>.json` with each question's prompt, reply and meeting
 /// numbers in the rows of the lab (library_lab.py), so the lab's check can
@@ -29,7 +30,6 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             let title: String
             let startedAt: Date
             let seconds: Double
-            let segments: [Segment]
             let attendees: [Attendee]
             let summaries: [String: String]
         }
@@ -43,6 +43,10 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
         let timeZone: String
         let meetings: [Meeting]
         let questions: [Question]
+    }
+
+    private struct Conversation: Decodable {
+        let segments: [Segment]
     }
 
     private struct Sentence: Encodable {
@@ -75,6 +79,8 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
         let searchWords: String?
         let prompt: String?
         let reply: String
+        /// The reply to the first of two answer requests.
+        let firstReply: String?
         let numbered: [String: String]
         let fixed: Bool
         let seconds: Double
@@ -92,7 +98,9 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
         try FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let set = try decoder.decode(EvalSet.self, from: Data(contentsOf: URL(fileURLWithPath: setPath)))
+        let setURL = URL(fileURLWithPath: setPath)
+        let set = try decoder.decode(EvalSet.self, from: Data(contentsOf: setURL))
+        let conversations = setURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("conversations", isDirectory: true)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: set.timeZone))
         calendar.firstWeekday = 2
@@ -124,7 +132,8 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
                 try await store.saveSummary(summary, for: record.id)
             }
             let library = MeetingLibraryMeeting(record, me: [])
-            let lines = meeting.segments.sorted { $0.audioStart < $1.audioStart }.enumerated().map { position, segment in
+            let segments = try decoder.decode(Conversation.self, from: Data(contentsOf: conversations.appendingPathComponent("\(meeting.name).json"))).segments
+            let lines = segments.sorted { $0.audioStart < $1.audioStart }.enumerated().map { position, segment in
                 MeetingIndexLine(
                     meetingID: library.id,
                     position: position,
@@ -166,7 +175,7 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             if let dates, MeetingQuestionScope.limits(question.text, to: dates, tagger: MeetingTerms.tagger()), !meetings.contains(where: { dates.holds($0.startedAt) }) {
                 let text = MeetingLibraryPrompt.noMeetings(from: dates.phrase)
                 answers.append(Answer(question: question.id, answer: text, error: nil, read: [], seconds: 0, sentences: []))
-                rows.append(Row(id: question.id, searchWords: nil, prompt: nil, reply: text, numbered: [:], fixed: true, seconds: 0))
+                rows.append(Row(id: question.id, searchWords: nil, prompt: nil, reply: text, firstReply: nil, numbered: [:], fixed: true, seconds: 0))
                 continue
             }
             let result: MeetingLibraryResult
@@ -199,12 +208,14 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             ))
             let calls = await model.calls
             let search = calls.first { $0.request.kind == .searchWords }?.reply
-            if let answer = calls.last(where: { $0.request.kind == .answer }) {
+            let answerCalls = calls.filter { $0.request.kind == .answer }
+            if let answer = answerCalls.last {
                 let numbered = Dictionary(uniqueKeysWithValues: result.numbered.enumerated().map { (String($0.offset + 1), nameOf[$0.element] ?? "?") })
-                rows.append(Row(id: question.id, searchWords: search, prompt: answer.request.text, reply: answer.reply ?? "", numbered: numbered, fixed: false, seconds: seconds))
+                let first = answerCalls.count > 1 ? answerCalls[0].reply : nil
+                rows.append(Row(id: question.id, searchWords: search, prompt: answer.request.text, reply: answer.reply ?? "", firstReply: first, numbered: numbered, fixed: false, seconds: seconds))
             } else {
                 // No model answered: the row holds the app's own answer.
-                rows.append(Row(id: question.id, searchWords: search, prompt: nil, reply: shown, numbered: [:], fixed: true, seconds: seconds))
+                rows.append(Row(id: question.id, searchWords: search, prompt: nil, reply: shown, firstReply: nil, numbered: [:], fixed: true, seconds: seconds))
             }
         }
         await stop()

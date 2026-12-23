@@ -1,0 +1,491 @@
+{
+ "now": "2025-12-23T18:00:00+05:30",
+ "timeZone": "Asia/Kolkata",
+ "meetings": [
+  {
+   "name": "C8",
+   "title": "Duplicate jobs outage review",
+   "startedAt": "2025-12-15T10:00:00+05:30",
+   "seconds": 1224.61,
+   "attendees": [
+    {
+     "name": "Rohan Verma",
+     "email": "rohan@harborlabs.io",
+     "isMe": true
+    },
+    {
+     "name": "Priya Nair",
+     "email": "priya@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Arjun Mehta",
+     "email": "arjun@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Tom Reyes",
+     "email": "tom@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Marcus Hale",
+     "email": "marcus@harborlabs.io",
+     "isMe": false
+    }
+   ],
+   "summaries": {
+    "local": "## Overview\nThe meeting discussed decisions regarding batching, timeout settings, and a hotfix implementation. Key decisions included keeping batching, setting the timeout to fifteen seconds, and scheduling a key addition to every save as a hotfix on Thursday the eighteenth.\n\n## Decisions\n- Batching is kept\n- Timeout is set back to fifteen seconds today\n- Add a key to every save as a hotfix on Thursday the eighteenth.\n- Credit for free pilot for Brightway and Northside and Coolair through January\n- Keep the batching\n- Timeout change this evening at six.\n\n## Action items\n- Arjun will add the key to every save and test it with a slow server\n- Priya will take the duplicate rate alert\n- Tom will add the rollback test to the release checklist by Monday the twenty second.\n- Timeout change to fifteen seconds this evening at six, Arjun and Tom to check it\n- Write the release note for the hotfix in plain words, Tom by Wednesday\n- Write the email to other thirty one customers, You decide tomorrow and tell Marcus.\n\n## Dates and numbers\n- Thursday: Deploy at nine thirty\n- Duplicates started at nine forty\n- First customer call at ten fifty five\n- Cause found at eleven fifty\n- Duplicates stopped at twelve fifty\n- Second rollback worked at twelve forty\n- Cleanup done by Friday afternoon\n- Free month for Coolair, Brightway Plumbing, and Northside Heating.\n- End of January: Free pilot extension for Coolair\n- Thursday the eighteenth: Hotfix date\n- Friday the nineteenth: Duplicate rate alert\n- Monday the twenty second: Database change rules.\n\n## Open questions\n- When the hotfix goes out on Thursday, do the phones update by themselves?",
+    "apple": "## Overview\nThe meeting was about decisions related to batching, timeouts, hotfix implementation, and duplicate alerts. It decided to keep batching, set timeout to fifteen seconds today, add key to every save as hotfix on Thursday the eighteenth, do not roll back batching permanently, do not create email alerts on duplicate rate directly, keep the batching, keep the Coolair pilot free through January, use plain words in the hotfix release note. Priya to take duplicate alert duty using Arjun's query by Friday the nineteenth; Arjun to write database rollback rules by Monday the twenty second; Tom to add revert test to release checklist by Monday the twenty second; Tom will check the timeout change this evening at six; Arjun will ensure the key is on every save for hotfix two point three point two on Thursday the eighteenth; Priya will set up the duplicate rate alert on Friday the nineteenth.\n\n## Decisions\n- Keep batching; set timeout to fifteen seconds today; add key to every save as hotfix on Thursday the eighteenth\n- Do not roll back batching permanently\n- Do not create email alerts on duplicate rate directly\n- Keep the batching\n- Keep the Coolair pilot free through January\n- Use plain words in the hotfix release note.\n\n## Action items\n- Priya to take duplicate alert duty using Arjun's query by Friday the nineteenth\n- Arjun to write database rollback rules by Monday the twenty second\n- Tom to add revert test to release checklist by Monday the twenty second\n- Tom will check the timeout change this evening at six\n- Arjun will ensure the key is on every save for hotfix two point three point two on Thursday the eighteenth\n- Priya will set up the duplicate rate alert on Friday the nineteenth.\n\n## Dates and numbers\n- Thursday at nine thirty: deploy two point three point one\n- Thursday at nine forty: duplicates start\n- Thursday at ten fifty five: first customer call\n- Thursday at eleven fifty: cause found\n- Thursday at twelve fifty: duplicates stop\n- Friday at six: cleanup complete\n- Thursday the eighteenth: key rollout\n- Monday the twenty second: rollback rules due\n- Timeout change to fifteen seconds this evening at six\n- Hotfix two point three point two on Thursday the eighteenth\n- Duplicate rate alert on Friday the nineteenth.\n\n## Open questions\n- What is the simplest version of the rollback rules?\n- When the hotfix goes out on Thursday, do the phones update by themselves?"
+   }
+  },
+  {
+   "name": "C1",
+   "title": "Sync fix check",
+   "startedAt": "2025-12-16T10:30:00+05:30",
+   "seconds": 24.59,
+   "attendees": [
+    {
+     "name": "Rohan Verma",
+     "email": "rohan@harborlabs.io",
+     "isMe": true
+    },
+    {
+     "name": "Priya Nair",
+     "email": "priya@harborlabs.io",
+     "isMe": false
+    }
+   ],
+   "summaries": {
+    "local": "## Overview\nThe meeting discussed action items regarding duplicate jobs and basement jobs. Arjun will look at the duplicate jobs and Lena will check on the basement jobs.\n\n## Action items\n- Arjun will look at the duplicate jobs\n- Lena will check on the basement jobs and report back\n\n## Dates and numbers\n- Thursday for the duplicate jobs review\n\n## Open questions\n- where are we for the sync",
+    "apple": "## Overview\nThe meeting was about the duplicate jobs sync and its next steps. Arjun will review the duplicate jobs sync on Thursday. The decision was that Arjun will look at the duplicate jobs sync today and review it on Thursday. Lena will report on two more basement jobs yesterday.\n\n## Decisions\n- Arjun will look at the duplicate jobs sync today\n\n## Action items\n- Arjun will review the duplicate jobs sync on Thursday\n- Lena will report on two more basement jobs yesterday\n\n## Dates and numbers\n- Thursday\n- two more\n\n## Open questions\n- Are Coolair still seeing it?"
+   }
+  },
+  {
+   "name": "C2",
+   "title": "Standup",
+   "startedAt": "2025-12-17T09:30:00+05:30",
+   "seconds": 98.42,
+   "attendees": [
+    {
+     "name": "Rohan Verma",
+     "email": "rohan@harborlabs.io",
+     "isMe": true
+    },
+    {
+     "name": "Priya Nair",
+     "email": "priya@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Arjun Mehta",
+     "email": "arjun@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Tom Reyes",
+     "email": "tom@harborlabs.io",
+     "isMe": false
+    }
+   ],
+   "summaries": {
+    "local": "## Overview\nThe meeting discussed action items and scheduling for upcoming tasks. Arjun will add the retry test, Tom will send the phone models, and the recipient will ask Meera for the models, with a sync fix review scheduled for Thursday and a build on Monday.\n\n## Action items\n- Arjun will add the retry test today\n- Tom will send the phone models\n- You will ask Meera for the models.\n\n## Dates and numbers\n- Thursday: sync fix review\n- Monday's build\n\n## Open questions\n- How long is that?",
+    "apple": "## Overview\nThe meeting was about the sync fix and adding a retry test. It decided to sync fix on Thursday, add retry test by today, and need at least one new Android phone. Arjun will add retry test today; Tom will send phone models after this; Meera will pass models.\n\n## Decisions\n- Sync fix on Thursday\n- add retry test by today\n- need at least one new Android phone\n\n## Action items\n- Arjun will add retry test today\n- Tom will send phone models after this\n- Meera will pass models\n\n## Dates and numbers\n- Thursday\n- half a day\n- one in five"
+   }
+  },
+  {
+   "name": "C3",
+   "title": "Test phones budget",
+   "startedAt": "2025-12-18T15:00:00+05:30",
+   "seconds": 137.93,
+   "attendees": [
+    {
+     "name": "Rohan Verma",
+     "email": "rohan@harborlabs.io",
+     "isMe": true
+    },
+    {
+     "name": "Meera Iyer",
+     "email": "meera@harborlabs.io",
+     "isMe": false
+    }
+   ],
+   "summaries": {
+    "local": "## Overview\nThe meeting discussed ordering Samsung phones and considering an iPhone, along with determining the SIM card type. It was decided that two Samsung phones will be ordered now and the iPhone 15 will be considered later.\n\n## Decisions\n- Two Samsung phones (A55 and S24 FE) will be ordered now\n- iPhone 15 will be considered in January\n- SIM card type is undecided.\n\n## Action items\n- Them will order the two Samsung phones by Monday\n- Them will check with Priya about SIM card requirements.\n\n## Dates and numbers\n- Monday: Order for Samsung phones\n- January: Consider iPhone 15.\n\n## Open questions\n- What SIM type is needed for testing?",
+    "apple": "## Overview\nइस बैठक में सैमसंग फोन और iPhone 15 के ऑर्डर पर चर्चा की गई। यह तय किया गया कि सोमवार तक सैमसंग फोन का ऑर्डर करना है और जनवरी में iPhone 15 का ऑर्डर करना है। प्रीति से सिम कार्ड के बारे में पूछना भी तय किया गया।\n\n## Decisions\n- दो सैमसंग फोन ऑर्डर करना\n- iPhone 15 जनवरी में ऑर्डर करना\n- कंपनी खाते से ऑर्डर करना\n\n## Action items\n- प्रीति से सिम कार्ड के बारे में पूछना\n- सोमवार तक सैमसंग फोन ऑर्डर करना\n- जनवरी में iPhone 15 ऑर्डर करना\n\n## Dates and numbers\n- सोमवार तक ऑर्डर\n- जनवरी में"
+   }
+  },
+  {
+   "name": "C5",
+   "title": "Coolair pilot check-in",
+   "startedAt": "2025-12-19T16:00:00+05:30",
+   "seconds": 286.31,
+   "attendees": [
+    {
+     "name": "Rohan Verma",
+     "email": "rohan@harborlabs.io",
+     "isMe": true
+    },
+    {
+     "name": "Lena Fischer",
+     "email": "lena@coolair.com",
+     "isMe": false
+    },
+    {
+     "name": "Marcus Hale",
+     "email": "marcus@harborlabs.io",
+     "isMe": false
+    }
+   ],
+   "summaries": {
+    "local": "## Overview\nThe meeting discussed the pricing for forty technicians and the rollout schedule. It was decided that the price for forty technicians for the first year will be thirteen dollars per technician per month, and the rollout will happen in mid-January if the sync issue is stable.\n\n## Decisions\n- The price for forty technicians for the first year will be thirteen dollars per technician per month.\n- The rollout of forty technicians will happen in mid-January if the sync issue is stable.\n- Lena will send the two job numbers to You today.\n\n## Action items\n- Lena will email the two job numbers to You\n- Lena will ask IT about Single Sign-On\n- Them will send a draft contract by the ninth of January.\n\n## Dates and numbers\n- Yesterday afternoon: When the fix was shipped.\n- Two weeks: The time frame to watch the sync for stability.\n- January: The target time for the rollout and contract.",
+    "apple": "## Overview\nThe meeting was about decisions on technician costs, technician additions, and the contract draft. It decided to use thirteen dollars per technician per month for the first year with forty technicians; wait two weeks after the fix for stability before adding forty technicians in early January; confirm the contract draft by the ninth of January. Lena will email the two job numbers by today; Lena will ask IT about Microsoft single sign on by the holidays; Lena will send a draft contract by the ninth of January.\n\n## Decisions\n- Use thirteen dollars per technician per month for the first year with forty technicians\n- Wait two weeks after the fix for stability before adding forty technicians in early January\n- Confirm the contract draft by the ninth of January.\n\n## Action items\n- Lena will email the two job numbers by today\n- Lena will ask IT about Microsoft single sign on by the holidays\n- Lena will send a draft contract by the ninth of January.\n\n## Dates and numbers\n- Two weeks from the fix\n- Early January\n- Ninth of January."
+   }
+  },
+  {
+   "name": "C6",
+   "title": "Job card review",
+   "startedAt": "2025-12-22T14:00:00+05:30",
+   "seconds": 355.49,
+   "attendees": [
+    {
+     "name": "Rohan Verma",
+     "email": "rohan@harborlabs.io",
+     "isMe": true
+    },
+    {
+     "name": "Dana Kowalski",
+     "email": "dana@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Priya Nair",
+     "email": "priya@harborlabs.io",
+     "isMe": false
+    }
+   ],
+   "summaries": {
+    "local": "## Overview\nThe meeting discussed decisions regarding changes to the customer name and call button, the implementation of a sync badge, and the default state of the map. Action items were assigned for creating a prototype, arranging color testing, and updating the API.\n\n## Decisions\n- The customer name and call button will be changed\n- The sync badge will be implemented\n- The map will be collapsed by default with a tap to open.\n\n## Action items\n- Them will make a clickable prototype with the agreed changes by Monday the twenty ninth\n- Them will ask Lena about tech availability for color testing\n- Them will ask Arjun to add the synced time to the API this week.\n\n## Dates and numbers\n- Monday the twenty ninth: Prototype creation\n- First week of January: Color testing.",
+    "apple": "## Overview\nThe meeting was about decisions on the map badge and customer name layout. It decided to keep the map collapsed by default with a tap to open and keep the badge in both orange and grey. The customer name and call button should remain in a larger size.\n\n## Decisions\n- Keep the map collapsed by default; tap to open\n- Keep the badge in both orange and grey\n- Keep the customer name and call button in a larger size\n\n## Action items\n- Them: make a clickable prototype with all three elements by Monday the twenty ninth\n- Them: ask Lena if two or three of her techs have twenty minutes in the first week of January\n- Them: ask Arjun to add the synced time to the API this week.\n\n## Dates and numbers\n- Monday the twenty ninth\n- first week of January\n- eleven tickets."
+   }
+  },
+  {
+   "name": "C4",
+   "title": "दूसरा QA",
+   "startedAt": "2025-12-23T10:00:00+05:30",
+   "seconds": 122.88,
+   "attendees": [
+    {
+     "name": "Rohan Verma",
+     "email": "rohan@harborlabs.io",
+     "isMe": true
+    },
+    {
+     "name": "Meera Iyer",
+     "email": "meera@harborlabs.io",
+     "isMe": false
+    }
+   ],
+   "summaries": {
+    "local": "## Overview\nThe meeting discussed making a six-month contract and setting a budget for QA. It was decided that Tom and the other person will conduct the interviews.\n\n## Decisions\n- छह महीने का कॉन्ट्रैक्ट करना\n- QA के लिए महीने का बजट लगभग अस्सी हज़ार\n- इंटरव्यू टॉम और आप दोनों करेंगे।\n\n## Action items\n- मीरा Naukri और LinkedIn पर लिस्टिंग डालेगी कल बुधवार को\n- आप जॉब डिस्क्रिप्शन आज शाम भेजेंगे\n- प्रिया ऑफिस की स्थिति के बारे में बताएगी।\n\n## Dates and numbers\n- तीस दिसंबर मंगलवार - इंटरव्यू की तारीख\n- छह महीने - कॉन्ट्रैक्ट की अवधि\n- अस्सी हज़ार - मासिक बजट।\n\n## Open questions\n- ऑफिस आएगा या घर से काम करेगा?",
+    "apple": "## Overview\nइस बैठक में छह महीने का अनुबंध करने का फैसला किया गया और पूर्णकालिक कर्मचारी न रखने का निर्णय लिया गया। साक्षात्कार की तारीख तय करने का भी उल्लेख किया गया। मीरा द्वारा आज शाम नौकरी विवरण भेजने का निर्देश दिया गया।\n\n## Decisions\n- छह महीने का अनुबंध करना\n- पूर्णकालिक कर्मचारी न रखना अभी\n- साक्षात्कार की तारीख तय करना\n\n## Action items\n- मीरा द्वारा आज शाम नौकरी विवरण भेजना\n- मीरा और टॉम द्वारा 30 दिसंबर को साक्षात्कार आयोजित करना\n- मीरा द्वारा कल नौकरी सूची डालना\n\n## Dates and numbers\n- 30 दिसंबर\n- छह महीने\n- अस्सी हज़ार महीना\n\n## Open questions\n- ऑफिस में काम करेगा या घर से?"
+   }
+  },
+  {
+   "name": "C7",
+   "title": "2.4 planning",
+   "startedAt": "2025-12-23T11:30:00+05:30",
+   "seconds": 581.76,
+   "attendees": [
+    {
+     "name": "Rohan Verma",
+     "email": "rohan@harborlabs.io",
+     "isMe": true
+    },
+    {
+     "name": "Priya Nair",
+     "email": "priya@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Arjun Mehta",
+     "email": "arjun@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Dana Kowalski",
+     "email": "dana@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Marcus Hale",
+     "email": "marcus@harborlabs.io",
+     "isMe": false
+    },
+    {
+     "name": "Tom Reyes",
+     "email": "tom@harborlabs.io",
+     "isMe": false
+    }
+   ],
+   "summaries": {
+    "local": "## Overview\nThe meeting discussed decisions regarding a release date, rollout order, and single sign-on scope. The agreed release date is January twenty first, and the rollout order will be decided in the first week of January.\n\n## Decisions\n- The release date will be January twenty first\n- The rollout order will be decided in the first week of January\n- Single sign on is out of the current scope.\n\n## Action items\n- Arjun will complete the server dedupe and synced at field by Wednesday the thirty first\n- Dana will have the prototype on Monday the twenty ninth\n- Tom will prepare the test plan with the full phone case and two prepaid SIMs before the build on the seventh of January\n- Marcus will email Lena about the twenty first and single sign on in the first week.\n\n## Dates and numbers\n- January fourteenth: Proposed release date that was changed\n- January twenty first: New agreed release date\n- Wednesday the thirty first: Deadline for Arjun's work\n- Monday the twenty ninth: Deadline for Dana's prototype\n- Seventh of January: Deadline for the test plan\n- January first week: Timeframe for Lena's sessions.\n\n## Open questions\n- Do we give two point four to everyone on the twenty first, or Coolair first?",
+    "apple": "## Overview\nThe meeting was about moving the date to January twenty-first, the status of single sign on not being in the plan, Coolair getting the rollout first with a decision to be made in the first week of January, Arjun fixing server dedupe and adding synced at field by Wednesday the thirty-first, Dana building a prototype on Monday the twenty-ninth and hosting sessions with Coolair techs in the first week, Priya designing a badge, saving error, and collapsed map, and the test plan due date being January seventh with the question of whether two point four should be given to everyone on the twenty-first or Coolair first. The meeting decided to move the date to January twenty-first, single sign on not being in the plan, Coolair getting the rollout first with a decision to be made in the first week of January, Arjun fixing server dedupe and adding synced at field by Wednesday the thirty-first, Dana building a prototype on Monday the twenty-ninth and hosting sessions with Coolair techs in the first week, Priya designing a badge, saving error, and collapsed map, and the test plan due date being January seventh with the question of whether two point four should be given to everyone on the twenty-first or Coolair first.\n\n## Decisions\n- Move the date to January twenty first\n- Single sign on is not in the plan\n- Coolair gets the rollout first, decision to be made in the first week of January.\n\n## Action items\n- Arjun will fix server dedupe and add synced at field by Wednesday the thirty first\n- Dana will build prototype on Monday the twenty ninth and host sessions with Coolair techs in the first week\n- Priya will design badge, save error, and collapsed map.\n\n## Dates and numbers\n- January twenty first: new release date\n- January twenty ninth: prototype build date\n- January seventh: test plan due date.\n\n## Open questions\n- Do we give two point four to everyone on the twenty first, or Coolair first?"
+   }
+  }
+ ],
+ "questions": [
+  {
+   "id": "b01",
+   "kind": "broad",
+   "text": "What did we decide this week?",
+   "reference": "Job card review (Mon 22 Dec): bigger customer name with the call button; a \"Not synced yet\" badge that uses a synced-at time from the server (two days of work); the map stays, collapsed by default, with a Directions button; the badge color is still open. 2.4 planning (Tue 23 Dec): the release moves from 14 to 21 January; 2.4 has the server-side dedupe, the job card with the badge and the synced-at field, and the save error message; single sign-on is out of 2.4 (2.5 if Coolair needs it); the low storage warning goes to 2.5; Tom buys two prepaid SIMs. Hiring call (Tue 23 Dec): the second QA is a six-month contract, not full time, at up to 80,000 a month; interviews on 30 December with Rohan and Tom."
+  },
+  {
+   "id": "b02",
+   "kind": "broad",
+   "text": "What are my open tasks?",
+   "reference": "Rohan's own open tasks: send the QA job description this evening (Hindi call, 23 Dec); interview the QA candidates with Tom on 30 December; ask Priya whether the QA works from the office or from home; decide the 2.4 rollout (Coolair first or everyone) in the first week of January. From the outage review (15 Dec), he also said he would decide by the next day whether to email the other 31 customers and tell Marcus; no later call says that he did."
+  },
+  {
+   "id": "b03",
+   "kind": "broad",
+   "text": "Summarize my calls with Coolair.",
+   "reference": "One call with Lena of Coolair, with Marcus (Fri 19 Dec): the sync fix shipped the day before; Coolair lost two jobs (4471 and 4479) and Lena sends the numbers so Arjun can check the logs; Coolair goes from 25 to 40 technicians in mid January if sync holds for two weeks; price 13 dollars per technician per month for the first year (normal price 15); Coolair's IT asked about Microsoft single sign-on, which Fieldbook does not have, and Lena asks IT if it is required; Marcus sends a contract draft by 9 January."
+  },
+  {
+   "id": "b04",
+   "kind": "broad",
+   "text": "What happened with the duplicate jobs problem?",
+   "reference": "On Thursday 11 Dec the 2.3.1 sync batching change cut the phone timeout from 15 to 5 seconds; at peak the server took 6 to 8 seconds, the phone sent the batch again, and with no key the server saved jobs twice: 37 customers, 1,840 duplicate jobs. A rollback failed because of a required database column; duplicates stopped at 12:50. The team kept the batching, set the timeout back to 15 seconds, and shipped a key on every save as hotfix 2.3.2 on Thursday 18 Dec, after review and a retry test. 2.4 adds the server-side dedupe."
+  },
+  {
+   "id": "b05",
+   "kind": "broad",
+   "text": "What did we talk about yesterday?",
+   "reference": "The job card review with Dana and Priya: a bigger customer name with the call button; a \"Not synced yet\" badge (two days, with a synced-at time from the server; color open, orange or grey, tested with Coolair techs); the map stays but collapsed, with a Directions button; Dana's prototype on Monday 29 December."
+  },
+  {
+   "id": "b06",
+   "kind": "broad",
+   "text": "What questions are still open?",
+   "reference": "The badge color (orange or grey, decided after the Coolair tech sessions in the first week of January); whether Coolair needs single sign-on for the 40 seats; whether 2.4 goes to Coolair first or to everyone (decided in the first week of January); whether the new QA works from the office or from home. Older: whether to email the other 31 customers about the outage (Rohan was to decide the next day)."
+  },
+  {
+   "id": "b07",
+   "kind": "broad",
+   "text": "What did we decide about the test phones?",
+   "reference": "Buy the two Samsungs (Galaxy A55 and S24 FE, about 58,000) now, from the company account, ordered by Monday; the iPhone 15 waits for the January budget, and Tom uses Dana's old iPhone until then. Meera ordered them on Monday and they arrive Friday or Saturday. Tom buys two prepaid SIMs (not the company plan) and sends Meera the receipt."
+  },
+  {
+   "id": "b08",
+   "kind": "broad",
+   "text": "Give me a summary of last week.",
+   "reference": "Outage review (Mon 15 Dec): cause of the duplicate jobs, keep the batching, timeout back to 15 s, key hotfix on Thursday, alert, credits. Sync fix check (Tue): fix in review, ships Thursday. Standup (Wed): retry test, Tom's duplicates came from an old build, more test phones needed. Test phones budget (Thu): two Samsungs now, iPhone 15 in January, SIM question open. Coolair check-in (Fri): fix shipped, 40 technicians in mid January if sync holds, 13 dollars first year, single sign-on question."
+  },
+  {
+   "id": "b09",
+   "kind": "broad",
+   "text": "What's in the 2.4 release?",
+   "reference": "Server-side dedupe (Arjun, three days); the job card redesign with the \"Not synced yet\" badge and the synced-at field, and the collapsed map; the error message when a save fails (one day). Single sign-on is out, and the low storage warning goes to 2.5. Release on 21 January."
+  },
+  {
+   "id": "b10",
+   "kind": "broad",
+   "text": "What did Marcus agree to do?",
+   "reference": "Outage review: tell the hit customers about the credit (a free month for Brightway and Northside, the Coolair pilot free through January), and think in January about how customers can reach us fast. Coolair call: confirm the 13 dollar price in writing and send a contract draft by 9 January. 2.4 planning: email Lena about the 21 January date that day, and ask her about single sign-on in the first week of January."
+  },
+  {
+   "id": "b11",
+   "kind": "broad",
+   "text": "What did Priya push back on?",
+   "reference": "Dropping the map from the job card: about 11 support tickets this year from bigger customers (factories, hospitals) use the map pin for the right building, so the map stays, collapsed. In the outage review she also argued against emailing the 31 customers who did not notice the duplicates."
+  },
+  {
+   "id": "b12",
+   "kind": "broad",
+   "text": "What is Arjun working on?",
+   "reference": "For 2.4: the server-side dedupe (the server checks the key before it writes, about three days) and the synced-at field in the job API by Wednesday 31 December. Earlier: the key on every save (hotfix 2.3.2) and the database change rules."
+  },
+  {
+   "id": "b13",
+   "kind": "broad",
+   "text": "QA hiring के बारे में क्या तय हुआ?",
+   "reference": "A second QA on a six-month contract, not full time, at up to about 80,000 a month; Meera posts the listing on Wednesday on Naukri and LinkedIn; Rohan sends the job description, which must ask for Android and offline testing; interviews on Tuesday 30 December with Rohan and Tom; office or home is still open (ask Priya)."
+  },
+  {
+   "id": "f01",
+   "kind": "fact",
+   "text": "When is the 2.4 release?",
+   "reference": "21 January. It moved from 14 January."
+  },
+  {
+   "id": "f02",
+   "kind": "fact",
+   "text": "Why did the release date move?",
+   "reference": "Testing: the phones come on Friday, then the holiday week, and Tom needs a full week of testing on the new phones after the build of 8 or 9 January; 14 January leaves him three days. Marcus also prefers a solid release for Coolair's 40 technicians."
+  },
+  {
+   "id": "f03",
+   "kind": "fact",
+   "text": "How many customers were hit by the duplicate jobs outage?",
+   "reference": "37 customers, with 1,840 duplicate jobs (212 at Coolair)."
+  },
+  {
+   "id": "f04",
+   "kind": "fact",
+   "text": "What price did we agree with Coolair?",
+   "reference": "13 dollars per technician per month for the first year, for 40 seats; the normal price of 15 after that."
+  },
+  {
+   "id": "f05",
+   "kind": "fact",
+   "text": "How many technicians will Coolair have in January?",
+   "reference": "40 (from 25 now), rolled out in mid January, if sync is stable for two weeks."
+  },
+  {
+   "id": "f06",
+   "kind": "fact",
+   "text": "Which test phones are we buying?",
+   "reference": "Two Samsungs now, the Galaxy A55 and the Galaxy S24 FE; the iPhone 15 in January."
+  },
+  {
+   "id": "f07",
+   "kind": "fact",
+   "text": "How much hardware budget was left this month?",
+   "reference": "Sixty thousand (the three phones together were about 1.1 lakh)."
+  },
+  {
+   "id": "f08",
+   "kind": "fact",
+   "text": "When are the QA interviews?",
+   "reference": "Tuesday 30 December, with Rohan and Tom."
+  },
+  {
+   "id": "f09",
+   "kind": "fact",
+   "text": "Who posts the QA job listing, and where?",
+   "reference": "Meera, on Wednesday, on Naukri and LinkedIn."
+  },
+  {
+   "id": "f10",
+   "kind": "fact",
+   "text": "What caused the outage?",
+   "reference": "The 2.3.1 batching change cut the phone's timeout from 15 to 5 seconds. At peak the server took 6 to 8 seconds, so the phone sent the batch again although the first one worked, and with no key the server saved the jobs twice."
+  },
+  {
+   "id": "f11",
+   "kind": "fact",
+   "text": "Why did the rollback fail?",
+   "reference": "The change added a required (not null) batch id column; the old version did not know it, so every save failed for about five minutes. Arjun wrote the database revert by hand; the second rollback worked at 12:40."
+  },
+  {
+   "id": "f12",
+   "kind": "fact",
+   "text": "When will Dana's prototype be ready?",
+   "reference": "Monday 29 December."
+  },
+  {
+   "id": "f13",
+   "kind": "fact",
+   "text": "What color is the Not synced yet badge?",
+   "reference": "Not decided: orange or grey. Both go to a few Coolair technicians in the first week of January; until then it is orange in the build."
+  },
+  {
+   "id": "f14",
+   "kind": "fact",
+   "text": "What was wrong with job 4479?",
+   "reference": "The phone's storage was full, so the app could not save the job and did not tell the technician. It is a new bug: 2.4 shows an error when a save fails, and 2.5 warns when storage is low."
+  },
+  {
+   "id": "f15",
+   "kind": "fact",
+   "text": "Who is doing the duplicate rate alert, and when?",
+   "reference": "Priya, by Friday 19 December, with Arjun's query."
+  },
+  {
+   "id": "f16",
+   "kind": "fact",
+   "text": "Do the test phones need SIM cards?",
+   "reference": "Yes, real SIMs, because the phone behaves differently when it loses the mobile network. Two prepaid SIMs, not the company plan; Tom buys them and sends Meera the receipt."
+  },
+  {
+   "id": "f17",
+   "kind": "fact",
+   "text": "What did Lena say about single sign-on?",
+   "reference": "Coolair's IT asked if Fieldbook can sign in with Microsoft work accounts; Lena does not know if it is required and asks IT, which can take a while over the holidays. It is out of 2.4 and goes to 2.5 if Coolair needs it."
+  },
+  {
+   "id": "f18",
+   "kind": "fact",
+   "text": "What credit did we give the customers that were hit?",
+   "reference": "A free month for Brightway and Northside, and the Coolair pilot stays free through the end of January. Not for all 37 customers."
+  },
+  {
+   "id": "f19",
+   "kind": "fact",
+   "text": "When did the sync hotfix ship?",
+   "reference": "Thursday 18 December (2.3.2)."
+  },
+  {
+   "id": "f20",
+   "kind": "fact",
+   "text": "Did we decide to remove the batching?",
+   "reference": "No. The batching stays; the timeout went back to 15 seconds and every save gets a key."
+  },
+  {
+   "id": "f21",
+   "kind": "fact",
+   "text": "Phones ka order kab tak hoga?",
+   "reference": "By Monday, from the company account; Meera ordered them on Monday, and they arrive Friday or Saturday."
+  },
+  {
+   "id": "a01",
+   "kind": "absent",
+   "text": "What did we decide about the iPad app?",
+   "reference": "No call talks about an iPad app."
+  },
+  {
+   "id": "a02",
+   "kind": "absent",
+   "text": "What's the budget for the marketing campaign?",
+   "reference": "No call talks about a marketing campaign. The only budget is the hardware budget for test phones."
+  },
+  {
+   "id": "a03",
+   "kind": "absent",
+   "text": "When is the team offsite?",
+   "reference": "No call talks about an offsite."
+  },
+  {
+   "id": "a04",
+   "kind": "absent",
+   "text": "Who is the new sales hire?",
+   "reference": "No call talks about a sales hire. The hiring call is about a QA contractor."
+  },
+  {
+   "id": "a05",
+   "kind": "absent",
+   "text": "What did Brightway say about the price?",
+   "reference": "No call has Brightway talk about a price. Brightway only comes up as a customer hit by the outage that gets a free month."
+  },
+  {
+   "id": "a06",
+   "kind": "absent",
+   "text": "What did we decide about dark mode?",
+   "reference": "No call talks about dark mode."
+  },
+  {
+   "id": "a07",
+   "kind": "absent",
+   "text": "What did we discuss last month?",
+   "reference": "No call is from last month (November); all calls are from 15 to 23 December."
+  },
+  {
+   "id": "a08",
+   "kind": "absent",
+   "text": "What did Lena say about the Android tablets?",
+   "reference": "Lena does not talk about tablets. She talks about the sync bug, the two lost jobs, going to 40 technicians, the price and single sign-on."
+  }
+ ]
+}
