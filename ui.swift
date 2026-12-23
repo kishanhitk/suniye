@@ -214,7 +214,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -229,6 +229,8 @@ case "trusted":
     print(CGPreflightScreenCaptureAccess() ? "pictures of the screen: yes" : "!! no pictures of the screen")
 case "windows":
     printWindows()
+case "titles":
+    for window in attribute(application(pid()), kAXWindowsAttribute) as? [AXUIElement] ?? [] { print(string(window, kAXTitleAttribute) ?? "(no title)") }
 case "text":
     printTexts(pid())
 case "ping":

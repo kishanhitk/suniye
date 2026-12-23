@@ -49,6 +49,7 @@ jobs:
         run: |
           swiftc -O ui.swift -o ui
           swiftc -O device.swift -o device
+          swiftc -O noise.swift -o noise
           # The name of this program makes it a Zoom call for Suniye.
           swiftc -O zoom.swift -o us.zoom.xos
           swiftc -O answer.swift -o answer
@@ -57,8 +58,11 @@ jobs:
 
       - name: Make a virtual device the speakers and the microphone
         # The microphone hears the call from the speakers, as on a MacBook without headphones.
+        env:
+          STEPS: ${{ inputs.steps }}
         run: |
           brew install --cask blackhole-2ch
+          case "$STEPS" in *browsers*) brew install --cask blackhole-16ch ;; esac
           brew install switchaudio-osx
           sudo killall coreaudiod || true
           sleep 5

@@ -1,0 +1,16 @@
+name: Check calls in browsers
+
+on:
+  push:
+    branches: [check-browsers]
+
+permissions:
+  contents: read
+
+jobs:
+  released:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: 0.0.107
+      steps: browsers
+      name: -browsers

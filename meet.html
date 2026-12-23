@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Meet – abc-defg-hij</title>
+<h1>Ready to join?</h1>
+<p id="state"></p>
+<audio id="people" autoplay></audio>
+<script>
+// A call as a call service makes it: the microphone and the sound of the other people go through a WebRTC connection.
+// Parameters: mic = the microphone that is chosen before the call; switch and at = another one from that second on;
+// times = how often the call plays.
+const want = new URLSearchParams(location.search);
+const note = (text) => {
+  document.getElementById("state").textContent = text;
+  return fetch("log?" + encodeURIComponent(text)).catch(() => {});
+};
+const label = (stream) => stream.getAudioTracks()[0].label;
+const end = (stream) => stream.getTracks().forEach((track) => track.stop());
+
+async function microphone(name) {
+  if (!name) return navigator.mediaDevices.getUserMedia({ audio: true });
+  const all = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "audioinput");
+  const one = all.find((device) => device.label.startsWith(name));
+  if (!one) throw new Error(`no microphone ${name} in: ${all.map((device) => device.label).join(", ")}`);
+  return navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: one.deviceId } } });
+}
+
+const gathered = (side) => new Promise((done) => {
+  const check = () => side.iceGatheringState === "complete" && done();
+  side.addEventListener("icegatheringstatechange", check);
+  check();
+});
+
+async function join() {
+  await note(`asks for the microphone, secure ${isSecureContext}, ${navigator.userAgent}`);
+  let mine = await microphone();
+  if (want.get("mic")) {
+    end(mine);
+    mine = await microphone(want.get("mic"));
+  }
+  note(`joined with ${label(mine)}`);
+  const player = new AudioContext();
+  const file = await player.decodeAudioData(await (await fetch("call.wav")).arrayBuffer());
+  await player.resume();
+  const people = player.createMediaStreamDestination();
+  const near = new RTCPeerConnection();
+  const far = new RTCPeerConnection();
+  near.ontrack = (event) => { document.getElementById("people").srcObject = new MediaStream([event.track]); };
+  near.onconnectionstatechange = () => note(`connection ${near.connectionState}`);
+  mine.getTracks().forEach((track) => near.addTrack(track, mine));
+  people.stream.getTracks().forEach((track) => far.addTrack(track, people.stream));
+  await near.setLocalDescription();
+  await gathered(near);
+  await far.setRemoteDescription(near.localDescription);
+  await far.setLocalDescription();
+  await gathered(far);
+  await near.setRemoteDescription(far.localDescription);
+
+  if (want.get("switch")) {
+    setTimeout(async () => {
+      const next = await microphone(want.get("switch"));
+      await near.getSenders()[0].replaceTrack(next.getAudioTracks()[0]);
+      end(mine);
+      mine = next;
+      note(`switched to ${label(mine)}`);
+    }, want.get("at") * 1000);
+  }
+
+  let times = Number(want.get("times") || 1);
+  const play = () => {
+    const sound = player.createBufferSource();
+    sound.buffer = file;
+    sound.connect(people);
+    sound.onended = () => (--times > 0 ? play() : setTimeout(leave, 1000));
+    sound.start();
+    note("the call plays");
+  };
+  const leave = () => {
+    end(mine);
+    near.close();
+    far.close();
+    player.close();
+    document.title = "Meet";
+    note("left");
+  };
+  play();
+}
+join().catch((error) => note(`failed: ${error.name} ${error.message}`));
+</script>
+</html>

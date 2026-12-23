@@ -1,7 +1,7 @@
 #!/bin/bash
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: first model granted devices pause quit denied unanswered calendar reminders files hour.
+# macOS. The steps, in this order: first model granted devices pause quit denied unanswered browsers calendar reminders files hour.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -371,6 +371,7 @@ forget_answer() { # the next recording asks again
 }
 
 . ./personal.sh
+. ./browsers.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -394,6 +395,7 @@ step quit && { forget_answer; quit_while_macos_asks; }
 step denied && { forget_answer; call denied call 2 "Don’t Allow" 3 180; }
 # macOS gives up the first start after 180 s. The answer comes after that, while the meeting still records.
 step unanswered && { forget_answer; call unanswered "by hand" 4 Allow 210 0; }
+step browsers && browsers
 step calendar && { calendar; calendar_denied; }
 step reminders && { reminders; reminders_denied; }
 step files && files
