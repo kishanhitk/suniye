@@ -686,6 +686,11 @@ final class MeetingFlowTests: XCTestCase {
                 "Alex", ["You send the release notes on Thursday."]
             ),
             (
+                "Tell me who asks Marta.", "Tell Alex who asks Marta.", call, [],
+                ["Others asks Alex about the Android build [00:30], and Alex asks Marta so Others can start [00:30]. Alex emails Others about the Android build [00:30]."],
+                "Alex", ["They ask you about the Android build, and you ask Marta so they can start.", "You email them about the Android build."]
+            ),
+            (
                 "Who did I talk to?", "Who did I talk to?", call, [],
                 ["The meeting names Marta [00:30]."],
                 "User", ["The meeting names Marta."]

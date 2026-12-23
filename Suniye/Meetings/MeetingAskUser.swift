@@ -95,13 +95,13 @@ struct MeetingAskUser: Sendable {
         var words: [String] = []
         /// Nil at the start of a sentence.
         var last: (word: String, tag: NLTag)?
-        /// The classes that the user's verb has here, after the name and
+        /// The classes that a verb has here, after the name or "Others" and
         /// adverbs; none after another word. The tagger takes some verbs, such
         /// as "submits", for nouns. In "Send Alex notes", "notes" is a noun.
         var verbs: Set<NLTag> = []
         tagger.enumerateTags(in: reply.startIndex ..< reply.endIndex, unit: .word, scheme: .lexicalClass) { tag, range in
             let word = String(reply[range])
-            guard let tag, word.contains(where: \.isLetter) else {
+            guard var tag, word.contains(where: \.isLetter) else {
                 words.append(word)
                 if tag == .sentenceTerminator || word.contains(where: \.isNewline) {
                     last = nil
@@ -121,12 +121,13 @@ struct MeetingAskUser: Sendable {
             case "'s" where last?.word == name, "’s" where last?.word == name:
                 words[words.count - 1] += "r"
             case _ where verbs.contains(tag):
-                words.append(Self.afterYou(word, base: tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? word))
+                tag = .verb
+                words.append(Self.plural(word, base: tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? word))
             default:
                 words.append(word)
             }
-            if word == name {
-                let isObject = Self.beforeObject.contains(last?.word.lowercased() ?? "")
+            if word == name || word == "Others" {
+                let isObject = words.last == "them" || Self.beforeObject.contains(last?.word.lowercased() ?? "")
                 verbs = isObject ? [] : last?.tag == .verb ? [.verb] : [.verb, .noun]
             } else if tag != .adverb {
                 verbs = []
@@ -137,18 +138,19 @@ struct MeetingAskUser: Sendable {
         return words.joined()
     }
 
-    /// The verb after the name is not the user's: "The next step for Alex is".
+    /// The verb after the name does not belong to it: "The next step for Alex is".
     private static let beforeObject: Set<String> = ["for", "to", "of", "from", "with", "by", "about"]
     /// The tagger takes them for prepositions: "They call if Others agree."
-    private static let conjunctions: Set<String> = ["that", "if", "until", "once", "because", "whether", "unless", "while", "since", "although", "though"]
+    private static let conjunctions: Set<String> = ["that", "if", "so", "until", "once", "because", "whether", "unless", "while", "since", "although", "though"]
 
-    /// Only the forms of "he" and "she" change: "needs" is "need", and "sent"
-    /// stays.
-    private static func afterYou(_ verb: String, base: String) -> String {
+    /// The verb after "you" and "they". Only the forms of "he" and "she"
+    /// change: "needs" is "need", and "sent" stays. A capital letter starts a
+    /// quote: "Alex: Is the plan ready?"
+    private static func plural(_ verb: String, base: String) -> String {
         switch verb {
         case "is": "are"
         case "was": "were"
-        default: verb.hasSuffix("s") ? base : verb
+        default: verb.hasSuffix("s") && verb.first?.isLowercase == true ? base : verb
         }
     }
 }
