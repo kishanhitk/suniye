@@ -1,0 +1,17 @@
+name: Check after call
+
+on:
+  push:
+    branches: [check-after-call]
+
+permissions:
+  contents: read
+
+jobs:
+  released:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: 0.0.107
+      steps: after-hour
+      machines: '["macos-26"]'
+      name: -after-call
