@@ -12,10 +12,13 @@ look() { # <picture> <process>
 }
 # The windows of these apps would cover Suniye.
 close_others() { killall Safari Calendar Reminders Mail "System Settings" 2>/dev/null; sleep 2; }
-# The meetings list, also from a page.
+# The meetings list, also from a page and from Settings, which has a sidebar of its own.
 to_list() {
-  open /Applications/Suniye.app; ./ui press "$(app)" main-window-section-meetings 5; sleep 1
-  ./ui press "$(app)" "Back to *" 1; sleep 1
+  open /Applications/Suniye.app; ./ui press "$(app)" main-window-section-meetings 2 || { ./ui press "$(app)" "Back to *" 3; sleep 1; ./ui press "$(app)" main-window-section-meetings 5; }
+  sleep 1; ./ui press "$(app)" "Back to *" 1; sleep 1
+}
+settings_page() { # <picture>: Settings, Meetings
+  ./ui press "$(app)" main-window-section-settings 5; sleep 1; ./ui press "$(app)" settings-pane-meetings 3; sleep 1; shot "$1"
 }
 scope() { # <old scope> <new scope>
   ./ui press "$(app)" "$1" 3; sleep 1; ./ui press "$(app)" "$2" 3 || note "!! no scope $2"; sleep 1
@@ -85,7 +88,7 @@ calendar() {
   if ./ui wait "$(app)" "Weekly product sync" 45; then
     note "the events show $(($(date +%s) - from)) s after the answer"
   else
-    note "!! the events do not show in 45 s"; shot calendar-no-events
+    note "!! the events do not show in 45 s"; shot calendar-no-events; settings_page calendar-no-events-settings
     quit_app; start_app; to_list
     ./ui wait "$(app)" "Weekly product sync" 10 && note "the events show after a new start of the app"
   fi
@@ -124,19 +127,29 @@ print(m["title"], m["status"], [a["name"] for a in e.get("attendees", [])], "ser
   sleep 2; shot calendar-page
   ./ui press "$(app)" Notes 3; sleep 1; shot calendar-page-notes
   to_list; shot calendar-list
-  scope "All meetings" "Priya Shah"; shot calendar-person; scope People "All meetings"
+  scope "All meetings" "Priya Shah"; shot calendar-person
 }
-# Don't Allow, and what the app says then. The app keeps no access after this step.
+# Don't Allow, what the app says then, and the switch in System Settings.
 calendar_denied() {
+  local from
   note "=== calendar: Don’t Allow"
-  quit_app; tccutil reset Calendar $ID; start_app
-  ./ui press "$(app)" main-window-section-settings 5; sleep 1; ./ui press "$(app)" settings-pane-meetings 3; sleep 1; shot calendar-settings
+  quit_app; tccutil reset Calendar $ID; start_app; settings_page calendar-settings
   ./ui press "$(app)" "Connect Calendar" 3 || note "!! no Connect Calendar button in Settings"
   question 20 && allow "Don’t Allow"
-  sleep 2; shot calendar-denied-settings
+  from=$(date +%s); sleep 2; shot calendar-denied-settings
+  if ./ui wait "$(app)" "Stop Using Calendar" 45; then note "Settings shows that access is off, $(($(date +%s) - from)) s after the answer"; else note "!! Settings does not show in 45 s that access is off"; fi
   to_list; shot calendar-denied
   ./ui press "$(app)" "Open System Settings" 3 || note "!! no Open System Settings button"
-  sleep 8; look calendar-privacy "System Settings"; killall "System Settings"
+  from=$(app); allow_in_settings Suniye calendar-privacy; killall "System Settings"
+  [ "$(app)" = "$from" ] || note "macOS ended the app; it runs as: $(app)"
+  to_list; from=$(date +%s)
+  if ./ui wait "$(app)" "1:1 with Meera" 45; then
+    note "the events show $(($(date +%s) - from)) s after the switch in System Settings"
+  else
+    note "!! the events do not show 45 s after the switch in System Settings"; shot calendar-switched
+    quit_app; start_app; to_list; ./ui wait "$(app)" "1:1 with Meera" 10 && note "the events show after a new start of the app"
+  fi
+  shot calendar-after-switch
 }
 
 held() { # the reminders of the Mac: title, done (0 or 1), notes
@@ -198,7 +211,8 @@ reminders_denied() {
   ./ui click "$(app)" "Add to Reminders" 2 || note "!! no button on the row"
   question 15 && allow "Don’t Allow"
   sleep 2; shot reminders-denied
-  ./ui press "$(app)" "Open System Settings" 3 || note "!! no Open System Settings button"
+  # The default button of the alert. A banner of the page can have a button with the same name.
+  ./ui key 36
   sleep 8; look reminders-privacy "System Settings"; killall "System Settings"
   open /Applications/Suniye.app; scope "Open action items" "All meetings"
 }
@@ -221,7 +235,8 @@ copied() { # <button> <file>
 files() {
   local before finder IMPORTED=
   note "=== files"
-  mkdir -p "$OUT/files" drop; before=$(meetings)
+  # A new start closes an alert of the step before.
+  mkdir -p "$OUT/files" drop; quit_app; start_app; before=$(meetings)
   say -o memo.aiff "This is a note after the visit. The workshop needs a trial account for two technicians, and they decide in January. I call Grace on Wednesday."
   afconvert -f m4af -d aac memo.aiff "drop/Voice memo.m4a"
   to_list; ./ui press "$(app)" "Import…" 3 || note "!! no Import button"
@@ -241,8 +256,9 @@ files() {
   imported files/drop "a drop from the Finder"; sleep 1; shot files-drop-done
 
   [ -f "$MEETING/summary.md" ] || return 0
+  close_others; ./ui window "$(app)" 122 31 780 674
   to_list; open_meeting "$MEETING"; ./ui press "$(app)" Summary 3; sleep 1; copied "Copy Summary" summary.txt
-  ./ui press "$(app)" More 3; sleep 1; ./ui press "$(app)" "Follow-up Email…" 3 || note "!! no Follow-up Email"
+  ./ui press "$(app)" More 3; sleep 1; shot files-email-menu; ./ui press "$(app)" "Follow-up Email…" 3 || note "!! no Follow-up Email"
   sleep 4; shot files-email; copied Copy email.txt
   ./ui press "$(app)" "Open in Mail" 3 || note "!! no Open in Mail"
   sleep 12; look files-mail Mail; [ -z "$(questions)" ] || note "macOS asks: $(questions | tr '\n' '|')"

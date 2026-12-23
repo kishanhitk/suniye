@@ -1,8 +1,8 @@
-name: Check calls in browsers
+name: Check the calendar permission
 
 on:
   push:
-    branches: [check-browsers]
+    branches: [check-calendar]
 
 permissions:
   contents: read
@@ -12,5 +12,5 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: 0.0.107
-      steps: browsers
-      name: -browsers
+      steps: pause calendar reminders files stores
+      name: -calendar
