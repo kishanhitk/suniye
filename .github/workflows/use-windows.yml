@@ -1,0 +1,59 @@
+name: Use the windows
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: A released version, or "new" for the artifact with the name "app"
+        type: string
+        required: true
+      tests:
+        description: The tests of windows.sh
+        type: string
+        required: true
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: check-windows
+
+      - name: Get the app
+        if: inputs.app == 'new'
+        uses: actions/download-artifact@v7
+        with:
+          name: app
+
+      - name: Build the tools
+        run: |
+          swiftc -O driver/axdrv.swift -o driver/axdrv
+          swiftc -O listsearch/block.swift -o listsearch/block
+          swiftc -O pages/stalls.swift -o pages/stalls
+
+      - name: Measure
+        env:
+          APP: ${{ inputs.app }}
+          TESTS: ${{ inputs.tests }}
+        run: |
+          name=released
+          if [ "$APP" = new ]; then
+            ditto -x -k Suniye.zip built
+            APP=$PWD/built/Suniye.app name=new
+          fi
+          ./windows.sh "$APP" $name $TESTS
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-${{ matrix.machine }}-${{ inputs.app }}
+          path: out
+          retention-days: 7

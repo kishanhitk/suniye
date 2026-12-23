@@ -18,6 +18,10 @@ on:
         description: The run that built the app, when it is another one
         type: string
         default: ''
+      name:
+        description: The end of the name of the result
+        type: string
+        default: ''
 
 jobs:
   fresh:
@@ -80,6 +84,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: fresh-${{ matrix.machine }}-${{ inputs.app }}
+          name: fresh-${{ matrix.machine }}-${{ inputs.app }}${{ inputs.name }}
           path: out
           retention-days: 7

@@ -8,13 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  released:
-    uses: ./.github/workflows/use-fresh-mac.yml
-    with:
-      app: 0.0.107
-      steps: first devices quit
-
-  # The app from the branch check-audio-code: the Xcode of the releases, an ad hoc signature.
+  # The app from the branch check-next (main and the open fixes): the Xcode of the releases, an ad hoc signature.
   build:
     runs-on: macos-26
     timeout-minutes: 45
@@ -22,17 +16,24 @@ jobs:
       - name: Checkout the app
         uses: actions/checkout@v5
         with:
-          ref: check-audio-code
+          ref: check-next
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '26.6'
 
+      - name: Take the model server of the last release
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/Suniye.dmg" https://github.com/kishanhitk/suniye/releases/download/v0.0.107/Suniye.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/Suniye.dmg" > /dev/null
+          ditto "$RUNNER_TEMP/dmg/Suniye.app/Contents/Helpers/llama-server" "$RUNNER_TEMP/llama-server"
+          hdiutil detach "$RUNNER_TEMP/dmg" > /dev/null
+          ls -l "$RUNNER_TEMP/llama-server"
+
       - name: Build Suniye
         env:
-          # The build needs a program here. No model runs in this check.
-          SUNIYE_LLAMA_SERVER_PATH: /usr/bin/true
+          SUNIYE_LLAMA_SERVER_PATH: ${{ runner.temp }}/llama-server
         run: |
           set -o pipefail
           brew install xcodegen
@@ -66,3 +67,25 @@ jobs:
     with:
       app: new
       steps: first granted devices quit denied unanswered
+
+  hour:
+    needs: build
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: hour
+      machines: '["macos-15"]'
+      name: -hour
+
+  windows:
+    needs: build
+    uses: ./.github/workflows/use-windows.yml
+    with:
+      app: new
+      tests: list:50 list:300 list:1000 pages:300 pages:1000
+
+  windows-released:
+    uses: ./.github/workflows/use-windows.yml
+    with:
+      app: 0.0.107
+      tests: list:20 list:50
