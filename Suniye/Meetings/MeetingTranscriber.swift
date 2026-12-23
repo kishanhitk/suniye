@@ -101,11 +101,11 @@ actor MeetingTranscriber {
         var callLines: [MeetingSegment] = []
         /// For each track, the end of the audio that arrived.
         var received: [MeetingTrack: Int] = [:]
-        /// For each track, the end of the audio before its first chunk with
-        /// no result; it stops at a hole.
-        var heard: [MeetingTrack: Int] = [:]
-        /// Tracks whose source failed; one opens again when its audio comes.
+        /// Tracks that give no audio: the source failed, or it still starts
+        /// while another one gives audio. One opens again when its audio comes.
         var closed: Set<MeetingTrack> = []
+        /// No track gave audio yet, at first and after a pause.
+        var awaitsAudio = true
         var callPlaysOnSpeakers: Bool
     }
 
@@ -276,11 +276,16 @@ actor MeetingTranscriber {
         switch input {
         case let .audio(output):
             let track = output.track
+            if live?.awaitsAudio == true {
+                live?.awaitsAudio = false
+                live?.closed = Set(tracks)
+            }
             live?.closed.remove(track)
             cut(MeetingAudioFormat.stored(output.samples), of: track, at: output.position, callPlaysOnSpeakers: live?.callPlaysOnSpeakers == true)
             live?.received[track] = output.position + output.samples.count
         case .paused:
             flushSegmenters()
+            live?.awaitsAudio = true
         case let .trackFailed(track):
             live?.closed.insert(track)
             if let chunk = segmenters[track]?.flush() {
@@ -291,10 +296,11 @@ actor MeetingTranscriber {
         releaseLines()
     }
 
-    /// No line of `track` can start before the returned position: the first
-    /// sound with no result, or the end of the audio received. Nil for a
-    /// failed track whose audio all has a result.
-    private func bound(of track: MeetingTrack, in live: Live) -> Int? {
+    /// No new line of `track` can start before the returned position: the
+    /// first sound with no result, or the end of the audio received. A closed
+    /// track can come back, so its position moves on with the other tracks,
+    /// `returnSamples` behind them.
+    private func bound(of track: MeetingTrack, in live: Live) -> Int {
         var starts = pending.filter { $0.track == track }.compactMap(\.parts.first?.start)
         if let inFlight, inFlight.track == track, let start = inFlight.parts.first?.start {
             starts.append(start)
@@ -305,35 +311,29 @@ actor MeetingTranscriber {
         if let earliest = starts.min() {
             return earliest
         }
-        return live.closed.contains(track) ? nil : live.received[track] ?? 0
+        let received = live.received[track] ?? 0
+        guard live.closed.contains(track), let end = live.received.values.max() else { return received }
+        return max(received, end - Self.returnSamples)
     }
 
     /// Shows the stored lines that start before every track's bound, in time
-    /// order. While a track is closed, the others show their lines only up to
-    /// `returnSamples` before the end of their audio. With the call on
-    /// speakers, a "You" line also waits until the call track has a result
-    /// past its end and the echo window; the echo rule then drops it or shows
-    /// it. The last line waits while the next part of its chunk can still join
-    /// it. A line that starts before the lines already shown waits for the
-    /// final transcript.
+    /// order. With the call on speakers, a "You" line also waits until no new
+    /// call line can start in the echo window after its end; the echo rule
+    /// then drops it or shows it. The last line waits while the next part of
+    /// its chunk can still join it. A line that starts before the lines
+    /// already shown waits for the final transcript.
     private func releaseLines() {
         guard var live else { return }
-        let bounds = tracks.compactMap { bound(of: $0, in: live) }
-        var release = bounds.min() ?? live.received.values.max() ?? 0
-        let openEnds = tracks.filter { !live.closed.contains($0) }.compactMap { live.received[$0] }
-        if bounds.count < tracks.count, let end = openEnds.max() {
-            release = min(release, end - Self.returnSamples)
-        }
+        var release = tracks.map { bound(of: $0, in: live) }.min() ?? 0
         let checksEcho = self.checksEcho(callPlaysOnSpeakers: live.callPlaysOnSpeakers)
-        // A failed call track adds no line before it returns, so its lines
-        // are all there.
-        let callLinesComplete = live.closed.contains(.them) && bound(of: .them, in: live) == nil && holes[.them] == nil
+        // From a hole on, the call has no lines until the final transcript.
+        let callBound = min(bound(of: .them, in: live), holes[.them] ?? .max)
         let from = live.shown.completeThrough
         var added: [MeetingSegment] = []
         var dropped: Set<UUID> = []
         for line in MeetingTranscript.ordered(live.unreleased) where line.audioStart < release {
             if checksEcho, line.track == .you {
-                guard callLinesComplete || (live.heard[.them] ?? 0) > line.audioEnd + MeetingTranscript.echoWindowSamples else {
+                guard callBound > line.audioEnd + MeetingTranscript.echoWindowSamples else {
                     release = line.audioStart
                     added.removeAll { $0.audioStart >= release }
                     break
@@ -481,7 +481,6 @@ actor MeetingTranscriber {
         guard !chunk.parts.isEmpty else {
             stats.silent += 1
             stats.chunks += 1
-            live?.heard[chunk.track] = chunk.end
             return .done
         }
         let id = ChunkID(track: chunk.track, start: chunk.start)
@@ -495,9 +494,6 @@ actor MeetingTranscriber {
             attempts[id] = nil
             await save(text, of: chunk)
             stats.chunks += 1
-            if holes[chunk.track] == nil {
-                live?.heard[chunk.track] = chunk.end
-            }
             return .done
         } catch {
             guard !cancelled else { return .done }
