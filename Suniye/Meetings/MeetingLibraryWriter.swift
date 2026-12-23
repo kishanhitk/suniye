@@ -286,6 +286,8 @@ struct MeetingQuestionScope {
 /// The request of Ask your meetings.
 struct MeetingLibraryPrompt {
     static let notSaid = "Your meetings do not say."
+    /// The page text of an answer with no kept sentence.
+    static let notFound = "No answer found in your meetings. Try other words."
     static let noMeetings = "No meetings to ask yet."
 
     /// "You have no meetings from last week."

@@ -88,7 +88,7 @@ struct MeetingLibraryAsk: View {
                 case let .noMeetingsFrom(time):
                     Text(MeetingLibraryPrompt.noMeetings(from: time))
                 case let .answer(sentences) where sentences.sentences.isEmpty:
-                    Text(MeetingLibraryPrompt.notSaid)
+                    Text(MeetingLibraryPrompt.notFound)
                 case let .answer(text):
                     MeetingAnswerText(
                         sentences: text.sentences,
