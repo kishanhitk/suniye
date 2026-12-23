@@ -1,8 +1,8 @@
 #!/bin/bash
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: first model granted devices pause quit denied unanswered late long browsers calendar reminders files stores
-# disk hour.
+# macOS. The steps, in this order: first offline model granted devices pause quit denied unanswered late long browsers
+# calendar reminders files stores disk hour.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -278,6 +278,7 @@ model() {
     case $state in *done* | *summaryFailed*) break ;; esac
     seen=$(./ui text "$(app)" | sed -n '/RadioButton Transcript/,/field Ask/p' | grep -v '^\[' | head -4 | tr '\n' '|')
     note "$(($(date +%s) - from)) s: $seen"
+    case $seen in *"Download failed"*) note "press Download again"; ./ui press "$(app)" "Download*" 5 ;; esac
     sleep 15
   done
   note "the summary: $state after $(($(date +%s) - from)) s; $(pgrep -l llama-server | tr '\n' ' ')"
@@ -377,6 +378,7 @@ forget_answer() { # the next recording asks again
 . ./stores.sh
 . ./disk.sh
 . ./silence.sh
+. ./offline.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -391,6 +393,7 @@ if step first; then
   ./ui press "$(app)" Summary 3; sleep 1; shot no-model-summary
   ask_field
 fi
+step offline && offline
 step model && model
 step granted && call granted call 1 Allow 0 0
 step devices && call devices "by hand" 2 Allow 0 0 "25:rate 24000" "50:rate 48000" "75:restart"

@@ -1,0 +1,20 @@
+name: Check offline
+
+on:
+  push:
+    branches: [check-offline]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # The app that the run of check-fixes built.
+  new:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      run: "51339797106"
+      steps: first offline model
+      machines: '["macos-15", "xcode-27"]'
+      name: -offline
