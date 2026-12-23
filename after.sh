@@ -4,9 +4,16 @@
 # LIMIT seconds of fresh.sh.
 LIMIT=6000
 
-import_file() { # <file>: the Import panel with this file
+# The panel takes no keys from ui, so the file is on the Desktop and the clicks choose it.
+DESK=$HOME/Desktop
+import_file() { # <file name on the Desktop>: the Import panel with this file
   to_list; ./ui press "$(app)" "Import…" 3 || { note "!! no Import button"; return 1; }
-  sleep 3; go_to "$1"; ./ui key 36; sleep 2
+  sleep 3; ./ui left "$(app)" Desktop 5 || { note "!! no Desktop in the panel"; shot "panel-no-desktop"; return 1; }
+  # The panel can hide the extension.
+  sleep 2; ./ui click "$(app)" "${1%%.*}*" 5 || { note "!! no $1 in the panel"; shot "panel-no-file"; return 1; }
+  sleep 1; shot "panel-$1"; ./ui click "$(app)" Open 3 || note "!! no Open button"
+  sleep 2
+  if ./ui has "$(app)" "New Folder" 1; then note "!! the panel is still open after Open"; shot "panel-open"; return 1; fi
 }
 status_of() { grep -oE '"status" *: *"[a-zA-Z]+"' "$1/meeting.json" 2>/dev/null | grep -oE '[a-zA-Z]+"$' | tr -d '"'; }
 new_meeting() { comm -13 <(echo "$before") <(meetings) | tail -1; }
@@ -45,7 +52,7 @@ answer_file() {
 quit_import() {
   local end staging=$SUPPORT/meetings/.imports
   note "=== quit during an import"
-  before=$(meetings); import_file "$PWD/hour.m4a" || return 1
+  before=$(meetings); import_file hour.m4a || return 1
   end=$(($(date +%s) + 90))
   until ./ui text "$(app)" | grep -qi 'transcrib'; do
     [ "$(date +%s)" -lt $end ] || { note "!! no transcribing card in 90 s"; break; }
@@ -64,7 +71,7 @@ hour_import() {
   local from p new= at shown= summarized= minute=0 m
   note "=== hour import"
   mkdir -p "$OUT/hour-import"; cp hour.json "$OUT/hour-import/"
-  before=$(meetings); import_file "$PWD/hour.m4a" || return 1; from=$(date +%s); p=$(app)
+  before=$(meetings); import_file hour.m4a || return 1; from=$(date +%s); p=$(app)
   echo "seconds,app memory MB,app footprint,llama-server memory MB,llama-server footprint,answer of the app,new meeting status" > "$OUT/hour-import/samples.csv"
   while [ $(($(date +%s) - from)) -lt 3600 ] && [ $SECONDS -lt $LIMIT ]; do
     kill -0 "$p" 2>/dev/null || { note "!! the app is gone"; return 1; }
@@ -91,8 +98,8 @@ hour_import() {
 after_call() {
   note "=== after call"
   mkdir -p "$OUT/after"; quit_app; start_app
-  afconvert -f m4af -d aac call.wav short.m4a; afconvert -f m4af -d aac hour.wav hour.m4a
-  before=$(meetings); import_file "$PWD/short.m4a"; shot after-short-importing
+  mkdir -p "$DESK"; afconvert -f m4af -d aac call.wav "$DESK/short.m4a"; afconvert -f m4af -d aac hour.wav "$DESK/hour.m4a"
+  before=$(meetings); import_file short.m4a || return 1; shot after-short-importing
   local end=$(($(date +%s) + 300))
   while MEETING=$(new_meeting); [ -z "$MEETING" ] && [ "$(date +%s)" -lt $end ]; do sleep 2; done
   [ -n "$MEETING" ] || { note "!! the short import made no meeting"; return 1; }
@@ -118,8 +125,8 @@ speaker_ask() {
   python3 -I -c 'import json
 def t(s): return "%02d:%02d:%06.3f" % (s // 3600, s % 3600 // 60, s % 60)
 print("WEBVTT\n")
-for i, r in enumerate(json.load(open("hour.json")), 1): print("%d\n%s --> %s\n<v %s>%s\n" % (i, t(r["start"]), t(r["end"]), r["name"], r["text"]))' > committee.vtt || { note "!! no committee.vtt"; return 1; }
-  before=$(meetings); import_file "$PWD/committee.vtt" || return 1
+for i, r in enumerate(json.load(open("hour.json")), 1): print("%d\n%s --> %s\n<v %s>%s\n" % (i, t(r["start"]), t(r["end"]), r["name"], r["text"]))' > "$DESK/committee.vtt" || { note "!! no committee.vtt"; return 1; }
+  before=$(meetings); import_file committee.vtt || return 1
   local end=$(($(date +%s) + 120))
   while MEETING=$(new_meeting); [ -z "$MEETING" ] && [ "$(date +%s)" -lt $end ]; do sleep 2; done
   [ -n "$MEETING" ] || { note "!! 77: the .vtt made no meeting"; return 1; }
