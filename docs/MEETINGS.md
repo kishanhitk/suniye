@@ -1,6 +1,6 @@
 # Meetings
 
-Suniye records a call or a meeting in the room. After the recording stops, it writes the transcript and then the summary. Capture and transcription run on the Mac. The summary runs on the Mac unless you choose a hosted summary model.
+Suniye records a call or a meeting in the room. It writes the transcript while the meeting records, and the summary after the recording stops. Capture and transcription run on the Mac. The summary runs on the Mac unless you choose a hosted summary model.
 
 ## Privacy
 
