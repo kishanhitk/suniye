@@ -77,6 +77,10 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     /// Audio event. After this long, the capture checks the device choice
     /// again, which skips a built-in mic that the lid switched off.
     static let digitalSilenceLimit: TimeInterval = 10
+    /// A microphone gives frames also in silence. After a change of its
+    /// sample rate or a restart of the audio service it can give none, with
+    /// no notice: after this long, the capture opens it again.
+    static let stallLimit: TimeInterval = 1
 
     private let queue = DispatchQueue(label: "dev.suniye.meeting.microphone", qos: .userInitiated)
     private let queueKey = DispatchSpecificKey<Void>()
@@ -94,6 +98,8 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     /// The audio of the drain that runs now, handed on as one block when it ends.
     private var drained: [Float] = []
     private var openedAt: TimeInterval = 0
+    /// Nil until the open stream gives its first frame.
+    private var lastFrameAt: TimeInterval?
     private var reopensWithoutSound = 0
     private var digitalSilenceSince: TimeInterval?
     /// The input of the last stream that gave a frame, kept across a pause.
@@ -249,6 +255,7 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
         stream = nil
         resampler = nil
         rejectsFrames = false
+        lastFrameAt = nil
     }
 
     /// The input that records now, when no switch runs and the stream gave
@@ -379,6 +386,16 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
             queue.async { [weak self] in self?.reopenIfTheDeviceChoiceChanged(reason: "digital silence") }
         }
     }
+
+    private func reopenIfStalled(_ stream: MicrophoneStream) {
+        guard running, let lastFrameAt, uptime() - lastFrameAt >= Self.stallLimit else { return }
+        self.lastFrameAt = nil
+        // Later on the queue: a reopen closes the stream that drains now.
+        queue.async { [weak self] in
+            guard let self, stream === self.stream else { return }
+            reopen(reason: "no audio")
+        }
+    }
 }
 
 extension MeetingMicCapture: MicrophoneStreamDelegate {
@@ -388,6 +405,7 @@ extension MeetingMicCapture: MicrophoneStreamDelegate {
             awaitsFirstFrame = false
             guard confirm(stream.deviceRoute) else { return false }
         }
+        lastFrameAt = uptime()
         let isZero = samples.allSatisfy { $0 == 0 }
         if !isZero {
             reopensWithoutSound = 0
@@ -398,6 +416,7 @@ extension MeetingMicCapture: MicrophoneStreamDelegate {
     }
 
     func microphoneStreamDidDrain(_ stream: MicrophoneStream) {
+        reopenIfStalled(stream)
         guard !drained.isEmpty else { return }
         let block = drained
         drained = []
