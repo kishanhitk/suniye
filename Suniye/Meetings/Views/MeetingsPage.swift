@@ -50,6 +50,8 @@ struct MeetingsPage: View {
     @State private var searchText = ""
     @FocusState private var isSearchFocused: Bool
     @State private var texts: [UUID: MeetingListText] = [:]
+    /// What the last search found; nil until the first one ends.
+    @State private var matches: MeetingListMatches?
     @State private var actions = MeetingActions()
     @State private var itemGroups: [MeetingActionItemGroup] = []
     /// The checks of this visit of Open action items.
@@ -229,10 +231,13 @@ struct MeetingsPage: View {
             checks.reset()
             answeredSeries = false
         }
-        .task(id: ListTextLoad(value: searchText, revision: meetings.listTextRevision)) {
-            guard !query.isEmpty, listsMeetings else { return }
-            for record in listed {
-                texts[record.id] = await meetings.listText(for: record.id)
+        .task(id: ListTextLoad(value: search, revision: meetings.listTextRevision)) {
+            guard let search else {
+                matches = nil
+                return
+            }
+            if let found = await meetings.search(search.records, for: search.query) {
+                matches = found
             }
         }
     }
@@ -309,6 +314,7 @@ struct MeetingsPage: View {
         } else if visible.isEmpty, !query.isEmpty {
             EmptyStateCard(icon: "magnifyingglass", title: "No Matches", detail: "No meetings match this search.")
         } else {
+            let groups = groups
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(groups, id: \.day) { group in
                     Section {
@@ -324,7 +330,7 @@ struct MeetingsPage: View {
                             }
                         }
                     } header: {
-                        Text(numbers: TranscriptBrowser.dayTitle(for: group.day).uppercased())
+                        Text(numbers: TranscriptBrowser.dayTitle(for: group.day, now: meetings.agenda.today).uppercased())
                             .font(AppTypography.caption)
                             .tracking(0.8)
                             .foregroundStyle(MainWindowPalette.tertiaryText)
@@ -337,6 +343,11 @@ struct MeetingsPage: View {
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The search of the meetings that the list shows; nil with no query.
+    private var search: MeetingListSearch? {
+        query.isEmpty || !listsMeetings ? nil : MeetingListSearch(query: query, records: listed)
     }
 
     /// The folder that the list shows.
@@ -416,8 +427,10 @@ struct MeetingsPage: View {
         guard !query.isEmpty else { return nil }
         switch meetings.listScope {
         case .all, .folder:
-            guard !visible.isEmpty else { return nil }
-            return visible.count == 1 ? "1 meeting" : "\(visible.count) meetings"
+            guard matches != nil else { return nil }
+            let count = visible.count
+            guard count > 0 else { return nil }
+            return count == 1 ? "1 meeting" : "\(count) meetings"
         case .openActionItems:
             let count = MeetingActionItemsList.shown(itemGroups, query: query, checkedHere: checks.checkedHere).reduce(0) { $0 + $1.rows.count }
             guard count > 0 else { return nil }
@@ -431,12 +444,11 @@ struct MeetingsPage: View {
         itemGroups.flatMap(\.rows).filter { !checks.isDone($0) }.count
     }
 
+    /// The listed meetings that the search found; all of them until its
+    /// first result.
     private var visible: [MeetingRecord] {
-        guard !query.isEmpty else { return listed }
-        return listed.filter { record in
-            record.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-                || texts[record.id]?.line(matching: query) != nil
-        }
+        guard !query.isEmpty, let matches else { return listed }
+        return listed.filter { matches.ids.contains($0.id) }
     }
 
     private var groups: [(day: Date, records: [MeetingRecord])] {
@@ -454,11 +466,10 @@ struct MeetingsPage: View {
     }
 
     private func snippet(for record: MeetingRecord) -> String? {
-        guard let text = texts[record.id] else { return nil }
-        if !query.isEmpty, let line = text.line(matching: query) {
+        if !query.isEmpty, let line = matches?.lines[record.id] {
             return line
         }
-        return text.snippet(for: record.status)
+        return texts[record.id]?.snippet(for: record.status)
     }
 }
 
@@ -635,6 +646,12 @@ struct MeetingBackLink: View {
         .keyboardShortcut("[", modifiers: .command)
         .accessibilityLabel("Back to \(title)")
     }
+}
+
+/// What a search of the list reads.
+private struct MeetingListSearch: Equatable {
+    let query: String
+    let records: [MeetingRecord]
 }
 
 /// A task id that also changes when the text of any meeting changes, so the

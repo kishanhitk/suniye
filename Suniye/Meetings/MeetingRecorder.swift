@@ -17,11 +17,12 @@ enum MeetingRecorderEvent: Equatable, Sendable {
     case callAudioSilent(heardBefore: Bool, since: TimeInterval)
     case callAudioReturned
     case inputChanged(deviceName: String)
-    /// A track's source started: at the start, at a resume, or after
-    /// Restart Call Audio.
+    /// The first audio of a track after its start, a pause, a restart or a
+    /// failure.
     case trackStarted(MeetingTrack)
     /// Sent after the last audio before a pause.
     case paused
+    /// Sent once, until the audio of the track comes back.
     case trackFailed(MeetingTrack, String)
     /// `outOfSpace` tells a full disk from any other write error.
     case storageFailed(String, outOfSpace: Bool)
@@ -41,13 +42,21 @@ final class MeetingRecorder: @unchecked Sendable {
     static let callSilenceLimit: TimeInterval = 120
     /// Smaller gaps are timing jitter between blocks, not lost audio.
     static let gapThreshold: TimeInterval = 0.25
+    /// The silence of a gap goes out in blocks of a minute at most, because a
+    /// track can come back after an hour.
+    private static let longestSilence = 60 * MeetingAudioFormat.sampleRate
     static let levelInterval: TimeInterval = 1.0 / 15
 
     var onOutput: ((MeetingRecorderOutput) -> Void)?
     var onEvent: ((MeetingRecorderEvent) -> Void)?
 
+    /// Only audio makes a track `running`: a source can start and give none.
+    private enum TrackState {
+        case starting, running, failed
+    }
+
     private let queue = DispatchQueue(label: "dev.suniye.meeting.recorder", qos: .userInitiated)
-    private let sources: [MeetingTrack: MeetingAudioSource]
+    private let keepers: [MeetingTrack: MeetingSourceKeeper]
     private let audioURL: (MeetingTrack) -> URL
     private let firstPosition: Int
     private let appends: Bool
@@ -61,12 +70,11 @@ final class MeetingRecorder: @unchecked Sendable {
     private var pausedSince: TimeInterval?
     private var running = false
     private var microphoneMuted = false
+    private var states: [MeetingTrack: TrackState] = [:]
+    /// The last sound of the call track, or the first audio of its source.
     private var lastCallSound: TimeInterval = 0
     private var callTrackHeardSound = false
     private var reportedCallSilence = false
-    /// The call source started and did not fail since: only then can its
-    /// silence mean that the call has no sound.
-    private var callSourceRunning = false
     private var silenceTimer: DispatchSourceTimer?
 
     /// A clock that does not jump: the time that a block arrives, the pause
@@ -84,15 +92,25 @@ final class MeetingRecorder: @unchecked Sendable {
         appends: Bool = false,
         uptime: @escaping () -> TimeInterval
     ) {
-        self.sources = sources
+        keepers = Dictionary(uniqueKeysWithValues: sources.map { ($0, MeetingSourceKeeper(source: $1, track: $0)) })
         self.uptime = uptime
         self.audioURL = audioURL
         self.firstPosition = firstPosition
         self.appends = appends
+        for (track, keeper) in keepers {
+            keeper.source.onSamples = { [weak self] samples in
+                guard let self else { return }
+                let arrival = self.uptime()
+                queue.async { self.receive(samples, track: track, arrival: arrival) }
+            }
+            keeper.onEvent = { [weak self] event in
+                self?.queue.async { self?.handle(event, track: track) }
+            }
+        }
     }
 
     var tracks: [MeetingTrack] {
-        MeetingTrack.allCases.filter { sources[$0] != nil }
+        MeetingTrack.allCases.filter { keepers[$0] != nil }
     }
 
     /// The position after the last sample written to `track`.
@@ -102,7 +120,7 @@ final class MeetingRecorder: @unchecked Sendable {
 
     /// See `MeetingAudioSource.candidate(_:completion:)`.
     func youCandidate(_ deviceID: String) async -> MeetingInputCandidate? {
-        guard let source = sources[.you] else { return nil }
+        guard let source = keepers[.you]?.source else { return nil }
         return await withCheckedContinuation { continuation in
             source.candidate(deviceID) { continuation.resume(returning: $0) }
         }
@@ -110,20 +128,22 @@ final class MeetingRecorder: @unchecked Sendable {
 
     /// See `MeetingAudioSource.useInput(_:completion:)`.
     func useYouInput(_ choice: String?) async -> MeetingInputSwitch {
-        guard let source = sources[.you] else { return .failed }
+        guard let source = keepers[.you]?.source else { return .failed }
         return await withCheckedContinuation { continuation in
             source.useInput(choice) { continuation.resume(returning: $0) }
         }
     }
 
     /// A track that cannot start is reported as `trackFailed` and the other
-    /// track records. Throws when no track starts.
+    /// track records. Throws when no track starts. Waits for one track only:
+    /// macOS can hold the first start of the call track until the user answers.
     func start() throws {
         try queue.sync {
             do {
                 for track in tracks {
                     writers[track] = try appends ? MeetingAudioFileWriter(appendingTo: audioURL(track)) : MeetingAudioFileWriter(url: audioURL(track))
                     samplesWritten[track] = firstPosition
+                    states[track] = .starting
                 }
             } catch {
                 closeWriters()
@@ -161,45 +181,45 @@ final class MeetingRecorder: @unchecked Sendable {
         guard isRecording else { return }
         stopSources()
         queue.sync {
+            tracks.forEach(awaitAudio)
             pausedSince = uptime()
             onEvent?(.paused)
         }
     }
 
-    /// Stays paused and throws when no track starts again.
+    /// Throws when no track starts again: then the pause goes on, as if
+    /// nobody had ended it.
     func resume() throws {
-        let shouldStart: Bool = queue.sync {
-            guard running, let since = pausedSince else { return false }
-            pausedTotal += uptime() - since
-            pausedSince = nil
-            return true
+        let pause: (since: TimeInterval, earlier: TimeInterval)? = queue.sync {
+            guard running, let since = pausedSince else { return nil }
+            defer {
+                pausedTotal += uptime() - since
+                pausedSince = nil
+            }
+            return (since, pausedTotal)
         }
-        guard shouldStart else { return }
+        guard let pause else { return }
         do {
             try startSources()
         } catch {
-            queue.sync { pausedSince = uptime() }
+            queue.sync {
+                pausedSince = pause.since
+                pausedTotal = pause.earlier
+            }
             throw error
         }
     }
 
     /// Builds the call track again from nothing: a broken tap can keep
-    /// delivering silence until it is destroyed and created again. Reports
-    /// `trackStarted` or `trackFailed`.
+    /// delivering silence until it is destroyed and created again.
     func restartCallAudio() {
-        guard let source = sources[.them] else { return }
+        guard let keeper = keepers[.them] else { return }
         let isRecording: Bool = queue.sync { running && pausedSince == nil }
         guard isRecording else { return }
-        source.stop()
-        do {
-            try source.start()
-        } catch {
-            AppLogger.shared.log(.error, "meeting recorder could not restart the call track error=\(error.localizedDescription)")
-            queue.async { self.sourceFailed(.them, error.localizedDescription) }
-            return
-        }
-        queue.sync { sourceStarted(.them) }
-        AppLogger.shared.log(.info, "meeting recorder restarted the call track")
+        AppLogger.shared.log(.info, "meeting recorder restarts the call track")
+        keeper.stop()
+        queue.sync { awaitAudio(of: .them) }
+        keeper.startInBackground()
     }
 
     func setMicrophoneMuted(_ muted: Bool) {
@@ -214,39 +234,28 @@ final class MeetingRecorder: @unchecked Sendable {
 
     // MARK: - Sources
 
+    /// Waits for one track, the microphone first. The other one starts in the
+    /// background, also when it failed here.
     private func startSources() throws {
-        var failures: [(track: MeetingTrack, error: Error)] = []
-        var startedAny = false
+        var firstFailure: Error?
         for track in tracks {
-            guard let source = sources[track] else { continue }
-            source.onSamples = { [weak self] samples in
-                guard let self else { return }
-                let arrival = uptime()
-                self.queue.async { self.receive(samples, track: track, arrival: arrival) }
-            }
-            source.onEvent = { [weak self] event in
-                self?.queue.async { self?.handle(event, track: track) }
-            }
             do {
-                try source.start()
-                startedAny = true
-                queue.async { self.sourceStarted(track) }
+                try keepers[track]?.start()
+                keepers.values.forEach { $0.startInBackground() }
+                return
             } catch {
                 AppLogger.shared.log(.error, "meeting recorder could not start track=\(track.rawValue) error=\(error.localizedDescription)")
-                failures.append((track, error))
+                firstFailure = firstFailure ?? error
             }
         }
-        if !startedAny, let first = failures.first {
-            throw first.error
-        }
-        for failure in failures {
-            queue.async { self.sourceFailed(failure.track, failure.error.localizedDescription) }
+        if let firstFailure {
+            throw firstFailure
         }
     }
 
     private func stopSources() {
         for track in tracks {
-            sources[track]?.stop()
+            keepers[track]?.stop()
         }
     }
 
@@ -263,9 +272,12 @@ final class MeetingRecorder: @unchecked Sendable {
         var position = written
         do {
             if Double(missing) > Self.gapThreshold * Double(MeetingAudioFormat.sampleRate) {
-                let silence = [Float](repeating: 0, count: missing)
-                try writer.append(silence)
-                onOutput?(MeetingRecorderOutput(track: track, samples: silence, position: position))
+                let silence = [Float](repeating: 0, count: min(missing, Self.longestSilence))
+                for start in stride(from: written, to: written + missing, by: silence.count) {
+                    let block = Array(silence.prefix(written + missing - start))
+                    try writer.append(block)
+                    onOutput?(MeetingRecorderOutput(track: track, samples: block, position: start))
+                }
                 position += missing
             }
             try writer.append(samples)
@@ -277,6 +289,9 @@ final class MeetingRecorder: @unchecked Sendable {
         }
         onOutput?(MeetingRecorderOutput(track: track, samples: samples, position: position))
         samplesWritten[track] = position + samples.count
+        if states[track] != .running {
+            sourceGaveAudio(track, at: arrival)
+        }
 
         let level = MeetingAudioFormat.rms(samples)
         if track == .them, level >= MeetingAudioFormat.silenceLevel {
@@ -303,24 +318,32 @@ final class MeetingRecorder: @unchecked Sendable {
         }
     }
 
-    private func sourceStarted(_ track: MeetingTrack) {
+    private func awaitAudio(of track: MeetingTrack) {
+        if states[track] == .running {
+            states[track] = .starting
+        }
+    }
+
+    private func sourceGaveAudio(_ track: MeetingTrack, at arrival: TimeInterval) {
+        AppLogger.shared.log(.info, "meeting recorder track started track=\(track.rawValue)")
+        states[track] = .running
         if track == .them {
-            callSourceRunning = true
-            lastCallSound = uptime()
+            lastCallSound = arrival
             reportedCallSilence = false
         }
         onEvent?(.trackStarted(track))
     }
 
     private func sourceFailed(_ track: MeetingTrack, _ message: String) {
-        if track == .them {
-            callSourceRunning = false
-        }
+        guard states[track] != .failed else { return }
+        AppLogger.shared.log(.error, "meeting recorder track failed track=\(track.rawValue) error=\(message)")
+        states[track] = .failed
+        lastLevel[track] = nil
         onEvent?(.trackFailed(track, message))
     }
 
     private func startSilenceTimer() {
-        guard sources[.them] != nil else { return }
+        guard keepers[.them] != nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + silenceCheckInterval, repeating: silenceCheckInterval)
         timer.setEventHandler { [weak self] in self?.checkCallSilence() }
@@ -329,7 +352,7 @@ final class MeetingRecorder: @unchecked Sendable {
     }
 
     private func checkCallSilence() {
-        guard running, pausedSince == nil, callSourceRunning, !reportedCallSilence else { return }
+        guard running, states[.them] == .running, !reportedCallSilence else { return }
         if uptime() - lastCallSound >= Self.callSilenceLimit {
             reportedCallSilence = true
             onEvent?(.callAudioSilent(heardBefore: callTrackHeardSound, since: max(0, lastCallSound - startedAt - pausedTotal)))

@@ -146,7 +146,8 @@ final class MeetingNotesDrafts {
         holds[id, default: 0] += 1
     }
 
-    /// The draft goes when no page or append holds it and its saves ended.
+    /// The draft goes when no page or append holds it, its saves ended and
+    /// its text is on disk.
     private func release(_ id: UUID) {
         let count = (holds[id] ?? 1) - 1
         holds[id] = count > 0 ? count : nil
@@ -154,7 +155,7 @@ final class MeetingNotesDrafts {
         Task { [weak self] in
             guard let self else { return }
             await textSaves.finish(id)
-            if holds[id] == nil, !textSaves.hasWork(.notes, of: id) {
+            if holds[id] == nil, !textSaves.hasWork(.notes, of: id), textSaves.failure(.notes, of: id) == nil {
                 texts[id] = nil
             }
         }

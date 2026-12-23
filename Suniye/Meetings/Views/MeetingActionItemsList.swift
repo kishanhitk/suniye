@@ -61,7 +61,7 @@ struct MeetingActionItemsList: View {
                 Text(record.title)
                     .font(AppTypography.bodyMedium)
                     .lineLimit(1)
-                Text(numbers: MeetingDayText.text(record.startedAt))
+                Text(numbers: MeetingDayText.text(record.startedAt, now: meetings.agenda.today))
                     .font(AppTypography.body)
                     .foregroundStyle(MainWindowPalette.secondaryText)
             }

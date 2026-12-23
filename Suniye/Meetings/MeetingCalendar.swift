@@ -208,6 +208,9 @@ final class MeetingAgenda {
     private(set) var calendars: [MeetingCalendarInfo] = []
     /// The time of the last refresh, for the countdowns.
     private(set) var now: Date
+    /// The start of the day of `now`, for "Today" and "Yesterday". It changes
+    /// only with the day, so it does not update a page on each refresh.
+    private(set) var today: Date
     /// A read of the calendar ended since launch; until then `upcoming` is
     /// empty because nothing was read.
     @ObservationIgnored private(set) var hasRead = false
@@ -231,7 +234,9 @@ final class MeetingAgenda {
         clock = now
         self.settings = settings
         access = reader.access
-        self.now = now()
+        let started = now()
+        self.now = started
+        today = Calendar.autoupdatingCurrent.startOfDay(for: started)
     }
 
     /// The user connected the calendar and macOS lets Suniye read it.
@@ -312,15 +317,18 @@ final class MeetingAgenda {
     private func read() async {
         access = reader.access
         now = clock()
+        let calendar = Calendar.autoupdatingCurrent
+        let day = calendar.startOfDay(for: now)
+        if day != today {
+            today = day
+        }
         guard isConnected else {
             calendars = []
             readEvents = []
             return
         }
         let list = await reader.calendars()
-        let calendar = Calendar.autoupdatingCurrent
-        let today = calendar.startOfDay(for: now)
-        let end = calendar.date(byAdding: .day, value: 2, to: today) ?? today.addingTimeInterval(2 * 86_400)
+        let end = calendar.date(byAdding: .day, value: 2, to: day) ?? day.addingTimeInterval(2 * 86_400)
         let now = now
         let events = await meetings(in: list, from: now, to: end).filter { $0.end > now }
         // Both change together, so no reader sees the new calendars with

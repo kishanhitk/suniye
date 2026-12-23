@@ -484,8 +484,19 @@ final class MeetingCoordinator {
     /// list-text read that began before does not cache, and the list reads
     /// its text again.
     private(set) var listTextRevision = 0
-    /// The meeting that the Meetings section shows; nil shows the list.
-    var openMeetingID: UUID?
+    /// The meeting that the Meetings section shows; nil shows the list. It
+    /// stays while another section covers the page. An event page that
+    /// closes then is not on screen, so it cannot call `unplan` itself.
+    var openMeetingID: UUID? {
+        didSet {
+            if pendingReveal?.meetingID != openMeetingID {
+                pendingReveal = nil
+            }
+            if let oldValue, oldValue != openMeetingID, record(oldValue)?.status == .planned, !notesDrafts.isHeld(oldValue) {
+                Task { await unplan(oldValue) }
+            }
+        }
+    }
     /// The tab that the next meeting page opens on; nil for its default.
     var openMeetingTab: MeetingTab?
     /// What the Meetings list shows. It stays while a meeting page is open.
@@ -759,8 +770,8 @@ final class MeetingCoordinator {
 
     // MARK: - Ask your meetings
 
-    /// The line that a meeting page shows once its transcript loads: a cite
-    /// of Ask your meetings that the user clicked.
+    /// The line that the open meeting page shows once its transcript loads:
+    /// a cite of Ask your meetings that the user clicked.
     private(set) var pendingReveal: MeetingAnswer.Cite?
 
     /// The finished meetings, which the search index holds.
@@ -1168,6 +1179,21 @@ final class MeetingCoordinator {
             listTexts[id] = text
         }
         return text
+    }
+
+    /// The meetings of `records` whose title, summary, notes or transcript
+    /// holds `query`; nil when the task is cancelled.
+    func search(_ records: [MeetingRecord], for query: String) async -> MeetingListMatches? {
+        var matches = MeetingListMatches()
+        for record in records {
+            let line = await listText(for: record.id).line(matching: query)
+            guard !Task.isCancelled else { return nil }
+            if line != nil || record.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
+                matches.ids.insert(record.id)
+            }
+            matches.lines[record.id] = line
+        }
+        return matches
     }
 
     private func dropListText(_ id: UUID) {
@@ -1642,14 +1668,15 @@ final class MeetingCoordinator {
         records.insert(record, at: records.firstIndex { $0.startedAt < record.startedAt } ?? records.endIndex)
     }
 
-    /// The event page went away: a planned record with no notes goes too,
-    /// unless a page or a starting recording holds it, or it has a
-    /// follow-up link and Coming up shows its event or the calendar's
-    /// answer is not known yet.
+    /// The event page closed or left the screen: a planned record with no
+    /// notes goes, unless its page is still open, a page or a starting
+    /// recording holds it, the last save of its notes failed, or it has a
+    /// follow-up link and Coming up shows its event or the calendar's answer
+    /// is not known yet.
     func unplan(_ id: UUID) async {
         await textSaves.finish(id)
-        guard (try? await store.savedNotes(of: id))?.allSatisfy(\.isWhitespace) == true,
-              id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
+        guard (try? await store.savedNotes(of: id))?.allSatisfy(\.isWhitespace) == true, textSaves.failure(.notes, of: id) == nil,
+              id != openMeetingID, id != startingPlanID, let plan = record(id), plan.status == .planned, !notesDrafts.isHeld(id),
               plan.followUpOf == nil || agenda.knowsUpcoming && !comingUpShows(plan) else { return }
         records.removeAll { $0.id == id }
         do {
@@ -1932,8 +1959,6 @@ final class MeetingCoordinator {
                 transcriber.enqueue(.paused)
             case let .trackFailed(track, _):
                 transcriber.enqueue(.trackFailed(track))
-            case let .trackStarted(track):
-                transcriber.enqueue(.trackStarted(track))
             default:
                 break
             }
@@ -2040,8 +2065,10 @@ final class MeetingCoordinator {
     /// Stays paused when no track starts again.
     func resume() async throws {
         guard let session = live, session.isPaused, !session.isStopping else { return }
-        try session.recorder.resume()
+        // Before the sources open, as in the recorder: their start is
+        // recorded time.
         let now = wallSeconds(of: session)
+        try session.recorder.resume()
         await update(session.id) {
             if let last = $0.pauses.indices.last, $0.pauses[last].end == nil {
                 $0.pauses[last].end = now
@@ -2118,10 +2145,10 @@ final class MeetingCoordinator {
         await trackLiveTranscript(of: session)
         await session.transcriber.endLive()
         if let callEnd = record(session.id)?.transcriptEnd {
-            // A line decoded during the call can hold talk after its end.
+            // A chunk decoded during the call can hold talk after its end.
             do {
                 let lines = try await store.savedSegments(of: session.id)
-                try await store.replaceSegments(lines.filter { $0.audioEnd <= callEnd }, of: session.id)
+                try await store.replaceSegments(lines.filter { ($0.chunkEnd ?? $0.audioEnd) <= callEnd }, of: session.id)
             } catch {
                 AppLogger.shared.log(.error, "meeting lines after the call end not dropped id=\(session.id.uuidString) error=\(error.localizedDescription)")
             }
@@ -3795,8 +3822,13 @@ final class MeetingCoordinator {
             showChangedInput(name, in: session)
             onNotice?(.microphoneChanged(name))
         case let .trackStarted(track):
-            session.failedTracks[track] = nil
-            if track == .them {
+            let returned = session.failedTracks.removeValue(forKey: track) != nil
+            switch track {
+            case .you:
+                if returned {
+                    session.microphoneFollow.countsFrom = session.recorder.position(of: .you)
+                }
+            case .them:
                 session.callAudioProblem = nil
             }
         case let .trackFailed(track, message):
