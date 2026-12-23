@@ -303,8 +303,7 @@ final class MeetingFlowTests: XCTestCase {
             }
         }
 
-        you.push(tone(2.5, level: 0.3) + silence(4))
-        them.push(silence(6))
+        push(you: tone(2.5, level: 0.3) + silence(4), them: silence(6))
         let youShown = await shows(1)
         them.push(tone(2.5, level: 0.5) + silence(9.5))
         you.push(silence(6))
@@ -343,8 +342,10 @@ final class MeetingFlowTests: XCTestCase {
         let session = try XCTUnwrap(coordinator.live)
 
         // A short reply directly after the last word before the pause.
-        them.push(silence(2.5) + tone(0.3, level: 0.5) + silence(9.2))
-        you.push(tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(4.5))
+        push(
+            you: tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(4.5),
+            them: silence(2.5) + tone(0.3, level: 0.5) + silence(9.2)
+        )
         let shown = await waitUntil { session.transcript.lines.count == 3 }
         let shownDuringTheCall = session.transcript.lines
         await coordinator.stop()
@@ -365,10 +366,10 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.startMeeting(source: .manual)
         let session = try XCTUnwrap(coordinator.live)
 
-        you.push(tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(4.5))
+        push(you: tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(4.5), them: silence(3))
         let youDecoded = await waitUntil { await self.engine.calls == 1 }
         await engine.close()
-        them.push(silence(3) + tone(1, level: 0.1) + silence(8))
+        them.push(tone(1, level: 0.1) + silence(8))
         let noiseWaits = await waitUntil { await self.engine.waiting }
         let shownBeforeTheNoiseIsDecoded = session.transcript.lines
         await engine.open()
@@ -447,8 +448,7 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.startMeeting(source: .manual)
         let session = try XCTUnwrap(coordinator.live)
 
-        you.push(tone(4.5, level: 0.5) + silence(1.5))
-        them.push(tone(2.5, level: 0.5) + silence(3.5))
+        push(you: tone(4.5, level: 0.5) + silence(1.5), them: tone(2.5, level: 0.5) + silence(3.5))
         let bothDecoded = await waitUntil { await self.engine.calls == 2 }
         try await Task.sleep(for: .milliseconds(50))
         let shownBeforeTheCallTrackMovesOn = session.transcript.lines
@@ -516,8 +516,7 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.startMeeting(source: .manual)
         let session = try XCTUnwrap(coordinator.live)
 
-        them.push(tone(1, level: 0.5) + silence(11))
-        you.push(tone(1, level: 0.8) + silence(0.6) + tone(2, level: 0.8) + silence(8.4))
+        push(you: tone(1, level: 0.8) + silence(0.6) + tone(2, level: 0.8) + silence(8.4), them: tone(1, level: 0.5) + silence(11))
         let shown = await waitUntil { session.transcript.lines.count == 2 }
         let shownDuringTheCall = session.transcript.lines
         await coordinator.stop()
@@ -538,8 +537,8 @@ final class MeetingFlowTests: XCTestCase {
 
         // The call starts more than the echo window after the first sentence
         // ends, and less than that after "OK." ends.
-        you.push(tone(1.2, level: 0.8) + silence(0.6) + tone(0.3, level: 0.8) + silence(9.9))
-        them.push(silence(3.5) + tone(1, level: 0.5) + silence(7.5))
+        push(you: tone(1.2, level: 0.8) + silence(0.6) + tone(0.3, level: 0.8) + silence(9.9), them: silence(3))
+        them.push(silence(0.5) + tone(1, level: 0.5) + silence(7.5))
         let shown = await waitUntil { session.transcript.lines.count == 2 }
         let shownDuringTheCall = session.transcript.lines
         await coordinator.stop()
@@ -555,6 +554,7 @@ final class MeetingFlowTests: XCTestCase {
         first.speechModelChanged(.parakeetV3)
         try await first.startMeeting(source: .manual)
         let session = try XCTUnwrap(first.live)
+        you.push(silence(0.1))
         them.push(silence(3) + tone(1, level: 0.5) + silence(8))
         let themSaved = await waitUntil { await self.store.readSegments(of: session.id)?.count == 1 }
         you.push(tone(2.5, level: 0.3) + silence(2.5) + tone(2.5, level: 0.3) + silence(4.5))
@@ -1979,8 +1979,7 @@ final class MeetingFlowTests: XCTestCase {
         try await coordinator.startMeeting(source: .manual)
         let session = try XCTUnwrap(coordinator.live)
 
-        them.push(tone(4, level: 0.5) + silence(4))
-        you.push(silence(2))
+        push(you: silence(2), them: tone(4, level: 0.5) + silence(4))
         let shown = await waitUntil { session.transcript.lines.map(\.track) == [.them] }
         await engine.close()
         you.push(tone(1.5, level: 0.3) + silence(4.5))
@@ -7417,9 +7416,16 @@ final class MeetingFlowTests: XCTestCase {
     /// with it.
     private func record(you youSamples: [Float], them themSamples: [Float]) {
         precondition(youSamples.count == themSamples.count)
-        you.push(youSamples)
-        them.push(themSamples)
+        push(you: youSamples, them: themSamples)
         clock += Double(youSamples.count) / Double(rate)
+    }
+
+    /// Both tracks give their first audio at once, as in a recording. A track
+    /// that starts later adds no line before the lines already shown.
+    private func push(you youSamples: [Float], them themSamples: [Float]) {
+        them.push(Array(themSamples.prefix(rate / 10)))
+        you.push(youSamples)
+        them.push(Array(themSamples.dropFirst(rate / 10)))
     }
 
     /// The meeting engines write `words` for a tone of each level.
