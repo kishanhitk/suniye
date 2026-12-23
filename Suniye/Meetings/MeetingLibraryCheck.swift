@@ -5,7 +5,10 @@ import NaturalLanguage
 /// supports. A sentence links the first of its marks whose source shares a
 /// word with it that the question does not hold: a line with the lines near
 /// it, or a summary. A sentence with no such mark stays with no link when it
-/// shares two such words with one meeting of the prompt; else it goes.
+/// shares two such words with one meeting of the prompt, and it, or a line
+/// of that meeting that shares two of them, with the lines near it, or the
+/// meeting's summary, is about the question (`MeetingAnswerRelevance`);
+/// else it goes. Each fact is about a question with no subject.
 struct MeetingLibraryCheck {
     /// The lines on each side of a cited line that also support it.
     private static let nearLines = 3
@@ -32,10 +35,13 @@ struct MeetingLibraryCheck {
     /// The first names of the attendees of the prompt's meetings, as
     /// `MeetingLibraryMeeting.words` gives them.
     private let names: Set<String>
+    /// Nil for a question with no subject.
+    private let relevance: MeetingAnswerRelevance?
     private let tagger: NLTagger
 
-    init(groups: [MeetingLibraryPrompt.Group], question: String, tagger: NLTagger) {
+    init(groups: [MeetingLibraryPrompt.Group], question: String, relevance: MeetingAnswerRelevance?, tagger: NLTagger) {
         self.tagger = tagger
+        self.relevance = relevance
         asked = Self.terms(in: question, tagger: tagger)
         names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.words(in: $0).first })
         meetings = groups.map { group in
@@ -93,8 +99,14 @@ struct MeetingLibraryCheck {
                 return .cited(MeetingAnswer.Cite(lines[index].ask), moved: false)
             }
         }
-        guard meetings.contains(where: { $0.terms.intersection(wanted).count >= 2 }) else { return nil }
-        return .noLine
+        let isAbout = relevance?.isShared(by: Self.terms(in: sentence.text, tagger: tagger)) ?? true
+        let supported = meetings.contains { meeting in
+            guard meeting.terms.intersection(wanted).count >= 2 else { return false }
+            guard let relevance, !isAbout else { return true }
+            if let summary = meeting.summary, summary.intersection(wanted).count >= 2, relevance.isShared(by: summary) { return true }
+            return meeting.lines.indices.contains { meeting.lines[$0].terms.intersection(wanted).count >= 2 && relevance.isShared(by: Self.near($0, in: meeting.lines)) }
+        }
+        return supported ? .noLine : nil
     }
 
     /// The terms of the line and of the lines near it that the prompt shows

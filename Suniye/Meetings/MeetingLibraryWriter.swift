@@ -189,7 +189,8 @@ actor MeetingLibraryWriter {
         guard await selected(read) else { throw CancellationError() }
 
         let reply = try await model.reply(to: prompt.request(groups))
-        let check = MeetingLibraryCheck(groups: groups, question: prompt.searchText, tagger: tagger)
+        let relevance = MeetingQuestionScope.namesNoSubject(question, tagger: tagger) ? nil : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
+        let check = MeetingLibraryCheck(groups: groups, question: prompt.searchText, relevance: relevance, tagger: tagger)
         let result = try check.result(of: reply)
         AppLogger.shared.log(.info, "meeting library ask answered meetings=\(groups.count) of=\(meetings.count) scope=\(scope.count) summaries=\(summaries.count) windows=\(windows.count) kept=\(result.answer.sentences.count)")
         return MeetingLibraryResult(

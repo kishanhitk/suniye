@@ -980,6 +980,22 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(named, "a hyphenated first name keeps only the meetings with that person")
     }
 
+    func testAskYourMeetingsDropsASentenceWithNoLinkThatIsNotAboutTheQuestion() async throws {
+        _ = try await transcribedMeeting([(.them, "We decided to drop Halcyon and go with Brightwell for the payment gateway.")])
+        _ = try await transcribedMeeting(daysAgo: 1, [(.you, "For the logo redesign we go with the blue mark from Studio Nine.")])
+        await summaryModel.answerQuestions(with: ["We go with the blue mark from Studio Nine. Drop Halcyon and go with Brightwell."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What did we decide about the logo redesign?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["We go with the blue mark from Studio Nine."], "a line about the question supports the first sentence; the second has only a line about the payment gateway")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil])
+    }
+
     func testAskYourMeetingsAboutAPersonReadsTheirMeetingsAndLinksOnlyTheirLines() async throws {
         let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
         _ = try await linkedMeeting(attendees: [
