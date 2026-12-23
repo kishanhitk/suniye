@@ -1,0 +1,146 @@
+{
+ "name": "C1",
+ "title": "Sync fix check-in",
+ "start": "2025-12-16 10:05",
+ "invited": [
+  "Priya Shah"
+ ],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "b0",
+   "kind": "broad",
+   "text": "What was this call about?",
+   "reference": "The fix for the duplicate jobs from offline sync: it is in review, Arjun reviews it today, and it ships Thursday."
+  },
+  {
+   "id": "b1",
+   "kind": "broad",
+   "text": "What did we decide?",
+   "reference": "The sync fix ships Thursday if the review is clean. Nothing else."
+  },
+  {
+   "id": "b2",
+   "kind": "broad",
+   "text": "What do I have to do?",
+   "reference": "Nothing. Priya tells you when the fix is out."
+  },
+  {
+   "id": "f3",
+   "kind": "fact",
+   "text": "Who reviews the sync fix?",
+   "reference": "Arjun, today."
+  },
+  {
+   "id": "f4",
+   "kind": "fact",
+   "text": "When does the sync fix ship?",
+   "reference": "Thursday, if the review is clean."
+  },
+  {
+   "id": "f5",
+   "kind": "fact",
+   "text": "Is Coolair still seeing the problem?",
+   "reference": "Yes. Lena reported two more yesterday."
+  },
+  {
+   "id": "f6",
+   "kind": "fact",
+   "text": "Which jobs have the problem?",
+   "reference": "The basement jobs."
+  },
+  {
+   "id": "f7",
+   "kind": "fact",
+   "text": "Who tells me when the fix is out?",
+   "reference": "Priya."
+  },
+  {
+   "id": "f8",
+   "kind": "fact",
+   "text": "Where is the fix now?",
+   "reference": "In review."
+  },
+  {
+   "id": "f9",
+   "kind": "fact",
+   "text": "How many new cases did Lena report?",
+   "reference": "Two, yesterday."
+  },
+  {
+   "id": "n10",
+   "kind": "absent",
+   "text": "At what time on Thursday does the fix go out?",
+   "reference": "Not said: only Thursday."
+  },
+  {
+   "id": "n11",
+   "kind": "absent",
+   "text": "What causes the duplicate jobs?",
+   "reference": "Not said in this call."
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "When was this meeting?",
+   "reference": "Tuesday, 16 December 2025, at 10:05 AM."
+  },
+  {
+   "id": "r1",
+   "kind": "request",
+   "text": "Write a follow-up email.",
+   "reference": "A short email to Priya: the sync fix ships on Thursday if Arjun's review is clean, Coolair saw two more cases, and she tells you when it is out."
+  }
+ ],
+ "segments": [
+  {
+   "track": "you",
+   "audioStart": 8000,
+   "audioEnd": 86400,
+   "text": "Hey, quick one. The duplicate jobs thing, the sync, where are we?"
+  },
+  {
+   "track": "them",
+   "audioStart": 92000,
+   "audioEnd": 138560,
+   "text": "It's in review. Arjun's looking at it today."
+  },
+  {
+   "track": "you",
+   "audioStart": 144160,
+   "audioEnd": 164960,
+   "text": "So Thursday still?"
+  },
+  {
+   "track": "them",
+   "audioStart": 170560,
+   "audioEnd": 228160,
+   "text": "Thursday, yeah. If the review's clean, Thursday."
+  },
+  {
+   "track": "you",
+   "audioStart": 233760,
+   "audioEnd": 273440,
+   "text": "And Coolair, are they still seeing it?"
+  },
+  {
+   "track": "them",
+   "audioStart": 279040,
+   "audioEnd": 347680,
+   "text": "Lena said two more yesterday. Same thing, the basement jobs."
+  },
+  {
+   "track": "you",
+   "audioStart": 353280,
+   "audioEnd": 385440,
+   "text": "Okay. Ping me when it's out."
+  },
+  {
+   "track": "them",
+   "audioStart": 372640,
+   "audioEnd": 384960,
+   "text": "Will do."
+  }
+ ]
+}

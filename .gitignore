@@ -1,0 +1,17 @@
+.DS_Store
+.derivedData/
+.derivedData-eval/
+SuniyeEval.xcodeproj/
+.build/
+dist/
+.derivedData-release/
+third_party/
+.e2e/
+website/node_modules/
+website/.astro/
+website/.wrangler/
+Suniye/LocalLLM/
+Suniye.xcodeproj/project.xcworkspace/xcuserdata/
+Suniye.xcodeproj/xcuserdata/
+__pycache__/
+*.profraw

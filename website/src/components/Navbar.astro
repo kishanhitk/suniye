@@ -1,0 +1,120 @@
+---
+// The site's top navigation bar. Shared across the homepage and subpages.
+//   - "over-art": starts bar-less and white over the hero painting, then swaps
+//                 to a frosted light bar once the hero scrolls past.
+//   - "subpage":  always the frosted light bar.
+import { DOWNLOAD_URL, GITHUB_URL } from "../lib/site";
+
+interface Props {
+  variant?: "over-art" | "subpage";
+  cta?: "download" | "early-access";
+}
+const { variant = "subpage", cta = "download" } = Astro.props;
+const overArt = variant === "over-art";
+const button =
+  cta === "early-access"
+    ? { href: "/iphone", track: "cta_click:nav_early_access", label: "Early access" }
+    : { href: DOWNLOAD_URL, track: "cta_click:nav_download", label: "Download" };
+---
+
+<nav
+  id="site-nav"
+  data-over-art={overArt ? "" : undefined}
+  class:list={[
+    "fixed top-0 z-50 w-full transition-colors duration-300 [transition-timing-function:var(--curve-out)]",
+    overArt
+      ? "is-over-art border-b border-transparent"
+      : "border-b border-border/60 bg-bg/90 backdrop-blur-md",
+  ]}
+>
+  <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+    <a href="/" class="flex items-center gap-2.5">
+      <img src="/suniye-icon.png" alt="Suniye" class="h-7 w-7 rounded-[5px]" />
+      <span class="nav-brand font-display text-base tracking-tight">Suniye</span>
+    </a>
+    <div class="flex items-center gap-5">
+      {!overArt && <a href="/" class="nav-link hidden text-sm sm:inline">Home</a>}
+      <a
+        href={GITHUB_URL}
+        target="_blank"
+        rel="noopener"
+        data-track="outbound_click:github"
+        class="nav-link text-sm"
+      >
+        GitHub
+      </a>
+      <a
+        href={button.href}
+        data-track={button.track}
+        class="nav-cta btn-press rounded-lg bg-ink px-4 py-2 text-sm text-bg hover:bg-ink/85"
+      >
+        {button.label}
+      </a>
+    </div>
+  </div>
+</nav>
+
+<style>
+  .nav-link {
+    color: var(--color-muted);
+    transition: color 160ms var(--curve-out);
+  }
+  .nav-link:hover {
+    color: var(--color-ink);
+  }
+
+  /* Over the painting the bar itself disappears; only the marks stay, lifted
+     off the sky by the same soft shadow the hero type uses. */
+  .is-over-art .nav-brand,
+  .is-over-art .nav-link {
+    color: #fff;
+    text-shadow: 0 1px 10px rgba(20, 50, 110, 0.45);
+  }
+  .is-over-art .nav-link {
+    color: rgba(255, 255, 255, 0.82);
+  }
+  .is-over-art .nav-link:hover {
+    color: #fff;
+  }
+  .is-over-art .nav-cta {
+    background: #fff;
+    color: var(--color-ink);
+    text-shadow: none;
+  }
+  .is-over-art .nav-cta:hover {
+    background: rgba(255, 255, 255, 0.88);
+  }
+
+  /* Past the hero it becomes an ordinary frosted bar. */
+  #site-nav.is-docked {
+    border-bottom-color: color-mix(in oklab, var(--color-border) 60%, transparent);
+    background: color-mix(in oklab, var(--color-bg) 90%, transparent);
+    backdrop-filter: blur(12px);
+  }
+</style>
+
+<script>
+  // Swap the bar's skin when the hero leaves the top of the viewport.
+  //
+  // This observes the hero itself, shrunk from the top by the bar's height. The
+  // previous version watched a zero-height sentinel sitting exactly on the
+  // hero's bottom edge, which puts the decision on a boundary where browsers
+  // disagree: Chrome counted the empty rect as intersecting, iOS Safari did
+  // not, so iPhones rendered the docked bar over the painting. A target with
+  // real area, overlapping the band the bar occupies, has no such ambiguity.
+  const nav = document.getElementById("site-nav");
+  if (nav?.hasAttribute("data-over-art")) {
+    const hero = document.getElementById("hero");
+    if (hero && "IntersectionObserver" in window) {
+      const bar = nav.getBoundingClientRect().height || 72;
+      new IntersectionObserver(
+        ([entry]) => {
+          const docked = !entry.isIntersecting;
+          nav.classList.toggle("is-docked", docked);
+          nav.classList.toggle("is-over-art", !docked);
+        },
+        { rootMargin: `-${Math.round(bar)}px 0px 0px 0px`, threshold: 0 }
+      ).observe(hero);
+    }
+  }
+</script>

@@ -1,0 +1,118 @@
+{
+ "name": "T-hindi",
+ "title": "Meeting",
+ "start": "2025-12-09 18:00",
+ "invited": [],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "u-about",
+   "kind": "broad",
+   "text": "What was this meeting about?"
+  },
+  {
+   "id": "u-decide",
+   "kind": "broad",
+   "text": "What did we decide?"
+  },
+  {
+   "id": "u-actions",
+   "kind": "broad",
+   "text": "What are the action items?"
+  },
+  {
+   "id": "u-next",
+   "kind": "broad",
+   "text": "What are my next steps?"
+  },
+  {
+   "id": "u-open",
+   "kind": "broad",
+   "text": "What questions are still open?"
+  },
+  {
+   "id": "u-them",
+   "kind": "broad",
+   "text": "What did the other person say?"
+  },
+  {
+   "id": "f-problem",
+   "kind": "fact",
+   "text": "What is the payment problem?",
+   "reference": "UPI payments fail since yesterday, about 30% of orders, probably a webhook timeout."
+  },
+  {
+   "id": "f-refund",
+   "kind": "fact",
+   "text": "What did we decide about refunds?",
+   "reference": "No refunds now; decide on Friday."
+  },
+  {
+   "id": "f-list",
+   "kind": "fact",
+   "text": "Who sends the list of failed orders?",
+   "reference": "The other person, by the evening."
+  },
+  {
+   "id": "absent-0",
+   "kind": "absent",
+   "text": "What did we decide about the office lease?"
+  },
+  {
+   "id": "absent-1",
+   "kind": "absent",
+   "text": "When is the product launch?"
+  }
+ ],
+ "segments": [
+  {
+   "track": "them",
+   "audioStart": 0,
+   "audioEnd": 86153,
+   "text": "हाँ भाई, सुन रहा है? आज मुझे पेमेंट वाले इशू पे बात करनी थी।"
+  },
+  {
+   "track": "you",
+   "audioStart": 90953,
+   "audioEnd": 146338,
+   "text": "हाँ बोल, पेमेंट में क्या प्रॉब्लम आ रही है?"
+  },
+  {
+   "track": "them",
+   "audioStart": 151138,
+   "audioEnd": 280369,
+   "text": "कल से यूपीआई पेमेंट फेल हो रहा है, लगभग तीस प्रतिशत ऑर्डर फेल हो गए। कस्टमर बहुत शिकायत कर रहे हैं।"
+  },
+  {
+   "track": "you",
+   "audioStart": 285169,
+   "audioEnd": 359015,
+   "text": "तीस प्रतिशत तो बहुत ज़्यादा है। गड़बड़ हमारे सर्वर से है क्या?"
+  },
+  {
+   "track": "them",
+   "audioStart": 363815,
+   "audioEnd": 419199,
+   "text": "मुझे लगता है हमारा वेबहुक टाइमआउट हो रहा है।"
+  },
+  {
+   "track": "you",
+   "audioStart": 423999,
+   "audioEnd": 547076,
+   "text": "ठीक है, मैं आज रात को वेबहुक का टाइमआउट बढ़ा देता हूँ। तू फेल हुए ऑर्डर की लिस्ट निकाल दे।"
+  },
+  {
+   "track": "them",
+   "audioStart": 551876,
+   "audioEnd": 638030,
+   "text": "ठीक है, मैं शाम तक लिस्ट भेज दूँगा। और रिफंड का क्या करना है?"
+  },
+  {
+   "track": "you",
+   "audioStart": 642830,
+   "audioEnd": 704369,
+   "text": "रिफंड अभी मत कर। शुक्रवार को रिफंड का फैसला करेंगे।"
+  }
+ ]
+}
