@@ -42,6 +42,9 @@ final class MeetingRecorder: @unchecked Sendable {
     static let callSilenceLimit: TimeInterval = 120
     /// Smaller gaps are timing jitter between blocks, not lost audio.
     static let gapThreshold: TimeInterval = 0.25
+    /// The silence of a gap goes out in blocks of a minute at most, because a
+    /// track can come back after an hour.
+    private static let longestSilence = 60 * MeetingAudioFormat.sampleRate
     static let levelInterval: TimeInterval = 1.0 / 15
 
     var onOutput: ((MeetingRecorderOutput) -> Void)?
@@ -269,9 +272,12 @@ final class MeetingRecorder: @unchecked Sendable {
         var position = written
         do {
             if Double(missing) > Self.gapThreshold * Double(MeetingAudioFormat.sampleRate) {
-                let silence = [Float](repeating: 0, count: missing)
-                try writer.append(silence)
-                onOutput?(MeetingRecorderOutput(track: track, samples: silence, position: position))
+                let silence = [Float](repeating: 0, count: min(missing, Self.longestSilence))
+                for start in stride(from: written, to: written + missing, by: silence.count) {
+                    let block = Array(silence.prefix(written + missing - start))
+                    try writer.append(block)
+                    onOutput?(MeetingRecorderOutput(track: track, samples: block, position: start))
+                }
                 position += missing
             }
             try writer.append(samples)
