@@ -52,7 +52,7 @@ struct MeetingPeopleList: View {
                     MeetingPersonRow(
                         name: person.name,
                         detail: person.company?.name,
-                        counts: MeetingPeopleText.meetings(person.meetingIDs.count, latest: person.latest)
+                        counts: MeetingPeopleText.meetings(person.meetingIDs.count, latest: person.latest, now: meetings.agenda.today)
                     ) {
                         meetings.listScope = .person(person.key)
                     }
@@ -75,7 +75,7 @@ struct MeetingPeopleList: View {
                         name: company.name,
                         detail: nil,
                         counts: MeetingPeopleText.people(company.peopleCount) + " · "
-                            + MeetingPeopleText.meetings(company.meetingIDs.count, latest: company.latest)
+                            + MeetingPeopleText.meetings(company.meetingIDs.count, latest: company.latest, now: meetings.agenda.today)
                     ) {
                         meetings.listScope = .company(company.domain)
                     }
@@ -93,8 +93,8 @@ struct MeetingPeopleList: View {
 /// How the people screens write their counts.
 enum MeetingPeopleText {
     /// "12 meetings · Today", "1 meeting · 10 Nov".
-    static func meetings(_ count: Int, latest: Date) -> String {
-        (count == 1 ? "1 meeting" : "\(count) meetings") + " · " + MeetingDayText.text(latest)
+    static func meetings(_ count: Int, latest: Date, now: Date) -> String {
+        (count == 1 ? "1 meeting" : "\(count) meetings") + " · " + MeetingDayText.text(latest, now: now)
     }
 
     /// "6 people", "1 person".

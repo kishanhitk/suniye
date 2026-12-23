@@ -324,7 +324,7 @@ struct MeetingsPage: View {
                             }
                         }
                     } header: {
-                        Text(numbers: TranscriptBrowser.dayTitle(for: group.day).uppercased())
+                        Text(numbers: TranscriptBrowser.dayTitle(for: group.day, now: meetings.agenda.today).uppercased())
                             .font(AppTypography.caption)
                             .tracking(0.8)
                             .foregroundStyle(MainWindowPalette.tertiaryText)

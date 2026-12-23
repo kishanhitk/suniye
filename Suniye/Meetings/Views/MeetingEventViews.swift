@@ -6,10 +6,19 @@ enum MeetingEventText {
     static func timeRange(_ event: MeetingEvent) -> String {
         let calendar = Calendar.autoupdatingCurrent
         let samePeriod = (calendar.component(.hour, from: event.start) < 12) == (calendar.component(.hour, from: event.end) < 12)
-        let start = samePeriod
-            ? event.start.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
-            : event.start.formatted(date: .omitted, time: .shortened)
+        let start = samePeriod ? timeWithoutPeriod(event.start) : event.start.formatted(date: .omitted, time: .shortened)
         return "\(start) to \(event.end.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// "2:30" of "2:30 PM". A format with `amPM: .omitted` writes "02:30" on
+    /// macOS 26.
+    private static func timeWithoutPeriod(_ date: Date) -> String {
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).attributed)
+        return time.runs
+            .filter { $0.dateField != .amPM }
+            .map { String(time[$0.range].characters) }
+            .joined()
+            .trimmingCharacters(in: .whitespaces)
     }
 
     /// "Today", "Tomorrow", or the date.
@@ -37,11 +46,12 @@ enum MeetingEventText {
     }
 
     /// "Priya Shah, Arjun Rao, Meera Iyer +2": `limit` of `others` by name.
+    /// The count stays on the row of the last name.
     static func names(_ others: [MeetingAttendee], limit: Int? = nil) -> String? {
         let names = others.map(\.name)
         guard !names.isEmpty else { return nil }
         guard let limit, names.count > limit else { return names.joined(separator: ", ") }
-        return names.prefix(limit).joined(separator: ", ") + " +\(names.count - limit)"
+        return names.prefix(limit).joined(separator: ", ") + "\u{A0}+\(names.count - limit)"
     }
 }
 

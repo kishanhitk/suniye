@@ -105,6 +105,6 @@ struct MeetingLibraryAsk: View {
     /// "Weekly product sync · Today · 00:47".
     private func label(_ cite: MeetingAnswer.Cite) -> String {
         guard let record = meetings.record(cite.meetingID) else { return cite.time }
-        return "\(record.title) · \(MeetingDayText.text(record.startedAt)) · \(cite.time)"
+        return "\(record.title) · \(MeetingDayText.text(record.startedAt, now: meetings.agenda.today)) · \(cite.time)"
     }
 }
