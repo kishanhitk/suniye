@@ -376,6 +376,7 @@ struct MeetingLibraryPrompt {
         let heads = numbered.map { $0.group.summary == nil ? header($0.group, number: $0.number) : summaryBlock($0.group, number: $0.number) }
         let lines = numbered.filter { !$0.group.lines.isEmpty }.map { Self.lines($0.group, number: $0.number) }
         let block = heads.joined(separator: "\n\n") + (lines.isEmpty ? "" : "\n\n" + lines.joined(separator: "\n\n"))
+        let summaryCite = groups.contains { $0.summary != nil } ? " For a fact from the summary of meeting 2, write [2]." : ""
         switch request {
         case let .question(question):
             return MeetingSummaryRequest(
@@ -394,7 +395,7 @@ struct MeetingLibraryPrompt {
                 - Answer only from the meetings. Do not guess.
                 - Answer the question directly and stop. Write at most 6 short sentences. Use a list when the answer has more than 2 items.
                 - When the meetings do not answer the question, write only: \(Self.notSaid)
-                - After each fact, write its source in square brackets: [2 04:05] for a fact from a line of meeting 2, as the line shows it, and [2] for a fact from the summary of meeting 2.
+                - After each fact, write the bracket of its line as the line shows it: the meeting's number and the time, such as [2 04:05], or [2 1:04:05] after one hour.\(summaryCite)
                 - "User" is the user, who asks the question. In a line of "User", "I" is the user. In the lines of another speaker, "I" is that person. A summary calls the user "You". In the answer, write "you" for the user and the name for another person.
                 - A meeting's "today", "yesterday" and "tomorrow" count from the day of that meeting, not from today.
                 - Write the answer in the language of the question.
