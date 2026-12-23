@@ -118,6 +118,7 @@ actor MeetingTranscriber {
     /// The lines before this audio position are final: the final phase
     /// decodes after it and filters only the lines after it.
     private var boundary = 0
+    private let detector: MeetingSpeechDetector
     private var engine: TranscriptionServiceProtocol?
     private var mayDecode: @Sendable () async -> Bool = { false }
     private let retryDelay = Duration.seconds(1)
@@ -155,6 +156,7 @@ actor MeetingTranscriber {
         store: MeetingStore,
         file: MeetingStore.SegmentFile = .transcript,
         audioStart: Int = 0,
+        makeDetector: @escaping @Sendable () throws -> SpeechDetecting,
         onProgress: @escaping @Sendable (MeetingTranscriptProgress) -> Void
     ) {
         self.meetingID = meetingID
@@ -162,6 +164,7 @@ actor MeetingTranscriber {
         self.store = store
         self.file = file
         self.audioStart = audioStart
+        detector = MeetingSpeechDetector(makeDetector: makeDetector)
         self.onProgress = onProgress
         (liveInput, liveInputContinuation) = AsyncStream.makeStream(of: MeetingLiveInput.self)
     }
@@ -412,7 +415,17 @@ actor MeetingTranscriber {
 
     private func cut(_ samples: [Float], of track: MeetingTrack, at position: Int, callPlaysOnSpeakers: Bool) {
         let minimum = minimumSamples(of: track, callPlaysOnSpeakers: callPlaysOnSpeakers)
-        pending += segmenters[track]?.append(samples, at: position, minimum: minimum) ?? []
+        let others = tracks.filter { $0 != track }
+        pending += segmenters[track]?.append(samples, at: position, minimum: minimum) { range in
+            others.contains { speaks($0, in: range) }
+        } ?? []
+    }
+
+    /// Reads the audio of the track so far: the recorder writes a block to the
+    /// file before it hands it over.
+    private func speaks(_ track: MeetingTrack, in range: Range<Int>) -> Bool {
+        guard let samples = try? readSamples(of: track, in: range) else { return false }
+        return detector.containsSpeech(samples)
     }
 
     private func flushSegmenters() {

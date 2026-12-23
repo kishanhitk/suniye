@@ -220,6 +220,7 @@ final class ASRModelComparisonTests: XCTestCase {
             meetingID: meeting.id,
             tracks: meeting.tracks,
             store: store,
+            makeDetector: { try SpeechDetector.bundled() },
             onProgress: { _ in }
         )
         await transcriber.use(engine) { true }

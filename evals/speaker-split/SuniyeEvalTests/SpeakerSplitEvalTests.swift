@@ -217,7 +217,7 @@ final class SpeakerSplitEvalTests: XCTestCase {
         while reader.framePosition < reader.length {
             try reader.read(into: block)
             let samples = Array(UnsafeBufferPointer(start: block.floatChannelData![0], count: Int(block.frameLength)))
-            chunks += segmenter.append(samples, at: position, minimum: MeetingSegmenter.minimumSamples)
+            chunks += segmenter.append(samples, at: position, minimum: MeetingSegmenter.minimumSamples) { _ in false }
             position += samples.count
         }
         if let chunk = segmenter.flush() {

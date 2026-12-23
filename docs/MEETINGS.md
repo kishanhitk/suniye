@@ -275,6 +275,7 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 - Picking a model that is not on the Mac downloads it. It becomes the transcript model when the download is done.
 - When the transcript model is not on the Mac at the stop, the meeting shows that cause and **Finish Transcript**.
 - The audio goes to the model in pieces of 6 to 12 s, cut at pauses. From the moment the call plays on speakers, the "You" pieces are 2 to 12 s, so a reply right after the call's echo is not dropped with it.
+- After 2 s, a piece also ends at a pause in which the other side speaks, so a reply shows between the words before it and the words after it.
 - Each piece is one line. Its time is the time of its first sound.
 - The audio files go when the transcript is final, or later when you keep them (see [Meeting audio](#meeting-audio)).
 

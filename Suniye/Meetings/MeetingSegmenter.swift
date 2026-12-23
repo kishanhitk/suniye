@@ -13,11 +13,14 @@ struct MeetingAudioChunk: Equatable, Sendable {
 /// Cuts one track into chunks while the meeting records. A chunk ends at the
 /// first pause after the minimum length that `append` gets, or, at
 /// `maximumSamples`, at the quietest window of its last `cutSearchSamples`,
-/// so a cut rarely splits a word. Chunks follow each other with no gap and
-/// no overlap.
+/// so a cut rarely splits a word. After `minimumTurnSamples` it also ends at
+/// a pause in which the other side speaks, so a chunk rarely holds the words
+/// before a reply and the words after it. Chunks follow each other with no
+/// gap and no overlap.
 struct MeetingSegmenter {
     static let minimumSamples = 6 * MeetingAudioFormat.sampleRate
     static let maximumSamples = 12 * MeetingAudioFormat.sampleRate
+    static let minimumTurnSamples = 2 * MeetingAudioFormat.sampleRate
     /// 100 ms.
     static let windowSamples = MeetingAudioFormat.sampleRate / 10
     static let cutSearchSamples = 5 * MeetingAudioFormat.sampleRate
@@ -54,7 +57,13 @@ struct MeetingSegmenter {
 
     /// `position` is where `samples` start in the track's file. Audio that does
     /// not continue the chunk in progress ends that chunk first.
-    mutating func append(_ samples: [Float], at position: Int, minimum: Int) -> [MeetingAudioChunk] {
+    /// `otherSideSpeaks` tells whether another track has speech in a range.
+    mutating func append(
+        _ samples: [Float],
+        at position: Int,
+        minimum: Int,
+        otherSideSpeaks: (Range<Int>) -> Bool
+    ) -> [MeetingAudioChunk] {
         var chunks: [MeetingAudioChunk] = []
         if position != pendingStart + pending.count {
             if let chunk = flush() {
@@ -65,7 +74,7 @@ struct MeetingSegmenter {
         // In steps, so a long block of silence does not make `pending` long.
         for start in stride(from: 0, to: samples.count, by: Self.maximumSamples) {
             pending += samples[start ..< min(start + Self.maximumSamples, samples.count)]
-            while let chunk = nextChunk(minimum: minimum) {
+            while let chunk = nextChunk(minimum: minimum, otherSideSpeaks: otherSideSpeaks) {
                 chunks.append(chunk)
             }
         }
@@ -78,13 +87,20 @@ struct MeetingSegmenter {
         return cut(at: pending.count)
     }
 
-    private mutating func nextChunk(minimum: Int) -> MeetingAudioChunk? {
+    private mutating func nextChunk(minimum: Int, otherSideSpeaks: (Range<Int>) -> Bool) -> MeetingAudioChunk? {
         while (levels.count + 1) * Self.windowSamples <= pending.count {
             let window = levels.count * Self.windowSamples ..< (levels.count + 1) * Self.windowSamples
             let level = MeetingAudioFormat.rms(pending[window])
             levels.append(level)
             loudest = max(loudest, level)
-            quietRun = level < Self.quietLevel(besideLoudest: loudest) ? quietRun + 1 : 0
+            if level < Self.quietLevel(besideLoudest: loudest) {
+                quietRun += 1
+            } else {
+                if let turnCut = turnCut(before: window.lowerBound, otherSideSpeaks: otherSideSpeaks) {
+                    return cut(at: turnCut)
+                }
+                quietRun = 0
+            }
             // Silence counts as one long pause, so a silent track still moves
             // forward in steps of the minimum.
             if quietRun >= Self.pauseWindows, window.upperBound >= minimum {
@@ -95,6 +111,19 @@ struct MeetingSegmenter {
             }
         }
         return nil
+    }
+
+    /// Where the chunk ends when the other side spoke in the quiet windows
+    /// before `position`: `pauseWindows` after the last sound, not before
+    /// `minimumTurnSamples`, and at least `onsetWindows` before the next words.
+    private func turnCut(before position: Int, otherSideSpeaks: (Range<Int>) -> Bool) -> Int? {
+        guard quietRun < levels.count - 1 else { return nil }
+        let quietStart = position - quietRun * Self.windowSamples
+        let cut = max(quietStart + Self.pauseWindows * Self.windowSamples, Self.minimumTurnSamples)
+        guard cut <= position - Self.onsetWindows * Self.windowSamples,
+              otherSideSpeaks(pendingStart + quietStart ..< pendingStart + position)
+        else { return nil }
+        return cut
     }
 
     /// The start of the quietest window in the last `cutSearchSamples` of a

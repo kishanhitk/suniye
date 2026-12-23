@@ -3770,6 +3770,7 @@ final class MeetingCoordinator {
             store: store,
             file: file,
             audioStart: audioStart,
+            makeDetector: environment.makeSpeechDetector,
             onProgress: { [weak self] progress in
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.show(progress, of: id) } }
             }

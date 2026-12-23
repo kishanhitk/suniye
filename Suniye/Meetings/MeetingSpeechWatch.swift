@@ -1,14 +1,34 @@
 import Foundation
 
+/// The app's speech detector for meeting audio. It starts at its first check
+/// of audio with sound. When it cannot start, every sound counts as speech.
+final class MeetingSpeechDetector: SpeechDetecting {
+    private let makeDetector: @Sendable () throws -> SpeechDetecting
+    private lazy var detector: SpeechDetecting? = {
+        do {
+            return try self.makeDetector()
+        } catch {
+            AppLogger.shared.log(.error, "meeting speech detector did not start error=\(error.localizedDescription)")
+            return nil
+        }
+    }()
+
+    init(makeDetector: @escaping @Sendable () throws -> SpeechDetecting) {
+        self.makeDetector = makeDetector
+    }
+
+    func containsSpeech(_ samples: [Float]) -> Bool {
+        MeetingAudioFormat.hasSound(samples[...]) && detector?.containsSpeech(samples) ?? true
+    }
+}
+
 /// Finds the speech in a meeting's audio while it records, with the speech
 /// detector and no speech recognition, so that a recording with no speech for
 /// a long time stops.
 ///
 /// - The recorder's output arrives in order through `enqueue`.
-/// - Each track is checked in windows of `windowSamples`. The detector does
-///   not run on a window with no sound.
-/// - When the detector cannot start, every window with sound counts as
-///   speech: then only silence stops the recording.
+/// - Each track is checked in windows of `windowSamples`.
+/// - When the detector cannot start, only silence stops the recording.
 actor MeetingSpeechWatch {
     static let windowSamples = 10 * MeetingAudioFormat.sampleRate
 
@@ -21,18 +41,10 @@ actor MeetingSpeechWatch {
         }
     }
 
-    private let makeDetector: @Sendable () throws -> SpeechDetecting
+    private let detector: MeetingSpeechDetector
     private let input: AsyncStream<MeetingRecorderOutput>
     private nonisolated let inputContinuation: AsyncStream<MeetingRecorderOutput>.Continuation
     private var consumer: Task<Void, Never>?
-    private lazy var detector: SpeechDetecting? = {
-        do {
-            return try self.makeDetector()
-        } catch {
-            AppLogger.shared.log(.error, "meeting speech detector did not start error=\(error.localizedDescription)")
-            return nil
-        }
-    }()
 
     private var windows: [MeetingTrack: Window] = [:]
     /// For each track, the end of its last checked window.
@@ -44,7 +56,7 @@ actor MeetingSpeechWatch {
     private var lastSoundOnTrack: [MeetingTrack: Int] = [:]
 
     init(makeDetector: @escaping @Sendable () throws -> SpeechDetecting) {
-        self.makeDetector = makeDetector
+        detector = MeetingSpeechDetector(makeDetector: makeDetector)
         (input, inputContinuation) = AsyncStream.makeStream(of: MeetingRecorderOutput.self)
     }
 
@@ -102,7 +114,7 @@ actor MeetingSpeechWatch {
     private func check(_ window: Window, of track: MeetingTrack) {
         if MeetingAudioFormat.hasSound(window.samples[...]) {
             lastSoundOnTrack[track] = window.end
-            if detector?.containsSpeech(window.samples) ?? true {
+            if detector.containsSpeech(window.samples) {
                 lastSpeech = max(lastSpeech, window.end)
                 lastSpeechOnTrack[track] = window.end
             }
