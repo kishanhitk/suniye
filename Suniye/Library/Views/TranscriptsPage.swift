@@ -403,6 +403,7 @@ struct TranscriptSearchBar: View {
 
             TextField(placeholder, text: $searchText)
                 .textFieldStyle(.plain)
+                .truncationMode(.tail)
                 .font(AppTypography.body)
                 .focused($isSearchFocused)
 
