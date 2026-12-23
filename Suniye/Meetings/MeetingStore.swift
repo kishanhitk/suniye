@@ -198,9 +198,8 @@ actor MeetingStore {
         guard fileManager.fileExists(atPath: folder(for: id).path) else {
             throw StoreError.unknownMeeting(id)
         }
-        // The new line starts with the line break, so it stays readable after
-        // a line that a crash cut.
-        let line = try Data([0x0A]) + encoder.encode(segments)
+        var line = try encoder.encode(segments)
+        line.append(0x0A)
         let url = segmentsURL(id, file)
         if !fileManager.fileExists(atPath: url.path) {
             fileManager.createFile(atPath: url.path, contents: nil)
