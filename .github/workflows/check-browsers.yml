@@ -1,0 +1,19 @@
+name: Check calls in browsers
+
+on:
+  push:
+    branches: [check-browsers2]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  # The app that the run of check-fresh-mac built from main with the audio fix.
+  new:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      run: '51302195814'
+      steps: browsers
+      name: -browsers

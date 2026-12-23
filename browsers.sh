@@ -7,7 +7,7 @@ browser_pid() { pgrep -x "$1" | head -1; }
 open_browser() { # <browser> <address>
   local flags="--no-first-run --no-default-browser-check --use-mock-keychain --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required"
   case $1 in
-    "Google Chrome" | "Microsoft Edge") open -na "$1" --args --user-data-dir="$PWD/profile-${1##* }" $flags "$2" ;;
+    "Google Chrome" | "Microsoft Edge") open -na "$1" --args --user-data-dir="$PWD/profile-${1##* }" $flags "$2" & ;;
     firefox)
       mkdir -p profile-firefox
       cat > profile-firefox/user.js <<'JS'
@@ -20,8 +20,8 @@ user_pref("datareporting.policy.dataSubmissionEnabled", false);
 user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("app.update.enabled", false);
 JS
-      open -na Firefox --args -no-remote -profile "$PWD/profile-firefox" "$2" ;;
-    Safari) open -a Safari "$2" ;;
+      open -na Firefox --args -no-remote -profile "$PWD/profile-firefox" "$2" & ;;
+    Safari) open -a Safari "$2" & ;;
   esac
 }
 close_browser() { # <browser>
@@ -126,6 +126,10 @@ browser() { # <name> <browser> <parameters of the page> [<seconds of the call in
 browsers() {
   local servers noise
   note "browsers: $(for a in "Google Chrome" "Microsoft Edge" Firefox Safari; do echo "$a $(defaults read "/Applications/$a.app/Contents/Info" CFBundleShortVersionString 2>&1 | tail -1)"; done | tr '\n' ';')"
+  # The user has opened each browser before. Else macOS asks if the download may open, and the browser waits.
+  local a; for a in "Google Chrome" "Microsoft Edge" Firefox; do
+    xattr -p com.apple.quarantine "/Applications/$a.app" > /dev/null 2>&1 && { sudo xattr -dr com.apple.quarantine "/Applications/$a.app"; note "$a had the mark of a download"; }
+  done
   python3 page.py 8000 page.log & servers=$!
   # A new user has not given the Accessibility permission, so Suniye cannot read the title of the window.
   browser chrome-new "Google Chrome" ""
