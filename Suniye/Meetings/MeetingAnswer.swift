@@ -205,11 +205,13 @@ actor MeetingAnswerWriter {
         guard !input.lines.isEmpty || !input.notes.isEmpty else {
             return MeetingAnswerResult(sentences: [], unreadableTimes: 0)
         }
-        let prompt = MeetingAnswerPrompt(question: question, input: input, addsToAnswers: model.addsToAnswers)
+        let user = model.namesUser ? MeetingAskUser(question: question, input: input) : nil
+        let prompt = MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: model.addsToAnswers)
         let budget = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: Self.answerOutputTokens)
         let selection = try await select(prompt, budget: budget)
         let check = MeetingAnswerCheck(input, question: question, searchWords: selection.searchWords)
-        let first = try check.result(of: try await model.reply(to: prompt.answer(from: selection.part)), read: prompt.lines(of: selection.part))
+        let reply = try await model.reply(to: prompt.answer(from: selection.part))
+        let first = try check.result(of: prompt.shown(reply), read: prompt.lines(of: selection.part))
         log(first, lines: prompt.lines(of: selection.part).count, of: input.lines.count)
         // A refusal of a large model is right too often for one more request.
         guard MeetingAnswerCheck.isRefusal(first), !model.readsWholeTranscript, check.asksAgain(about: selection.part) else { return first }
@@ -225,7 +227,8 @@ actor MeetingAnswerWriter {
             guard try await model.tokens(in: request.text) <= budget else { continue }
             AppLogger.shared.log(.info, "meeting ask runs again after a refusal lines=\(lines.count)")
             do {
-                if let result = try check.resultAfterRefusal(of: try await model.reply(to: request), read: lines) {
+                let answers = MeetingAnswerPrompt.answers(in: try await model.reply(to: request))
+                if let result = try check.resultAfterRefusal(of: prompt.shown(answers), read: lines) {
                     log(result, lines: lines.count, of: prompt.lines.count)
                     return result
                 }
@@ -347,22 +350,24 @@ struct MeetingAnswerPrompt {
 
     let question: String
     let input: MeetingAskInput
+    let user: MeetingAskUser?
     /// Of the model that answers.
     let addsToAnswers: Bool
     /// Each line as the model reads it.
     let lines: [String]
 
-    init(question: String, input: MeetingAskInput, addsToAnswers: Bool) {
+    init(question: String, input: MeetingAskInput, user: MeetingAskUser?, addsToAnswers: Bool) {
         self.question = question
         self.input = input
+        self.user = user
         self.addsToAnswers = addsToAnswers
-        lines = input.lines.map { Self.line($0, speakerLabels: input.speakerLabels) }
+        lines = input.lines.map { Self.line($0, speakerLabels: input.speakerLabels, user: user) }
     }
 
     var withoutNotes: MeetingAnswerPrompt {
         var input = input
         input.notes = []
-        return MeetingAnswerPrompt(question: question, input: input, addsToAnswers: addsToAnswers)
+        return MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: addsToAnswers)
     }
 
     var transcript: String {
@@ -412,6 +417,11 @@ struct MeetingAnswerPrompt {
             .joined(separator: "\n")
     }
 
+    /// A reply with "you" for the user.
+    func shown(_ reply: String) -> String {
+        user?.answer(reply) ?? reply
+    }
+
     private func text(of part: Part) -> String {
         let what: String
         switch part {
@@ -438,7 +448,7 @@ struct MeetingAnswerPrompt {
         let length = addsToAnswers
             ? "A question about one fact needs one sentence. Other questions need at most 5 short sentences."
             : "Write at most 5 short sentences."
-        let sources = hasNotes ? "the transcript, the facts in <meeting> and the user's notes" : "the transcript and the facts in <meeting>"
+        let sources = hasNotes ? "the transcript, the facts in <meeting> and \(user.map { "\($0.name)'s" } ?? "the user's") notes" : "the transcript and the facts in <meeting>"
         return MeetingSummaryRequest(
             kind: .answer,
             instructions: "You answer a question about a meeting.",
@@ -449,7 +459,7 @@ struct MeetingAnswerPrompt {
 
             \(text(of: part))\(notes)
 
-            Question: \(question)
+            Question: \(user?.question ?? question)
 
             Rules:
             - Answer only from \(sources). Do not guess.
@@ -482,11 +492,11 @@ struct MeetingAnswerPrompt {
 
     /// "[04:05] User: text", and "[63:14]" after one hour: a small model
     /// copies "1:03:14" as "103:14".
-    private static func line(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?) -> String {
+    private static func line(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
         let speaker = switch speakerLabels {
         case nil: ""
         case .named: (line.speaker ?? MeetingSpeakerLabels.unknownSpeaker) + ": "
-        case .call: (line.track == .you ? user : others(speakerLabels)) + ": "
+        case .call: (line.track == .you ? user?.name ?? Self.userLabel : others(speakerLabels)) + ": "
         }
         return String(format: "[%02d:%02d] ", line.seconds / 60, line.seconds % 60) + speaker + line.text
     }
@@ -494,7 +504,7 @@ struct MeetingAnswerPrompt {
     /// The labels of a call in the prompt. With the page's "You" and "Them",
     /// a small model gives the user's tasks to the wrong person and writes
     /// "Them will".
-    private static let user = "User"
+    private static let userLabel = "User"
     private static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
         guard let them = speakerLabels?.them, them != MeetingTrack.them.speakerLabel else { return "Others" }
         return them
@@ -504,12 +514,19 @@ struct MeetingAnswerPrompt {
         guard case .call = input.speakerLabels else {
             return MeetingSummaryPrompt.speakerRule(input.speakerLabels)
         }
+        if let name = user?.name {
+            return """
+            - In a line of "\(name)", "I" is \(name) and "you" is another person. In a line of "Others", "I" is another person and "you" can be \(name).
+            - When the question asks for the tasks of \(name), give only what \(name) said that \(name) will do and what another person asked \(name) to do. When there is no such task, say so. When the question asks for all tasks, give each task with the person who does it.
+            - In the answer, write "\(name)" for \(name), and "they" or the name for another person. Never write "I", "you" or "Others". Never write "he", "she", "they", "him", "them", "his", "her" or "their" for \(name): write "\(name)" or "\(name)'s" again.
+            """
+        }
         let others = Self.others(input.speakerLabels)
         let (other, naming) = others == "Others"
             ? ("another person", "\"they\" or the name for another person. Never write \"the user\", \"User\" or \"Others\".")
             : (others, "\"\(others)\" for the other person. Never write \"the user\" or \"User\".")
         return """
-        - "\(Self.user)" asks the question. In a line of "\(Self.user)", "I" is the user and "you" is \(other). In a line of "\(others)", "I" is \(other).
+        - "\(Self.userLabel)" asks the question. In a line of "\(Self.userLabel)", "I" is the user and "you" is \(other). In a line of "\(others)", "I" is \(other).
         - When the user asks for their own tasks, as in "What do I have to do?", give only what the user said that they will do and what \(other) asked the user to do. When there is no such task, say so. When the user asks for all tasks, give each task with the person who does it.
         - In the answer, write "you" for the user, and \(naming)
         """

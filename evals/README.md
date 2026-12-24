@@ -391,6 +391,7 @@ python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 - Hosted models are not in the eval: they need a user account.
 - `score.py --other` also prints each other item.
 - Named speakers: `SUNIYE_SUMMARY_EVAL_NAMED=1` reads each meeting as an imported transcript. "You" lines get "Priya Shah", "Them" lines "Arjun Rao", every line is on the call track, and the prompt takes the named speaker rule. Write it to its own folder and score both: `SUNIYE_SUMMARY_EVAL_NAMED=1 evals/meeting-summary/run.sh . local /tmp/summary-eval/out-named`, then `python3 evals/meeting-summary/score.py calls=/tmp/summary-eval/out-branch named=/tmp/summary-eval/out-named`.
+- A smaller context: `SUNIYE_SUMMARY_EVAL_CONTEXT=4096` limits each request to what a model with 4,096 tokens can read, for the summaries, `conversations` and `ask`. Apple's model has 4,096 tokens on macOS 26 and 8,192 on macOS 27.
 
 ### Scores
 
@@ -409,7 +410,7 @@ Measure each change of the Ask with this set and with the planted facts of the n
 - `make_conversations.py` writes 17 meetings to `meetings-conversations/`: 4 public meetings of 19 to 64 minutes ([QMSum](https://github.com/Yale-LILY/QMSum), MIT license, pinned commit), and the 13 calls and talks of `conversations/`, which we wrote, of 24 seconds to 20 minutes, in English, Hindi and Hinglish.
 - "broad" questions fit every meeting. "topic" and "fact" questions have a reference answer. "absent" questions have no answer in the meeting.
 - "about" questions ask about the meeting itself, such as "Who was in this meeting?". "request" questions ask for a text or a view, such as "Write a follow-up email.". Only the 13 written meetings have them.
-- Each meeting has a title and a start, and 8 have the people whom a calendar event invites. The model and the judge get them.
+- Each meeting has a title and a start, and 8 have the people whom a calendar event invites. The model and the judge get them. With one other person in the event, the lines of the call have that person's first name, as in the app.
 - The user of a public meeting is one of its people. A question such as "What are my next steps?" asks about that person.
 
 ```bash

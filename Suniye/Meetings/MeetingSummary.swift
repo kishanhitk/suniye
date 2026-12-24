@@ -108,6 +108,10 @@ protocol MeetingSummaryModel {
     /// wants one sentence about one fact. With this rule, the local model
     /// refuses questions that the meeting answers.
     var addsToAnswers: Bool { get }
+    /// An Ask gives the user a name. Without one, the local model mixes up
+    /// the user with the other people of a call. Apple's model answers worse
+    /// with it.
+    var namesUser: Bool { get }
     /// Tokens that one request holds: the prompt and the answer together.
     func contextTokens() async -> Int
     /// Tokens in `text` by the model's own tokenizer, or nil when the model

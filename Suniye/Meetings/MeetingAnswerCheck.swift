@@ -57,7 +57,7 @@ struct MeetingReply {
     /// `loose`: the times of a line with no sentence. `isItem`: the line is
     /// a list item.
     private static func parse(_ line: String) -> (sentences: [(text: String, times: [Time])], loose: [Time], unreadable: Int, isItem: Bool) {
-        var rest = Substring(line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces))
+        var rest = Substring(line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "").trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
         if let mark {
             rest = rest[mark.range.upperBound...]
@@ -124,6 +124,9 @@ struct MeetingReply {
     /// bracket that does not close, only the times. Also a time that no clock
     /// shows, such as "14:201": it never shows as text.
     private static let marker = /[\s,]*\[([^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
+    /// Words of the prompt that a model writes as the source of a sentence. The
+    /// "[Meeting]" of an email is a placeholder, and it stays.
+    private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/
     /// Apple's model starts sentences with these words of the prompt as the
     /// prompt writes them, and the tokenizer finds no sentence that starts in
     /// lower case.
@@ -241,8 +244,9 @@ struct MeetingAnswerResult: Sendable {
 
 extension MeetingAnswerResult {
     /// `outcome`: of each sentence and its position, nil when the answer
-    /// leaves the sentence out. The first sentence that stays on a line of
-    /// the reply starts that line.
+    /// leaves the sentence out. A sentence that repeats the one before it
+    /// goes too: a small model can write it again and again. The first
+    /// sentence that stays on a line of the reply starts that line.
     init(_ reply: MeetingReply, isFromPart: Bool = false, outcome: (Int, MeetingReply.Sentence) -> Outcome?) {
         var sentences: [Sentence] = []
         var start = MeetingAnswer.Sentence.Start.line
@@ -251,7 +255,9 @@ extension MeetingAnswerResult {
                 start = sentence.start
             }
             guard let outcome = outcome(index, sentence) else { continue }
-            sentences.append(Sentence(text: sentence.text, outcome: outcome, start: start))
+            let next = Sentence(text: sentence.text, outcome: outcome, start: start)
+            if let last = sentences.last, last.text == next.text, last.cite?.meetingID == next.cite?.meetingID { continue }
+            sentences.append(next)
             start = .sameLine
         }
         self.init(sentences: sentences, unreadableTimes: reply.unreadableTimes, isFromPart: isFromPart)
@@ -301,13 +307,13 @@ struct MeetingAnswerCheck {
         return MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in isRefusal ? nil : sources[index]?.outcome }
     }
 
-    /// The result of a reply to `answerAfterRefusal`, nil when the model
-    /// refuses again. When no line answers, a small model copies a line
-    /// beside the question and answers from it, often with the words of the
-    /// question. So the text behind the answer must be about the question
+    /// The result of the answers in a reply to `answerAfterRefusal`, nil when
+    /// the model refuses again. When no line answers, a small model copies a
+    /// line beside the question and answers from it, often with the words of
+    /// the question. So the text behind the answer must be about the question
     /// too, and hold what the answer adds to it.
-    func resultAfterRefusal(of reply: String, read: [Int]) throws -> MeetingAnswerResult? {
-        let reply = try MeetingReply(MeetingAnswerPrompt.answers(in: reply))
+    func resultAfterRefusal(of answers: String, read: [Int]) throws -> MeetingAnswerResult? {
+        let reply = try MeetingReply(answers)
         let sources = sources(of: reply, read: read)
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
         let result = MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in sources[index]?.outcome }
