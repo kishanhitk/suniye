@@ -338,6 +338,9 @@ struct MeetingAnswerText: NSViewRepresentable {
         let textView = NSTextView()
         textView.isEditable = false
         textView.isSelectable = true
+        // SwiftUI sets the frame. A resizable text view also changes its own
+        // frame and origin, at each width that `sizeThatFits` lays out.
+        textView.isVerticallyResizable = false
         textView.drawsBackground = false
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
