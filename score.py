@@ -3,7 +3,9 @@
 The result folder holds the meeting files (meeting.json, segments.jsonl, you.wav, them.wav), live.txt (the page text at
 the end of the call) and final.txt (the page text after the transcript). Prints the sources in each track, then for the
 live and the final transcript: lines on the wrong side, pairs of lines in the wrong order, replies above their question,
-lost words and extra words."""
+and the word errors of each side as lost, extra and changed words. The words are normalized as in
+evals/asr-compare/score.py (the Whisper English normalizer, a repeated word counts once), so the counts compare with the
+word errors of the segmenter in e2e/order."""
 import difflib
 import json
 import re
@@ -12,6 +14,9 @@ import wave
 from pathlib import Path
 
 import numpy as np
+from huggingface_hub import hf_hub_download
+from rapidfuzz.distance import Levenshtein
+from transformers.models.whisper.english_normalizer import EnglishTextNormalizer
 
 call, prepared, result = map(Path, sys.argv[1:4])
 script = json.load(open(call / "script.json", encoding="utf-8"))["lines"]
@@ -19,8 +24,13 @@ RATE = 16_000
 LINE = re.compile(r"^\s*(\d+(?::\d\d)+)\t(You|Them)\t(.+)$")
 
 
+SPELLING = json.loads(Path(hf_hub_download("openai/whisper-large-v3", "normalizer.json", revision="06f233fe06e710322aca913c1bc4249a0d71fce1")).read_text())
+english = EnglishTextNormalizer(SPELLING)
+
+
 def norm(text):
-    return [w for w in re.sub(r"[^\w'’ ]", " ", text.lower().replace("’", "'")).split() if w]
+    words = english(text).split()
+    return [w for i, w in enumerate(words) if i == 0 or w != words[i - 1]]
 
 
 def read(path):
@@ -146,10 +156,16 @@ def score(name, lines):
         line["matched_side"] = line["side"] if hits["you"] == hits["them"] else max(hits, key=hits.get)
         if line["matched_side"] != line["side"]:
             wrong_side.append(line)
-    lost = extra = 0
+    errors = {}
     for side in ("you", "them"):
         mine = [(i, w) for i, l in enumerate(lines) if l["matched_side"] == side for w in norm(l["text"])]
         theirs = [w for w in words if w["side"] == side]
+        kinds = {"lost": 0, "extra": 0, "changed": 0}
+        reference = norm(" ".join(l["text"] for l in script if l["side"] == side))
+        heard = norm(" ".join(l["text"] for l in lines if l["matched_side"] == side))
+        for op in Levenshtein.editops(reference, heard):
+            kinds[{"delete": "lost", "insert": "extra", "replace": "changed"}[op.tag]] += 1
+        errors[side] = (kinds, len(reference))
         matcher = difflib.SequenceMatcher(None, [w for _, w in mine], [w["word"] for w in theirs], autojunk=False)
         for tag, a0, a1, b0, b1 in matcher.get_opcodes():
             if tag == "equal":
@@ -157,9 +173,6 @@ def score(name, lines):
                     line = lines[mine[a0 + k][0]]
                     line.setdefault("said", theirs[b0 + k]["at"])
                     line.setdefault("turns", set()).add(theirs[b0 + k]["line"])
-            else:
-                extra += a1 - a0
-                lost += b1 - b0
     placed = [l for l in lines if "said" in l]
     shown = {id(l): i for i, l in enumerate(lines)}
     pairs = sum(1 for a in placed for b in placed if a["matched_side"] != b["matched_side"] and a["said"] < b["said"] and shown[id(a)] > shown[id(b)])
@@ -177,7 +190,9 @@ def score(name, lines):
     for l in wrong_side:
         print(f"    {l['side']:4} at {l['at']:6.1f} s, words of {l['matched_side']}: {l['text'][:90]}")
     print(f"  pairs of lines in the wrong order: {pairs}; replies above their question: {bad} of {total}")
-    print(f"  lost words: {lost} of {len(words)}; extra words: {extra}")
+    for side, (kinds, total) in errors.items():
+        wrong = sum(kinds.values())
+        print(f"  {side:4} words: {wrong} of {total} wrong ({100 * wrong / max(total, 1):.1f}%): {kinds['lost']} lost, {kinds['extra']} extra, {kinds['changed']} changed")
 
 
 score("live transcript (page at the end of the call)", page_lines(result / "live.txt"))

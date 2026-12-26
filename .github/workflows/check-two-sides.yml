@@ -31,8 +31,8 @@ jobs:
           swiftc -O ui.swift -o ui
           swiftc -O device.swift -o device
           swiftc -O mic.swift -o mic
-          python3 -m pip install --quiet --break-system-packages numpy
-          python3 -I -c 'import numpy'
+          python3 -m pip install --quiet --break-system-packages numpy transformers==5.27.0 huggingface-hub==2.6.0 rapidfuzz==3.14.7
+          python3 -I -c 'import numpy, rapidfuzz, huggingface_hub, transformers.models.whisper.english_normalizer'
 
       - name: Install the audio devices
         run: |
