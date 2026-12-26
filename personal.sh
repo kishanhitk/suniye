@@ -169,19 +169,19 @@ calendar_later() {
   pid=$(app); allow_in_settings Suniye later-privacy Later; killall "System Settings"
   [ "$(app)" = "$pid" ] || note "!! macOS ended the app; it runs as: $(app)"
   to_list; from=$(date +%s)
-  if shows "1:1 with Meera" 45; then note "the events show $(($(date +%s) - from)) s after Later"; else note "no event 45 s after Later"; fi
+  if shows "Focus block" 45; then note "the events show $(($(date +%s) - from)) s after Later"; else note "no event 45 s after Later"; fi
   shot later-switched; settings_page later-switched-settings
   if ./ui press "$(app)" "Stop Using Calendar" 3; then
     sleep 2; ./ui press "$(app)" "Connect Calendar" 3 || note "!! no Connect Calendar button after Stop Using Calendar"
     question 8 && { shot later-question; allow "Allow Full Access" Allow OK; }
     sleep 3; shot later-connected-settings; to_list
-    if shows "1:1 with Meera" 45; then note "the events show after Stop Using Calendar and Connect Calendar"; else note "no event after Stop Using Calendar and Connect Calendar"; fi
+    if shows "Focus block" 45; then note "the events show after Stop Using Calendar and Connect Calendar"; else note "no event after Stop Using Calendar and Connect Calendar"; fi
     shot later-connected
   else
     note "no Stop Using Calendar button"
   fi
   quit_app; start_app; to_list
-  if shows "1:1 with Meera" 10; then note "the events show after a new start of the app"; else note "!! no event after a new start of the app"; fi
+  if shows "Focus block" 10; then note "the events show after a new start of the app"; else note "!! no event after a new start of the app"; fi
   shot later-started-again
 }
 
