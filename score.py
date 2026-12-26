@@ -17,7 +17,6 @@ call, prepared, result = map(Path, sys.argv[1:4])
 script = json.load(open(call / "script.json", encoding="utf-8"))["lines"]
 RATE = 16_000
 LINE = re.compile(r"^\s*(\d+(?::\d\d)+)\t(You|Them)\t(.+)$")
-FIELD = re.compile(r"^\[field [^\]]*\] ")
 
 
 def norm(text):
@@ -54,13 +53,41 @@ def db(gain):
     return f"{20 * np.log10(abs(gain)):6.1f} dB" if abs(gain) > 1e-6 else "  none"
 
 
+WINDOW = 20
+
+
+def window_fit(data, lags):
+    """In each 20 s of the script: the gain of each source at its own lag there, which the app can move when it
+    loses audio, and the part of the track that neither source explains."""
+    rows = []
+    for at in range(0, int(len(sources["call"]) / RATE) - WINDOW + 1, WINDOW):
+        lo, hi = int((at + start) * RATE), int((at + start + WINDOW) * RATE)
+        part = data[lo:hi]
+        if len(part) < (hi - lo) or np.mean(part ** 2) < 1e-10:
+            continue
+        columns = []
+        for s, src in sources.items():
+            near = placed(src, lags[s], len(data))
+            wide = near[max(0, lo - 1600):hi + 1600]
+            n = 1 << int(np.ceil(np.log2(len(wide) + len(part))))
+            corr = np.fft.irfft(np.fft.rfft(wide, n) * np.conj(np.fft.rfft(part, n)), n)[: len(wide) - len(part) + 1]
+            begin = max(0, lo - 1600) + int(np.argmax(np.abs(corr)))
+            columns.append(near[begin:begin + len(part)])
+        columns = np.stack(columns, axis=1)
+        gains, *_ = np.linalg.lstsq(columns, part, rcond=None)
+        rest = part - columns @ gains
+        rows.append((gains, 10 * np.log10(max(np.mean(rest ** 2), 1e-30) / np.mean(part ** 2))))
+    return rows
+
+
 for name, data in tracks.items():
     lags = {s: offset(data, src) for s, src in sources.items()}
-    columns = np.stack([placed(src, lags[s], len(data)) for s, src in sources.items()], axis=1)
-    gains, *_ = np.linalg.lstsq(columns, data, rcond=None)
-    rest = data - columns @ gains
-    parts = ", ".join(f"{s} {db(g)} at {lags[s]:.3f} s" for s, g in zip(sources, gains))
-    print(f"track {name:4}: {parts}; the rest {10 * np.log10(np.mean(rest ** 2) / max(np.mean(data ** 2), 1e-12)):6.1f} dB of the track")
+    rows = window_fit(data, lags)
+    if not rows:
+        print(f"track {name:4}: no sound")
+        continue
+    parts = ", ".join(f"{s} {db(np.median([abs(r[0][i]) for r in rows]))}" for i, s in enumerate(sources))
+    print(f"track {name:4}: {parts} (median of {len(rows)} windows of {WINDOW} s); the rest {np.median([r[1] for r in rows]):6.1f} dB of the track")
 
 words = []
 for index, line in enumerate(script):
@@ -76,10 +103,29 @@ def seconds(stamp):
     return value
 
 
+def page_text(path):
+    """The page text with each text area once: ui.swift prints a text area with no label as "[field <value>] <value>",
+    so the label of a transcript is its whole text again."""
+    out, label = [], False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("[field "):
+            rest = line[len("[field "):]
+            label = "] " not in rest and not rest.endswith("]")
+            if not label:
+                out.append(rest.split("] ", 1)[1] if "] " in rest else "")
+        elif label:
+            if line.startswith("] "):
+                label = False
+                out.append(line[2:])
+        else:
+            out.append(line)
+    return out
+
+
 def page_lines(path):
     if not path.exists():
         return []
-    return [dict(side=m[2].lower(), at=seconds(m[1]) - start, text=m[3]) for m in (LINE.match(FIELD.sub("", l)) for l in path.read_text(encoding="utf-8").splitlines()) if m]
+    return [dict(side=m[2].lower(), at=seconds(m[1]) - start, text=m[3]) for m in map(LINE.match, page_text(path)) if m]
 
 
 def segment_lines():
