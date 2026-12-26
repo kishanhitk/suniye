@@ -1399,6 +1399,22 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.plainText, "Priya owns the pricing page copy for the launch.")
     }
 
+    func testAskYourMeetingsReadsAnHourThatRepeatsTheMeetingNumberAsMinutes() async throws {
+        let release = try await transcribedMeeting()
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The budget review moves to January.")])
+        await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [1 1:00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When do we ship the Android release?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.first?.cite?.meetingID, release.id)
+        XCTAssertEqual(text.sentences.first?.cite?.seconds, 45, "meeting 1 has no line at 1:00:45")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])

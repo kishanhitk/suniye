@@ -96,7 +96,13 @@ struct MeetingLibraryCheck {
                 return .summary(meetings[number - 1].id)
             case let .time(time):
                 let numbered = time.meeting.map { $0 - 1 }.flatMap { meetings.indices.contains($0) ? $0 : nil }
-                if let numbered, let source = source(at: time.seconds, in: numbered, wanted: wanted, named: named) {
+                var seconds = time.seconds
+                // "[1 1:00:20]" for 00:20 of meeting 1: the model writes the
+                // number twice.
+                if let numbered, seconds / 3600 == numbered + 1, !meetings[numbered].lines.contains(where: { $0.ask.seconds == seconds }) {
+                    seconds %= 3600
+                }
+                if let numbered, let source = source(at: seconds, in: numbered, wanted: wanted, named: named) {
                     return .cited(MeetingAnswer.Cite(meetings[numbered].lines[source.index].ask), moved: false)
                 }
                 // A model can write the number of the rule's example. Then
@@ -106,7 +112,7 @@ struct MeetingLibraryCheck {
                 let least = min(2, wanted.count)
                 var best: [(meeting: Int, index: Int, shared: Int)] = []
                 for meeting in meetings.indices where meeting != numbered {
-                    guard let source = source(at: time.seconds, in: meeting, wanted: wanted, named: named), source.shared >= least else { continue }
+                    guard let source = source(at: seconds, in: meeting, wanted: wanted, named: named), source.shared >= least else { continue }
                     if best.isEmpty || source.shared > best[0].shared {
                         best = [(meeting, source.index, source.shared)]
                     } else if source.shared == best[0].shared {
