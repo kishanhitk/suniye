@@ -1,0 +1,60 @@
+name: Check prompts with the local model
+
+on:
+  push:
+    branches: [check-lab-5]
+
+permissions:
+  contents: read
+
+env:
+  LLAMA_CPP_COMMIT: 7e960f40fb0bd2eede76406f807d6bc3f7aa339c
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: server
+          key: check-lab-server-${{ runner.arch }}-${{ env.LLAMA_CPP_COMMIT }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --filter=blob:none https://github.com/ggml-org/llama.cpp.git source
+          git -C source checkout -q "$LLAMA_CPP_COMMIT"
+          cmake -S source -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF > cmake.log
+          cmake --build build --config Release --target llama-server -j "$(nproc)" > build.log || { tail -40 build.log; exit 1; }
+          mkdir server && cp build/bin/llama-server server/
+      - run: lscpu | grep -E "Model name|^CPU\(s\)"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: server
+          path: server
+  ask:
+    needs: server
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v6
+        with:
+          name: server
+          path: server
+      - run: |
+          chmod +x server/llama-server
+          mkdir model
+          get() { curl -sSfL --retry 5 --retry-all-errors -o "model/$1" "https://huggingface.co/$2" && echo "$3  model/$1" | sha256sum -c; }
+          get gemma.gguf dahus/gemma-4-e2b-it-Q4_K_M-GGUF/resolve/4f3551c3ccd2cb0c06bd09ac57ad0539392a0d5c/gemma-4-e2b-Q4_K_M.gguf d075ddeea9b056b6488af98e4c3776604c7c3196f1e55155c88a085027ab6d31
+          get drafter.gguf ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/mtp-gemma-4-E2B-it-Q4_0.gguf 718d3a44057924d5840c65a0aeedf7929366adeeda92a2006955ccabaf645ef4
+      - run: python3 worker.py requests.jsonl ${{ matrix.shard }} 5 || { tail -30 server.log; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: replies-${{ matrix.shard }}
+          path: replies-${{ matrix.shard }}.jsonl
