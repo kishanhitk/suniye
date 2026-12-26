@@ -82,16 +82,17 @@ copy_tab() { # <meeting folder> <file>: the text of Copy Transcript
   note "Copy Transcript of $(basename "$1"): $(wc -m < "$ROWS/$2" | tr -d ' ') characters"
 }
 
-export_md() { # <meeting folder> <file>: Export as Markdown to the Desktop
-  local before_md after_md
-  to_list; open_meeting "$1"; before_md=$(ls "$DESK"/*.md 2>/dev/null)
+# Export as Markdown with the folder that the short Save panel shows; the new .md file is found by its time.
+export_md() { # <meeting folder> <file>
+  local after_md
+  to_list; open_meeting "$1"; touch "$ROWS/export-from"
   ./ui click "$(app)" More 3; sleep 1; ./ui press "$(app)" "Export as Markdown…" 3 || { note "!! no Export as Markdown"; shot "no-export-$2"; ./ui key 53; return 1; }
-  sleep 3; shot "save-panel-$2"; ./ui left "$(app)" Desktop 5 > /dev/null || note "!! no Desktop in the save panel"
-  sleep 2; ./ui click "$(app)" Save 3 || { note "!! no Save button"; shot "save-no-button-$2"; return 1; }
+  sleep 3; shot "save-panel-$2"
+  ./ui press "$(app)" Save 3 || { note "!! no Save button"; panel_cancel; return 1; }
   sleep 2; ./ui press "$(app)" Replace 1
-  after_md=$(comm -13 <(echo "$before_md") <(ls "$DESK"/*.md 2>/dev/null) | head -1)
-  [ -n "$after_md" ] || { note "!! Export wrote no file on the Desktop"; shot "save-nothing-$2"; return 1; }
-  cp "$after_md" "$ROWS/$2"; note "Export of $(basename "$1"): $(basename "$after_md"), $(wc -m < "$ROWS/$2" | tr -d ' ') characters"
+  after_md=$(find "$DESK" "$HOME/Documents" "$HOME" -maxdepth 1 -name '*.md' -newer "$ROWS/export-from" 2>/dev/null | head -1)
+  [ -n "$after_md" ] || { note "!! Export wrote no file"; shot "save-nothing-$2"; panel_cancel; return 1; }
+  cp "$after_md" "$ROWS/$2"; rm "$after_md"; note "Export of $(basename "$1"): $after_md, $(wc -m < "$ROWS/$2" | tr -d ' ') characters"
 }
 
 folder_of() { awk -F'\t' -v f="$1" '$1 == f {print $2}' "$ROWS/results.tsv"; }
