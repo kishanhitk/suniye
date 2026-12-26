@@ -33,7 +33,7 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
     @Locked var silentBackends: Set<AudioCaptureBackend> = []
     /// The connected inputs. A missing preferred input resolves to the first.
     @Locked var microphones = [builtIn]
-    /// Inputs whose audio units start but never call back with audio.
+    /// Inputs whose audio units run but give no audio, while they are in this set.
     @Locked var silentMicrophones: Set<String> = []
     /// The peak level of the tone that the units write.
     @Locked var level: Float = 0.3
@@ -136,7 +136,6 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
         if let status = failingBackends[plan.backend] {
             throw AudioCaptureServiceError.operationFailed("Start \(plan.backend.rawValue)", status)
         }
-        let silent = silentBackends.contains(plan.backend) || microphone.map(silentMicrophones.contains) == true
         let unit = startedBackends.count
         let driver = ToneDriver(
             backend: plan.backend,
@@ -144,8 +143,11 @@ final class FakeMicrophoneHardware: AudioCaptureDriverFactoryProtocol,
             level: microphone.flatMap { levels[$0] } ?? level,
             blocksPerTick: blocksPerTick,
             ring: ring,
-            isStalled: { [weak self] in unit <= self?.stalledUnitCount ?? 0 },
-            onBlock: silent ? nil : { [weak self] in self?.deliveredBlockCount += 1 }
+            isStalled: { [weak self] in
+                guard let self else { return false }
+                return unit <= stalledUnitCount || microphone.map(silentMicrophones.contains) == true
+            },
+            onBlock: silentBackends.contains(plan.backend) ? nil : { [weak self] in self?.deliveredBlockCount += 1 }
         )
         return AudioCaptureDriverStart(driver: driver, format: driver.format)
     }

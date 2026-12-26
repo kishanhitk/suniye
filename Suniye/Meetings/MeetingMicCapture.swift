@@ -341,9 +341,11 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     }
 
     private func handleDeviceChange(_ reason: AudioDeviceChangeReason) {
-        if pendingSwitch != nil {
+        if let pendingSwitch {
             switch reason {
             case .defaultOutput, .inputMuted, .processorOverload:
+                return
+            case .devices where picksTheOpenInput(pendingSwitch.choice):
                 return
             default:
                 AppLogger.shared.log(.warning, "meeting microphone switch ended by a device change reason=\(reason.rawValue)")
@@ -363,10 +365,13 @@ final class MeetingMicCapture: MeetingAudioSource, @unchecked Sendable {
     }
 
     private func reopenIfTheDeviceChoiceChanged(reason: String) {
-        guard running, pendingSwitch == nil else { return }
-        let picked = try? hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: preferredInputDeviceID)
-        guard picked?.route.effectiveInputDeviceID != stream?.deviceRoute.effectiveInputDeviceID else { return }
+        guard running, pendingSwitch == nil, !picksTheOpenInput(preferredInputDeviceID) else { return }
         reopen(reason: reason)
+    }
+
+    private func picksTheOpenInput(_ choice: String?) -> Bool {
+        let picked = try? hardwareCatalog.resolveDeviceRoute(preferredInputDeviceID: choice)
+        return picked?.route.effectiveInputDeviceID == stream?.deviceRoute.effectiveInputDeviceID
     }
 
     private func noteDigitalSilence(_ isZero: Bool) {
