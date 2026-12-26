@@ -28,6 +28,14 @@ trashed_at() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]
 has_text() { grep -qF "$2" "$1" 2>/dev/null; } # <file> <text>
 
 # Sets trashedAt of a meeting in the Trash to this many seconds ago, while the app is quit.
+set_status() { # <meeting folder> <status>, while the app is quit
+  python3 -I -c 'import re, sys
+p = sys.argv[1] + "/meeting.json"; text = open(p, encoding="utf-8").read()
+new, n = re.subn(r"(\"status\" *: *\")[a-zA-Z]+\"", lambda m: m.group(1) + sys.argv[2] + "\"", text)
+assert n == 1, "no status"
+open(p, "w", encoding="utf-8").write(new)' "$1" "$2" && note "$(basename "$1"): status $(status_of "$1")"
+}
+
 set_trashed() { # <meeting folder> <seconds ago>
   python3 -I -c 'import re, sys, datetime
 p = sys.argv[1] + "/meeting.json"; text = open(p, encoding="utf-8").read()
@@ -63,13 +71,15 @@ crash_after() { # <output of ui typepress>
 # picture and then stopped, and its app.log lines go to the log.
 quit_check() { # <part> <text> <file>
   local out p; p=$(app)
-  out=$(./ui typequit "$p" "$2"); note "⌘Q with typed $1: $out"
-  if grep -q '^still runs' <<< "$out"; then
+  out=$(./ui typequit "$p" "$2"); note "⌘Q with typed $1: $(tr '\n' ' ' <<< "$out")"
+  if grep -q '^still runs' <<< "$out" || grep -q 'holds the text: no' <<< "$out"; then
     shot "quit-stays-$1"; note "app.log at the ⌘Q: $(tail -8 "$SUPPORT/logs/app.log" | cut -c1-140 | tr '\n' '|')"; kill -9 "$p"
   fi
   start_app
   local took; took=$(sed -n 's/^ended \([0-9]*\) ms after the last key$/\1/p' <<< "$out")
-  if [ -n "$took" ] && [ "$took" -lt 700 ]; then
+  if ! grep -q 'holds the text: yes' <<< "$out"; then
+    note "!! not valid: 639 ⌘Q with $1: the typed text was not in the editor before ⌘Q"
+  elif [ -n "$took" ] && [ "$took" -lt 700 ]; then
     verdict "639: $1 typed just before ⌘Q is there after a new start (the app ended $took ms after the last key)" has_text "$3" "${2# }"
   else
     note "!! not valid: 639 ⌘Q with $1: the app did not end before the save pause ($out); text there: $(has_text "$3" "${2# }" && echo yes || echo no)"
@@ -146,8 +156,13 @@ edits_trash() {
 
   page "$a" Summary
   summary_end
-  ./ui key 124 command
   quit_check summary " sumquit" "$a/summary.md"
+  note "639: status of A at the ⌘Q: $(status_of "$a")"
+
+  # A failed summary has no editor, so no typed summary can be lost there.
+  quit_app; set_status "$a" summaryFailed; start_app; page "$a" Summary; out=$(./ui text "$(app)"); shot summary-failed-tab
+  verdict "639: a failed summary shows no summary editor" eval 'grep -qF "Couldn’t write the summary" <<< "$out" && ! grep -q "^\[field ## Overview" <<< "$out"'
+  quit_app; set_status "$a" done; start_app
   cp "$a/notes.txt" "$a/summary.md" "$ROWS/" 2>/dev/null
 
   # Row 639 and rows 643, 644, 650: Move to Trash saves the typed text first; the toast; Undo; trashedAt.

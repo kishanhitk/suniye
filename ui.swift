@@ -118,7 +118,9 @@ func frame(_ element: AXUIElement) -> CGRect? {
 }
 
 func mouse(_ type: CGEventType, _ place: CGPoint, button: CGMouseButton = .left, pause: UInt32 = 80_000) {
-    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: place, mouseButton: button)?.post(tap: .cghidEventTap)
+    guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: place, mouseButton: button) else { return }
+    event.flags = []
+    event.post(tap: .cghidEventTap)
     usleep(pause)
 }
 
@@ -207,13 +209,22 @@ func fnKey(down: Bool) {
     event.post(tap: .cghidEventTap)
 }
 
-/// One key, alone or with modifier keys.
+/// One key, alone or with modifier keys. The modifier keys are released after it: an event without flags of its own
+/// takes the modifier state of the system, so a held Command would turn later typed text into shortcuts.
 func key(_ code: CGKeyCode, _ flags: CGEventFlags) {
     for down in [true, false] {
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { fail("no event") }
         event.flags = flags
         event.post(tap: .cghidEventTap)
         usleep(80_000)
+    }
+    let modifiers: [(CGEventFlags, CGKeyCode)] = [(.maskCommand, 55), (.maskShift, 56), (.maskAlternate, 58), (.maskControl, 59)]
+    for (flag, code) in modifiers where flags.contains(flag) {
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) else { fail("no event") }
+        event.type = .flagsChanged
+        event.flags = []
+        event.post(tap: .cghidEventTap)
+        usleep(20_000)
     }
 }
 
@@ -224,6 +235,7 @@ func type(_ text: String) {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { fail("no event") }
             event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+            event.flags = []
             event.post(tap: .cghidEventTap)
             usleep(15_000)
         }
@@ -365,6 +377,14 @@ case "typequit":
     let target = pid()
     type(argument(2))
     let typed = Date()
+    let want = argument(2).trimmingCharacters(in: .whitespaces), shown = typed.addingTimeInterval(0.3)
+    var holds = false
+    repeat {
+        holds = attribute(application(target), kAXFocusedUIElementAttribute).flatMap { string($0 as! AXUIElement, kAXValueAttribute) }?.contains(want) == true
+        if holds || Date() >= shown { break }
+        usleep(10_000)
+    } while true
+    print("the editor holds the text: \(holds ? "yes" : "no")")
     key(12, .maskCommand)
     let end = typed.addingTimeInterval(10)
     while kill(target, 0) == 0, Date() < end { usleep(10_000) }
