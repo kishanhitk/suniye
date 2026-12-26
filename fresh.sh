@@ -2,7 +2,7 @@
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
 # macOS. The steps, in this order: first offline model granted devices pause hold quit denied unanswered late long
-# browsers calendar reminders files stores disk hour.
+# browsers calendar later reminders files stores disk hour.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -432,6 +432,7 @@ step late && { forget_answer; watched_call late "by hand" Allow 210; }
 step long && watched_call long call none 0
 step browsers && browsers
 step calendar && { calendar; calendar_denied; }
+step later && calendar_later
 step reminders && { reminders; reminders_denied; }
 step files && files
 step stores && stores

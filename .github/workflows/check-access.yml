@@ -1,14 +1,14 @@
-name: Check fresh Mac
+name: Check the Calendar page after a no
 
 on:
   push:
-    branches: [check-fresh-mac]
+    branches: [check-access]
 
 permissions:
   contents: read
 
 jobs:
-  # The app from the branch check-next (main and the open fixes): the Xcode of the releases, an ad hoc signature.
+  # The app from the branch check-next3 (main and the open page fixes): the Xcode of the releases, an ad hoc signature.
   build:
     runs-on: macos-26
     timeout-minutes: 45
@@ -16,7 +16,7 @@ jobs:
       - name: Checkout the app
         uses: actions/checkout@v5
         with:
-          ref: check-next
+          ref: check-next3
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
@@ -61,31 +61,21 @@ jobs:
           path: build.log
           retention-days: 3
 
-  new:
-    needs: build
-    uses: ./.github/workflows/use-fresh-mac.yml
-    with:
-      app: new
-      steps: first granted devices quit denied unanswered
 
-  hour:
+  access:
     needs: build
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: new
-      steps: hour
+      steps: calendar later
+      machines: '["macos-26", "xcode-27"]'
+      name: -access
+
+  access-15:
+    needs: build
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: later
       machines: '["macos-15"]'
-      name: -hour
-
-  windows:
-    needs: build
-    uses: ./.github/workflows/use-windows.yml
-    with:
-      app: new
-      tests: list:50 list:300 list:1000 pages:300 pages:1000
-
-  windows-released:
-    uses: ./.github/workflows/use-windows.yml
-    with:
-      app: 0.0.107
-      tests: list:20 list:50
+      name: -access

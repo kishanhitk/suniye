@@ -152,6 +152,39 @@ calendar_denied() {
   shot calendar-after-switch
 }
 
+# Don't Allow, then the switch in System Settings, but no new start of the app.
+calendar_later() {
+  local from pid
+  note "=== later: Don’t Allow, then the switch in System Settings with Later"
+  if ! events_held | grep -q "1:1 with Meera"; then
+    open -a Calendar; sleep 10; [ -z "$(questions)" ] || allow "Don’t Allow" "Not Now" OK
+    ./ui press "$(pgrep -x Calendar | head -1)" Continue 1; sleep 1
+    python3 -I events.py $((($(date +%s) / 60 + 7) * 60)) > events.ics; import_events events.ics
+  fi
+  quit_app; tccutil reset Calendar $ID; start_app; settings_page later-settings
+  ./ui press "$(app)" "Connect Calendar" 3 || note "!! no Connect Calendar button in Settings"
+  question 20 && allow "Don’t Allow"
+  sleep 2; shot later-denied-settings
+  to_list; shot later-denied
+  pid=$(app); allow_in_settings Suniye later-privacy Later; killall "System Settings"
+  [ "$(app)" = "$pid" ] || note "!! macOS ended the app; it runs as: $(app)"
+  to_list; from=$(date +%s)
+  if shows "1:1 with Meera" 45; then note "the events show $(($(date +%s) - from)) s after Later"; else note "no event 45 s after Later"; fi
+  shot later-switched; settings_page later-switched-settings
+  if ./ui press "$(app)" "Stop Using Calendar" 3; then
+    sleep 2; ./ui press "$(app)" "Connect Calendar" 3 || note "!! no Connect Calendar button after Stop Using Calendar"
+    question 8 && { shot later-question; allow "Allow Full Access" Allow OK; }
+    sleep 3; shot later-connected-settings; to_list
+    if shows "1:1 with Meera" 45; then note "the events show after Stop Using Calendar and Connect Calendar"; else note "no event after Stop Using Calendar and Connect Calendar"; fi
+    shot later-connected
+  else
+    note "no Stop Using Calendar button"
+  fi
+  quit_app; start_app; to_list
+  if shows "1:1 with Meera" 10; then note "the events show after a new start of the app"; else note "!! no event after a new start of the app"; fi
+  shot later-started-again
+}
+
 held() { # the reminders of the Mac: title, done (0 or 1), notes
   rows_of "SELECT ZTITLE, ZCOMPLETED, ZNOTES FROM ZREMCDREMINDER WHERE ZMARKEDFORDELETION = 0;" "$HOME/Library/Reminders" "$HOME/Library/Group Containers/group.com.apple.reminders"
 }

@@ -20,14 +20,14 @@ PLIST
 }
 
 # Turns on the Calendar of an app in System Settings, as a user does it.
-allow_in_settings() { # <name of the app> <picture>
-  local s b
+allow_in_settings() { # <name of the app> <picture> [the answer about a new start of the app]
+  local s b start=${3:-Quit & Reopen}
   open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Calendars"
   sleep 8; s=$(pgrep -x "System Settings" | head -1); look "$2-before" "System Settings"
   ./ui press "$s" "$1_Toggle" 5 || note "!! no switch for $1"
   sleep 3; look "$2-switched" "System Settings"
   # macOS 27 asks for the new start of the app after Done, the others before it.
-  for b in "Full Access" "Full Calendar Access" "Quit & Reopen" Done OK "Quit & Reopen"; do ./ui press "$s" "$b" 0 && note "pressed $b in System Settings" && sleep 2; done
+  for b in "Full Access" "Full Calendar Access" "$start" Done OK "$start"; do ./ui press "$s" "$b" 0 && note "pressed $b in System Settings" && sleep 2; done
   look "$2-after" "System Settings"
 }
 
