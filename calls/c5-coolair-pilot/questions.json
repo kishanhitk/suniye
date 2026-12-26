@@ -1,0 +1,62 @@
+[
+ {
+  "kind": "broad",
+  "q": "What was this call about?",
+  "answer": "The Coolair pilot: the offline sync bug and its fix, going from 25 to 40 technicians in January, the price, and single sign-on with Microsoft."
+ },
+ {
+  "kind": "broad",
+  "q": "What did we decide?",
+  "answer": "Watch the sync for two weeks from the fix; if it holds, 40 technicians in mid-January at 13 dollars per technician per month for the first year. Marcus sends a contract draft by 9 January. Lena sends the two job numbers today and asks her IT about single sign-on."
+ },
+ {
+  "kind": "broad",
+  "q": "What do I have to do?",
+  "answer": "When Lena sends the two job numbers, have Arjun look at their logs."
+ },
+ {
+  "kind": "fact",
+  "q": "What problem do Coolair's technicians have?",
+  "answer": "A job marked done with no signal (a boiler room or basement) disappears, then later shows twice."
+ },
+ {
+  "kind": "fact",
+  "q": "When did the fix ship?",
+  "answer": "Yesterday afternoon."
+ },
+ {
+  "kind": "fact",
+  "q": "Which jobs were lost?",
+  "answer": "Jobs 4471 and 4479."
+ },
+ {
+  "kind": "fact",
+  "q": "How many technicians are on the pilot, and how many in January?",
+  "answer": "25 now; 40 in January, the whole north team."
+ },
+ {
+  "kind": "fact",
+  "q": "What price did we agree?",
+  "answer": "13 dollars per technician per month for the first year, then the normal price. The normal price is 15; Lena asked for 12."
+ },
+ {
+  "kind": "fact",
+  "q": "When does the contract draft go out, and who sends it?",
+  "answer": "Marcus, by 9 January."
+ },
+ {
+  "kind": "fact",
+  "q": "Does Fieldbook have single sign-on?",
+  "answer": "No: email and password today. It is on the list but not built. Lena asks her IT whether it is required."
+ },
+ {
+  "kind": "none",
+  "q": "When will single sign-on be built?",
+  "answer": "Not said or decided."
+ },
+ {
+  "kind": "none",
+  "q": "How many technicians does Coolair have in other teams?",
+  "answer": "Not said."
+ }
+]

@@ -1,0 +1,59 @@
+name: Check a call with two sides
+
+on:
+  push:
+    branches: [check-two-sides]
+
+permissions:
+  contents: read
+
+jobs:
+  two-sides:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - machine: macos-26
+            steps: c2 model c5-ask c2-speakers
+          - machine: macos-15
+            steps: c2 c5
+          - machine: xcode-27
+            steps: c2 c5
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build the tools
+        run: |
+          swiftc -O ui.swift -o ui
+          swiftc -O device.swift -o device
+          swiftc -O mic.swift -o mic
+          python3 -m pip install --quiet --break-system-packages numpy
+          python3 -I -c 'import numpy'
+
+      - name: Install the audio devices
+        run: |
+          brew install --cask blackhole-2ch
+          brew install switchaudio-osx
+          sudo killall coreaudiod || true
+          sleep 5
+
+      - name: Record the calls
+        env:
+          STEPS: ${{ matrix.steps }}
+        run: ./two.sh tip $STEPS
+
+      - name: Copy the log of the app
+        if: always()
+        run: mkdir -p out && cp "$HOME/Library/Application Support/Suniye/logs/app.log" out/ || true
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: two-sides-${{ matrix.machine }}
+          path: out
+          retention-days: 7

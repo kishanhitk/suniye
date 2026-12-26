@@ -1,0 +1,363 @@
+{
+ "title": "Coolair pilot check-in",
+ "seconds": 286.31,
+ "people": {
+  "Rohan": {
+   "side": "you",
+   "voice": "Rishi (English (India))"
+  },
+  "Lena": {
+   "side": "them",
+   "voice": "Karen (English (Australia))"
+  },
+  "Marcus": {
+   "side": "them",
+   "voice": "Daniel (English (UK))"
+  }
+ },
+ "lines": [
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Lena, hi, thanks for making time on a Friday. Rohan's on as well.",
+   "start": 0.5,
+   "end": 5.46
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Hi both. Yeah, no worries. End of the year, everyone's a bit, you know.",
+   "start": 5.71,
+   "end": 11.41
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Hi Lena. So, I wanted to start with the sync problem, because I know that's been the painful one for your team.",
+   "start": 11.76,
+   "end": 19.41
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "It has, honestly. The techs like the app, the scheduling part, they really like it. But the basement thing. They go down to a boiler room, no signal, they mark the job done, and then when they come up, the job's just gone. And then later it's there twice.",
+   "start": 19.76,
+   "end": 36.69
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yeah. That's exactly the bug. We shipped a fix yesterday.",
+   "start": 37.04,
+   "end": 41.12
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Yesterday? Okay.",
+   "start": 41.47,
+   "end": 42.98
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yesterday afternoon. What happened was, when the phone comes back online, it retried the save, and the first save had actually gone through. So you got two. The fix makes the second one, it recognizes it's the same job.",
+   "start": 43.33,
+   "end": 57.8
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Right. And the gone part? Because that's worse, to be honest. Twice is annoying, gone is a problem.",
+   "start": 58.15,
+   "end": 65.3
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "The gone part is the same thing, it's in between. The job is saved on the phone but the list shows the server copy, and the server doesn't have it yet. With the fix the phone shows its own copy until the server has it.",
+   "start": 65.65,
+   "end": 78.76
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Okay. That makes sense. Because last week we actually lost two. Like, really lost. The tech had to call the customer back.",
+   "start": 79.11,
+   "end": 88.04
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Oh no.",
+   "start": 88.29,
+   "end": 89.04
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Yeah. Job forty four seventy one and forty four seventy nine. I can send you those.",
+   "start": 89.29,
+   "end": 95.23
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Please, yeah. If you send me those two numbers I'll have Arjun look at the logs. I want to know if it's the same bug or something else.",
+   "start": 95.58,
+   "end": 104.23
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "I'll email them today.",
+   "start": 104.58,
+   "end": 106.07
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Thanks. And if your techs see it again after this week, anything, even once, tell us. Don't wait.",
+   "start": 106.42,
+   "end": 114.04
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Will do.",
+   "start": 114.39,
+   "end": 115.08
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "So, Lena, the other thing, and you mentioned this last time. Going bigger after the pilot.",
+   "start": 115.33,
+   "end": 121.46
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Yes. So, we're at twenty five technicians now. My boss wants to go to forty in January. That's the whole north team.",
+   "start": 121.71,
+   "end": 130.17
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "That's great.",
+   "start": 130.42,
+   "end": 131.42
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "But, and I told him this, only if the sync thing holds. I'm not putting fifteen more people on it if jobs disappear.",
+   "start": 131.67,
+   "end": 139.8
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "That's fair. How long do you want to see it stable?",
+   "start": 140.15,
+   "end": 143.94
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Two weeks? If two weeks go by with nothing, I'm comfortable.",
+   "start": 144.29,
+   "end": 148.45
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Two weeks from the fix. So, early January.",
+   "start": 148.8,
+   "end": 152.06
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Early January, yeah. And then we'd roll out the forty mid January.",
+   "start": 152.41,
+   "end": 157.11
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Okay. Then pricing, because that comes up with forty. The pilot price was free, obviously. Our normal price is fifteen dollars per technician per month.",
+   "start": 157.36,
+   "end": 167.59
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Yeah, I saw that. Look, for forty people, fifteen is a lot for us. I was going to ask for twelve.",
+   "start": 167.84,
+   "end": 175.79
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Twelve is, hmm, that's hard for me.",
+   "start": 176.04,
+   "end": 178.76
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "I know.",
+   "start": 179.01,
+   "end": 179.71
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "What I can do, and I'd have to check this, is thirteen. For the first year. And then the normal price after.",
+   "start": 179.96,
+   "end": 186.98
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Thirteen for the first year. I can probably sell that.",
+   "start": 187.23,
+   "end": 191.08
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Marcus, you're fine with thirteen? I don't want us to promise something and take it back.",
+   "start": 191.43,
+   "end": 197.37
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Thirteen I can do for forty seats. I'll confirm it in writing.",
+   "start": 197.72,
+   "end": 201.89
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Okay, thirteen then, first year.",
+   "start": 202.14,
+   "end": 204.94
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Good. I'll put that in the contract.",
+   "start": 205.19,
+   "end": 207.55
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "One more thing before I forget. Our IT team asked about login. Everyone here signs in with Microsoft, the work accounts. They want to know if Fieldbook can do that. Single sign on.",
+   "start": 207.8,
+   "end": 220.45
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Hmm. Today it's email and password. Single sign on with Microsoft is on our list, but it's not built.",
+   "start": 220.8,
+   "end": 228.33
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Is that a problem for forty?",
+   "start": 228.68,
+   "end": 230.6
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "I don't know yet. Is it a must for your IT, or a nice to have?",
+   "start": 230.95,
+   "end": 235.34
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "I honestly don't know. I'll ask them. They might say it's required for anything over a certain number of people.",
+   "start": 235.69,
+   "end": 242.78
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Let us know, because that changes what we put in the January release.",
+   "start": 243.13,
+   "end": 248.26
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "I'll ask, but it's holidays, so it might be a while.",
+   "start": 248.61,
+   "end": 252.48
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Understood.",
+   "start": 252.83,
+   "end": 253.67
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "So, to wrap up. Lena sends the two job numbers today. We watch the sync for two weeks. If it holds, forty technicians mid January, at thirteen dollars the first year. And the login question, Lena asks IT.",
+   "start": 254.02,
+   "end": 268.45
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "That's it.",
+   "start": 268.7,
+   "end": 269.51
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And who's sending the contract?",
+   "start": 269.86,
+   "end": 271.92
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "That's me. I'll send a draft by the ninth of January, so after the two weeks, once we know.",
+   "start": 272.27,
+   "end": 278.59
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "Perfect. Ninth of January works.",
+   "start": 278.84,
+   "end": 281.51
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Thanks Lena. Have a good break.",
+   "start": 281.86,
+   "end": 284.17
+  },
+  {
+   "side": "them",
+   "speaker": "Lena",
+   "text": "You too. Bye.",
+   "start": 284.52,
+   "end": 285.81
+  }
+ ]
+}

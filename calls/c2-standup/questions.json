@@ -1,0 +1,62 @@
+[
+ {
+  "kind": "broad",
+  "q": "What was this standup about?",
+  "answer": "The sync fix (still Thursday), a retry test Arjun adds before the merge, Tom's duplicates on an old build, and test phones for Tom."
+ },
+ {
+  "kind": "broad",
+  "q": "What did we decide?",
+  "answer": "The sync fix stays on Thursday; Arjun adds a test for the retry before the merge and sends Tom a new build; more test phones get ordered through Meera."
+ },
+ {
+  "kind": "broad",
+  "q": "What do I have to do?",
+  "answer": "Pass the phone models from Tom to Meera so she orders them."
+ },
+ {
+  "kind": "fact",
+  "q": "What is the last review comment on the fix?",
+  "answer": "The retry: when the phone comes back online it sends the same job twice if the first request timed out. Arjun wants a test for it."
+ },
+ {
+  "kind": "fact",
+  "q": "How long does the retry test take?",
+  "answer": "About half a day. Arjun does it this morning."
+ },
+ {
+  "kind": "fact",
+  "q": "How often did Tom see duplicates?",
+  "answer": "About one time in five, with airplane mode."
+ },
+ {
+  "kind": "fact",
+  "q": "Why did Tom still see duplicates?",
+  "answer": "He tested Monday's build, which does not have the retry change."
+ },
+ {
+  "kind": "fact",
+  "q": "Who sends Tom a new build?",
+  "answer": "Arjun."
+ },
+ {
+  "kind": "fact",
+  "q": "Why is Tom blocked?",
+  "answer": "He has only one old Android phone, so he cannot test the basement case on newer Android."
+ },
+ {
+  "kind": "fact",
+  "q": "What phones do the Coolair technicians use?",
+  "answer": "Mostly newer Samsung phones."
+ },
+ {
+  "kind": "none",
+  "q": "Which phone models does Tom want?",
+  "answer": "Not said: Tom sends the models after the call."
+ },
+ {
+  "kind": "none",
+  "q": "How much do the test phones cost?",
+  "answer": "Not discussed."
+ }
+]

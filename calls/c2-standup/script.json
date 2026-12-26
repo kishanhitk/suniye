@@ -1,0 +1,150 @@
+{
+ "title": "Standup",
+ "seconds": 98.42,
+ "people": {
+  "Rohan": {
+   "side": "you",
+   "voice": "Rishi (English (India))"
+  },
+  "Priya": {
+   "side": "them",
+   "voice": "Moira (English (Ireland))"
+  },
+  "Arjun": {
+   "side": "them",
+   "voice": "Aman (English (India))"
+  },
+  "Tom": {
+   "side": "them",
+   "voice": "Reed (English (US))"
+  }
+ },
+ "lines": [
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Morning. Let's keep it short, I have the Coolair prep after this. Priya?",
+   "start": 0.5,
+   "end": 5.64
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Yeah, so, the sync fix. Arjun reviewed it last night, there's one comment left, it's small. I think we're still fine for Thursday.",
+   "start": 5.99,
+   "end": 15.46
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "It's the, the retry. When the phone comes back online it sends the same job twice if the first request timed out. I want a test for that before we merge.",
+   "start": 15.71,
+   "end": 23.8
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "How long is that?",
+   "start": 24.15,
+   "end": 25.46
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Half a day? I can do it this morning.",
+   "start": 25.81,
+   "end": 27.93
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay.",
+   "start": 27.08,
+   "end": 27.72
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "On that, so, I tried it again yesterday with airplane mode. On, edit the job, off. The duplicates come back maybe one time in five. Not always.",
+   "start": 28.28,
+   "end": 39.97
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "One in five with the fix or without?",
+   "start": 40.22,
+   "end": 42.28
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "With. The build from Monday.",
+   "start": 42.53,
+   "end": 44.86
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Monday's build doesn't have the retry change. That's why. I'll send you a new one.",
+   "start": 45.11,
+   "end": 48.91
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Okay, good. Then my other thing, I'm a bit stuck because I only have the one Android phone and it's the old one. The basement case, I can't really test it on the newer Android.",
+   "start": 49.16,
+   "end": 61.39
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Right, we talked about that. We need, I think, two more test phones.",
+   "start": 61.74,
+   "end": 66.92
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "At least one new Android. The Coolair techs, most of them are on Samsung, the newer ones.",
+   "start": 67.27,
+   "end": 73.49
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. I'll ask Meera, she does the orders. Actually, Tom, can you send me the models you want? Then I'll pass it to her.",
+   "start": 73.84,
+   "end": 82.47
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Yeah, I'll send it after this.",
+   "start": 82.82,
+   "end": 85.13
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Arjun, anything else?",
+   "start": 85.48,
+   "end": 87.17
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "No, just the test.",
+   "start": 87.52,
+   "end": 88.93
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. So, sync fix Thursday, Arjun adds the retry test today, Tom sends the phone models. Thanks, everyone.",
+   "start": 89.28,
+   "end": 97.92
+  }
+ ]
+}
