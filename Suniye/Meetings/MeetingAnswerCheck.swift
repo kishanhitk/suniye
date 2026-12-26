@@ -10,38 +10,64 @@ struct MeetingReply {
         let seconds: Int
     }
 
+    /// "[2 00:47]" names a line, and "[2]" the summary of meeting 2 of a
+    /// prompt that numbers its meetings.
+    enum Mark: Equatable {
+        case time(Time)
+        case summary(meeting: Int)
+
+        var time: Time? {
+            guard case let .time(time) = self else { return nil }
+            return time
+        }
+    }
+
     struct Sentence: Equatable {
-        /// Without its times.
+        /// Without its marks.
         let text: String
-        /// The readable times of the sentence, in reply order.
-        let times: [Time]
+        /// The readable marks of the sentence, in reply order.
+        let marks: [Mark]
+        /// The sentence holds a bracket, also one with no readable mark.
+        let isMarked: Bool
         let start: MeetingAnswer.Sentence.Start
+
+        var times: [Time] {
+            marks.compactMap(\.time)
+        }
     }
 
     let sentences: [Sentence]
     /// Bracketed times of the reply that are not a time, such as [14:201].
     let unreadableTimes: Int
 
-    /// Reads the reply line by line. A time belongs to the sentence that
-    /// holds it or that it ends; a time at the start of a line, or on a line
-    /// with no sentence, belongs to the next sentence. Throws for a reply
-    /// with no sentence: that is a failure of the model, not an answer.
-    init(_ reply: String) throws {
+    /// Reads the reply line by line. A mark belongs to the sentence that
+    /// holds it or that it ends; a mark at the start of a line belongs to
+    /// the next sentence, and so does a line of marks alone when `numbered`
+    /// is false. `numbered`: the prompt numbers its meetings, as Ask your
+    /// meetings does: "[2]" is a summary mark, a line of marks alone goes,
+    /// and a reply of marks alone has no sentence. Throws for a reply with
+    /// no sentence (and with `numbered`, no mark): that is a failure of the
+    /// model, not an answer.
+    init(_ reply: String, numbered: Bool = false) throws {
         var sentences: [Sentence] = []
         var unreadable = 0
-        var carried: [Time] = []
+        var carried: [Mark] = []
+        var marked = false
         for line in reply.components(separatedBy: .newlines) {
-            let parsed = Self.parse(line)
+            let parsed = Self.parse(line, numbered: numbered)
             unreadable += parsed.unreadable
             guard let first = parsed.sentences.first else {
-                carried += parsed.loose
+                marked = marked || !parsed.loose.isEmpty
+                if !numbered {
+                    carried += parsed.loose
+                }
                 continue
             }
-            sentences.append(Sentence(text: first.text, times: carried + first.times, start: parsed.isItem ? .item : .line))
-            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, times: $0.times, start: .sameLine) }
+            sentences.append(Sentence(text: first.text, marks: carried + first.marks, isMarked: !carried.isEmpty || first.isMarked, start: parsed.isItem ? .item : .line))
+            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, isMarked: $0.isMarked, start: .sameLine) }
             carried = []
         }
-        guard !sentences.isEmpty else {
+        guard !sentences.isEmpty || numbered && marked else {
             throw MeetingSummaryError.failed(.empty)
         }
         self.sentences = sentences
@@ -54,21 +80,23 @@ struct MeetingReply {
         return text.trimmingCharacters(in: marks).lowercased() == phrase.trimmingCharacters(in: marks).lowercased()
     }
 
-    /// `loose`: the times of a line with no sentence. `isItem`: the line is
+    /// `loose`: the marks of a line with no sentence. `isItem`: the line is
     /// a list item.
-    private static func parse(_ line: String) -> (sentences: [(text: String, times: [Time])], loose: [Time], unreadable: Int, isItem: Bool) {
+    private static func parse(_ line: String, numbered: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool) {
         var rest = Substring(line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "").trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
         if let mark {
             rest = rest[mark.range.upperBound...]
         }
         var plain = ""
-        var times: [(offset: Int, time: Time)] = []
+        var marks: [(offset: Int, mark: Mark)] = []
+        var brackets: [Int] = []
         var unreadable = 0
-        while let match = rest.firstMatch(of: marker) {
+        while let match = rest.firstMatch(of: numbered ? numberedMarker : marker) {
             plain += rest[..<match.range.lowerBound]
-            let marked = Self.times(in: match.output.1)
-            times += marked.map { (plain.count, $0) }
+            brackets.append(plain.count)
+            let marked = numbered ? Self.numberedMarks(in: match.output.1) : Self.times(in: match.output.1).map(Mark.time)
+            marks += marked.map { (plain.count, $0) }
             unreadable += marked.isEmpty ? 1 : 0
             rest = rest[match.range.upperBound...]
             if plain.isEmpty {
@@ -82,15 +110,15 @@ struct MeetingReply {
         let tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = plain
         let ranges = tokenizer.tokens(for: plain.startIndex ..< plain.endIndex)
-        var sentences: [(text: String, times: [Time])] = []
+        var sentences: [(text: String, marks: [Mark], isMarked: Bool)] = []
         for (index, range) in ranges.enumerated() {
             let start = index == 0 ? 0 : plain.distance(from: plain.startIndex, to: range.lowerBound)
             let end = index == ranges.count - 1 ? Int.max : plain.distance(from: plain.startIndex, to: range.upperBound)
             let text = plain[range].trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
-            sentences.append((text, times.filter { $0.offset >= start && $0.offset < end }.map(\.time)))
+            sentences.append((text, marks.filter { $0.offset >= start && $0.offset < end }.map(\.mark), brackets.contains { $0 >= start && $0 < end }))
         }
-        return (sentences, sentences.isEmpty ? times.map(\.time) : [], unreadable, mark != nil)
+        return (sentences, sentences.isEmpty ? marks.map(\.mark) : [], unreadable, mark != nil)
     }
 
     /// The times in a bracket: "00:47", "00:47, 01:12", "00:47-00:52", or
@@ -98,7 +126,7 @@ struct MeetingReply {
     private static func times(in bracket: Substring) -> [Time] {
         var meeting: Int?
         var times: [Time] = []
-        for word in bracket.replacing(/\s*:\s*/, with: ":").split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != ":" }) {
+        for word in words(of: bracket) {
             if let number = Int(word) {
                 meeting = number
             } else if let seconds = seconds(String(word)) {
@@ -108,11 +136,55 @@ struct MeetingReply {
         return times
     }
 
+    /// The marks of a bracket of a numbered prompt, part by part, with the
+    /// fields split at spaces and a leading "Meeting" dropped: "2" or
+    /// "Meeting 2" is a summary, "2 00:47" a line, and "00:47" a line of the
+    /// meeting before it. A range such as "2 00:47-00:52" is the line at its
+    /// start. Any other part, such as "2 04:99", "3-00:15" or "8 8 18:33", is
+    /// no mark.
+    private static func numberedMarks(in bracket: Substring) -> [Mark] {
+        var meeting: Int?
+        var marks: [Mark] = []
+        for part in bracket.split(separator: ",") {
+            let fields = part.replacing(/^\s*(?i:meeting)\s+/, with: "").replacing(/\s*[-–]\s*/, with: "-").split(whereSeparator: \.isWhitespace).map(String.init)
+            switch (fields.count, fields.first.flatMap(Self.meetingNumber)) {
+            case let (1, number?):
+                meeting = number
+                marks.append(.summary(meeting: number))
+            case let (2, number?):
+                meeting = number
+                marks += start(of: fields[1]).map { [.time(Time(meeting: number, seconds: $0))] } ?? []
+            case (1, nil) where meeting != nil:
+                marks += start(of: fields[0]).map { [.time(Time(meeting: meeting, seconds: $0))] } ?? []
+            default:
+                continue
+            }
+        }
+        return marks
+    }
+
+    /// The seconds of "00:47", or of the start of "00:47-00:52".
+    private static func start(of field: String) -> Int? {
+        field.split(separator: "-", omittingEmptySubsequences: false).first.flatMap { seconds(String($0)) }
+    }
+
+    /// The number of "2" or "12"; nil for "0", "-1", "+2" or a number too
+    /// large for an Int.
+    private static func meetingNumber(_ field: String) -> Int? {
+        guard field.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(field), number > 0 else { return nil }
+        return number
+    }
+
+    private static func words(of bracket: Substring) -> [Substring] {
+        bracket.replacing(/\s*:\s*/, with: ":").split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != ":" })
+    }
+
     /// The seconds of "m:ss", "mm:ss", "mmm:ss" or "h:mm:ss"; nil for
     /// anything else.
     static func seconds(_ clock: String) -> Int? {
         let parts = clock.split(separator: ":", omittingEmptySubsequences: false)
-        guard (2 ... 3).contains(parts.count), parts[0].count <= 3, parts.dropFirst().allSatisfy({ $0.count == 2 }) else {
+        guard (2 ... 3).contains(parts.count), parts[0].count <= 3, parts.dropFirst().allSatisfy({ $0.count == 2 }),
+              parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }) else {
             return nil
         }
         let numbers = parts.compactMap { Int($0) }
@@ -126,6 +198,11 @@ struct MeetingReply {
     /// bracket that does not close, only the times. Also a time that no clock
     /// shows, such as "14:201": it never shows as text.
     private static let marker = /[\s,]*\[([^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
+    /// Also a closed bracket of meeting numbers alone, "[2]", "[2, 3]" or
+    /// "[Meeting 2]" as the prompt's header names it, and one that starts
+    /// with a meeting number and holds no time, such as "[1 1013]" or
+    /// "[1 Dates and numbers]": no mark, and no text.
+    private static let numberedMarker = /[\s,]*\[(\s*(?:(?i:meeting)\s+)?\d+(?:\s*,\s*(?:(?i:meeting)\s+)?\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*(?:(?i:meeting)\s+)?\d+\s+[^\[\]]+(?=\]))\]*/
     /// Words of the prompt that a model writes as the source of a sentence. The
     /// "[Meeting]" of an email is a placeholder, and it stays.
     private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/
@@ -144,9 +221,6 @@ struct MeetingAnswerRelevance {
     /// Words that frame or negate a question, such as "What did we decide
     /// about X?", and tell nothing about what it asks. English only.
     static let frameWords: Set<String> = ["decide", "decision", "agree", "say", "discuss", "talk", "plan", "next", "step", "think", "want", "not"]
-    /// A term in more than this share of the lines of many meetings is too
-    /// common to show that a line is about the question.
-    static let share = 0.05
     /// They name no subject: "What did we decide in this meeting?"
     private static let meetingWords: Set<String> = ["meeting", "call"]
 
@@ -176,15 +250,6 @@ struct MeetingAnswerRelevance {
     func isAnswer(_ answer: Set<String>, from fact: Set<String>, speaker: Set<String> = []) -> Bool {
         isShared(by: fact) && !answer.subtracting(asked).isDisjoint(with: fact.union(speaker))
     }
-
-    /// The lines that share a term that few lines hold. `counts`: of every
-    /// meeting that an Ask your meetings reads from.
-    func lines(of terms: MeetingTerms, counts: some MeetingTermCounts) -> [Int] {
-        let limit = max(2, Int((Self.share * Double(counts.lineCount)).rounded(.down)))
-        return terms.lines.indices.filter { index in
-            terms.lines[index].contains { wanted.contains($0) && counts.count(of: $0) <= limit }
-        }
-    }
 }
 
 /// The sentences of a reply that the answer shows.
@@ -199,6 +264,9 @@ struct MeetingAnswerResult: Sendable {
         case placedByWords(MeetingAnswer.Cite)
         /// Or from `MeetingAskFacts`.
         case fromNotes
+        /// The saved summary of this meeting holds the fact, or for Ask your
+        /// meetings the header that the prompt shows above that summary.
+        case summary(UUID)
         case noLine
 
         var logName: String {
@@ -211,6 +279,8 @@ struct MeetingAnswerResult: Sendable {
                 return "by_words"
             case .fromNotes:
                 return "from_notes"
+            case .summary:
+                return "summary"
             case .noLine:
                 return "no_line"
             }
@@ -226,9 +296,14 @@ struct MeetingAnswerResult: Sendable {
             switch outcome {
             case let .cited(cite, _), let .placedByWords(cite):
                 return cite
-            case .fromNotes, .noLine:
+            case .fromNotes, .summary, .noLine:
                 return nil
             }
+        }
+
+        var summaryOf: UUID? {
+            guard case let .summary(meeting) = outcome else { return nil }
+            return meeting
         }
     }
 
@@ -241,7 +316,7 @@ struct MeetingAnswerResult: Sendable {
 
     var answer: MeetingAnswer {
         MeetingAnswer(
-            sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, start: $0.start) },
+            sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, summaryOf: $0.summaryOf, start: $0.start) },
             isFromPart: isFromPart
         )
     }
@@ -261,7 +336,7 @@ extension MeetingAnswerResult {
             }
             guard let outcome = outcome(index, sentence) else { continue }
             let next = Sentence(text: sentence.text, outcome: outcome, start: start)
-            if let last = sentences.last, last.text == next.text, last.cite?.meetingID == next.cite?.meetingID { continue }
+            if let last = sentences.last, last.text == next.text, last.cite?.meetingID == next.cite?.meetingID, last.summaryOf == next.summaryOf { continue }
             sentences.append(next)
             start = .sameLine
         }

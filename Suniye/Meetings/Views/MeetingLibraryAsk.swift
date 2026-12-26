@@ -85,15 +85,17 @@ struct MeetingLibraryAsk: View {
                 switch answer.content {
                 case .noMeetings:
                     Text(MeetingLibraryPrompt.noMeetings)
+                case let .noMeetingsFrom(time):
+                    Text(MeetingLibraryPrompt.noMeetings(from: time))
                 case let .answer(sentences) where sentences.sentences.isEmpty:
-                    Text(MeetingLibraryPrompt.notSaid)
+                    Text(MeetingLibraryPrompt.notFound)
                 case let .answer(text):
                     MeetingAnswerScroll {
                         MeetingAnswerText(
                             sentences: text.sentences,
                             label: label,
                             source: { answer.lines[$0.line] },
-                            open: meetings.openMeeting(at:)
+                            open: open
                         )
                     }
                     MeetingAnswerCopyButton(text: text.text { "(\(label($0)))" })
@@ -102,9 +104,16 @@ struct MeetingLibraryAsk: View {
         }
     }
 
-    /// "Weekly product sync · Today · 00:47".
-    private func label(_ cite: MeetingAnswer.Cite) -> String {
-        guard let record = meetings.record(cite.meetingID) else { return cite.time }
-        return "\(record.title) · \(MeetingDayText.text(record.startedAt, now: meetings.agenda.today)) · \(cite.time)"
+    /// "Weekly product sync · Today · 00:47", or "… · Summary".
+    private func label(_ target: MeetingAnswer.Sentence.Target) -> String {
+        guard let record = meetings.record(target.meetingID) else { return target.label }
+        return "\(record.title) · \(MeetingDayText.text(record.startedAt, now: meetings.agenda.today)) · \(target.label)"
+    }
+
+    private func open(_ target: MeetingAnswer.Sentence.Target) {
+        switch target {
+        case let .line(cite): meetings.openMeeting(at: cite)
+        case let .summary(meeting): meetings.openSummary(of: meeting)
+        }
     }
 }

@@ -1,54 +1,353 @@
 import Foundation
 import NaturalLanguage
 
-/// Keeps the sentences of an Ask your meetings reply that a line about the
-/// question supports, each with that line. The model reads single lines of
-/// many meetings, so it writes more that the question is not about than a
-/// model that reads one whole meeting.
+/// Keeps the sentences of an Ask your meetings reply that the prompt
+/// supports. A sentence links the first of its marks whose source shares a
+/// word with it that the question does not hold: a line with the lines near
+/// it, or a line of a summary, with its heading, that is about the question
+/// (`MeetingAnswerRelevance`). A sentence with no such mark stays with no
+/// link when it shares two such words with one meeting of the prompt, and
+/// it, or a line of that meeting that shares two of them, with the lines
+/// near it, or such a line of the meeting's summary, is about the question;
+/// else it goes. Each fact is about a question with no subject.
 struct MeetingLibraryCheck {
-    /// A time of the reply cites a line at most this far from it.
-    private static let nearSeconds = 60
+    /// The lines on each side of a cited line that also support it.
+    private static let nearLines = 3
 
-    let lines: [MeetingAskLine]
-    let terms: MeetingTerms
-    /// The lines that the question is about.
-    let candidates: [Int]
-    /// The meeting of each number of the prompt. Each time cites a line of
-    /// its own meeting only: near the time, else by the words. A time with
-    /// no number, or with a number that the prompt does not have, is no
-    /// time, and a sentence whose times are all no time goes.
-    let meetings: [Int: UUID]
-
-    func result(of reply: String) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply)
-        let tagger = MeetingTerms.tagger()
-        return MeetingAnswerResult(reply) { _, sentence in outcome(of: sentence, tagger: tagger) }
+    private struct Line {
+        let ask: MeetingAskLine
+        let position: Int
+        /// As the prompt shows it, after its time.
+        let spoken: String
+        /// Of the text, without the speaker.
+        let terms: Set<String>
+        /// The line's speaker shows as "Others".
+        let isOthers: Bool
     }
 
-    /// "The transcript does not say who owns it."
-    static func isRefusal(_ text: String) -> Bool {
-        text.lowercased().contains(refusal)
+    private struct Meeting {
+        let id: UUID
+        /// The terms of each line of the saved summary, with those of the
+        /// heading above it.
+        let summary: [Set<String>]?
+        let lines: [Line]
+        /// Of the header, the lines with their speakers, and the summary.
+        let terms: Set<String>
+        /// Of the title, the day and the attendees, as `copyTerms` gives them.
+        let header: Set<String>
+        /// Of the lines that the prompt shows.
+        let language: NLLanguage?
+    }
+
+    private let meetings: [Meeting]
+    /// Of the meetings in prompt order.
+    private let titles: [String]
+    private let question: String
+    private let asked: Set<String>
+    /// The first names of the attendees of the prompt's meetings, as
+    /// `MeetingLibraryMeeting.nameWords` gives them.
+    private let names: Set<String>
+    /// Nil for a question with no subject.
+    private let relevance: MeetingAnswerRelevance?
+    private let tagger: NLTagger
+
+    init(groups: [MeetingLibraryPrompt.Group], prompt: MeetingLibraryPrompt, relevance: MeetingAnswerRelevance?, tagger: NLTagger) {
+        self.tagger = tagger
+        self.relevance = relevance
+        question = prompt.searchText
+        asked = Self.terms(in: question, tagger: tagger)
+        names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.nameWords(in: $0).first })
+        titles = groups.map(\.meeting.title)
+        meetings = groups.map { group in
+            let others: Bool = if case .call = group.meeting.speakerLabels {
+                MeetingAnswerPrompt.otherPerson(group.meeting.speakerLabels) == nil
+            } else {
+                false
+            }
+            let lines = zip(group.lines, zip(group.askLines, group.spokenLines)).map { indexed, line in
+                let (ask, spoken) = line
+                return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: ask.text, tagger: tagger), isOthers: others && ask.track == .them)
+            }
+            // A speaker is no source of a line, but of the meeting, as an
+            // attendee of the header is: "Priya owns the contract." with no
+            // mark, of a transcript whose lines Priya speaks.
+            let speakers = Set(group.askLines.compactMap { MeetingAnswerPrompt.speaker(of: $0, speakerLabels: group.meeting.speakerLabels, user: nil) })
+                .reduce(into: Set<String>()) { $0.formUnion(Self.terms(in: $1, tagger: tagger)) }
+            let summary = group.summary.map { Self.lineTerms(of: $0, tagger: tagger) }
+            // "The meeting was on Tue 16 Dec 2025." has its source in the
+            // header of the meeting.
+            let header = Self.copyTerms(in: prompt.facts(group), tagger: tagger)
+            return Meeting(
+                id: group.meeting.id,
+                summary: summary,
+                lines: lines,
+                terms: (lines.map(\.terms) + (summary ?? [])).reduce(header.subtracting(Self.plainWords).union(speakers)) { $0.union($1) },
+                header: header,
+                language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n"))
+            )
+        }
+    }
+
+    func result(of reply: String) throws -> MeetingAnswerResult {
+        let reply = try MeetingReply(reply, numbered: true)
+        let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
+        let marks = Self.listMarks(of: reply.sentences)
+        let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], replyLanguage: language) })
+        // A model writes the phrase before or after facts beside the
+        // question.
+        if reply.sentences.contains(where: { Self.isNotSaid($0.text) }) {
+            let answers = zip(reply.sentences, outcomes).contains { sentence, outcome in
+                guard let outcome, outcome != .noLine else { return false }
+                return !Self.terms(in: sentence.text, tagger: tagger).isDisjoint(with: asked)
+            }
+            if !answers {
+                return MeetingAnswerResult(sentences: [], unreadableTimes: reply.unreadableTimes)
+            }
+        }
+        let result = MeetingAnswerResult(reply) { index, _ in outcomes[index] }
+        return MeetingAnswerResult(
+            sentences: result.sentences.map { MeetingAnswerResult.Sentence(text: titled($0.text), outcome: $0.outcome, start: $0.start) },
+            unreadableTimes: result.unreadableTimes
+        )
+    }
+
+    /// "Meeting 3: Corvel and Ostra." and "Action items from Meeting 3 are:"
+    /// with the title of meeting 3 of the prompt, whose numbers the user does
+    /// not see: the model copies the header's capital M. "The meeting 2 days
+    /// ago" and "Meeting 3:00" stay. A copied header shows its title once:
+    /// "Meeting 3: Corvel, Tue 16 Dec 2025" and "Meeting 3 (Corvel, Tue 16
+    /// Dec 2025)" as "Corvel, Tue 16 Dec 2025" and "Corvel (Tue 16 Dec 2025)".
+    private func titled(_ text: String) -> String {
+        var shown = ""
+        var rest = text[...]
+        for match in text.matches(of: /\bMeeting (\d+)(?!\d|:\d)/) where match.range.lowerBound >= rest.startIndex {
+            shown += text[rest.startIndex ..< match.range.lowerBound]
+            rest = text[match.range.upperBound...]
+            guard let number = Int(match.output.1), titles.indices.contains(number - 1) else {
+                shown += match.output.0
+                continue
+            }
+            let title = titles[number - 1]
+            shown += title
+            if rest.hasPrefix(": \(title)") {
+                rest = rest.dropFirst(title.count + 2)
+            } else if rest.hasPrefix(" (\(title), ") {
+                shown += " ("
+                rest = rest.dropFirst(title.count + 4)
+            }
+        }
+        return shown + rest
+    }
+
+    /// The marks that check each sentence: its own, or for a list item with
+    /// no bracket, those of the next item of its list that has marks, else
+    /// those of the line before the list. A model can mark only the last
+    /// item: "* Corvel / * Ostra / * Pinewood [1 01:00]". An item with a
+    /// bracket that holds no mark keeps none.
+    private static func listMarks(of sentences: [MeetingReply.Sentence]) -> [[MeetingReply.Mark]] {
+        var marks = sentences.map(\.marks)
+        var inList = false
+        var lead: [MeetingReply.Mark] = []
+        for index in sentences.indices {
+            let sentence = sentences[index]
+            if sentence.start == .item {
+                inList = true
+            } else if sentence.start == .line {
+                inList = false
+            }
+            guard inList else {
+                lead = sentence.marks
+                continue
+            }
+            guard !sentence.isMarked else { continue }
+            let rest = sentences.indices.dropFirst(index + 1).prefix { sentences[$0].start != .line }
+            marks[index] = rest.lazy.map { sentences[$0].marks }.first { !$0.isEmpty } ?? lead
+        }
+        return marks
+    }
+
+    /// A heading, such as "Action items included:", stays when a sentence
+    /// after it stays, up to the next heading or plain line; else it goes.
+    /// "Your meetings do not say who owns these:" with no link goes.
+    private static func headings(of sentences: [MeetingReply.Sentence], outcomes: [MeetingAnswerResult.Outcome?]) -> [MeetingAnswerResult.Outcome?] {
+        var outcomes = outcomes
+        for (index, sentence) in sentences.enumerated() where sentence.text.hasSuffix(":") && !startsNotSaid(sentence.text) {
+            let items = sentences.indices.dropFirst(index + 1).prefix { sentences[$0].start != .line && !sentences[$0].text.hasSuffix(":") }
+            outcomes[index] = items.contains { outcomes[$0] != nil } ? outcomes[index] ?? .noLine : nil
+        }
+        return outcomes
     }
 
     /// Nil for a sentence that the answer leaves out.
-    private func outcome(of sentence: MeetingReply.Sentence, tagger: NLTagger) -> MeetingAnswerResult.Outcome? {
-        let wanted = MeetingTerms.terms(in: sentence.text, tagger: tagger)
-        if sentence.times.isEmpty {
-            guard !Self.isRefusal(sentence.text) else { return nil }
-            return terms.best(for: wanted, in: candidates).map { .placedByWords(MeetingAnswer.Cite(lines[$0.index])) }
-        }
-        for time in sentence.times {
-            guard let meeting = time.meeting.flatMap({ meetings[$0] }) else { continue }
-            let own = candidates.filter { lines[$0].meetingID == meeting }
-            if let line = terms.best(for: wanted, in: own.filter { abs(lines[$0].seconds - time.seconds) <= Self.nearSeconds }) {
-                return .cited(MeetingAnswer.Cite(lines[line.index]), moved: lines[line.index].seconds != time.seconds)
+    private func outcome(of sentence: MeetingReply.Sentence, marks: [MeetingReply.Mark], replyLanguage: NLLanguage?) -> MeetingAnswerResult.Outcome? {
+        let text = sentence.text.trimmingCharacters(in: CharacterSet(charactersIn: " -*•."))
+        guard !text.isEmpty, !Self.isNotSaid(sentence.text) else { return nil }
+        let terms = Self.terms(in: sentence.text, tagger: tagger)
+        let added = terms.subtracting(asked)
+        // "You are not shipping dark mode this quarter." adds no word to "Do
+        // we ship dark mode this quarter?", so only its mark can place it.
+        let wanted = added.isEmpty ? terms : added
+        guard !wanted.isEmpty else { return nil }
+        let copied = Self.copyTerms(in: titled(sentence.text), tagger: tagger)
+        let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: sentence.text))
+        for mark in marks {
+            switch mark {
+            case let .summary(number):
+                guard meetings.indices.contains(number - 1) else { continue }
+                let meeting = meetings[number - 1]
+                guard meeting.summary != nil,
+                      sources(in: meeting, copied: copied).contains(where: { !$0.isDisjoint(with: wanted) && relevance?.isShared(by: $0) != false }) else { continue }
+                return .summary(meeting.id)
+            case let .time(time):
+                let numbered = time.meeting.map { $0 - 1 }.flatMap { meetings.indices.contains($0) ? $0 : nil }
+                var seconds = time.seconds
+                // "[1 1:00:20]" for 00:20 of meeting 1: the model writes the
+                // number twice.
+                if let numbered, seconds / 3600 == numbered + 1, !meetings[numbered].lines.contains(where: { $0.ask.seconds == seconds }) {
+                    seconds %= 3600
+                }
+                if let numbered, let source = source(at: seconds, in: numbered, wanted: wanted, named: named, replyLanguage: replyLanguage) {
+                    return .cited(MeetingAnswer.Cite(meetings[numbered].lines[source.index].ask), moved: false)
+                }
+                // A model can write the number of the rule's example. Then
+                // the line at that time of another meeting is the source when
+                // it shares two terms, and more than such a line of each other
+                // meeting.
+                let least = min(2, wanted.count)
+                var best: [(meeting: Int, index: Int, shared: Int)] = []
+                for meeting in meetings.indices where meeting != numbered {
+                    guard let source = source(at: seconds, in: meeting, wanted: wanted, named: named, replyLanguage: replyLanguage), source.shared >= least else { continue }
+                    if best.isEmpty || source.shared > best[0].shared {
+                        best = [(meeting, source.index, source.shared)]
+                    } else if source.shared == best[0].shared {
+                        best.append((meeting, source.index, source.shared))
+                    }
+                }
+                if best.count == 1 {
+                    return .cited(MeetingAnswer.Cite(meetings[best[0].meeting].lines[best[0].index].ask), moved: false)
+                }
             }
-            if let line = terms.best(for: wanted, in: own) {
-                return .placedByWords(MeetingAnswer.Cite(lines[line.index]))
-            }
         }
-        return nil
+        guard !added.isEmpty, !Self.startsNotSaid(sentence.text) else { return nil }
+        let isAbout = relevance?.isShared(by: terms) ?? true
+        let supported = meetings.contains { meeting in
+            guard meeting.terms.intersection(wanted).count >= 2 else { return false }
+            guard let relevance, !isAbout else { return true }
+            if sources(in: meeting, copied: copied).contains(where: { $0.intersection(wanted).count >= 2 && relevance.isShared(by: $0) }) { return true }
+            return meeting.lines.indices.contains { meeting.lines[$0].terms.intersection(wanted).count >= 2 && relevance.isShared(by: Self.near($0, in: meeting.lines)) }
+        }
+        return supported ? .noLine : nil
     }
 
-    private static let refusal = /\b(?:(?:transcript|meetings?|notes|conversation|text|it|they)\s+(?:does|do|did)(?: not|n't)(?: \w+ly)? (?:say|mention|contain|include|specify|state|have|tell|answer|indicate|provide)|i (?:cannot|can't|could not|couldn't|do not|don't) (?:find|answer|tell|determine|have|see|know)|no (?:information|mention|details?)|(?:is|are|was|were)(?: not|n't)(?: \w+ly)? (?:mentioned|discussed|stated|specified|said|given))\b/
+    /// The terms of each line of the meeting's summary, and of its header
+    /// when the question asks only about the meeting and every `copied` word
+    /// is in the header: "Meeting 1: Corvel review, Tue 16 Dec 2025."
+    /// answers "When did I last talk to Priya?", but not "When did Priya
+    /// approve the discount?". A meeting with no summary gets no header link.
+    private func sources(in meeting: Meeting, copied: Set<String>) -> [Set<String>] {
+        let isAboutMeeting = asked.subtracting(Self.meetingWords).isSubset(of: meeting.header)
+        return (meeting.summary ?? []) + (isAboutMeeting && !copied.isEmpty && copied.isSubset(of: meeting.header) ? [meeting.header] : [])
+    }
+
+    /// The words of a question about a meeting itself: when the user met a
+    /// person, or who attended. "Join" is none: "When did Dana join?" asks
+    /// about another fact.
+    private static let meetingWords: Set<String> = ["last", "first", "latest", "meet", "meeting", "see", "speak", "attend", "attendee"]
+
+    /// The terms of a header or of its copy, with the words that deny or
+    /// move it, which the tagger drops: "The Corvel review was without
+    /// Priya." "Not" and "never" are terms.
+    private static func copyTerms(in text: String, tagger: NLTagger) -> Set<String> {
+        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false)
+            .union(negations.intersection(text.lowercased().split { !$0.isLetter }.map(String.init)))
+    }
+
+    private static let negations: Set<String> = ["no", "none", "neither", "nor", "without", "except", "minus", "before", "after", "until", "since"]
+
+    /// The line at `seconds` of `meetings[meeting]`, and how many terms of
+    /// `wanted` it shares with the lines near it; nil when it shares none,
+    /// unless the line is in another language than the reply: an English
+    /// sentence shares no words with its Hindi line. An "Others" line is no
+    /// source of what a named person said unless it names that person.
+    private func source(at seconds: Int, in meeting: Int, wanted: Set<String>, named: Set<String>, replyLanguage: NLLanguage?) -> (index: Int, shared: Int)? {
+        let lines = meetings[meeting].lines
+        guard let index = lines.firstIndex(where: { $0.ask.seconds == seconds }) else { return nil }
+        if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.nameWords(in: lines[index].spoken)) {
+            return nil
+        }
+        let shared = Self.near(index, in: lines).intersection(wanted).count
+        guard shared == 0 else { return (index, shared) }
+        return replyLanguage != nil && language(of: lines[index], in: meetings[meeting]) != replyLanguage ? (index, 0) : nil
+    }
+
+    /// Of the line, or of the meeting's lines when the line is too short to
+    /// tell it.
+    private func language(of line: Line, in meeting: Meeting) -> NLLanguage? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(line.ask.text)
+        return recognizer.languageHypotheses(withMaximum: 1).first { $0.value >= 0.9 }?.key ?? meeting.language
+    }
+
+    /// The terms of the line and of the lines near it that the prompt shows
+    /// next to it, with no "…" between.
+    private static func near(_ line: Int, in lines: [Line]) -> Set<String> {
+        var terms = lines[line].terms
+        var index = line
+        while index > 0, line - index < nearLines, lines[index - 1].position == lines[index].position - 1 {
+            index -= 1
+            terms.formUnion(lines[index].terms)
+        }
+        index = line
+        while index + 1 < lines.count, index - line < nearLines, lines[index + 1].position == lines[index].position + 1 {
+            index += 1
+            terms.formUnion(lines[index].terms)
+        }
+        return terms
+    }
+
+    /// The phrase of the prompt, also as a model varies it.
+    private static let notSaid = [MeetingLibraryPrompt.notSaid, "The meetings do not say.", MeetingAnswerPrompt.notSaid, "The meeting does not say.", "The transcript does not say."]
+
+    /// The phrase as the whole sentence: "The notes do not say the date, but
+    /// Priya sends it on Friday." holds a fact.
+    private static func isNotSaid(_ sentence: String) -> Bool {
+        notSaid.contains { MeetingReply.says($0, sentence) }
+    }
+
+    /// "Your meetings do not say anything about other features.": with no
+    /// source, a claim about meetings that the model read only a part of.
+    private static func startsNotSaid(_ sentence: String) -> Bool {
+        let text = sentence.trimmingCharacters(in: .whitespaces.union(.punctuationCharacters)).lowercased()
+        return notSaid.contains { text.hasPrefix($0.dropLast().lowercased()) }
+    }
+
+    /// Words that hold no fact, as the measured check had them.
+    private static let plainWords: Set<String> = [
+        "yes", "no", "not", "so", "then", "there", "here", "more", "most", "only", "own", "same", "too", "very", "just", "also",
+        "again", "ever", "still", "yet", "let", "get", "give", "tell", "say", "talk", "discuss", "decide", "happen", "one", "two",
+    ]
+
+    /// The terms of each line of a summary, with those of the heading above
+    /// it. "Femi owns the load test." has no source in a summary whose line
+    /// about Femi is about the auditors.
+    private static func lineTerms(of summary: String, tagger: NLTagger) -> [Set<String>] {
+        var heading: Set<String> = []
+        var lines: [Set<String>] = []
+        for line in summary.components(separatedBy: .newlines) {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.hasPrefix("#") {
+                heading = terms(in: text, tagger: tagger)
+            } else if !text.isEmpty {
+                lines.append(terms(in: text, tagger: tagger).union(heading))
+            }
+        }
+        return lines
+    }
+
+    private static func terms(in text: String, tagger: NLTagger) -> Set<String> {
+        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false).subtracting(plainWords)
+    }
+
+    /// A sentence that tells what a person said or does.
+    private static let speaks = /(?i)\b(said|says|asked|asks|wants|will|suggested|proposed|pushed|owns|agreed|promised|offered)\b/
 }

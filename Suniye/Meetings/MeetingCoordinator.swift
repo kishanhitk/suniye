@@ -1011,7 +1011,7 @@ final class MeetingCoordinator {
     /// Asks across the finished meetings of `scope`, after the index writes
     /// that wait now. False when no model can answer.
     func askLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope) -> Bool {
-        asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), index: index, after: indexWrite)
+        asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite)
     }
 
     /// Ask All Meetings of a meeting page: the list shows all meetings,
@@ -1046,7 +1046,7 @@ final class MeetingCoordinator {
 
     private func askAgain(_ submission: MeetingLibrarySubmission, on engine: MeetingSummaryEngine) {
         let scope = submission.scope
-        _ = asks.askLibrary(submission.request, in: scope, meetings: libraryMeetings(in: scope), index: index, after: indexWrite, on: engine)
+        _ = asks.askLibrary(submission.request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite, on: engine)
     }
 
     /// Opens the cited meeting at its line.
@@ -1054,6 +1054,15 @@ final class MeetingCoordinator {
         guard record(cite.meetingID)?.hasTranscript == true else { return }
         pendingReveal = cite
         openMeetingID = cite.meetingID
+    }
+
+    /// A summary link of Ask your meetings: the meeting opens on its Summary
+    /// tab, and a line that an earlier click left does not show.
+    func openSummary(of id: UUID) {
+        guard record(id) != nil else { return }
+        pendingReveal = nil
+        openMeetingTab = .summary
+        openMeetingID = id
     }
 
     /// The cite that the page of `id` shows, once.

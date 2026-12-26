@@ -208,49 +208,42 @@ actor MeetingIndex {
 
     // MARK: - Reads
 
-    /// The lines of some meetings that a search finds, with their scores,
-    /// and the counts of the terms over the same meetings.
-    struct Candidates: Sendable {
-        struct Found: Sendable {
-            let line: MeetingIndexLine
-            /// The weight of the wanted terms that the line holds.
-            let score: Double
-        }
-
-        /// The best lines for the terms of the question, then the best other
-        /// lines for the terms of the search words; at most `searchLimit`
-        /// from each.
-        let found: [Found]
-        let counts: Counts
+    /// A line that a search finds.
+    struct Found: Sendable {
+        let line: MeetingIndexLine
+        /// The weight of the wanted terms that the line holds.
+        let score: Double
     }
 
     /// A search that could not read the index, or that none of its meetings
     /// can answer because their writes failed.
     struct SearchError: Error {}
 
-    /// The lines of `meetings` that hold a wanted term
-    /// (`MeetingLineSearch.wanted`), weighed by the rarity of the term over
-    /// the same meetings, so a meeting that the Ask does not read changes
-    /// nothing. Between lines of the same score, the lines of `preferred`
-    /// come first. Reads in one turn of the actor, so no write comes between
-    /// the reads.
-    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: Set<UUID>, preferred: Set<UUID>) throws -> Candidates {
-        guard !meetings.isEmpty else { return Candidates(found: [], counts: Counts(lineCount: 0, terms: [:])) }
-        let usable = meetings.subtracting(unusable)
+    /// The lines of `meetings`, by their place in the Ask's order, that hold
+    /// a wanted term (`MeetingLineSearch.wanted`), weighed by the rarity of
+    /// the term over the same meetings, so a meeting that the Ask does not
+    /// read changes nothing. Between lines of the same score, the lines of
+    /// the meeting with the lower place come first. The best lines for the
+    /// terms of the question come first, then the best other lines for the
+    /// terms of the search words; at most `searchLimit` from each. Reads in
+    /// one turn of the actor, so no write comes between the reads.
+    func candidates(question: Set<String>, searchWords: Set<String>, in meetings: [UUID: Int]) throws -> [Found] {
+        guard !meetings.isEmpty else { return [] }
+        let usable = Set(meetings.keys).subtracting(unusable)
         guard !usable.isEmpty else {
             AppLogger.shared.log(.error, "meeting index search has no usable meeting meetings=\(meetings.count)")
             throw SearchError()
         }
         guard open() != nil else { throw SearchError() }
         do {
-            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","), preferred: preferred)
+            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","), places: meetings)
         } catch {
             fail("search", error)
             throw SearchError()
         }
     }
 
-    private func candidates(question: Set<String>, searchWords: Set<String>, list: String, preferred: Set<UUID>) throws -> Candidates {
+    private func candidates(question: Set<String>, searchWords: Set<String>, list: String, places: [UUID: Int]) throws -> [Found] {
         var terms: [String: Int] = [:]
         for term in question.union(searchWords) {
             terms[term] = try count(
@@ -261,7 +254,7 @@ actor MeetingIndex {
         let counts = Counts(lineCount: try count("SELECT count(*) FROM lines WHERE meeting IN (\(list))", text: nil), terms: terms)
         let weights = MeetingLineSearch.wanted(question: question, searchWords: searchWords, in: counts)
             .reduce(into: [String: Double]()) { $0[$1.key] = $1.value * counts.weight($1.key) }
-        var found: [Candidates.Found] = []
+        var found: [Found] = []
         var seen: Set<MeetingIndexLine> = []
         for search in [question, searchWords.subtracting(question)] {
             let searched = search.filter { weights[$0] != nil }
@@ -275,18 +268,18 @@ actor MeetingIndex {
                 text: searched.sorted().map(Self.phrase).joined(separator: " OR ")
             )
             let best = matches
-                .map { row in (row: row, score: Self.score(row.terms, searched, weights), preferred: preferred.contains(row.line.meetingID)) }
+                .map { row in (row: row, score: Self.score(row.terms, searched, weights), place: places[row.line.meetingID] ?? Int.max) }
                 .sorted {
                     if $0.score != $1.score { return $0.score > $1.score }
-                    if $0.preferred != $1.preferred { return $0.preferred }
+                    if $0.place != $1.place { return $0.place < $1.place }
                     return ($0.row.line.meetingID.uuidString, $0.row.line.position) < ($1.row.line.meetingID.uuidString, $1.row.line.position)
                 }
                 .prefix(Self.searchLimit)
             for match in best where seen.insert(match.row.line).inserted {
-                found.append(Candidates.Found(line: match.row.line, score: Self.score(match.row.terms, weights.keys, weights)))
+                found.append(Found(line: match.row.line, score: Self.score(match.row.terms, weights.keys, weights)))
             }
         }
-        return Candidates(found: found, counts: counts)
+        return found
     }
 
     private static func score(_ held: Set<String>, _ terms: some Sequence<String>, _ weights: [String: Double]) -> Double {
