@@ -36,6 +36,8 @@ struct MeetingLibraryCheck {
     }
 
     private let meetings: [Meeting]
+    /// Of the meetings in prompt order.
+    private let titles: [String]
     private let question: String
     private let asked: Set<String>
     /// The first names of the attendees of the prompt's meetings, as
@@ -51,6 +53,7 @@ struct MeetingLibraryCheck {
         question = prompt.searchText
         asked = Self.terms(in: question, tagger: tagger)
         names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.words(in: $0).first })
+        titles = groups.map(\.meeting.title)
         meetings = groups.map { group in
             let others: Bool = if case .call = group.meeting.speakerLabels {
                 MeetingAnswerPrompt.others(group.meeting.speakerLabels) == "Others"
@@ -91,7 +94,21 @@ struct MeetingLibraryCheck {
                 return MeetingAnswerResult(sentences: [], unreadableTimes: reply.unreadableTimes)
             }
         }
-        return MeetingAnswerResult(reply) { index, _ in outcomes[index] }
+        let result = MeetingAnswerResult(reply) { index, _ in outcomes[index] }
+        return MeetingAnswerResult(
+            sentences: result.sentences.map { MeetingAnswerResult.Sentence(text: titled($0.text), outcome: $0.outcome, start: $0.start) },
+            unreadableTimes: result.unreadableTimes
+        )
+    }
+
+    /// "Meeting 3: Corvel and Ostra." with the title of meeting 3 of the
+    /// prompt, whose numbers the user does not see. "The meeting 2 days ago"
+    /// stays.
+    private func titled(_ text: String) -> String {
+        text.replacing(/(?i)\bmeeting\s+(\d+)(?=\s*[:(,]|\s*$)/) { match in
+            guard let number = Int(match.output.1), titles.indices.contains(number - 1) else { return String(match.output.0) }
+            return titles[number - 1]
+        }
     }
 
     /// The marks that check each sentence: its own, or for a list item with
