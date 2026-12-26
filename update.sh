@@ -34,7 +34,7 @@ restart_while_recording() {
 }
 
 update() {
-  local old from p first title
+  local old from p first interrupted
   old=$(version); note "=== update: the app looks for a new version in the background, from $old"
   mkdir -p "$OUT/update"; first=$(first_meeting)
   # A note of the user, typed into a finished meeting.
@@ -50,7 +50,7 @@ update() {
   if shows "Restart to update" 420; then note "the update is ready after $(($(date +%s) - from)) s"; else note "!! no update in 420 s"; shot update-none; note "$(updates 8)"; return 1; fi
   shot update-ready
 
-  call update "by hand" 1 Allow 0 0 "30:update"
+  call update "by hand" 1 Allow 0 0 "30:update"; interrupted=$MEETING
   [ "$(version)" = "$old" ] || note "!! the app was replaced while it ran"
   settings before.plist; cp -R "$SUPPORT/meetings" before
   p=$(app); from=$(date +%s)
@@ -65,10 +65,16 @@ update() {
   settings after.plist; note "settings $(changed_settings before.plist after.plist)"
   diff -rq before "$SUPPORT/meetings" > "$OUT/update/files.txt"; note "files of the meetings that changed: $(wc -l < "$OUT/update/files.txt" | tr -d ' ') $(head -5 "$OUT/update/files.txt" | tr '\n' '|')"
 
-  title=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1] + "/meeting.json"))["title"])' "$first")
   to_list; shot update-list; open_meeting "$first"
-  for tab in Summary Notes Transcript; do ./ui press "$(app)" $tab 3; sleep 1; shot "update-$tab"; done
-  ./ui has "$(app)" "Order the cake for Friday." || { ./ui press "$(app)" Notes 3; sleep 1; ./ui has "$(app)" "Order the cake for Friday." && note "the typed note is there" || note "!! the typed note is gone from $title"; }
+  for tab in Summary Transcript Notes; do ./ui press "$(app)" $tab 3; sleep 1; shot "update-$tab"; done
+  if ./ui has "$(app)" "Order the cake for Friday."; then note "the typed note is there"; else note "!! the page does not show the typed note"; fi
+  if step model; then
+    # The restart stopped the summary of this meeting. The new version writes it.
+    from=$(date +%s)
+    until grep -qE '"status" *: *"(done|summaryFailed)"' "$interrupted/meeting.json" || [ $(($(date +%s) - from)) -ge 900 ]; do sleep 5; done
+    note "the summary that the restart stopped: $(grep -oE '"status" *: *"[a-zA-Z]+"' "$interrupted/meeting.json") after $(($(date +%s) - from)) s"
+    to_list; open_meeting "$interrupted"; ./ui press "$(app)" Summary 3; sleep 1; shot update-interrupted
+  fi
   # The permissions of the old version hold for the new one.
   call updated "by hand" 1 Allow 0 0
   if grep -q "question of macOS\|macOS asks" <(tail -40 "$OUT/log.txt" | sed -n '/=== updated/,$p'); then note "!! macOS asked for a permission again"; else note "macOS asked for no permission again"; fi

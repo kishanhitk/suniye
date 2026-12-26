@@ -1,8 +1,8 @@
 #!/bin/bash
 # fresh.sh <version, brew or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version
 # as a user does, from its disk image or with Homebrew, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: first offline model granted devices pause hold quit denied unanswered late long
-# browsers calendar later reminders files stores disk hour channel update.
+# macOS. The steps, in this order: fulldisk othervolume nospace first offline model granted devices pause hold quit denied
+# unanswered late long browsers calendar later reminders files stores disk hour channel update.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -15,6 +15,8 @@ SUPPORT="$HOME/Library/Application Support/Suniye"
 ID=dev.suniye.app
 N=0
 MEETING=
+# With a value, the app starts with no way to one service of macOS (space.sh).
+BLOCKED=
 
 note() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/log.txt"; }
 app() { pgrep -x Suniye | head -1; }
@@ -78,7 +80,7 @@ play() { # <times>
   ( trap 'kill $! 2>/dev/null; exit' TERM; for _ in $(seq "$1"); do afplay call.wav & wait $!; done ) & player=$!
 }
 start_app() {
-  open /Applications/Suniye.app
+  if [ -n "$BLOCKED" ]; then start_blocked; else open /Applications/Suniye.app; fi
   local _; for _ in $(seq 40); do [ -n "$(app)" ] && break; sleep 0.5; done
   [ -n "$(app)" ] || { note "!! the app does not run"; return 1; }
   sleep 3; note "v$(defaults read /Applications/Suniye.app/Contents/Info CFBundleShortVersionString) runs"
@@ -108,15 +110,18 @@ keep() { # <name> <meeting folder>: waits for the end of its transcript, then co
   note "$1: status $(grep -oE '"status" *: *"[a-zA-Z]+"' "$2/meeting.json"); $(lines_of "$2")"
 }
 
+# Else the app replaces itself with a newer version when it quits.
+no_updates() { defaults write $ID SUEnableAutomaticChecks -bool false; defaults write $ID SUAutomaticallyUpdate -bool false; }
+
 install() {
   note "=== install ${BUILT:-v$VERSION} on $(sw_vers -productVersion), $(sysctl -n hw.memsize | awk '{print $1 / 1073741824}') GB, $(sysctl -n machdep.cpu.brand_string)"
   note "$(./ui trusted | tr '\n' ' ')"
+  note "free space: $(./space "$HOME")"
   # No event of this test may reach the analytics.
   echo "0.0.0.0 ingest.suniye.kishans.in" | sudo tee -a /etc/hosts > /dev/null
   sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 1
   if curl -s -m 5 -o /dev/null https://ingest.suniye.kishans.in/; then note "!! the analytics host still answers"; exit 1; fi
-  # Else the app replaces itself with a newer version when it quits.
-  defaults write $ID SUEnableAutomaticChecks -bool false; defaults write $ID SUAutomaticallyUpdate -bool false
+  no_updates
   if [ -n "$BUILT" ]; then
     ditto "$BUILT" /Applications/Suniye.app; start_app || exit 1; return
   fi
@@ -152,11 +157,12 @@ onboarding() {
   question 20 && shot microphone-question && answer Allow
   local start try; start=$(date +%s)
   sleep 5; shot speech-model
+  if ./ui has "$(app)" "Not enough free disk space"; then note "!! the app says that the disk is full: $(./space "$HOME")"; fi
   # The practice field shows when the speech model is ready.
   if ./ui wait "$(app)" "Your first dictation" 500; then
     note "the speech model was ready after $(($(date +%s) - start)) s"
   else
-    note "!! no speech model after $(($(date +%s) - start)) s"
+    note "!! no speech model after $(($(date +%s) - start)) s; free space: $(./space "$HOME")"; shot no-speech-model; exit 1
   fi
   shot practice
   say -o sentence.aiff "Send the report by Friday morning."
@@ -422,14 +428,19 @@ forget_answer() { # the next recording asks again
 . ./silence.sh
 . ./offline.sh
 . ./update.sh
+. ./space.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 CALL_SECONDS=$(python3 -I -c 'import json; print(round(json.load(open("call.json"))[-1]["end"]))') || exit 1
 cp call.json "$OUT/"
 install
+step fulldisk && full_disk
+step othervolume && other_volume
+step nospace && no_space_service
 onboarding
 note "macOS has: $(permissions)"
+step nospace && blocked_recording
 if step first; then
   call first "by hand" 1 Allow 8 0
   # This Mac has no model that writes summaries or answers.

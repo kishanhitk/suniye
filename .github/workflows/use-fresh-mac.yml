@@ -48,6 +48,7 @@ jobs:
           STEPS: ${{ inputs.steps }}
         run: |
           swiftc -O ui.swift -o ui
+          swiftc -O space.swift -o space
           swiftc -O device.swift -o device
           swiftc -O noise.swift -o noise
           # The name of this program makes it a Zoom call for Suniye.
