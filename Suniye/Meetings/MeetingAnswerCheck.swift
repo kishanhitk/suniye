@@ -185,8 +185,10 @@ struct MeetingReply {
     /// bracket that does not close, only the times. Also a time that no clock
     /// shows, such as "14:201": it never shows as text.
     private static let marker = /[\s,]*\[([^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
-    /// Also a closed bracket of meeting numbers alone, "[2]" or "[2, 3]".
-    private static let numberedMarker = /[\s,]*\[(\s*\d+(?:\s*,\s*\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
+    /// Also a closed bracket of meeting numbers alone, "[2]" or "[2, 3]",
+    /// and one that starts with a meeting number and holds no time, such as
+    /// "[1 1013]" or "[1 Dates and numbers]": no mark, and no text.
+    private static let numberedMarker = /[\s,]*\[(\s*\d+(?:\s*,\s*\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*\d+\s+[^\[\]]+(?=\]))\]*/
     /// Words of the prompt that a model writes as the source of a sentence. The
     /// "[Meeting]" of an email is a placeholder, and it stays.
     private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/

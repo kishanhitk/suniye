@@ -1384,6 +1384,21 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil])
     }
 
+    func testAskYourMeetingsShowsNoMarkThatHoldsNoTime() async throws {
+        _ = try await transcribedMeeting()
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The budget review moves to January.")])
+        await summaryModel.answerQuestions(with: ["Priya owns the pricing page copy for the launch [1 0100]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who owns the pricing page copy?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.plainText, "Priya owns the pricing page copy for the launch.")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])
