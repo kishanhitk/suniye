@@ -1,0 +1,788 @@
+{
+ "title": "2.4 planning",
+ "seconds": 581.76,
+ "people": {
+  "Rohan": {
+   "side": "you",
+   "voice": "Rishi (English (India))"
+  },
+  "Priya": {
+   "side": "them",
+   "voice": "Moira (English (Ireland))"
+  },
+  "Arjun": {
+   "side": "them",
+   "voice": "Aman (English (India))"
+  },
+  "Dana": {
+   "side": "them",
+   "voice": "Samantha (English (US))"
+  },
+  "Marcus": {
+   "side": "them",
+   "voice": "Daniel (English (UK))"
+  },
+  "Tom": {
+   "side": "them",
+   "voice": "Reed (English (US))"
+  }
+ },
+ "lines": [
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay, I think everyone's here. Marcus, you're on?",
+   "start": 0.5,
+   "end": 4.6
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I'm here. On my phone, so if I drop, that's why.",
+   "start": 4.95,
+   "end": 8.92
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. So this is two point four. Last planning before the break, so I want us to leave with a date and a list. Not a wish list, a list.",
+   "start": 9.27,
+   "end": 18.62
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Sure.",
+   "start": 18.97,
+   "end": 19.64
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "The date we said was January fourteenth. Let's first see what's in it, then see if the fourteenth still makes sense.",
+   "start": 19.99,
+   "end": 27.28
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Okay. Should I go through what engineering has?",
+   "start": 27.63,
+   "end": 30.88
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Please.",
+   "start": 31.23,
+   "end": 31.87
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "So, one. The sync. The fix for the duplicates went out last Thursday, that was the hotfix, two point three point two. So that's not really two point four. But there's a follow up, Arjun?",
+   "start": 32.22,
+   "end": 45.2
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yeah. The hotfix, it, it stops the duplicate on the phone side. The phone sends a key with each save and the server ignores the second save with the same key. But the server still keeps both rows for a few seconds before it drops one. I want to do the clean version, where the server checks the key before it writes anything.",
+   "start": 45.45,
+   "end": 61.58
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Does that matter for users? Or is it cleanup?",
+   "start": 61.93,
+   "end": 65.14
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Mostly cleanup. But there's a small window, if the office opens the job in those few seconds they see two. Rare, but it can happen.",
+   "start": 65.49,
+   "end": 72.99
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "How big?",
+   "start": 73.34,
+   "end": 74.06
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Three days. Maybe two.",
+   "start": 74.41,
+   "end": 75.8
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay, it goes in. Second?",
+   "start": 76.15,
+   "end": 78.59
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Second is the job card. Dana's redesign.",
+   "start": 78.94,
+   "end": 81.98
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Which, quick recap for Marcus and Tom since you weren't there yesterday. Bigger customer name with the call button. A \"Not synced yet\" badge. And the map, we were going to drop it, but we're not, it stays, collapsed.",
+   "start": 82.23,
+   "end": 95.12
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Oh good, because the hospital customers would have killed me.",
+   "start": 95.37,
+   "end": 98.88
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "That's what Priya said.",
+   "start": 99.13,
+   "end": 100.42
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "For the badge we need the server to send back a synced time. Arjun, I said I'd ask you.",
+   "start": 100.67,
+   "end": 106.21
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "The synced at field. Yeah, I saw your message. It's not hard. I can add it to the job API this week.",
+   "start": 106.46,
+   "end": 112.35
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "This week, as in before the thirty first?",
+   "start": 112.7,
+   "end": 115.65
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "By Wednesday, the thirty first. Yes.",
+   "start": 116.0,
+   "end": 118.1
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Dana, your prototype is still Monday?",
+   "start": 118.45,
+   "end": 122.12
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Monday the twenty ninth. And I asked Lena, she has three techs who can do a short session in the first week of January. For the badge color.",
+   "start": 122.47,
+   "end": 130.58
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Great. So the color is decided after that.",
+   "start": 130.93,
+   "end": 134.13
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "After that. Until then it's orange in the build, but that can change in a minute, it's one line.",
+   "start": 134.48,
+   "end": 139.96
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Third thing?",
+   "start": 140.31,
+   "end": 141.76
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Third is single sign on. With Microsoft. Marcus, that came from Coolair, right?",
+   "start": 142.11,
+   "end": 148.04
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "From Lena, yes. Their IT asked. And she still hasn't told us if it's a must. It's the holidays.",
+   "start": 148.29,
+   "end": 155.09
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "So, my view. It's not small. Single sign on is two weeks of work at least, and the testing, with a real Microsoft tenant. If it goes in two point four, the fourteenth is gone, no question.",
+   "start": 155.34,
+   "end": 168.38
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And we don't even know if they need it.",
+   "start": 168.73,
+   "end": 171.16
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Right. If it turns out they need it before forty seats, then we have a problem. But I don't want to build it for nothing.",
+   "start": 171.51,
+   "end": 178.8
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. I think single sign on is out of two point four. If Coolair says it's required, it goes into two point five, and we talk to them about timing.",
+   "start": 179.15,
+   "end": 189.17
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Agreed.",
+   "start": 189.52,
+   "end": 190.23
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I'm fine with that. I'll ask Lena again in January. First week.",
+   "start": 190.48,
+   "end": 194.82
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Please. And it's still an open question, I know. Does Coolair need it for the forty or not. Let's not pretend we know.",
+   "start": 195.17,
+   "end": 203.07
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "We don't.",
+   "start": 203.42,
+   "end": 204.27
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Tom, testing. What do you need?",
+   "start": 204.62,
+   "end": 207.91
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "So, the phones. Meera ordered them yesterday. The two Samsungs. They should come on Friday, maybe Saturday.",
+   "start": 208.26,
+   "end": 216.78
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And the iPhone?",
+   "start": 217.13,
+   "end": 218.33
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "That's January, Meera said. I'll use Dana's old iPhone for now.",
+   "start": 218.68,
+   "end": 223.56
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "The one in the drawer? It works, I think. The battery is not great.",
+   "start": 223.81,
+   "end": 228.14
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "As long as it turns on.",
+   "start": 228.39,
+   "end": 230.28
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And Tom, the SIM cards. Meera asked me and I didn't know. Do you need real SIMs for the offline testing?",
+   "start": 230.63,
+   "end": 238.07
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Yes. I need real network, then I turn it off, then on. Wi-Fi alone doesn't do the same thing. The phone behaves different when it loses the mobile network.",
+   "start": 238.42,
+   "end": 249.69
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Get prepaid ones. Two prepaid SIMs. Don't put test phones on the company plan, the bill gets weird.",
+   "start": 249.94,
+   "end": 257.2
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Prepaid, okay. Do I buy them?",
+   "start": 257.45,
+   "end": 260.61
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yes, just buy them and send Meera the receipt.",
+   "start": 260.96,
+   "end": 264.18
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Okay. Two prepaid SIMs.",
+   "start": 264.53,
+   "end": 267.23
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So, Tom, for two point four, what's the test plan look like?",
+   "start": 267.58,
+   "end": 272.14
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "The sync cases on all three phones, the old Android, the new Samsungs. Airplane mode, basement mode, which is just, losing network for twenty minutes. The badge, when it shows, when it goes. The map. And then, Arjun, the thing from Coolair, the job that was lost.",
+   "start": 272.49,
+   "end": 292.19
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yeah. That's a good point, I have news on that.",
+   "start": 292.44,
+   "end": 295.06
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "The two job numbers Lena sent?",
+   "start": 295.41,
+   "end": 297.54
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Forty four seventy one and forty four seventy nine. So, seventy one was our bug. Same thing, the phone showed the server list, the server didn't have it yet, it looked gone. That's fixed by the hotfix.",
+   "start": 297.89,
+   "end": 309.19
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And seventy nine?",
+   "start": 309.54,
+   "end": 310.87
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Seventy nine is different. The phone was full. No storage. The app couldn't save the job on the phone at all, and it didn't tell the tech. It just, failed quietly.",
+   "start": 311.22,
+   "end": 320.24
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Oh, that's bad.",
+   "start": 320.49,
+   "end": 321.83
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "It's bad. The tech thought it was saved.",
+   "start": 322.08,
+   "end": 324.19
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. So that's a new bug. What do we do about it?",
+   "start": 324.54,
+   "end": 328.39
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Short term, the app has to show an error when the save fails. Any save. That's not hard. Long term, warn when storage is low, before it happens.",
+   "start": 328.74,
+   "end": 338.98
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Can the error go in two point four?",
+   "start": 339.33,
+   "end": 341.45
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "The error, yes. It's a day. The low storage warning, I'd put in two point five.",
+   "start": 341.8,
+   "end": 347.54
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Error in two point four, warning in two point five. Tom, add the full phone case to the test plan.",
+   "start": 347.89,
+   "end": 354.7
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Full phone. How do I even fill a phone?",
+   "start": 355.05,
+   "end": 358.38
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Download a lot of videos.",
+   "start": 358.63,
+   "end": 360.18
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Okay, ha. I'll figure it out.",
+   "start": 360.43,
+   "end": 363.42
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Good. So. Let me list it. Two point four is: the server side dedupe, Arjun, three days. The job card, Dana's design, with the badge and the synced at field, two days for Priya's team plus Arjun's API change. The save error message, one day. Single sign on is out. Did I miss something?",
+   "start": 363.77,
+   "end": 384.09
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "The collapsed map is half a day, but it's in the job card.",
+   "start": 384.44,
+   "end": 387.91
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Now the date. Fourteenth. Is it real?",
+   "start": 388.26,
+   "end": 391.9
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Hmm. If I add it up, the engineering fits. Barely. But testing.",
+   "start": 392.25,
+   "end": 397.37
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Testing is where it breaks. The phones come Friday, then it's the holiday week. I lose a week there. I need a full week of testing on the new phones after the build is done. And the build with everything is, what, the ninth?",
+   "start": 397.62,
+   "end": 412.27
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "The eighth or ninth.",
+   "start": 412.52,
+   "end": 413.79
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Then the fourteenth gives me three days. Not a week.",
+   "start": 414.04,
+   "end": 417.82
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So we either cut something or move the date.",
+   "start": 418.17,
+   "end": 420.92
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "And the badge color, we only know that after the sessions in the first week. If it changes, it's a small change, but it's another build.",
+   "start": 421.27,
+   "end": 429.02
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "From my side, Lena is planning the forty technicians for mid January. If we release on the twenty first, that's still mid January for her, more or less. I'd rather it's solid. If it breaks with forty techs, that's much worse than a week.",
+   "start": 429.27,
+   "end": 444.21
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. I don't love it, but I think the fourteenth is not real. Let's move it. January twenty first.",
+   "start": 444.56,
+   "end": 451.73
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Twenty first. That gives Tom his week.",
+   "start": 452.08,
+   "end": 454.87
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "That works.",
+   "start": 455.12,
+   "end": 456.22
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Then everything else stays. Twenty first, same list.",
+   "start": 456.57,
+   "end": 460.35
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Same list, okay.",
+   "start": 460.7,
+   "end": 461.85
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Marcus, can you tell Lena? The twenty first, and that single sign on is not in it.",
+   "start": 462.2,
+   "end": 468.07
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I'll tell her when I ask about the single sign on. First week of January. Actually, no, she should know the date earlier, she's planning. I'll email her today about the date.",
+   "start": 468.42,
+   "end": 479.38
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Today is better. Thanks.",
+   "start": 479.73,
+   "end": 481.87
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "One more thing. The rollout. Do we give two point four to everyone on the twenty first, or Coolair first?",
+   "start": 482.22,
+   "end": 489.11
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Hmm. What do you think?",
+   "start": 489.46,
+   "end": 491.47
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "I'd do Coolair first, a few days, because they're the ones with the basement problem. If it's good, everyone.",
+   "start": 491.82,
+   "end": 498.71
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "But then the other customers wait for the save error fix. That one's for everyone.",
+   "start": 498.96,
+   "end": 504.0
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "That's true.",
+   "start": 504.25,
+   "end": 505.12
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Let's not decide that today. I want to think about it. We'll decide in the first week of January.",
+   "start": 505.47,
+   "end": 512.19
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Okay. Open.",
+   "start": 512.54,
+   "end": 514.04
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Open. Let me go through owners so it's written down. Arjun, server dedupe, and the synced at field by Wednesday the thirty first.",
+   "start": 514.39,
+   "end": 522.68
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yes.",
+   "start": 523.03,
+   "end": 523.49
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Dana, prototype Monday the twenty ninth, and the sessions with the Coolair techs in the first week.",
+   "start": 523.84,
+   "end": 530.14
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Yes.",
+   "start": 530.49,
+   "end": 531.15
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Priya, the badge, the save error, and the collapsed map.",
+   "start": 531.5,
+   "end": 535.48
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "My team, yes.",
+   "start": 535.83,
+   "end": 537.38
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Tom, the test plan, with the full phone case, and the two prepaid SIMs.",
+   "start": 537.73,
+   "end": 542.71
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "When do you want the test plan?",
+   "start": 543.06,
+   "end": 545.34
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Before the build. The seventh of January?",
+   "start": 545.69,
+   "end": 548.49
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Seventh, okay.",
+   "start": 548.84,
+   "end": 550.58
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Marcus, email Lena about the twenty first today, and ask about single sign on in the first week.",
+   "start": 550.93,
+   "end": 557.64
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Got it.",
+   "start": 557.99,
+   "end": 558.75
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And me, I'll decide the rollout, Coolair first or everyone, in the first week. And the QA interviews are on the thirtieth, Tom, you're in those with me.",
+   "start": 559.1,
+   "end": 569.34
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Right, the contract person. Yes.",
+   "start": 569.69,
+   "end": 572.94
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Release is the twenty first of January. Thanks everyone. Have a good break.",
+   "start": 573.29,
+   "end": 579.15
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Bye.",
+   "start": 579.5,
+   "end": 580.06
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Thanks.",
+   "start": 580.31,
+   "end": 581.26
+  }
+ ]
+}

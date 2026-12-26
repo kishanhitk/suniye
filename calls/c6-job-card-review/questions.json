@@ -1,0 +1,62 @@
+[
+ {
+  "kind": "broad",
+  "q": "What was this call about?",
+  "answer": "Dana's job card redesign: a bigger customer name with the call button, a \"Not synced yet\" badge, and the map."
+ },
+ {
+  "kind": "broad",
+  "q": "What did we decide?",
+  "answer": "Bigger name with the call button: yes. The badge: yes, with a synced time from the server (two days). The map stays, collapsed by default, with a Directions button. The badge color is open: test orange and grey with Coolair technicians. Dana's prototype is due Monday the 29th."
+ },
+ {
+  "kind": "broad",
+  "q": "What do I have to do?",
+  "answer": "Nothing is yours. Dana makes the prototype and asks Lena for technicians; Priya asks Arjun about the synced time."
+ },
+ {
+  "kind": "fact",
+  "q": "Why did the call button move?",
+  "answer": "When Dana sat with the Coolair technicians, the first thing they did every time was call the customer."
+ },
+ {
+  "kind": "fact",
+  "q": "When does the badge show?",
+  "answer": "When the phone has changes that the server does not have. It goes away when the job syncs; there is no \"Synced\" mark."
+ },
+ {
+  "kind": "fact",
+  "q": "What does the badge need from the server?",
+  "answer": "A synced-at time on the job, which Arjun adds to the API."
+ },
+ {
+  "kind": "fact",
+  "q": "How long is the badge work?",
+  "answer": "Two days with the server time; one day from the phone queue alone."
+ },
+ {
+  "kind": "fact",
+  "q": "What color is the badge?",
+  "answer": "Not decided: orange (Rohan) or grey (Dana); both get tested with Coolair technicians."
+ },
+ {
+  "kind": "fact",
+  "q": "Why did we keep the map?",
+  "answer": "About eleven support tickets this year from bigger customers, such as factories and hospitals, who use the pin for the right building, parking and the gate."
+ },
+ {
+  "kind": "fact",
+  "q": "When is the prototype ready, and who makes it?",
+  "answer": "Dana, Monday 29 December."
+ },
+ {
+  "kind": "none",
+  "q": "What is the new font size of the notes?",
+  "answer": "Not said: only \"a bit bigger\"."
+ },
+ {
+  "kind": "none",
+  "q": "When is release 2.4?",
+  "answer": "Not said in this call."
+ }
+]

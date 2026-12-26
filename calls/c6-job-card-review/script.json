@@ -1,0 +1,468 @@
+{
+ "title": "Job card review",
+ "seconds": 355.49,
+ "people": {
+  "Rohan": {
+   "side": "you",
+   "voice": "Rishi (English (India))"
+  },
+  "Dana": {
+   "side": "them",
+   "voice": "Samantha (English (US))"
+  },
+  "Priya": {
+   "side": "them",
+   "voice": "Moira (English (Ireland))"
+  }
+ },
+ "lines": [
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Okay, can you see my screen? The Figma file.",
+   "start": 0.5,
+   "end": 3.98
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yes. The job card, right?",
+   "start": 4.33,
+   "end": 6.66
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "The job card. So this is the one the technician sees when they open a job. I changed three things and I want to, um, I want to go through them one by one because the third one is the controversial one.",
+   "start": 7.01,
+   "end": 18.42
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "The map.",
+   "start": 18.67,
+   "end": 19.31
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "The map, yes. Let's leave that for last.",
+   "start": 19.56,
+   "end": 22.37
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay.",
+   "start": 22.72,
+   "end": 23.36
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "So first. The customer name and the address used to be, like, small, at the top. Now the name is big and the call button is right next to it. When I sat with the Coolair techs last month, the first thing they do is call the customer. Every time. \"I'm ten minutes away.\"",
+   "start": 23.71,
+   "end": 39.82
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "That's good. That matches what Lena said too.",
+   "start": 40.17,
+   "end": 43.16
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Is the call button the same as before? The phone link?",
+   "start": 43.51,
+   "end": 46.8
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Same link, just moved. Nothing new for you.",
+   "start": 47.05,
+   "end": 50.1
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Good.",
+   "start": 50.35,
+   "end": 50.84
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Second thing, and this is the one I really care about. The sync. Right now when a job hasn't synced, there's nothing. The tech has no idea. So they mark it done in the basement, they come up, and they don't know if the office has it.",
+   "start": 51.09,
+   "end": 64.35
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And that's the whole problem we had with the duplicates. Half of it was people tapping save again because they didn't know.",
+   "start": 64.7,
+   "end": 71.75
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Exactly. So I added a badge. On the card, top right. It says \"Not synced yet\" when the phone has changes the server doesn't have. And when it syncs, it goes away.",
+   "start": 72.1,
+   "end": 82.44
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Just goes away? No \"synced\" message?",
+   "start": 82.79,
+   "end": 85.5
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "I tried a \"Synced\" check mark, and it was noise. Every card had a check mark. So, no. The badge is only there when something is wrong. Or, not wrong, pending.",
+   "start": 85.85,
+   "end": 96.13
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "How does the card know? Like, from our side, what does it need?",
+   "start": 96.38,
+   "end": 100.81
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "That's a question for you, honestly.",
+   "start": 101.06,
+   "end": 103.33
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Okay so, the phone knows if it has unsent changes, that part is easy. The queue is right there. But if you want it to be exact, like, the server confirmed it, then we need the server to send back a time. A synced at time.",
+   "start": 103.58,
+   "end": 117.98
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Do we have that?",
+   "start": 118.33,
+   "end": 119.56
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Not on the job. Arjun would have to add it to the API. It's small but it's a change.",
+   "start": 119.91,
+   "end": 125.42
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "How long, the badge, all of it?",
+   "start": 125.77,
+   "end": 128.28
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "The badge from the queue alone, a day. With the server time, two days. I'd do the two days, because otherwise the badge can lie.",
+   "start": 128.63,
+   "end": 136.77
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yeah, let's not have a badge that lies. Two days.",
+   "start": 137.12,
+   "end": 140.83
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "What color, by the way? I have it in orange here. But I also did a grey one.",
+   "start": 141.18,
+   "end": 146.13
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Orange. It should catch the eye.",
+   "start": 146.48,
+   "end": 148.67
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "I'm not sure. Orange next to the red \"overdue\" label, it's a lot. The card starts to look like a warning sign. Grey is calmer.",
+   "start": 149.02,
+   "end": 156.65
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "But if it's calm, they'll ignore it. That's the point, they ignored the problem.",
+   "start": 157.0,
+   "end": 162.14
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "I'd ask the techs. It's their screen.",
+   "start": 162.49,
+   "end": 164.99
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Yeah, I don't want to decide this in a room. Let's put both in front of a few Coolair techs.",
+   "start": 165.24,
+   "end": 170.8
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay, so color is open. We test both.",
+   "start": 171.15,
+   "end": 174.42
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Okay. Third thing. The map.",
+   "start": 174.77,
+   "end": 177.07
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Here we go.",
+   "start": 177.32,
+   "end": 178.29
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "So, the map takes up the whole top half of the card. And when I watched the techs, nobody used it. They use Google Maps for the driving. So my proposal is, drop the map from the card. Just the address, and a \"Directions\" button that opens their maps app.",
+   "start": 178.54,
+   "end": 194.08
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Honestly, I like that. The card gets so much shorter. You see the notes without scrolling.",
+   "start": 194.43,
+   "end": 200.72
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "That's the idea. The notes are where the real stuff is, \"the dog is in the yard\", \"the boiler is behind the stairs\".",
+   "start": 201.07,
+   "end": 207.38
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. I'm fine with dropping it. Priya?",
+   "start": 207.73,
+   "end": 210.8
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Hmm. Can I push back a bit?",
+   "start": 211.15,
+   "end": 213.51
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Of course.",
+   "start": 213.76,
+   "end": 214.62
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Support tickets. I went through them last week for something else. We have, I think, eleven tickets this year that are about the map. And they're from the bigger customers. They use it for, it's not driving, it's for the site. Like, which building on a big site, where to park, the gate.",
+   "start": 214.87,
+   "end": 233.12
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Oh. I didn't see that in the sessions.",
+   "start": 233.37,
+   "end": 235.8
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Because you sat with Coolair, and Coolair is mostly houses. The ones with factories and hospitals, they live on that map. The pin is on the right building, not the street address.",
+   "start": 236.05,
+   "end": 246.49
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "That's a good point. If we drop it, we break it for exactly the customers who pay the most.",
+   "start": 246.84,
+   "end": 252.9
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Okay. So, keep it, but not like this. What if it's collapsed. A small strip with the pin, and you tap it to open the big map.",
+   "start": 253.25,
+   "end": 261.68
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "That works for me. As long as the pin is still there.",
+   "start": 261.93,
+   "end": 265.08
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yeah. So we're not dropping the map. Collapsed by default, tap to open.",
+   "start": 265.43,
+   "end": 270.87
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Okay, I'll change it. Collapsed by default. And the \"Directions\" button stays too, that part was good.",
+   "start": 271.22,
+   "end": 277.76
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yes, keep directions.",
+   "start": 278.11,
+   "end": 280.01
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "And for the collapsed map, nothing changes on our side, right? Same pin data?",
+   "start": 280.36,
+   "end": 285.69
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Same data. It's just smaller.",
+   "start": 285.94,
+   "end": 288.08
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Good. Then the only engineering work is the badge.",
+   "start": 288.33,
+   "end": 291.56
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So what's next on this. Who does what?",
+   "start": 291.91,
+   "end": 294.63
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "I can make a clickable prototype with all three. The big name with the call button, the badge in both colors, and the collapsed map.",
+   "start": 294.98,
+   "end": 302.44
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "When could you have that?",
+   "start": 302.79,
+   "end": 304.21
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "With the holidays, um. Monday? The twenty ninth.",
+   "start": 304.56,
+   "end": 308.12
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Monday the twenty ninth, okay. And then we take it to the Coolair techs for the color.",
+   "start": 308.47,
+   "end": 314.15
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "I'll ask Lena if two or three of her techs have twenty minutes in the first week of January.",
+   "start": 314.5,
+   "end": 319.32
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Good. And Priya, the badge work, does it go into two point four?",
+   "start": 319.67,
+   "end": 324.25
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "If Arjun can add the synced time this week, yes. I'll ask him. I'll bring it to the planning call tomorrow anyway.",
+   "start": 324.6,
+   "end": 331.92
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Let's do that. Anything else on the card?",
+   "start": 332.27,
+   "end": 335.77
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "The notes font is a bit bigger. That's it. Nobody will argue about that.",
+   "start": 336.12,
+   "end": 340.35
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Don't be so sure.",
+   "start": 340.6,
+   "end": 342.01
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Thanks both. So, name and call button, yes. Badge, yes, two days, color open. Map stays, collapsed. Dana's prototype Monday.",
+   "start": 342.36,
+   "end": 353.89
+  },
+  {
+   "side": "them",
+   "speaker": "Dana",
+   "text": "Perfect.",
+   "start": 354.24,
+   "end": 354.99
+  }
+ ]
+}

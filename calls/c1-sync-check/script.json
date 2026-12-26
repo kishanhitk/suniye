@@ -1,0 +1,72 @@
+{
+ "title": "Sync fix check",
+ "seconds": 24.59,
+ "people": {
+  "Rohan": {
+   "side": "you",
+   "voice": "Rishi (English (India))"
+  },
+  "Priya": {
+   "side": "them",
+   "voice": "Moira (English (Ireland))"
+  }
+ },
+ "lines": [
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Hey, quick one. The duplicate jobs thing, the sync, where are we?",
+   "start": 0.5,
+   "end": 5.4
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "It's in review. Arjun's looking at it today.",
+   "start": 5.75,
+   "end": 8.66
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So Thursday still?",
+   "start": 9.01,
+   "end": 10.31
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Thursday, yeah. If the review's clean, Thursday.",
+   "start": 10.66,
+   "end": 14.26
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And Coolair, are they still seeing it?",
+   "start": 14.61,
+   "end": 17.09
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Lena said two more yesterday. Same thing, the basement jobs.",
+   "start": 17.44,
+   "end": 21.73
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Ping me when it's out.",
+   "start": 22.08,
+   "end": 24.09
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Will do.",
+   "start": 23.29,
+   "end": 24.06
+  }
+ ]
+}

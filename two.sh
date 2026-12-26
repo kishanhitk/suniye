@@ -5,6 +5,10 @@
 #   model            downloads the local model with the last meeting, then asks two questions about it
 #   c5-ask           C5 on headphones, with a question during the call, then its summary and the two questions
 #   c2-speakers      C2 on speakers: the microphone also hears the call, quieter
+#   c1               C1 on headphones, a short call before the model
+#   long-trial       15 minutes of calls in one recording, stopped with Stop, then its summary and two questions
+#   long             4 h 8 min of calls in one recording, which the app stops at its limit of 4 hours, then its
+#                    summary and two questions: one about a decision of hour 1, one about a decision of hour 4
 # It answers the questions of macOS, changes the audio devices and restarts the audio service, so it runs only on a
 # GitHub machine.
 set -u -o pipefail
@@ -16,6 +20,8 @@ SUPPORT="$HOME/Library/Application Support/Suniye"
 APP=/Applications/Suniye.app
 ID=
 MEETING=
+LAST=
+LIMIT=14400
 
 note() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/log.txt"; }
 app() { pgrep -x Suniye | head -1; }
@@ -120,37 +126,45 @@ onboarding() {
   sleep 2; ./ui close "$(app)"; sleep 2
 }
 
-ask() { # <picture> <field> <question>: as a user types it
-  local before from took; before=$(./ui text "$(app)" | sort)
+ask() { # <picture> <field> <question> [<seconds to wait>]: as a user types it
+  local before from took wait=${4:-300}; before=$(./ui text "$(app)" | sort)
   ./ui click "$(app)" "$2" 5 > /dev/null; sleep 1
   ./ui type "$3"; sleep 0.5; ./ui key 36; from=$(date +%s)
   ./ui wait "$(app)" "Reading " 5 || note "!! nothing reads after Return"
-  while ./ui has "$(app)" "Reading " && [ $(($(date +%s) - from)) -lt 300 ]; do sleep 1; done
+  while ./ui has "$(app)" "Reading " && [ $(($(date +%s) - from)) -lt "$wait" ]; do sleep 1; done
   took=$(($(date +%s) - from)); sleep 1; shot "$1"
   note "\"$3\" took $took s: $(comm -13 <(echo "$before") <(./ui text "$(app)" | sort) | tr '\n' '|')"
 }
 
-# One call: the voice on the test microphone, the call on the default output, both from their first sample at once.
-record() { # <name> <call folder> <headphones|speakers> [<second of the call> <question during the call>]
-  local name=$1 call=$2 place=$3 ask_at=${4:-} asked=${5:-} out=$OUT/$1 before player at last_shot=-10 echo= output="Test Headphones"
-  note "=== $name: $call, the call on $place"
-  MEETING=; mkdir -p "$out"
-  [ "$place" = speakers ] && { echo=echo; output="BlackHole 2ch"; }
-  quit_app
-  python3 -I prepare.py "calls/$call" "prep/$name" $echo 2>&1 | tee -a "$OUT/log.txt" || { note "!! prepare.py failed"; return 1; }
-  testmic/build.sh "prep/$name/voice.f32" 2>&1 | tee -a "$OUT/log.txt" || { note "!! the test microphone was not installed"; return 1; }
-  SwitchAudioSource -t input -s "Test Voice" > /dev/null && SwitchAudioSource -t output -s "$output" > /dev/null \
+BEFORE=
+PRESSED=
+start_recording() { # <name> <output device>: installs prep/<name>/voice.f32, starts the app and presses Record Meeting
+  testmic/build.sh "prep/$1/voice.f32" 2>&1 | tee -a "$OUT/log.txt" || { note "!! the test microphone was not installed"; return 1; }
+  SwitchAudioSource -t input -s "Test Voice" > /dev/null && SwitchAudioSource -t output -s "$2" > /dev/null \
     && ./mic voice off || { note "!! the devices were not set"; return 1; }
   note "devices: $(./device)"
   start_app || return 1
-  before=$(meetings)
+  BEFORE=$(meetings)
   ./ui press "$(app)" main-window-section-meetings 5; sleep 1
-  ./ui press "$(app)" "Record Meeting" 5 || { note "!! no Record Meeting button"; shot "$name-no-record"; return 1; }
-  question 12 && { shot "$name-question"; answer Allow; }
+  ./ui press "$(app)" "Record Meeting" 5 || { note "!! no Record Meeting button"; shot "$1-no-record"; return 1; }
+  PRESSED=$(date +%s)
+  question 12 && { shot "$1-question"; answer Allow; }
   local _; for _ in $(seq 60); do [ "$(./mic running)" = running ] && break; sleep 0.5; done
-  [ "$(./mic running)" = running ] || { note "!! the app does not read the test microphone"; shot "$name-no-microphone"; return 1; }
+  [ "$(./mic running)" = running ] || { note "!! the app does not read the test microphone"; shot "$1-no-microphone"; return 1; }
   ./ui press "$(app)" Transcript 3 || note "!! no Transcript tab"
   sleep 1
+}
+new_meeting() { MEETING=$(comm -13 <(echo "$BEFORE") <(meetings) | tail -1); [ -n "$MEETING" ] && MEETING=$SUPPORT/meetings/$MEETING; }
+
+# One call: the voice on the test microphone, the call on the default output, both from their first sample at once.
+record() { # <name> <call folder> <headphones|speakers> [<second of the call> <question during the call>]
+  local name=$1 call=$2 place=$3 ask_at=${4:-} asked=${5:-} out=$OUT/$1 player at last_shot=-10 echo= output="Test Headphones"
+  note "=== $name: $call, the call on $place"
+  MEETING=; LAST=$name; mkdir -p "$out"
+  [ "$place" = speakers ] && { echo=echo; output="BlackHole 2ch"; }
+  quit_app
+  python3 -I prepare.py "calls/$call" "prep/$name" $echo 2>&1 | tee -a "$OUT/log.txt" || { note "!! prepare.py failed"; return 1; }
+  start_recording "$name" "$output" || return 1
   ./mic go "prep/$name/call.wav" > "$out/go.txt" 2>&1 & player=$!
   local started; started=$(date +%s); note "the voice and the call started"
   while kill -0 $player 2>/dev/null; do
@@ -167,9 +181,7 @@ record() { # <name> <call folder> <headphones|speakers> [<second of the call> <q
   sleep 10
   ./ui text "$(app)" > "$out/live.txt" 2>&1; shot "$name-end-of-call"
   wait
-  MEETING=$(comm -13 <(echo "$before") <(meetings) | tail -1)
-  [ -n "$MEETING" ] || { note "!! no new meeting"; return 1; }
-  MEETING=$SUPPORT/meetings/$MEETING
+  new_meeting || { note "!! no new meeting"; return 1; }
   ./ui menu "$(app)" "Stop Recording" || ./ui action "$(app)" Stop || note "!! nothing stops the recording"
   local end=$(($(date +%s) + 300))
   while [ "$(date +%s)" -lt $end ]; do
@@ -208,6 +220,101 @@ questions_after() { # <name>: the summary and two questions of the last meeting
   ask "$1-answer-who" "Ask about this meeting" "Who does what?"
 }
 
+sample() { # <seconds since Record Meeting>: a row of monitor.tsv
+  local rss= cpu= folder= you= them= segments= newest= free swap p; p=$(app)
+  [ -n "$p" ] && read -r rss cpu <<< "$(ps -o rss=,time= -p "$p")"
+  if [ -n "$MEETING" ]; then
+    folder=$(du -sk "$MEETING" | cut -f1)
+    you=$(stat -f %z "$MEETING/you.wav" 2>/dev/null); them=$(stat -f %z "$MEETING/them.wav" 2>/dev/null)
+    segments=$(wc -l "$MEETING/segments.jsonl" 2>/dev/null | awk '{print $1}')
+    newest=$(tail -40 "$MEETING/segments.jsonl" 2>/dev/null | grep -oE '"audioEnd":[0-9]+' | cut -d: -f2 | sort -n | tail -1)
+  fi
+  free=$(vm_stat | awk '/page size of/ {size = $8} /^Pages (free|inactive|speculative)/ {pages += $NF} END {printf "%d", pages * size / 1048576}')
+  swap=$(sysctl -n vm.swapusage | sed -E 's/.*used = ([0-9.]+)M.*/\1/')
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$1" "$(status)" "$rss" "$cpu" "$folder" "$you" "$them" \
+    "$segments" "$newest" "$free" "$swap" >> "$2/monitor.tsv"
+}
+
+# One long recording: parts of the test calls in one session, the voice on the test microphone and the call on the
+# test headphones. It stops at the app's own limit, or with Stop when the calls end first.
+long() { # <name> <seconds> <first call> <second of the second call> <second call> <question about the first> <question about the second> <stop: limit|calls>
+  local name=$1 out=$OUT/$1 store=$PWD/audio/$1 expect=$8 player keep pressed at stopped= near next_sample=0 next_page=0 next_shot=0 state from
+  note "=== $name: $2 s of calls, $3 first, $5 from $4 s"
+  MEETING=; LAST=$name; mkdir -p "$out" "$store"
+  quit_app
+  python3 -I long.py calls "prep/$name" "$2" "$3" "$4" "$5" 2>&1 | tee -a "$OUT/log.txt" || { note "!! long.py failed"; return 1; }
+  cp "prep/$name/session.json" "$out/"
+  note "free disk: $(df -h . | tail -1 | awk '{print $4}')"
+  start_recording "$name" "Test Headphones" || return 1
+  pressed=$PRESSED
+  printf 'epoch\trecorded\tstatus\trss_kb\tcpu\tfolder_kb\tyou_bytes\tthem_bytes\tsegments\tnewest_end\tfree_mb\tswap_mb\n' > "$out/monitor.tsv"
+  caffeinate -dimsu & keep=$!
+  ./mic go "prep/$name/call.wav" > "$out/go.txt" 2>&1 & player=$!
+  note "the voice and the call started $(($(date +%s) - pressed)) s after Record Meeting"
+  local _; for _ in $(seq 20); do new_meeting && break; sleep 0.5; done
+  [ -n "$MEETING" ] || { note "!! no new meeting"; kill $player $keep; return 1; }
+  while kill -0 $player 2>/dev/null; do
+    at=$(($(date +%s) - pressed))
+    [ $at -ge $next_sample ] && { sample $at "$out"; next_sample=$((at + 30)); }
+    state=$(status)
+    if [ -z "$stopped" ] && [ -n "$state" ] && [ "$state" != recording ] && [ "$state" != paused ]; then
+      stopped=$at; note "the app stopped the recording $at s after Record Meeting: status $state"
+      shot "$name-stopped"; ./ui text "$(app)" > "$out/live.txt" 2>&1
+    fi
+    near=0; [ $at -ge $((LIMIT - 40)) ] && near=1
+    if [ $at -ge $next_page ]; then
+      ./ui text "$(app)" > "$out/page-$(printf '%05d' $at).txt" 2>&1
+      next_page=$((near ? at + 30 : (at + 300 < LIMIT - 40 ? at + 300 : LIMIT - 40)))
+    fi
+    if [ $at -ge $next_shot ]; then
+      screencapture -x -t jpg "$out/live-$(printf '%05d' $at).jpg"
+      next_shot=$((near ? at + 5 : (at + 300 < LIMIT - 40 ? at + 300 : LIMIT - 40)))
+    fi
+    [ -n "$stopped" ] && [ $at -ge $((stopped + 120)) ] && { kill $player; break; }
+    sleep 2
+  done
+  wait $player
+  note "$(tr '\n' ' ' < "$out/go.txt")"
+  if [ -z "$stopped" ]; then
+    note "!! the calls ended before the app stopped the recording"
+    sleep 10; ./ui text "$(app)" > "$out/live.txt" 2>&1; shot "$name-end-of-call"
+    ./ui menu "$(app)" "Stop Recording" || ./ui action "$(app)" Stop || note "!! nothing stops the recording"
+  fi
+  # The reports come first, so that a timeout in the summary or the questions keeps them.
+  wait_for() { # <seconds> <status>...: waits while the status is one of the given ones, with a sample every 60 s
+    local end=$(($(date +%s) + $1)); shift
+    while [ "$(date +%s)" -lt $end ] && [[ " $* " == *" $(status) "* ]]; do
+      at=$(($(date +%s) - pressed)); [ $at -ge $next_sample ] && { sample $at "$out"; next_sample=$((at + 60)); }
+      sleep 5
+    done
+  }
+  from=$(date +%s)
+  wait_for 1800 recording paused finishing
+  note "$name: status $(status) $(($(date +%s) - from)) s after the stop"
+  cp "$MEETING"/*.json "$MEETING"/*.jsonl "$out/" 2>/dev/null
+  cp -c "$MEETING"/*.wav "$store/"
+  ./ui press "$(app)" Transcript 3; sleep 2
+  ./ui text "$(app)" > "$out/final.txt" 2>&1; shot "$name-transcript"
+  python3 -I long_score.py "prep/$name" "$out" "$store" > "$out/score.txt" 2>&1
+  python3 -I monitor.py "$out" > "$out/monitor.txt" 2>&1
+  note "$name: $(head -5 "$out/score.txt" | tr '\n' ' ')"
+  note "overloads of the audio service: $(/usr/bin/log show --predicate 'process == "coreaudiod"' --last 5h 2>/dev/null | grep -ci overload)"
+  wait_for 4200 summarizing
+  note "$name: status $(status) $(($(date +%s) - from)) s after the stop"
+  sample $(($(date +%s) - pressed)) "$out"
+  ./ui press "$(app)" Summary 3; sleep 2; shot "$name-summary"
+  cp "$MEETING"/*.json "$MEETING"/*.md "$out/" 2>/dev/null
+  ask "$name-answer-first" "Ask about this meeting" "$6" 900
+  ask "$name-answer-second" "Ask about this meeting" "$7" 900
+  cp "$MEETING"/*.json "$MEETING"/*.md "$out/" 2>/dev/null
+  kill $keep
+  python3 -I monitor.py "$out" > "$out/monitor.txt" 2>&1
+  case $expect in
+    limit) [ -n "$stopped" ] && [ "$stopped" -ge "$LIMIT" ] || { note "!! the recording did not stop at the limit"; return 1; } ;;
+    calls) [ -z "$stopped" ] || { note "!! the app stopped the recording before the calls ended"; return 1; } ;;
+  esac
+}
+
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 FAILED=0
@@ -215,8 +322,11 @@ install
 onboarding
 step c2 && { record c2 c2-standup headphones || FAILED=1; }
 step c5 && { record c5 c5-coolair-pilot headphones || FAILED=1; }
-step model && { { model && questions_after c2; } || FAILED=1; }
+step c1 && { record c1 c1-sync-check headphones || FAILED=1; }
+step model && { { model && questions_after "$LAST"; } || FAILED=1; }
 step c5-ask && { { record c5-ask c5-coolair-pilot headphones 150 "What do I need to do so far?" && questions_after c5-ask; } || FAILED=1; }
 step c2-speakers && { record c2-speakers c2-standup speakers || FAILED=1; }
-note "=== done, failed: $FAILED"
+step long-trial && { long long-trial 900 c1-sync-check 100 c7-release-planning "When does the sync fix ship?" "When does release 2.4 ship?" calls || FAILED=1; }
+step long && { long long 14700 c8-outage-review 12600 c7-release-planning "When does the phone timeout go back to fifteen seconds?" "When does release 2.4 ship?" limit || FAILED=1; }
+note "=== done, failed: $FAILED, free disk $(df -h . | tail -1 | awk '{print $4}')"
 exit $FAILED

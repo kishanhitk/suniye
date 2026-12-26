@@ -1,0 +1,62 @@
+[
+ {
+  "kind": "broad",
+  "q": "What was this call about?",
+  "answer": "The fix for the duplicate jobs from offline sync: it is in review, Arjun reviews it today, and it ships Thursday."
+ },
+ {
+  "kind": "broad",
+  "q": "What did we decide?",
+  "answer": "The sync fix ships Thursday if the review is clean. Nothing else."
+ },
+ {
+  "kind": "broad",
+  "q": "What do I have to do?",
+  "answer": "Nothing. Priya tells you when the fix is out."
+ },
+ {
+  "kind": "fact",
+  "q": "Who reviews the sync fix?",
+  "answer": "Arjun, today."
+ },
+ {
+  "kind": "fact",
+  "q": "When does the sync fix ship?",
+  "answer": "Thursday, if the review is clean."
+ },
+ {
+  "kind": "fact",
+  "q": "Is Coolair still seeing the problem?",
+  "answer": "Yes. Lena reported two more yesterday."
+ },
+ {
+  "kind": "fact",
+  "q": "Which jobs have the problem?",
+  "answer": "The basement jobs: jobs edited with no signal."
+ },
+ {
+  "kind": "fact",
+  "q": "Who tells me when the fix is out?",
+  "answer": "Priya."
+ },
+ {
+  "kind": "fact",
+  "q": "Where is the fix now?",
+  "answer": "In review."
+ },
+ {
+  "kind": "fact",
+  "q": "How many new cases did Lena report?",
+  "answer": "Two, yesterday."
+ },
+ {
+  "kind": "none",
+  "q": "At what time on Thursday does the fix go out?",
+  "answer": "Not said: only Thursday."
+ },
+ {
+  "kind": "none",
+  "q": "What causes the duplicate jobs?",
+  "answer": "Not said in this call."
+ }
+]

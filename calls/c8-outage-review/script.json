@@ -1,0 +1,1477 @@
+{
+ "title": "Duplicate jobs outage review",
+ "seconds": 1224.61,
+ "people": {
+  "Rohan": {
+   "side": "you",
+   "voice": "Rishi (English (India))"
+  },
+  "Priya": {
+   "side": "them",
+   "voice": "Moira (English (Ireland))"
+  },
+  "Arjun": {
+   "side": "them",
+   "voice": "Aman (English (India))"
+  },
+  "Tom": {
+   "side": "them",
+   "voice": "Reed (English (US))"
+  },
+  "Marcus": {
+   "side": "them",
+   "voice": "Daniel (English (UK))"
+  }
+ },
+ "lines": [
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay, let's start. Thanks for joining. So this is the review of Thursday. The duplicate jobs. I want to be clear at the start, this is not about whose fault it is. I want to understand what happened, why it took three hours, and what we change.",
+   "start": 0.5,
+   "end": 17.61
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Yeah. Agreed.",
+   "start": 17.96,
+   "end": 19.29
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Priya, do you want to walk us through the timeline? Then we go to the why.",
+   "start": 19.64,
+   "end": 24.65
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Sure. I wrote it down, so, I'll read it and people correct me. Thursday morning, around nine thirty, we deployed two point three point one. The main change in that was the sync queue. The batching. Instead of the phone sending each change on its own, it groups them and sends them together.",
+   "start": 25.0,
+   "end": 42.91
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Every few seconds, or when there are ten changes.",
+   "start": 43.16,
+   "end": 45.59
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Right. And that had been in testing for two weeks, it looked good. It cut the data use a lot.",
+   "start": 45.84,
+   "end": 51.74
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "About forty percent less data, and the battery was better too.",
+   "start": 51.99,
+   "end": 55.25
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Then, from about nine forty, phones started sending the same jobs twice. We know that now, we didn't know it then. Nobody noticed. And the first time we heard about it was, Marcus, you got the call?",
+   "start": 55.5,
+   "end": 68.96
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I did. Lena from Coolair rang me. I think it was ten forty five.",
+   "start": 69.21,
+   "end": 73.68
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "I have ten fifty five.",
+   "start": 73.93,
+   "end": 75.77
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Ten fifty five, you're right, I looked at my phone after. She said her technicians were seeing their jobs twice, and some of the office people were assigning the same job to two technicians.",
+   "start": 76.02,
+   "end": 87.24
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Which is the worst part, actually. Two people drove to the same house.",
+   "start": 87.59,
+   "end": 92.2
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Two people drove to the same house, yes, at least once. She wasn't angry, she was, she was more confused. She thought it was something on their side.",
+   "start": 92.55,
+   "end": 102.81
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "So Marcus posted in the support channel at, eleven oh five.",
+   "start": 103.06,
+   "end": 107.24
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Yes.",
+   "start": 107.49,
+   "end": 108.27
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "And I saw it at about eleven twenty. I was in another meeting, I only saw it when I came out. That's fifteen minutes I'm not proud of.",
+   "start": 108.52,
+   "end": 116.8
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "That's not on you, the channel is not an alert.",
+   "start": 117.15,
+   "end": 120.38
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "No, but still. Then I pulled in Arjun, and we started looking. At first we thought it was Coolair only. Because they're the big pilot, they have the most phones in basements.",
+   "start": 120.73,
+   "end": 131.57
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "And it wasn't. I ran a query at, I think, eleven thirty five, and it was everywhere. Every customer that had phones updated to two point three point one.",
+   "start": 131.82,
+   "end": 140.5
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "How many was it, in the end? The customers.",
+   "start": 140.75,
+   "end": 144.55
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Thirty seven customers. And one thousand eight hundred and forty duplicate jobs.",
+   "start": 144.8,
+   "end": 149.13
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Wow.",
+   "start": 149.38,
+   "end": 150.15
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Coolair alone had two hundred and twelve.",
+   "start": 150.4,
+   "end": 152.4
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Keep going, Priya.",
+   "start": 152.75,
+   "end": 154.99
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Then Arjun found the cause at around eleven fifty. Arjun, you explain it, you understand it better than me.",
+   "start": 155.34,
+   "end": 162.24
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Okay. So. The batching change also changed the timeout. When the phone sends a batch, it waits for the server to say okay. Before, it waited fifteen seconds. In the batching change, it was five seconds. Because, the idea was, batches are small, the server answers fast.",
+   "start": 162.49,
+   "end": 177.32
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "And in testing the server always answered in, like, one second.",
+   "start": 177.57,
+   "end": 181.79
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "In testing, yes. But Thursday morning, between nine and twelve, that's the peak. Every technician is starting their day. The server was taking six, seven, sometimes eight seconds to answer.",
+   "start": 182.04,
+   "end": 192.2
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So the phone gives up at five seconds.",
+   "start": 192.55,
+   "end": 195.3
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "The phone gives up at five, and sends the batch again. But the first one had actually worked, it was just slow. So the server gets the same jobs twice and saves them twice. Because, and this is the real problem, the server had no way to know it's the same save.",
+   "start": 195.65,
+   "end": 209.19
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "No key.",
+   "start": 209.44,
+   "end": 210.49
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "No key. Nothing that says, this is the same change as before. So, duplicates.",
+   "start": 210.74,
+   "end": 215.69
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. And then why did it take until, when did it stop?",
+   "start": 216.04,
+   "end": 219.96
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Twelve fifty. The duplicates stopped at twelve fifty.",
+   "start": 220.31,
+   "end": 223.83
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So we knew the cause at eleven fifty and it stopped an hour later. What happened in that hour?",
+   "start": 224.18,
+   "end": 230.57
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "The rollback. We decided to roll back to two point three point zero at about twelve. And the rollback failed.",
+   "start": 230.92,
+   "end": 237.88
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "It failed because the batching change also had a database change. A new column, batch id. And it was required. Not null. The old version doesn't know that column, so when we rolled back, every save from the old version failed.",
+   "start": 238.13,
+   "end": 251.26
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Oh. So for a moment, it was worse.",
+   "start": 251.61,
+   "end": 254.62
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "For about five minutes, nobody could save anything. Then we put the new version back. And then I had to write the revert for the database change, by hand, test it on a copy, and then we rolled back again. That second rollback worked at twelve forty.",
+   "start": 254.97,
+   "end": 268.2
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "And the phones took another ten minutes to pick it up. So, twelve fifty.",
+   "start": 268.45,
+   "end": 273.11
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. And the rollback script, we never tested it before?",
+   "start": 273.46,
+   "end": 277.37
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "We tested the deploy. Not the rollback. Honestly, we never test the rollback.",
+   "start": 277.72,
+   "end": 283.12
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Right. Okay. And then the cleanup. The duplicates, how did we fix the data?",
+   "start": 283.47,
+   "end": 288.97
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Friday. I wrote a script that finds pairs. Same technician, same customer, same changes, within a minute. It merged them. It handled almost all of them. One thousand eight hundred and twenty six.",
+   "start": 289.32,
+   "end": 301.73
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "And the other fourteen were mine.",
+   "start": 301.98,
+   "end": 304.31
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Fourteen it couldn't merge, because someone had already edited one of the two copies. So, two different versions, which one is right? The script can't know.",
+   "start": 304.56,
+   "end": 313.19
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "So I went through them one by one on Friday afternoon. Called a couple of the offices, actually, to ask which version was right. All done by, about six on Friday.",
+   "start": 313.44,
+   "end": 324.98
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Thanks Tom. That's a lot of boring work.",
+   "start": 325.33,
+   "end": 328.31
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "It was very boring.",
+   "start": 328.66,
+   "end": 330.27
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. So that's what happened. Let me say it back. Deploy at nine thirty. Duplicates from nine forty. First call from a customer at ten fifty five. We find the cause at eleven fifty. A rollback fails because of the database change. A second rollback works at twelve forty, duplicates stop at twelve fifty. Cleanup Friday, one thousand eight hundred and twenty six merged by the script, fourteen by hand. Is that right?",
+   "start": 330.62,
+   "end": 359.0
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "That's right.",
+   "start": 359.35,
+   "end": 360.24
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yes.",
+   "start": 360.49,
+   "end": 360.95
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Now, the why. I see, um, I see three things. One, the timeout, five seconds. Two, no key, so the server can't tell a retry from a new save. Three, we didn't know. A customer told us, an hour and a quarter after it started. Is there a fourth?",
+   "start": 361.3,
+   "end": 380.29
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "The rollback. That's the fourth. If the rollback had worked at twelve, we save forty minutes.",
+   "start": 380.64,
+   "end": 386.64
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yes. Four. Okay. Let's take them one by one. The batching itself. My first thought, honestly, when this happened, was, let's just remove the batching. Go back to the old queue. It worked for two years.",
+   "start": 386.99,
+   "end": 401.44
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "That's what I thought on Thursday too.",
+   "start": 401.79,
+   "end": 403.97
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So, should we? Roll it back for good?",
+   "start": 404.32,
+   "end": 407.18
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Can I argue against that?",
+   "start": 407.53,
+   "end": 409.06
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Please.",
+   "start": 409.41,
+   "end": 410.05
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "The batching is not the problem. The batching is good. Forty percent less data, the battery. The technicians on old phones, the battery is a real complaint, Marcus you've heard that.",
+   "start": 410.4,
+   "end": 420.35
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I hear it every week. Their phones die at three in the afternoon.",
+   "start": 420.6,
+   "end": 424.54
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "The problem is that a retry can create a duplicate. And that was true before the batching too. With the old queue, with fifteen seconds, it almost never happened. But it could. On a slow day, on a bad network, it could. We just didn't see it.",
+   "start": 424.79,
+   "end": 437.86
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Actually, that's true. I've seen, a few times this year, a job twice. I thought it was the office clicking twice.",
+   "start": 438.11,
+   "end": 446.6
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "It probably wasn't. So, if we go back to the old queue, we still have the bug. Just rarer. If we add a key, the bug is gone with either queue.",
+   "start": 446.85,
+   "end": 455.05
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Okay, so you're saying keep the batching, add the key.",
+   "start": 455.3,
+   "end": 458.95
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Keep the batching. Add a key to every save. The phone makes a unique key for each change, and the server remembers the keys it has seen. If the same key comes again, the server says, okay, I already have it, and doesn't save it again.",
+   "start": 459.2,
+   "end": 471.93
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "How long does that take?",
+   "start": 472.28,
+   "end": 473.93
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "The basic version, on the phone and the server, a few days. I could have it ready by Thursday.",
+   "start": 474.28,
+   "end": 479.03
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "This Thursday? The eighteenth?",
+   "start": 479.38,
+   "end": 481.6
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "The eighteenth. As a hotfix.",
+   "start": 481.95,
+   "end": 483.69
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "And until then?",
+   "start": 483.94,
+   "end": 484.97
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Until then, we put the timeout back to fifteen seconds. That's one line. That brings us back to how it was before. We can do that today.",
+   "start": 485.22,
+   "end": 492.97
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. I like that. I was going to say roll back the batching, but I think Arjun is right. If the bug was there before, removing the batching only hides it.",
+   "start": 493.32,
+   "end": 503.61
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "I agree. I'm changing my mind too.",
+   "start": 503.96,
+   "end": 506.6
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So, decision. We keep the batching. Timeout back to fifteen seconds today. The key on every save, as a hotfix, Thursday the eighteenth. Arjun.",
+   "start": 506.95,
+   "end": 517.08
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yes.",
+   "start": 517.43,
+   "end": 517.89
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "I want to test the key with a slow server. Like, really slow. Not one second like in testing. I can make the test server wait ten seconds on purpose.",
+   "start": 518.14,
+   "end": 528.85
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yes, please. That's exactly the test we didn't have.",
+   "start": 529.2,
+   "end": 533.07
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "I'll add it to the test plan. Slow server, ten seconds, and the phone losing network in the middle.",
+   "start": 533.42,
+   "end": 540.19
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Good. Okay, number three. We didn't know. Priya, why didn't anything fire? We have alerts.",
+   "start": 540.54,
+   "end": 547.62
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "We have alerts on errors. When saves fail, when the server is down, when it's slow. Thursday, the server was slow, but not slow enough for the alert. The alert is at ten seconds. And the saves, they didn't fail. Every save worked. Twice. So, from the server's view, everything was great. Lots of successful saves.",
+   "start": 547.97,
+   "end": 569.31
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Twice as many saves, and nobody noticed.",
+   "start": 569.66,
+   "end": 572.72
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Not twice, but, yes, a lot more than a normal Thursday.",
+   "start": 573.07,
+   "end": 577.41
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "We could alert on that. On the number of saves. If it jumps.",
+   "start": 577.66,
+   "end": 581.39
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "That's noisy though. Monday mornings are always a jump.",
+   "start": 581.64,
+   "end": 585.04
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Then on duplicates directly. Same technician, same job, same change, within a minute. That's the script I wrote for the cleanup. If that number is above, I don't know, ten in an hour, alert.",
+   "start": 585.29,
+   "end": 596.04
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "That I like. That's a real signal. On a normal day, it should be zero.",
+   "start": 596.29,
+   "end": 601.04
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. So an alert on the duplicate rate. Who's doing it?",
+   "start": 601.39,
+   "end": 605.54
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Hmm.",
+   "start": 605.89,
+   "end": 606.5
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "I'm doing the key.",
+   "start": 606.75,
+   "end": 607.58
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "I'm not the right person for alerts.",
+   "start": 607.83,
+   "end": 610.26
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Priya, can you take the alert? It's your team's monitoring.",
+   "start": 610.61,
+   "end": 614.71
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Yeah, okay. I'll take it. I'll use Arjun's query. I can have it this week, but probably after the key, so Friday.",
+   "start": 615.06,
+   "end": 623.43
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Friday the nineteenth. Okay.",
+   "start": 623.78,
+   "end": 626.04
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Can I add something to the we didn't know part?",
+   "start": 626.39,
+   "end": 628.92
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Sure.",
+   "start": 629.27,
+   "end": 629.91
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Lena called me. My mobile. Not support. If she hadn't had my number, she would have emailed support, and support on Thursday was one person, and the email would have sat there. We were lucky she called me.",
+   "start": 630.26,
+   "end": 643.28
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "That's a good point. A customer has no fast way to tell us something is broken.",
+   "start": 643.63,
+   "end": 648.86
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Right. Even a status page, or a phone number that rings someone.",
+   "start": 649.21,
+   "end": 653.71
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "A phone number that rings someone is a whole on call thing. We don't have that.",
+   "start": 653.96,
+   "end": 658.35
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "We don't, and I don't want to build that in a week. But let's write it down as a problem. Marcus, can you think about what the simplest version is? Not now, in January.",
+   "start": 658.7,
+   "end": 670.56
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I can do that.",
+   "start": 670.91,
+   "end": 672.07
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Number four. The rollback. Arjun, you said the database change made the rollback fail.",
+   "start": 672.42,
+   "end": 678.68
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yes. Any time we add a required column, the old version can't work with the new database. And we do that, maybe once a month.",
+   "start": 679.03,
+   "end": 686.81
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "The fix is a rule. Every database change has to work with the version before it. So, first you add the column as optional, you deploy, and only later you make it required.",
+   "start": 687.06,
+   "end": 697.96
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Two steps. And every change has a revert script, and we test the revert before the deploy. On a copy.",
+   "start": 698.21,
+   "end": 703.53
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "That sounds like a checklist.",
+   "start": 703.88,
+   "end": 705.86
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "It's a checklist. For every deploy with a database change.",
+   "start": 706.21,
+   "end": 710.12
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Who writes it?",
+   "start": 710.47,
+   "end": 711.46
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "I can, but I'm doing the alert.",
+   "start": 711.81,
+   "end": 714.08
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Arjun?",
+   "start": 714.43,
+   "end": 715.03
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "I'm doing the key.",
+   "start": 715.38,
+   "end": 716.22
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "I know, I know. Okay, Tom, could you? It's partly a test thing. Testing the revert.",
+   "start": 716.57,
+   "end": 722.76
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "The testing part, yes. But the database rules, I don't know them well enough to write them.",
+   "start": 723.11,
+   "end": 729.36
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Okay, let's do it like this. Arjun writes the rules, it's half a page. Tom adds the revert test to the release checklist. After the key, so next week.",
+   "start": 729.61,
+   "end": 740.25
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Half a page, okay. Next week. Monday the twenty second.",
+   "start": 740.5,
+   "end": 744.31
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "And I'll put the revert test in the checklist the same day.",
+   "start": 744.56,
+   "end": 748.08
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Good. Now, customers. Marcus.",
+   "start": 748.43,
+   "end": 751.92
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Yes. So, six customers called us or emailed. Coolair, Brightway Plumbing, Northside Heating, and three small ones. All six have heard from me, I called each of them on Friday after the cleanup.",
+   "start": 752.27,
+   "end": 765.6
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "How did they take it?",
+   "start": 765.95,
+   "end": 767.34
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Mostly fine. Northside was the most upset, they had a technician go to a house that didn't need him. A wasted morning. Brightway, fine. Coolair, Lena was fine, but she said, and I'm quoting, if this happens with forty technicians, it's a different conversation.",
+   "start": 767.69,
+   "end": 785.08
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "That's fair.",
+   "start": 785.43,
+   "end": 786.54
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "The question I have is the other thirty one. They had duplicates too, our cleanup fixed them, but they never called. Some of them maybe never noticed. Do we tell them?",
+   "start": 786.89,
+   "end": 797.13
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "If they didn't notice, and it's fixed, do we need to?",
+   "start": 797.38,
+   "end": 801.15
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I think we should. If they find out later, from a technician who says, oh yeah, that Thursday, it looks like we hid it.",
+   "start": 801.4,
+   "end": 809.14
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "But if we email thirty one customers about a problem they didn't see, we create a problem. Some of them will ask for a call, and we spend the week on calls.",
+   "start": 809.39,
+   "end": 818.86
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "That's the job though.",
+   "start": 819.11,
+   "end": 820.36
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Hmm. I see both. I'm not sure.",
+   "start": 820.71,
+   "end": 823.46
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Could we only tell the ones with more than a few? Like, if you had one duplicate, it doesn't matter.",
+   "start": 823.81,
+   "end": 830.55
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Then where's the line? Ten? Twenty?",
+   "start": 830.8,
+   "end": 833.56
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Let me think about it. I don't want to decide that in this call. I'll decide by tomorrow, and I'll tell Marcus.",
+   "start": 833.91,
+   "end": 841.62
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Okay. But tomorrow, because the longer we wait, the worse it looks.",
+   "start": 841.97,
+   "end": 846.64
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Tomorrow. Promise. Then there's the credit question. Marcus, you wanted to give something?",
+   "start": 846.99,
+   "end": 853.03
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I wanted to give everyone affected a free month.",
+   "start": 853.38,
+   "end": 856.34
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Thirty seven customers, a free month.",
+   "start": 856.69,
+   "end": 859.24
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I know it's a lot.",
+   "start": 859.59,
+   "end": 860.8
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "It's a lot. And most of them didn't notice. I don't want to pay for a problem people didn't have. What about the ones that were really hit? A lot of duplicates, or a wasted visit.",
+   "start": 861.15,
+   "end": 873.05
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Then, Coolair, Brightway and Northside. They're the three with over a hundred duplicates. And Northside had the wasted visit.",
+   "start": 873.4,
+   "end": 881.02
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. A free month for those three. Not for everyone.",
+   "start": 881.37,
+   "end": 885.3
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "I can live with that. Coolair is still on the free pilot though.",
+   "start": 885.65,
+   "end": 889.37
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Then for Coolair, we extend the free pilot by a month. Through the end of January.",
+   "start": 889.72,
+   "end": 895.35
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "That works. Lena will like that.",
+   "start": 895.7,
+   "end": 898.08
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. So, credit, a free month for Brightway and Northside, and Coolair gets the pilot free through January. And the email to the other customers, I decide tomorrow.",
+   "start": 898.43,
+   "end": 910.01
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Got it.",
+   "start": 910.36,
+   "end": 911.12
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Can I ask something about the testing? Because I keep thinking about it. The batching was in testing for two weeks. I tested it. And I never saw a duplicate.",
+   "start": 911.37,
+   "end": 922.48
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Because the test server is fast.",
+   "start": 922.73,
+   "end": 924.88
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Because the test server is fast, and it's empty. It's me and, what, three test phones. The real server on a Thursday morning has, how many?",
+   "start": 925.13,
+   "end": 935.39
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "About four thousand phones between nine and ten.",
+   "start": 935.64,
+   "end": 937.85
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Four thousand. So whatever I test, I'm never testing the morning.",
+   "start": 938.1,
+   "end": 943.1
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "So what would have caught it? Honestly.",
+   "start": 943.45,
+   "end": 946.02
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "A test where the server is slow. That's what Tom said, the ten seconds. We don't need four thousand phones. We need the server to answer late. That's the thing that broke.",
+   "start": 946.37,
+   "end": 955.15
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Right. The number of phones doesn't matter. The answer being late matters.",
+   "start": 955.4,
+   "end": 960.53
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "I'd still like a real load test one day. Not for this. For the next thing we don't know about yet.",
+   "start": 960.78,
+   "end": 967.06
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "That's fair, but that's a bigger project. Is it a this month thing?",
+   "start": 967.41,
+   "end": 971.9
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "No. Not this month. Maybe next quarter.",
+   "start": 972.25,
+   "end": 975.47
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Then for now, the slow server test is the one that matters. Tom, you have it already.",
+   "start": 975.82,
+   "end": 982.41
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "I have it. Ten seconds, and also, I'll do one at thirty seconds. Just to see what the phone does when it's really bad.",
+   "start": 982.76,
+   "end": 991.24
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "At thirty seconds the phone gives up even with the new timeout. With the key, that's fine, it sends again and the server ignores the copy.",
+   "start": 991.49,
+   "end": 998.05
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "That's exactly what I want to see. That the copy gets ignored.",
+   "start": 998.3,
+   "end": 1002.9
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Good. And Priya, the load test, write it down somewhere, so it's not lost. Not an action for this week.",
+   "start": 1003.25,
+   "end": 1011.18
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "I'll put it in the backlog.",
+   "start": 1011.53,
+   "end": 1013.12
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Can I ask a non technical question? When the hotfix goes out on Thursday, do the phones update by themselves? Or do the technicians have to do something?",
+   "start": 1013.37,
+   "end": 1022.8
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "The app updates from the store. Most phones update in a day or two, by themselves. Some people turn that off.",
+   "start": 1023.05,
+   "end": 1029.07
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "So some technicians will still be on the bad version next week.",
+   "start": 1029.32,
+   "end": 1032.97
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Some, yes. But with the timeout back to fifteen, the bad version is, it's like before. Rare. The fifteen second change is on the server side, so it works for everyone, today.",
+   "start": 1033.22,
+   "end": 1042.91
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Wait, the timeout is on the server?",
+   "start": 1043.16,
+   "end": 1045.43
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Sorry, no. The phone decides the timeout. But the server can send the phone a setting. We added that last year. So we change the setting on the server and every phone picks it up.",
+   "start": 1045.68,
+   "end": 1055.46
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Okay. So nobody has to update anything for the fifteen seconds.",
+   "start": 1055.71,
+   "end": 1060.16
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Nobody. Only for the key.",
+   "start": 1060.41,
+   "end": 1062.06
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Good, that's what I'll tell customers if they ask.",
+   "start": 1062.31,
+   "end": 1065.36
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Can I go back to the timeout for a second?",
+   "start": 1065.61,
+   "end": 1068.32
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Sure.",
+   "start": 1068.67,
+   "end": 1069.3
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "When we put it back to fifteen today. That's a deploy. On a Monday morning. After what just happened. I'd rather do it this evening, after six, when the technicians are done.",
+   "start": 1069.65,
+   "end": 1080.64
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Agreed. Six o'clock.",
+   "start": 1080.89,
+   "end": 1082.29
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Timeout change this evening at six. Not now.",
+   "start": 1082.64,
+   "end": 1086.63
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "I'll check it on the test phones after.",
+   "start": 1086.98,
+   "end": 1089.51
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Good. Anything else? Things we missed?",
+   "start": 1089.86,
+   "end": 1092.55
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "One small thing. The release notes for two point three point one said \"faster sync\". If a customer reads that and then gets duplicates, it looks bad. For the hotfix, can we be honest in the notes? Like, \"fixes duplicate jobs after the last update\".",
+   "start": 1092.9,
+   "end": 1110.38
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Yes. Please. Plain words.",
+   "start": 1110.63,
+   "end": 1113.41
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Yes. Tom, can you write the release note for the hotfix? You know what it fixes better than anyone.",
+   "start": 1113.76,
+   "end": 1120.51
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Sure. I'll write it Wednesday, before the hotfix goes out.",
+   "start": 1120.86,
+   "end": 1125.28
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Let me read back the actions, and then we're done. Owners included.",
+   "start": 1125.63,
+   "end": 1130.87
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Go.",
+   "start": 1131.22,
+   "end": 1131.73
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "One. Timeout back to fifteen seconds, this evening at six. Arjun, and Tom checks it.",
+   "start": 1132.09,
+   "end": 1138.7
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yes.",
+   "start": 1139.05,
+   "end": 1139.51
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Two. The key on every save, hotfix two point three point two, Thursday the eighteenth. Arjun.",
+   "start": 1139.86,
+   "end": 1146.1
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yes.",
+   "start": 1146.45,
+   "end": 1146.91
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Three. The slow server test, ten seconds, with the phone losing network. Tom.",
+   "start": 1147.26,
+   "end": 1152.98
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Yes.",
+   "start": 1153.33,
+   "end": 1154.15
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Four. The duplicate rate alert. Priya, Friday the nineteenth.",
+   "start": 1154.5,
+   "end": 1159.07
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Yes.",
+   "start": 1159.42,
+   "end": 1160.1
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Five. The database change rules, Arjun, Monday the twenty second. And the revert test in the release checklist, Tom, same day.",
+   "start": 1160.45,
+   "end": 1169.15
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Yes.",
+   "start": 1169.5,
+   "end": 1169.96
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Yes.",
+   "start": 1170.21,
+   "end": 1171.03
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Six. Credit. A free month for Brightway and Northside, the Coolair pilot free through January. Marcus tells them.",
+   "start": 1171.38,
+   "end": 1179.37
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Yes.",
+   "start": 1179.72,
+   "end": 1180.5
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Seven. Hotfix release note in plain words. Tom, Wednesday.",
+   "start": 1180.85,
+   "end": 1185.5
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Yes.",
+   "start": 1185.85,
+   "end": 1186.67
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Eight. How customers reach us fast when something is broken. Marcus, in January.",
+   "start": 1187.02,
+   "end": 1192.87
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Yes.",
+   "start": 1193.22,
+   "end": 1194.0
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And open, the email to the other thirty one customers. I decide tomorrow and tell Marcus.",
+   "start": 1194.35,
+   "end": 1200.6
+  },
+  {
+   "side": "them",
+   "speaker": "Marcus",
+   "text": "Tomorrow.",
+   "start": 1200.95,
+   "end": 1201.75
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "And one decision to write down, because we went back and forth. We keep the batching. We don't roll it back.",
+   "start": 1202.1,
+   "end": 1209.22
+  },
+  {
+   "side": "them",
+   "speaker": "Priya",
+   "text": "Keep the batching. Yes.",
+   "start": 1209.57,
+   "end": 1211.39
+  },
+  {
+   "side": "you",
+   "speaker": "Rohan",
+   "text": "Okay. Thanks everyone. I know Thursday was a bad day. The cleanup was fast, and nobody pointed at anyone, so, thank you for that.",
+   "start": 1211.74,
+   "end": 1221.48
+  },
+  {
+   "side": "them",
+   "speaker": "Arjun",
+   "text": "Thanks.",
+   "start": 1221.83,
+   "end": 1222.33
+  },
+  {
+   "side": "them",
+   "speaker": "Tom",
+   "text": "Thanks, bye.",
+   "start": 1222.58,
+   "end": 1224.11
+  }
+ ]
+}

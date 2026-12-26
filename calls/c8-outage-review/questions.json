@@ -1,0 +1,62 @@
+[
+ {
+  "kind": "broad",
+  "q": "What was this meeting about?",
+  "answer": "The review of the duplicate jobs outage on Thursday: the timeline, the causes, and the actions."
+ },
+ {
+  "kind": "broad",
+  "q": "What did we decide?",
+  "answer": "Keep the batching (no rollback). Timeout back to 15 seconds this evening at six. A key on every save as hotfix 2.3.2 on Thursday the 18th. A duplicate-rate alert. Rules for database changes and a revert test. A free month for Brightway and Northside, and the Coolair pilot free through January."
+ },
+ {
+  "kind": "broad",
+  "q": "What do I have to do?",
+  "answer": "Decide by tomorrow whether to email the other 31 customers, and tell Marcus."
+ },
+ {
+  "kind": "fact",
+  "q": "What caused the duplicates?",
+  "answer": "The batching change cut the phone's timeout from 15 to 5 seconds. At the morning peak the server took 6 to 8 seconds, so phones sent the batch again, and with no key the server saved the jobs twice."
+ },
+ {
+  "kind": "fact",
+  "q": "When did it start and stop?",
+  "answer": "Deploy at 9:30; duplicates from about 9:40 to 12:50, about three hours."
+ },
+ {
+  "kind": "fact",
+  "q": "How many jobs and customers were affected?",
+  "answer": "1,840 duplicate jobs at 37 customers; 212 at Coolair."
+ },
+ {
+  "kind": "fact",
+  "q": "How did we find out?",
+  "answer": "Lena from Coolair called Marcus at 10:55; Marcus posted in the support channel at 11:05. No alert fired."
+ },
+ {
+  "kind": "fact",
+  "q": "Why did the first rollback fail?",
+  "answer": "The change added a required batch id column, so the old version could not save. Arjun wrote the revert by hand; the second rollback worked at 12:40."
+ },
+ {
+  "kind": "fact",
+  "q": "How was the data cleaned up?",
+  "answer": "On Friday Arjun's script merged 1,826 duplicates; Tom fixed the other 14 by hand by about six."
+ },
+ {
+  "kind": "fact",
+  "q": "Who builds the duplicate alert, and by when?",
+  "answer": "Priya, by Friday the 19th, with Arjun's query."
+ },
+ {
+  "kind": "none",
+  "q": "What does a status page cost?",
+  "answer": "Not discussed."
+ },
+ {
+  "kind": "none",
+  "q": "Who was the support person on Thursday?",
+  "answer": "Not said: only that support was one person."
+ }
+]

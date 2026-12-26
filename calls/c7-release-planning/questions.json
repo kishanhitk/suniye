@@ -1,0 +1,62 @@
+[
+ {
+  "kind": "broad",
+  "q": "What was this call about?",
+  "answer": "Planning release 2.4: what goes in, the date, and the owners."
+ },
+ {
+  "kind": "broad",
+  "q": "What did we decide?",
+  "answer": "Release 2.4 moves from 14 January to 21 January. In it: the server-side dedupe, the job card with the badge and the synced-at field, the save error message, and the collapsed map. Single sign-on is out (2.5 if Coolair needs it); the low storage warning goes in 2.5. Two prepaid SIMs for test phones."
+ },
+ {
+  "kind": "broad",
+  "q": "What do I have to do?",
+  "answer": "Decide in the first week of January whether 2.4 goes to Coolair first or to everyone, and interview the contract QA with Tom on the 30th."
+ },
+ {
+  "kind": "fact",
+  "q": "Why did the release date move?",
+  "answer": "Testing: the phones come Friday, then the holiday week, and Tom needs a full week after the build of about 8 or 9 January. The 14th left him three days. The badge color is also known only after the first week of January."
+ },
+ {
+  "kind": "fact",
+  "q": "What happened with jobs 4471 and 4479?",
+  "answer": "4471 was the sync bug, fixed by the hotfix. 4479 was different: the phone was full, so the save failed with no message."
+ },
+ {
+  "kind": "fact",
+  "q": "What do we do about the full phone?",
+  "answer": "An error message when a save fails, in 2.4 (one day). A low storage warning in 2.5."
+ },
+ {
+  "kind": "fact",
+  "q": "Is single sign-on in 2.4?",
+  "answer": "No. It is at least two weeks of work; if Coolair requires it, it goes in 2.5. Marcus asks Lena in the first week of January."
+ },
+ {
+  "kind": "fact",
+  "q": "What SIM cards do the test phones get?",
+  "answer": "Two prepaid SIMs. Tom buys them and sends Meera the receipt."
+ },
+ {
+  "kind": "fact",
+  "q": "When is the synced-at field done?",
+  "answer": "Arjun, by Wednesday 31 December."
+ },
+ {
+  "kind": "fact",
+  "q": "When is the test plan due?",
+  "answer": "Tom, on 7 January."
+ },
+ {
+  "kind": "none",
+  "q": "Who is the release manager for 2.4?",
+  "answer": "Not said."
+ },
+ {
+  "kind": "none",
+  "q": "What price does Coolair pay?",
+  "answer": "Not discussed in this call."
+ }
+]
