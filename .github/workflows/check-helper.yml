@@ -1,0 +1,61 @@
+name: Check the model server on each macOS
+
+on:
+  push:
+    branches: [check-helper]
+
+permissions:
+  contents: read
+
+env:
+  MODEL: https://huggingface.co/dahus/gemma-4-e2b-it-Q4_K_M-GGUF/resolve/4f3551c3ccd2cb0c06bd09ac57ad0539392a0d5c/gemma-4-e2b-Q4_K_M.gguf
+  DRAFTER: https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/mtp-gemma-4-E2B-it-Q4_0.gguf
+
+jobs:
+  released:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./get.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python3 try.py released/llama-server requests.jsonl
+
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6'
+      - run: scripts/setup_llama_cpp.sh
+      - run: xcrun vtool -show-build Suniye/LocalLLM/llama-server
+      - uses: actions/upload-artifact@v6
+        with:
+          name: fixed
+          path: Suniye/LocalLLM
+
+  both:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-26]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: fixed
+          path: fixed
+      - run: ./get.sh && chmod +x fixed/llama-server
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: The corrected model server
+        run: python3 try.py fixed/llama-server requests.jsonl
+      - name: The released model server
+        if: always()
+        run: python3 try.py released/llama-server requests.jsonl
