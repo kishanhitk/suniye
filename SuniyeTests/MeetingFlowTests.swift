@@ -1691,7 +1691,7 @@ final class MeetingFlowTests: XCTestCase {
         let vendorDay = MeetingLibraryPrompt.day(vendor.startedAt, calendar: .current)
         let pricingDay = MeetingLibraryPrompt.day(pricing.startedAt, calendar: .current)
         await summaryModel.answerQuestions(with: [
-            "You last talked to Dana in two meetings:\n* Meeting 1: Vendor sync, \(vendorDay). With Dana Lee. [1]\n* Meeting 2 (Pricing review, \(pricingDay)) [2]\n* Dana agreed to a discount in the Vendor sync [1].",
+            "You last talked to Dana in two meetings:\n* Meeting 1: Vendor sync, \(vendorDay). With Dana Lee. [1]\n* Meeting 2 (Pricing review, \(pricingDay)) [2]\n* Dana agreed to a discount in the Vendor sync [1].\nThe Vendor sync was on \(vendorDay) [1].",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -1707,8 +1707,9 @@ final class MeetingFlowTests: XCTestCase {
             "With Dana Lee.",
             "Pricing review (\(pricingDay))",
             "Dana agreed to a discount in the Vendor sync.",
+            "The Vendor sync was on \(vendorDay).",
         ], "a copied header shows its title once")
-        XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, vendor.id, vendor.id, pricing.id, nil], "a copied header is the source of its own facts, but of no other fact")
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, vendor.id, vendor.id, pricing.id, nil, vendor.id], "a copied header is the source of its own facts, but of no other fact")
 
         await summaryModel.answerQuestions(with: ["Dana approved the discount on \(vendorDay) [1]. The Vendor sync was not on \(vendorDay) [1]."])
         XCTAssertTrue(coordinator.askLibrary(.question("When did Dana approve the discount?"), in: .all))

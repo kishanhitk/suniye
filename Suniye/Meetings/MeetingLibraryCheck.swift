@@ -33,9 +33,9 @@ struct MeetingLibraryCheck {
         let lines: [Line]
         /// Of the header, the lines with their speakers, and the summary.
         let terms: Set<String>
-        /// Of the title, the day and the attendees, with the words that hold
-        /// no fact: "The Corvel review was not on Tue 16 Dec 2025." is no
-        /// copy of the header.
+        /// Of the title, the day and the attendees, with "not" and "never":
+        /// "The Corvel review was not on Tue 16 Dec 2025." is no copy of the
+        /// header.
         let header: Set<String>
         /// Of the lines that the prompt shows.
         let language: NLLanguage?
@@ -84,7 +84,7 @@ struct MeetingLibraryCheck {
                 summary: summary,
                 lines: lines,
                 terms: (lines.map(\.terms) + (summary ?? [])).reduce(header.union(speakers)) { $0.union($1) },
-                header: MeetingTerms.terms(in: prompt.facts(group), tagger: tagger),
+                header: MeetingTerms.terms(in: prompt.facts(group), tagger: tagger, keepsAuxiliaries: false),
                 language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n"))
             )
         }
@@ -190,7 +190,7 @@ struct MeetingLibraryCheck {
         // we ship dark mode this quarter?", so only its mark can place it.
         let wanted = added.isEmpty ? terms : added
         guard !wanted.isEmpty else { return nil }
-        let shown = MeetingTerms.terms(in: titled(sentence.text), tagger: tagger)
+        let shown = MeetingTerms.terms(in: titled(sentence.text), tagger: tagger, keepsAuxiliaries: false)
         let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: sentence.text))
         for mark in marks {
             switch mark {
