@@ -1,6 +1,7 @@
 # imports.sh: the Import rows of the after-call matrix, through the Import panel with real files. fresh.sh reads this file.
 # imports_files: the transcript files of rows.py, one at a time, each with its meeting or its toast.
 # imports_audio: audio files that say speaks (rows 51, 52, 55, 56); the summary model downloads for row 55.
+# imports_card: the import cards, Cancel and the toasts (rows 53, 54, 58). imports_mdcopy: the Markdown copy (row 75).
 
 ROWS=$OUT/rows
 WAIT=$HOME/import-wait
@@ -256,4 +257,153 @@ sys.exit(abs(started - os.stat(sys.argv[2]).st_birthtime) > 2)' "$m" "$DESK/r52-
   import_row r51-long.wav panel
   verdict "51: the file of 4 h 1 min is refused as too long" toast_says "The file is longer than 4 hours." r51-long.wav
   cp -R "$SUPPORT/meetings" "$ROWS/meetings-audio" 2>/dev/null
+}
+
+# imports_card: rows 53, 54 and 58. The card texts at each step, Cancel at each step, and the toasts of the files that fail.
+card_log() { # until the file stop-cards exists: the card texts of the app, one read every 0.3 s, into rows/card.log
+  while [ ! -f "$ROWS/stop-cards" ]; do
+    ./ui text "$(app)" 2>/dev/null | grep -E 'Preparing|waiting for another transcript|Transcribing|of [0-9]+ min' | sed "s/^/$(date +%s) /" >> "$ROWS/card.log"
+    sleep 0.3
+  done
+}
+wait_text() { # <text> <seconds>: until the app shows it
+  local end=$(($(date +%s) + $2))
+  until ./ui text "$(app)" 2>/dev/null | grep -qF "$1"; do [ "$(date +%s)" -lt $end ] || return 1; sleep 0.3; done
+}
+wait_text_re() { # <extended regex> <seconds>: until the app shows a match
+  local end=$(($(date +%s) + $2))
+  until ./ui text "$(app)" 2>/dev/null | grep -qE "$1"; do [ "$(date +%s)" -lt $end ] || return 1; sleep 1; done
+}
+gone_text() { # <text> <seconds>: until the app no longer shows it
+  local end=$(($(date +%s) + $2))
+  while ./ui text "$(app)" 2>/dev/null | grep -qF "$1"; do [ "$(date +%s)" -lt $end ] || return 1; sleep 0.3; done
+}
+staged() { ls -A "$SUPPORT/meetings/.imports" 2>/dev/null | tr '\n' ' '; }
+cancel_card() { # <file> <card text at the press> <nth Cancel, from the top>: the card goes and nothing joins the meetings
+  verdict "54 $1: the card says “$2” just before Cancel" ./ui has "$(app)" "$2" 1
+  ./ui press "$(app)" Cancel 3 "$3" || { note "!! FAIL 54 $1: no Cancel button $3"; return 1; }
+  verdict "54 $1: the card goes after Cancel" gone_text "$1" 10
+  shot "r54-after-cancel-$1"
+  verdict "54 $1: no new meeting after Cancel ($(new_meeting))" [ -z "$(new_meeting)" ]
+}
+stop_cards() { touch "$ROWS/stop-cards"; wait "$poller"; }
+silence() { # <file> <minutes>: 8 kHz silence of that length
+  python3 -I -c 'import wave, sys
+w = wave.open(sys.argv[1], "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
+block = b"\0\0" * 8000 * 60
+for _ in range(int(sys.argv[2])): w.writeframes(block)
+w.close()' "$1" "$2"
+}
+
+imports_card() {
+  local poller small cause
+  note "=== imports: cards, Cancel and toasts"
+  mkdir -p "$ROWS/made" "$DESK" "$WAIT"; : > "$ROWS/results.tsv"; rm -f "$ROWS/stop-cards"
+  say -o "$ROWS/made/memo.aiff" "$MEMO" && afconvert -f WAVE -d LEI16@16000 -c 1 "$ROWS/made/memo.aiff" "$ROWS/made/memo.wav" || { note "!! no memo"; return 1; }
+  # About 30 minutes of speech: the transcript takes minutes, so a second import waits behind it.
+  python3 -I -c 'import wave, sys
+r = wave.open(sys.argv[1]); frames = r.readframes(r.getnframes())
+w = wave.open(sys.argv[2], "wb"); w.setparams(r.getparams())
+for _ in range(int(1800 / (r.getnframes() / r.getframerate())) + 1): w.writeframes(frames)
+w.close()' "$ROWS/made/memo.wav" "$WAIT/long.wav" && afconvert -f m4af -d aac "$WAIT/long.wav" "$WAIT/r53-long.m4a" && rm "$WAIT/long.wav"
+  afconvert -f m4af -d aac "$ROWS/made/memo.wav" "$WAIT/r53-second.m4a"
+  silence "$WAIT/r54-prep.wav" 230
+  silence "$WAIT/r58-empty.wav" 0
+  printf 'This is text in a file with the extension of audio.\n' > "$WAIT/r58-text.m4a"
+  for f in r53-long.m4a r53-second.m4a r54-prep.wav r58-empty.wav; do note "$f: $(afinfo "$WAIT/$f" 2>&1 | grep -E 'estimated duration|audio packets|Data format' | tr -s ' ' | tr '\n' ' ')"; done
+  card_log & poller=$!
+
+  # Rows 53, 54: the Preparing card, and Cancel while it prepares.
+  before=$(meetings)
+  panel_open r54-prep.wav || { stop_cards; return 1; }
+  verdict "53: the card says “Preparing r54-prep.wav…”" wait_text "Preparing r54-prep.wav" 30
+  shot r53-preparing
+  cancel_card r54-prep.wav "Preparing r54-prep.wav" 1
+
+  # Rows 53, 54: transcribing with the minutes, a second import that waits, and a Cancel of each.
+  before=$(meetings)
+  panel_open r53-long.m4a || { stop_cards; return 1; }
+  verdict "53: the card says “Transcribing r53-long.m4a…”" wait_text "Transcribing r53-long.m4a" 120
+  verdict "53: the card shows minutes done that grow past 0 within 60 s" eval 'wait_text_re "[1-9][0-9]* of 3[01] min" 60'
+  shot r53-transcribing; note "53: minutes: $(./ui text "$(app)" | grep -oE '[0-9]+ of [0-9]+ min' | head -1)"
+  panel_open r53-second.m4a || { stop_cards; return 1; }
+  verdict "53: the second card says “r53-second.m4a: waiting for another transcript…”" wait_text "r53-second.m4a: waiting for another transcript" 30
+  shot r53-waiting
+  verdict "54: no meeting joins the list while it transcribes" [ -z "$(new_meeting)" ]
+  cancel_card r53-second.m4a "r53-second.m4a: waiting for another transcript" 2
+  cancel_card r53-long.m4a "Transcribing r53-long.m4a" 1
+  sleep 2; verdict "54: the staging folder is empty after the Cancels ($(staged))" [ -z "$(staged)" ]
+  stop_cards
+  note "53: card texts seen: $(cut -d' ' -f2- "$ROWS/card.log" | sort -u | tr '\n' '|')"
+
+  # Row 58: the toasts.
+  import_row r58-empty.wav panel
+  verdict "58: a WAV with no frames: “The file has no audio.”" toast_says "The file has no audio." r58-empty.wav
+  import_row r58-text.m4a panel
+  verdict "58: text named .m4a: “Suniye can’t read audio from this file.”" toast_says "Suniye can’t read audio from this file." r58-text.m4a
+
+  # Row 58: the meetings transcript model is one that is not downloaded: the toast gives the error of the transcript model.
+  meeting_settings 's["transcriptModel"] = "moonshineBase"'
+  mv "$WAIT/done/r53-second.m4a" "$WAIT/"; import_row r53-second.m4a panel 180
+  cause=$(folder_of r53-second.m4a)
+  verdict "58: a transcript model that is not downloaded: a toast with its error ($cause)" eval 'case $cause in toast:*"Couldn’t import “r53-second.m4a”"*"is not downloaded"*) true ;; *) false ;; esac'
+  meeting_settings 's.pop("transcriptModel", None)'
+
+  # Row 58: the disk is full while the file converts. The check before it reads the free space of the home volume, which stays free.
+  quit_app; mv "$SUPPORT/meetings" "$SUPPORT/meetings-before"; mkdir "$SUPPORT/meetings"
+  hdiutil create -quiet -size 100m -fs APFS -volname Small "$WAIT/small.dmg" &&
+    hdiutil attach -quiet -nobrowse -mountpoint "$SUPPORT/meetings" "$WAIT/small.dmg" || { note "!! no small disk"; rmdir "$SUPPORT/meetings"; mv "$SUPPORT/meetings-before" "$SUPPORT/meetings"; start_app; return 1; }
+  small=$(df -k "$SUPPORT/meetings" | awk 'END {print $4}')
+  dd if=/dev/zero of="$SUPPORT/meetings/other.bin" bs=1024 count=$((small - 20000)) 2> /dev/null
+  note "58: the meetings disk has $(df -k "$SUPPORT/meetings" | awk 'END {print $4}') KB free; the 30 min track needs about 58000 KB; the home volume has $(df -k "$HOME" | awk 'END {print $4}') KB free"
+  start_app
+  mv "$WAIT/done/r53-long.m4a" "$WAIT/"; import_row r53-long.m4a panel 300
+  verdict "58: the disk fills while it converts: “Your Mac doesn’t have enough free space.”" toast_says "Your Mac doesn’t have enough free space." r53-long.m4a
+  quit_app
+  if hdiutil detach -quiet "$SUPPORT/meetings" || hdiutil detach -force -quiet "$SUPPORT/meetings"; then
+    rmdir "$SUPPORT/meetings" 2> /dev/null; mv "$SUPPORT/meetings-before" "$SUPPORT/meetings" || note "!! the meetings folder did not come back"
+  else
+    note "!! the small disk did not detach: the meetings stay in meetings-before"
+  fi
+  start_app
+}
+
+# imports_mdcopy: row 75, the Markdown copy of a transcript file with names; the summary model downloads first.
+imports_mdcopy() {
+  local m copy id end
+  note "=== imports: Markdown copy"
+  mkdir -p "$ROWS" "$DESK" "$WAIT" "$HOME/md-copy"; : > "$ROWS/results.tsv"
+  cat > "$WAIT/r75-copy.vtt" <<'VTT'
+WEBVTT
+
+00:00:01.000 --> 00:00:05.000
+Priya: We start with the budget for the next quarter and the plan for the beta release.
+
+00:00:05.000 --> 00:00:09.000
+<v Rohan>The budget holds, and the release notes are ready for the store review on Thursday.
+
+00:00:09.000 --> 00:00:13.000
+<v Marta>Ship it on Friday, after the crash reports are clean for two days in a row.
+
+00:00:13.000 --> 00:00:17.000
+Nobody names this cue, and it says that the price stays the same for the first year.
+VTT
+  meeting_settings "s['markdownCopy'] = True; s['markdownCopyFolder'] = '$HOME/md-copy'"
+  import_row r75-copy.vtt panel
+  m=$(folder_of r75-copy.vtt); [ -d "$m" ] || { note "!! FAIL 75: r75-copy.vtt made no meeting"; return 1; }
+  to_list; open_meeting "$m"; ./ui press "$(app)" Summary 3
+  ./ui press "$(app)" "Download*" 5 || note "the Download button is not there (the model may be on the Mac already)"
+  end=$(($(date +%s) + 1500))
+  until case $(status_of "$m") in done | summaryFailed | noSpeech) true ;; *) false ;; esac; do
+    [ "$(date +%s)" -lt $end ] && [ $SECONDS -lt $LIMIT ] || { note "!! 75: no summary in 25 min: $(status_of "$m")"; break; }
+    sleep 5
+  done
+  id=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1] + "/meeting.json"))["id"])' "$m")
+  end=$(($(date +%s) + 30)); copy=
+  while [ -z "$copy" ] && [ "$(date +%s)" -lt $end ]; do copy=$(grep -l "^suniye: $id" "$HOME/md-copy"/*.md 2>/dev/null | head -1); sleep 1; done
+  verdict "75: a Markdown copy of the summarized meeting ($(status_of "$m"), ${copy:-no file})" eval '[ "$(status_of "$m")" = done ] && [ -n "$copy" ]'
+  [ -n "$copy" ] || return 1
+  cp "$copy" "$ROWS/mdcopy-r75.md"
+  verdict "75: the copy's second line is “suniye: $id”" eval '[ "$(sed -n 2p "$copy")" = "suniye: $id" ]'
+  verdict "75: the copy's transcript shows Priya, Rohan, Marta and Speaker" eval 'sed -n "/^## Transcript/,\$p" "$copy" | grep -q "Priya: We start" && sed -n "/^## Transcript/,\$p" "$copy" | grep -q "Rohan: The budget" && sed -n "/^## Transcript/,\$p" "$copy" | grep -q "Marta: Ship it" && sed -n "/^## Transcript/,\$p" "$copy" | grep -q "Speaker: Nobody names"'
 }
