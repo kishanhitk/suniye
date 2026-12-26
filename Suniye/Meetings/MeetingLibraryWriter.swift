@@ -40,10 +40,11 @@ struct MeetingLibraryMeeting: Equatable, Sendable {
 }
 
 /// The checked answer of Ask your meetings, the meetings that the model
-/// read in the order of their numbers, and each line that it read as
-/// "Speaker: text" by its ID.
+/// read, and each line that it read as "Speaker: text" by its ID.
 struct MeetingLibraryResult: Sendable {
     let result: MeetingAnswerResult
+    /// The meetings of the request in the order of their numbers; of the
+    /// page's request, its one meeting.
     let numbered: [UUID]
     var lines: [UUID: String] = [:]
 
