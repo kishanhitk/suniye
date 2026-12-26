@@ -1,14 +1,16 @@
 {
-  "now": "2026-12-23T19:30:00+05:30",
-  "timeZone": "Asia/Kolkata",
+  "now": "2026-12-23T14:02:39Z",
+  "timeZone": "GMT",
   "meetings": [
     {
       "name": "F1",
-      "title": "Meeting",
-      "startedAt": "2026-12-23T19:24:11+05:30",
+      "title": "Product Launch and Pricing Decisions",
+      "startedAt": "2026-12-23T13:54:11Z",
       "seconds": 111.25,
       "attendees": [],
-      "summaries": {}
+      "summaries": {
+        "local": "## Overview\nThe meeting focused on decisions regarding payment placement, pricing, and initial launch plans. It was decided that the payment button will move to the top, the price will be nine euros a month with the first month free, and the launch will begin in Germany and Spain.\n\n## Decisions\n- The payment button will be moved to the top of the page\n- The price will be 9 euros a month with the first month free\n- Launch in Germany and Spain first.\n\n## Action items\n- [ ] Them will move the payment button by Thursday\n- [ ] Daniel will update the price page tomorrow\n- [ ] Maria will write the help page and send it on Monday.\n\n## Dates and numbers\n- Thursday: Payment button move deadline\n- 17 March: Proposed launch date\n- Monday: Help page delivery.\n\n## Open questions\n- What went wrong for the other four people?"
+      }
     }
   ],
   "questions": [
