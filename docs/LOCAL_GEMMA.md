@@ -38,6 +38,7 @@ llama-server \
   --port <random-port> \
   --ctx-size 16384 \
   --parallel 1 \
+  --cache-ram 512 \
   --reasoning off \
   --spec-type draft-mtp \
   --spec-draft-model <installed-drafter-path> \
@@ -47,6 +48,8 @@ llama-server \
 ```
 
 The two `--spec` arguments are present only when the drafter file is installed. A server that runs when the drafter installs keeps running without it, and the next start uses it. llama-server has no request field that turns the drafter off, so Magic Format, Edit Mode and meeting summaries all decode with it.
+
+`--cache-ram 512` limits llama-server's prompt cache to 512 MiB. The default is 8192 MiB, and each meeting request of 4,000 tokens adds about 40 MiB: after 120 requests the helper used 5.2 GiB, and with the limit 1.0 to 1.3 GiB. The cache keeps the Magic Format prompt, so llama-server restores it after a meeting request and does not process it again. After 16 long meeting requests in a row it is no longer in the cache. Then the warm-up at the start of the next dictation processes it again, or the dictation itself when it ends before the warm-up: 1.1 to 1.7 s on an Apple M5.
 
 Completion requests use `Authorization: Bearer <random-key>`. The server is reused while warm and shuts down after an idle timeout. Quitting Suniye stops it; a helper left running by a crash is stopped at the next launch. The same helper also runs the Qwen3-ASR speech model ([QWEN3_ASR.md](QWEN3_ASR.md)).
 

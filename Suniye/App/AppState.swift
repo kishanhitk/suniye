@@ -2273,17 +2273,15 @@ final class AppState {
                 self.downloadLocalGemmaDrafterIfNeeded()
             } catch {
                 self.localGemmaDownloadID = nil
-                let message: String
                 if Task.isCancelled || (error as NSError).code == NSURLErrorCancelled {
-                    message = "Download canceled."
+                    self.localGemmaInstallState = self.localLLMModelManager.installState(for: modelID)
                     self.trackModelDownload(kind: .cleanup, model: modelID.rawValue, outcome: .canceled, startedAt: self.localGemmaDownloadStartedAt)
                     AppLogger.shared.log(.info, "local gemma download canceled model=\(entry.filename)")
                 } else {
-                    message = error.localizedDescription
+                    self.localGemmaInstallState = .failed(error.localizedDescription)
                     self.trackModelDownload(kind: .cleanup, model: modelID.rawValue, outcome: .failed, startedAt: self.localGemmaDownloadStartedAt)
-                    AppLogger.shared.log(.error, "local gemma download failed model=\(entry.filename) error=\(message)")
+                    AppLogger.shared.log(.error, "local gemma download failed model=\(entry.filename) error=\(error.localizedDescription)")
                 }
-                self.localGemmaInstallState = .failed(message)
             }
 
             self.localGemmaDownloadStartedAt = nil
@@ -2350,14 +2348,12 @@ final class AppState {
         let modelID = localLLMModelManager.preferredModelID
         do {
             try localLLMModelManager.deleteModel(modelID)
-            localGemmaInstallState = localLLMModelManager.installState(for: modelID)
             clearMagicFormatSetupTestResult()
             AppLogger.shared.log(.info, "local gemma model deleted")
         } catch {
-            let onDisk = localLLMModelManager.installState(for: modelID)
-            localGemmaInstallState = onDisk.isInstalled ? onDisk : .failed(error.localizedDescription)
             AppLogger.shared.log(.error, "local gemma model delete failed error=\(error.localizedDescription)")
         }
+        localGemmaInstallState = localLLMModelManager.installState(for: modelID)
     }
 
     /// Same shape as the local model test: run the engine once and report how

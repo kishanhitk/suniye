@@ -53,7 +53,6 @@ struct StylePage: View {
                     // otherwise silently start a multi-gigabyte download they
                     // will never use.
                     if providerPresenter.displayedProviderSelection == .localGemma,
-                       case .notInstalled = appState.localGemmaInstallState,
                        appState.canStartLocalGemmaDownload {
                         appState.startLocalGemmaDownload()
                     }

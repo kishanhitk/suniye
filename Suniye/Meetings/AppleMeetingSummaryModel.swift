@@ -7,6 +7,7 @@ import FoundationModels
 struct AppleMeetingSummaryModel: MeetingSummaryModel {
     var readsWholeTranscript: Bool { false }
     var addsToAnswers: Bool { true }
+    var namesUser: Bool { false }
 
     private var model: SystemLanguageModel {
         SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)
