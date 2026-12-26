@@ -1,0 +1,54 @@
+name: Check dictation and Magic Format with the model server
+
+on:
+  push:
+    branches: [check-helper-2]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, xcode-27]
+    name: use (${{ matrix.machine }})
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 100
+    env:
+      EVAL: >-
+        --model model/gemma.gguf --timeout 600
+        --cases evals/magic_format_advanced_cases.json evals/magic_format_cases.json evals/magic_format_edit_cases.json
+        --server-arg=--cache-ram --server-arg=512 --server-arg=--spec-type --server-arg=draft-mtp --server-arg=--spec-draft-model --server-arg=model/drafter.gguf
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: fixed
+          path: fixed
+          run-id: 51959553825
+          github-token: ${{ github.token }}
+      - run: ./get.sh && chmod +x fixed/llama-server
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Dictation, corrected model server
+        run: python3 dictate.py fixed/llama-server call.wav
+      - name: Magic Format, corrected model server
+        if: always()
+        run: python3 scripts/eval_magic_format.py --server fixed/llama-server $EVAL --json-output fixed.json || [ -s fixed.json ]
+      - name: Dictation, released model server
+        if: always() && matrix.machine != 'macos-15'
+        run: python3 dictate.py released/llama-server call.wav
+      - name: Magic Format, released model server
+        if: always() && matrix.machine != 'macos-15'
+        run: python3 scripts/eval_magic_format.py --server released/llama-server $EVAL --json-output released.json || [ -s released.json ]
+      - name: Compare
+        if: always() && matrix.machine != 'macos-15'
+        run: python3 same.py released.json fixed.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: texts-${{ matrix.machine }}
+          path: "*.json"
