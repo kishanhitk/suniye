@@ -32,6 +32,7 @@ enum MeetingPronouns {
                 return true
             }
             let afterUser = last.map { user.contains($0.word) } ?? false
+            let afterOthers = last.map { others.contains($0.word) } ?? false
             switch word {
             case _ where user.contains(word):
                 words.append(last == nil ? "You" : "you")
@@ -40,6 +41,8 @@ enum MeetingPronouns {
                 words.append(isObject.map { $0 ? "them" : "they" } ?? "They")
             case "'s" where afterUser, "’s" where afterUser:
                 words[words.count - 1] += "r"
+            case "'s" where afterOthers, "’s" where afterOthers:
+                words[words.count - 1] = words[words.count - 1] == "They" ? "Their" : "their"
             case _ where verbs.contains(tag):
                 tag = .verb
                 words.append(Self.plural(word, base: tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? word))
