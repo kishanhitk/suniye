@@ -1679,6 +1679,38 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, release.id])
     }
 
+    func testAskYourMeetingsKeepsACopiedHeaderAsTheAnswerOfWhenAPersonWasLastMet() async throws {
+        let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
+        let dana = MeetingAttendee(name: "Dana Lee", email: "dana.lee@harbor.dev", isMe: false)
+        let vendor = try await linkedMeeting(daysAgo: 1, [(.them, "The quotes came in this morning.")], attendees: [me, dana])
+        _ = try await store.update(vendor.id) { $0.title = "Vendor sync" }
+        try await store.saveSummary("## Overview\nThe team compared the vendor quotes.", for: vendor.id)
+        let pricing = try await linkedMeeting(daysAgo: 3, [(.them, "The new plan starts in March.")], attendees: [me, dana])
+        _ = try await store.update(pricing.id) { $0.title = "Pricing review" }
+        try await store.saveSummary("## Overview\nThe team set the new plan for March.", for: pricing.id)
+        let vendorDay = MeetingLibraryPrompt.day(vendor.startedAt, calendar: .current)
+        let pricingDay = MeetingLibraryPrompt.day(pricing.startedAt, calendar: .current)
+        await summaryModel.answerQuestions(with: [
+            "You last talked to Dana in two meetings:\n* Meeting 1: Vendor sync, \(vendorDay). With Dana Lee. [1]\n* Meeting 2 (Pricing review, \(pricingDay)) [2]\n* Dana agreed to a discount in the Vendor sync [1].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When did I last talk to Dana?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), [
+            "You last talked to Dana in two meetings:",
+            "Vendor sync, \(vendorDay).",
+            "With Dana Lee.",
+            "Pricing review (\(pricingDay))",
+            "Dana agreed to a discount in the Vendor sync.",
+        ], "a copied header shows its title once")
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, vendor.id, vendor.id, pricing.id, nil], "a copied header is the source of its own facts, but of no other fact")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])
