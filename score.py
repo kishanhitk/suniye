@@ -63,11 +63,11 @@ def db(gain):
     return f"{20 * np.log10(abs(gain)):6.1f} dB" if abs(gain) > 1e-6 else "  none"
 
 
-WINDOW = 20
+WINDOW = 5
 
 
 def window_fit(data, lags):
-    """In each 20 s of the script: the gain of each source at its own lag there, which the app can move when it
+    """In each 5 s of the script: the gain of each source at its own lag there, which the app can move when it
     loses audio, and the part of the track that neither source explains."""
     rows = []
     for at in range(0, int(len(sources["call"]) / RATE) - WINDOW + 1, WINDOW):
