@@ -54,7 +54,7 @@ func fits(_ text: String, _ name: String) -> Bool {
 }
 
 /// The nth enabled control with this name, in reading order. A click also goes to a text field, and to a dimmed one, as a user can click it.
-func control(_ pid: pid_t, _ name: String, forClick: Bool, wait seconds: Double, nth: Int = 1) -> AXUIElement? {
+func control(_ pid: pid_t, _ name: String, forClick: Bool, wait seconds: Double, nth: Int = 1, every pause: useconds_t = 250_000) -> AXUIElement? {
     let end = Date().addingTimeInterval(seconds)
     repeat {
         let matches = elements(pid).filter {
@@ -64,7 +64,7 @@ func control(_ pid: pid_t, _ name: String, forClick: Bool, wait seconds: Double,
         }
         let found = matches.count >= nth ? matches[nth - 1] : nil
         if found != nil || Date() >= end { return found }
-        usleep(250_000)
+        usleep(pause)
     } while true
 }
 
@@ -75,7 +75,7 @@ func printTexts(_ pid: pid_t) {
         case "AXStaticText", "AXHeading":
             if let text = string(element, kAXValueAttribute) ?? label { print(text) }
         case "AXTextField", "AXTextArea", "AXSearchField":
-            print("[field \(string(element, kAXPlaceholderValueAttribute) ?? label ?? "")] \(string(element, kAXValueAttribute) ?? "")")
+            print("[field \(string(element, kAXPlaceholderValueAttribute) ?? label ?? "")]\(attribute(element, kAXEnabledAttribute) as? Bool == false ? " (off)" : "") \(string(element, kAXValueAttribute) ?? "")")
         case "AXImage", "AXProgressIndicator":
             if let label { print("[\(role.dropFirst(2)) \(label)]") }
         case _ where pressable.contains(role):
@@ -215,7 +215,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -303,9 +303,31 @@ case "key":
     var flags: CGEventFlags = []
     if arguments.contains("command") { flags.insert(.maskCommand) }
     if arguments.contains("shift") { flags.insert(.maskShift) }
+    if arguments.contains("option") { flags.insert(.maskAlternate) }
     key(CGKeyCode(argument(1)) ?? 0, flags)
 case "type":
     type(argument(1))
+case "typepress":
+    // Types into the field with the focus, then presses the control at once: a save that the press starts, not the save after the pause.
+    // With a menu item, the control is the menu button: a real click opens the menu, and the item is pressed when it shows.
+    let inMenu = arguments.count > 4
+    guard let found = control(pid(), argument(2), forClick: inMenu, wait: 3) else { fail("no control \(argument(2))") }
+    type(argument(3))
+    let typed = Date()
+    // The keys and the press come on different paths: the press waits until the field shows the last keys.
+    let tail = String(argument(3).suffix(8)), shown = Date().addingTimeInterval(0.5)
+    while !(attribute(application(pid()), kAXFocusedUIElementAttribute).map { string($0 as! AXUIElement, kAXValueAttribute)?.contains(tail) == true } ?? false) {
+        if Date() >= shown { print("!! the field did not show the typed text in 0.5 s"); break }
+        usleep(20_000)
+    }
+    if inMenu {
+        click(found, argument(2), at: 0.5)
+        guard let item = control(pid(), argument(4), forClick: false, wait: 3, every: 30_000) else { fail("no control \(argument(4))") }
+        press(item, argument(4))
+    } else {
+        press(found, argument(2))
+    }
+    print("the press came \(Int(Date().timeIntervalSince(typed) * 1_000)) ms after the last key; last key at \(Int(typed.timeIntervalSince1970 * 1_000))")
 case "fn":
     fnKey(down: true)
     usleep(UInt32(seconds(1) * 1_000_000))

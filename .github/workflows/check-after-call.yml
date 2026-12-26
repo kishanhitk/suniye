@@ -12,6 +12,6 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: tip
-      steps: imports-card imports-audio51
-      machines: '["macos-15", "xcode-27"]'
-      name: -imports-card2
+      steps: edits-trash
+      machines: '["xcode-27"]'
+      name: -edits-trash

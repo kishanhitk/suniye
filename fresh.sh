@@ -1,7 +1,7 @@
 #!/bin/bash
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: first model granted devices pause quit denied unanswered browsers calendar reminders files stores hour after-hour slow imports-files imports-audio imports-card imports-mdcopy imports-audio51.
+# macOS. The steps, in this order: first model granted devices pause quit denied unanswered browsers calendar reminders files stores hour after-hour slow imports-files imports-audio imports-card imports-mdcopy imports-audio51 edits-trash.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -384,6 +384,7 @@ forget_answer() { # the next recording asks again
 . ./after.sh
 . ./slow.sh
 . ./imports.sh
+. ./edit.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -420,4 +421,5 @@ step imports-audio && imports_audio
 step imports-card && imports_card
 step imports-mdcopy && imports_mdcopy
 step imports-audio51 && imports_audio51
+step edits-trash && edits_trash
 note "=== done"
