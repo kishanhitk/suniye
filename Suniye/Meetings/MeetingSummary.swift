@@ -1200,11 +1200,16 @@ enum MeetingSummaryText {
     }
 
     /// An item that says that its section has nothing, such as "None.", "No
-    /// decisions were made." or "No dates or numbers were mentioned.": its
-    /// first word is one of `emptyLeads`, and each other word is a word of the
-    /// section's name or of `emptyWords`. "No decision about the budget yet"
-    /// says something.
+    /// decisions were made." or "You: no specific action items in this
+    /// segment.": after the speaker labels and a colon, if any, its first word
+    /// is one of `emptyLeads`, and each other word is a word of the section's
+    /// name or of `emptyWords`. "No decision about the budget yet" and
+    /// "Pricing: no decision yet" say something.
     static func saysNothing(_ item: String, about section: String) -> Bool {
+        if let colon = item.firstIndex(of: ":"), checkWords(String(item[..<colon])).allSatisfy(speakerWords.contains),
+           saysNothing(String(item[item.index(after: colon)...]), about: section) {
+            return true
+        }
         let words = checkWords(item)
         guard let first = words.first else { return true }
         guard emptyLeads.contains(first) else { return false }
@@ -1234,8 +1239,12 @@ enum MeetingSummaryText {
             "raised", "noted", "given", "identified", "set", "reached", "listed", "found", "said", "decided", "asked",
             "in", "or", "and", "any", "the", "this", "yet",
             "specific", "further", "other", "formal", "important", "applicable",
-            "meeting", "part", "transcript", "agreement",
+            "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly",
+            "for", "of",
         ])
+
+    /// The speaker labels of a call and the words that a model writes for them.
+    private static let speakerWords: Set<String> = ["you", "them", "they", "user", "others", "and"]
 }
 
 extension MeetingRecord {
