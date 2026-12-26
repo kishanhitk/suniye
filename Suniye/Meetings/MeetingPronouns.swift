@@ -167,17 +167,26 @@ enum MeetingPronouns {
 
     /// The words of `text` with their class and lemma. The tagger gives no
     /// lemma for a word that it does not know.
-    private static func tokens(of text: String) -> [(word: String, range: Range<String.Index>, tag: NLTag?, isFinite: Bool, lemma: String?)] {
+    private static func tokens(of text: String) -> [Token] {
         let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
         tagger.string = text
         tagger.setLanguage(.english, range: text.startIndex ..< text.endIndex)
-        var tokens: [(word: String, range: Range<String.Index>, tag: NLTag?, isFinite: Bool, lemma: String?)] = []
+        var tokens: [Token] = []
         tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace]) { tag, range in
             let lemma = tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue.lowercased()
-            tokens.append((String(text[range]), range, tag, lemma != text[range].lowercased(), lemma))
+            tokens.append(Token(word: String(text[range]), range: range, tag: tag, lemma: lemma))
             return true
         }
         return tokens
+    }
+
+    private struct Token {
+        let word: String
+        let range: Range<String.Index>
+        let tag: NLTag?
+        let lemma: String?
+
+        var isFinite: Bool { lemma != word.lowercased() }
     }
 
     private static let modals: Set<String> = ["will", "would", "can", "could", "should", "must", "may", "might", "shall"]
