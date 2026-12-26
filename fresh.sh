@@ -114,9 +114,17 @@ install() {
   if [ -n "$BUILT" ]; then
     ditto "$BUILT" /Applications/Suniye.app; start_app || exit 1; return
   fi
-  curl -sSL -o Suniye.dmg "https://github.com/kishanhitk/suniye/releases/download/v$VERSION/Suniye.dmg" || exit 1
+  local release=v$VERSION
+  if [ "$VERSION" = tip ]; then
+    release=tip
+    note "tip: tag at $(git ls-remote https://github.com/kishanhitk/suniye refs/tags/tip | cut -c1-40)"
+    curl -sSL -o SHA256SUMS.txt https://github.com/kishanhitk/suniye/releases/download/tip/SHA256SUMS.txt || exit 1
+  fi
+  curl -sSL -o Suniye.dmg "https://github.com/kishanhitk/suniye/releases/download/$release/Suniye.dmg" || exit 1
+  [ "$VERSION" != tip ] || note "tip: Suniye.dmg $(shasum -a 256 Suniye.dmg | cut -c1-64), SHA256SUMS.txt $(grep 'Suniye.dmg' SHA256SUMS.txt | cut -c1-64)"
   hdiutil attach -nobrowse -readonly -mountpoint "$PWD/dmg" Suniye.dmg > /dev/null || exit 1
   ditto dmg/Suniye.app /Applications/Suniye.app && hdiutil detach dmg > /dev/null
+  note "installed: $(defaults read /Applications/Suniye.app/Contents/Info CFBundleShortVersionString) build $(defaults read /Applications/Suniye.app/Contents/Info CFBundleVersion)"
   # The mark that Safari puts on a download.
   xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" /Applications/Suniye.app
   note "Gatekeeper: $(spctl --assess --type execute -vv /Applications/Suniye.app 2>&1 | tr '\n' ' ')"
