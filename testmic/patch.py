@@ -1,7 +1,9 @@
 """patch.py <BlackHole.c>: makes BlackHole a test microphone.
 
-"Test Voice" (input) plays voice.f32 from the driver's resources: mono float32 at 48 kHz. It starts the file from its
-first sample at the first read after an unmute of its input, and gives silence while it is muted. It starts muted. "Test Headphones"
+"Test Voice" (input) plays voice.f32 from the driver's resources: mono float32 at 48 kHz, mapped, so a voice of hours
+does not fill the memory of the audio service. It starts the file from its first sample at the first read after an
+unmute of its input, and gives silence while it is muted. It starts muted. The place in the file follows the clock of the
+driver, which counts on when an app starts its input again, so the voice stays in step with the call. "Test Headphones"
 (output) takes the sound and drops it, and says that it is a Bluetooth device, so an app counts it as headphones.
 No process plays the voice, so a tap of the processes of the Mac does not hear it.
 """
@@ -21,8 +23,13 @@ def replace(old, new):
 
 replace("static Float32*                     gRingBuffer = NULL;", r'''static Float32*                     gRingBuffer = NULL;
 
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 static bool                         gVoiceMuted = true;
-static Float32*                     gVoice = NULL;
+static const Float32*               gVoice = NULL;
 static UInt64                       gVoiceFrames = 0;
 static Float64                      gVoiceOrigin = -1;
 
@@ -33,14 +40,20 @@ static void TestMic_LoadVoice(void)
     char path[PATH_MAX];
     Boolean found = url && CFURLGetFileSystemRepresentation(url, true, (UInt8*)path, sizeof(path));
     if (url) { CFRelease(url); }
-    FILE* file = found ? fopen(path, "rb") : NULL;
-    if (file == NULL) { syslog(LOG_WARNING, "Test Voice: no voice.f32"); return; }
-    fseek(file, 0, SEEK_END);
-    long size = ftell(file);
-    fseek(file, 0, SEEK_SET);
-    gVoice = malloc(size);
-    gVoiceFrames = gVoice ? fread(gVoice, sizeof(Float32), size / sizeof(Float32), file) : 0;
-    fclose(file);
+    int file = found ? open(path, O_RDONLY) : -1;
+    struct stat info;
+    if (file < 0 || fstat(file, &info) != 0 || info.st_size < (off_t)sizeof(Float32))
+    {
+        syslog(LOG_WARNING, "Test Voice: no voice.f32");
+        if (file >= 0) { close(file); }
+        return;
+    }
+    void* mapped = mmap(NULL, info.st_size, PROT_READ, MAP_PRIVATE, file, 0);
+    close(file);
+    if (mapped == MAP_FAILED) { syslog(LOG_WARNING, "Test Voice: voice.f32 not mapped"); return; }
+    madvise(mapped, info.st_size, MADV_SEQUENTIAL);
+    gVoice = mapped;
+    gVoiceFrames = info.st_size / sizeof(Float32);
     syslog(LOG_NOTICE, "Test Voice: %llu frames of voice", gVoiceFrames);
 }
 
@@ -52,14 +65,15 @@ static void TestMic_Read(Float32* outBuffer, UInt32 inFrames, Float64 inSampleTi
         vDSP_vclr(outBuffer, 1, inFrames * kNumber_Of_Channels);
         return;
     }
+    Float64 now = (Float64)gDevice_AnchorHostTime / gDevice_HostTicksPerFrame + inSampleTime;
     if (gVoiceOrigin < 0)
     {
-        gVoiceOrigin = inSampleTime;
-        syslog(LOG_NOTICE, "Test Voice: the voice starts at sample time %.0f", inSampleTime);
+        gVoiceOrigin = now;
+        syslog(LOG_NOTICE, "Test Voice: the voice starts at frame %.0f of the clock", now);
     }
     for (UInt32 frame = 0; frame < inFrames; frame++)
     {
-        Float64 at = inSampleTime - gVoiceOrigin + frame;
+        Float64 at = now - gVoiceOrigin + frame;
         Float32 value = (at >= 0 && at < gVoiceFrames) ? gVoice[(UInt64)at] : 0;
         for (UInt32 channel = 0; channel < kNumber_Of_Channels; channel++)
         {
@@ -81,9 +95,6 @@ source = source[:start] + '''    // The test voice, in place of the ring buffer.
     }
 
 ''' + source[end:]
-
-# The device's sample time starts from 0 again when its IO starts again.
-replace("        gDevice_AnchorSampleTime = 0;\n", "        gDevice_AnchorSampleTime = 0;\n        gVoiceOrigin = -1;\n")
 
 # Only the input mute of "Test Voice" starts and stops the voice.
 replace('''                    if(gMute_Master_Value != (*((const UInt32*)inData) != 0))

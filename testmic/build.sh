@@ -23,10 +23,10 @@ if [ ! -f "$BUNDLE/Contents/MacOS/TestMic" ]; then
     || { cat "$WORK/clang.log"; exit 1; }
   cp "$HERE/Info.plist" "$BUNDLE/Contents/Info.plist"
 fi
-cp "$1" "$BUNDLE/Contents/Resources/voice.f32"
+cp -c "$1" "$BUNDLE/Contents/Resources/voice.f32"
 codesign --force --sign - "$BUNDLE"
 sudo rm -rf /Library/Audio/Plug-Ins/HAL/TestMic.driver
-sudo cp -R "$BUNDLE" /Library/Audio/Plug-Ins/HAL/
+sudo cp -cR "$BUNDLE" /Library/Audio/Plug-Ins/HAL/
 sudo killall coreaudiod || true
 for _ in $(seq 40); do SwitchAudioSource -a -t input 2>/dev/null | grep -qx "Test Voice" && break; sleep 0.5; done
 SwitchAudioSource -a -t input | grep -qx "Test Voice" || { echo "build.sh: no Test Voice device"; SwitchAudioSource -a; exit 1; }
