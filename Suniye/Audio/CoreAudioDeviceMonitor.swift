@@ -287,9 +287,30 @@ enum CoreAudioDeviceCatalog {
     }
 
     static func deviceID(forUID uid: String) -> AudioObjectID? {
-        allDeviceIDs().first { stringProperty($0, selector: kAudioDevicePropertyDeviceUID) == uid }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var uid = uid as CFString
+        var device = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = withUnsafeMutablePointer(to: &uid) {
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject),
+                &address,
+                UInt32(MemoryLayout<CFString>.size),
+                $0,
+                &size,
+                &device
+            )
+        }
+        return status == noErr && device != kAudioObjectUnknown ? device : nil
     }
 
+    /// Leaves out the device that Suniye makes for the call track of a
+    /// meeting. A read of its channels waits as long as macOS asks the user
+    /// about system audio.
     static func allDeviceIDs() -> [AudioObjectID] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var address = AudioObjectPropertyAddress(
@@ -305,7 +326,9 @@ enum CoreAudioDeviceCatalog {
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &dataSize, &values) == noErr else {
             return []
         }
-        return values
+        guard #available(macOS 14.4, *) else { return values }
+        let own = SystemAudioTap.aggregateUIDs.compactMap(deviceID(forUID:))
+        return values.filter { !own.contains($0) }
     }
 
     static func inputChannelCount(for deviceID: AudioObjectID) -> Int {

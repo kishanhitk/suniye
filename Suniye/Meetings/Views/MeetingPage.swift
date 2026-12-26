@@ -117,12 +117,14 @@ struct MeetingPage: View {
                 }
                 content(record)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .aboveMeetingAsk()
                 if let unavailable = record.askUnavailableText {
                     Text(unavailable)
                         .foregroundStyle(MainWindowPalette.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if showsComposer(record) || meetings.asks.hasAsk(for: id) {
                     ask(record)
+                        .layoutPriority(1)
                 }
             }
             .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
@@ -310,7 +312,7 @@ struct MeetingPage: View {
     /// "Today · 2:06 PM · 38 min · Zoom"
     private func metaLine(_ record: MeetingRecord) -> String {
         var parts = [
-            TranscriptBrowser.dayTitle(for: record.startedAt),
+            TranscriptBrowser.dayTitle(for: record.startedAt, now: meetings.agenda.today),
             record.startedAt.formatted(date: .omitted, time: .shortened),
         ]
         if let duration = record.meetingLength {

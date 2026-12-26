@@ -68,6 +68,18 @@ enum TranscriptBrowser {
         now: Date = Date(),
         calendar: Calendar = .autoupdatingCurrent
     ) -> String {
+        if let day = recentDay(date, now: now, calendar: calendar) {
+            return day
+        }
+        if let sameYear = calendar.dateComponents([.year], from: date).year,
+           sameYear == calendar.dateComponents([.year], from: now).year {
+            return date.formatted(.dateTime.weekday(.abbreviated).day().month(.wide))
+        }
+        return date.formatted(.dateTime.day().month(.wide).year())
+    }
+
+    /// "Today" or "Yesterday"; nil for another day.
+    static func recentDay(_ date: Date, now: Date, calendar: Calendar = .autoupdatingCurrent) -> String? {
         if calendar.isDate(date, inSameDayAs: now) {
             return "Today"
         }
@@ -75,11 +87,7 @@ enum TranscriptBrowser {
            calendar.isDate(date, inSameDayAs: yesterday) {
             return "Yesterday"
         }
-        if let sameYear = calendar.dateComponents([.year], from: date).year,
-           sameYear == calendar.dateComponents([.year], from: now).year {
-            return date.formatted(.dateTime.weekday(.abbreviated).day().month(.wide))
-        }
-        return date.formatted(.dateTime.day().month(.wide).year())
+        return nil
     }
 }
 

@@ -78,12 +78,14 @@ struct MeetingAskPanel: View {
                     Button("Ask All Meetings") { askAllMeetings(question) }
                 }
             } else {
-                MeetingAnswerText(sentences: saved.answer.sentences, source: source) { target in
-                    guard case let .line(cite) = target, let segment = cite.segment(in: segments) else { return }
-                    if canPlay {
-                        play(segment.id)
-                    } else {
-                        show([segment.id])
+                MeetingAnswerScroll {
+                    MeetingAnswerText(sentences: saved.answer.sentences, source: source) { target in
+                        guard case let .line(cite) = target, let segment = cite.segment(in: segments) else { return }
+                        if canPlay {
+                            play(segment.id)
+                        } else {
+                            show([segment.id])
+                        }
                     }
                 }
             }
@@ -210,7 +212,7 @@ struct MeetingAskModelCard: View {
             MeetingAskCard(title: "Answers need a model", close: close) {
                 Text("Download the local model to ask about your meetings.")
                     .foregroundStyle(MainWindowPalette.secondaryText)
-                MeetingModelDownload(appState: appState)
+                MeetingModelDownload(appState: appState, alignment: .leading)
             }
         }
     }
@@ -280,6 +282,46 @@ struct MeetingAnswerCopyButton: View {
     }
 }
 
+extension View {
+    /// The page content above an Ask. A long answer leaves it this height, so
+    /// a clicked time can show its line, and notes stay in reach.
+    func aboveMeetingAsk() -> some View {
+        frame(minHeight: 100)
+    }
+}
+
+/// The text of an answer; it scrolls when the page has no room for all of it.
+/// The page gives the room: its Ask has a higher layout priority than the
+/// content above it. In the card, the text has the lowest priority: it gets
+/// the height that the other rows leave. With an equal priority it can get
+/// only an equal share, and then it scrolls although the card has room.
+struct MeetingAnswerScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content()
+            ScrollView {
+                content()
+                    .subtleEnclosingScroller()
+            }
+            .contentMargins(.bottom, Self.fade, for: .scrollContent)
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fade)
+                }
+            }
+            .scrollIndicatorsFlash(onAppear: true)
+        }
+        .layoutPriority(-1)
+    }
+
+    /// The last visible row fades out, so a cut answer does not look complete.
+    private static var fade: CGFloat { 16 }
+}
+
 /// The answer's sentences, with the time of each cited line, or the summary
 /// of a meeting, as a link after the sentence. The text can be selected,
 /// VoiceOver lists the links, and a time's tooltip shows its line. A time
@@ -318,6 +360,8 @@ struct MeetingAnswerText: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextView, context: Context) -> CGSize? {
         guard let container = nsView.textContainer, let layout = nsView.layoutManager else { return nil }
         let width = proposal.width ?? 400
+        // SwiftUI also measures widths that the view does not get.
+        defer { container.containerSize.width = nsView.frame.width }
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
         return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
@@ -354,7 +398,7 @@ struct MeetingAnswerText: NSViewRepresentable {
             case .summary:
                 time[.link] = Coordinator.url(targetIndex)
             }
-            text.append(NSAttributedString(string: "\u{2009}\(label(target))\u{2009}", attributes: time))
+            text.append(NSAttributedString(string: "\u{202F}\(label(target))\u{202F}", attributes: time))
             text.append(NSAttributedString(string: end, attributes: plain))
             targetIndex += 1
         }

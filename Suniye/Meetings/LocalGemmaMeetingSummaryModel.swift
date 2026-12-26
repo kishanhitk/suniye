@@ -12,6 +12,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
 
     var readsWholeTranscript: Bool { false }
     var addsToAnswers: Bool { false }
+    var namesUser: Bool { true }
 
     func contextTokens() async -> Int {
         LocalGemmaDefaults.contextSize

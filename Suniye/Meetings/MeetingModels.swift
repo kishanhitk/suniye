@@ -69,18 +69,26 @@ struct MeetingSegment: Codable, Equatable, Identifiable, Sendable {
     /// The name that an imported transcript gives the line; nil for a
     /// recorded line and for an imported line with no name.
     let speaker: String?
+    /// The end of the chunk that this is a part of; nil for a whole chunk and
+    /// in a finished transcript. See `MeetingTranscript.lines(ofParts:)`.
+    let chunkEnd: Int?
 
-    init(id: UUID, track: MeetingTrack, audioStart: Int, audioEnd: Int, text: String, speaker: String? = nil) {
+    init(id: UUID, track: MeetingTrack, audioStart: Int, audioEnd: Int, text: String, speaker: String? = nil, chunkEnd: Int? = nil) {
         self.id = id
         self.track = track
         self.audioStart = audioStart
         self.audioEnd = audioEnd
         self.text = text
         self.speaker = speaker
+        self.chunkEnd = chunkEnd
     }
 
     func withText(_ text: String) -> MeetingSegment {
-        MeetingSegment(id: id, track: track, audioStart: audioStart, audioEnd: audioEnd, text: text, speaker: speaker)
+        MeetingSegment(id: id, track: track, audioStart: audioStart, audioEnd: audioEnd, text: text, speaker: speaker, chunkEnd: chunkEnd)
+    }
+
+    func isInTheChunk(of part: MeetingSegment) -> Bool {
+        chunkEnd != nil && chunkEnd == part.chunkEnd && track == part.track
     }
 }
 
@@ -464,7 +472,7 @@ struct MeetingTimeline: Equatable, Sendable {
     }
 
     func audioPosition(forWallSeconds wall: Double) -> Int {
-        Int(audioSeconds(forWallSeconds: wall) * Double(MeetingAudioFormat.sampleRate))
+        Int((audioSeconds(forWallSeconds: wall) * Double(MeetingAudioFormat.sampleRate)).rounded())
     }
 
     /// The audio position, in seconds, of a moment on the wall clock: the

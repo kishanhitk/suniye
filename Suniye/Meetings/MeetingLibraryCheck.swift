@@ -51,7 +51,7 @@ struct MeetingLibraryCheck {
                 false
             }
             let lines = zip(group.lines, group.askLines).map { indexed, ask in
-                let spoken = MeetingAnswerPrompt.spoken(ask, speakerLabels: group.meeting.speakerLabels)
+                let spoken = MeetingAnswerPrompt.spoken(ask, speakerLabels: group.meeting.speakerLabels, user: nil)
                 return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: spoken, tagger: tagger), isOthers: others && ask.track == .them)
             }
             let summary = group.summary.map { Self.terms(in: $0, tagger: tagger) }

@@ -191,11 +191,14 @@ actor MeetingStore {
         return records.sorted { $0.startedAt > $1.startedAt }
     }
 
-    func appendSegment(_ segment: MeetingSegment, to id: UUID, in file: SegmentFile = .transcript) throws {
+    /// `segments` are the parts of one chunk. They share one line of the file:
+    /// their words are divided by an estimate, so a crash must not keep some
+    /// of them.
+    func appendSegments(_ segments: [MeetingSegment], to id: UUID, in file: SegmentFile = .transcript) throws {
         guard fileManager.fileExists(atPath: folder(for: id).path) else {
             throw StoreError.unknownMeeting(id)
         }
-        var line = try encoder.encode(segment)
+        var line = try encoder.encode(segments)
         line.append(0x0A)
         let url = segmentsURL(id, file)
         if !fileManager.fileExists(atPath: url.path) {
@@ -267,6 +270,8 @@ actor MeetingStore {
         for line in data.split(separator: 0x0A) where !line.isEmpty {
             if let segment = try? decoder.decode(MeetingSegment.self, from: Data(line)) {
                 segments.append(segment)
+            } else if let parts = try? decoder.decode([MeetingSegment].self, from: Data(line)) {
+                segments += parts
             } else {
                 skipped += 1
             }

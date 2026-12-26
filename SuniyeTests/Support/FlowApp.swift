@@ -103,7 +103,10 @@ final class FlowApp {
             soundFeedbackService: SilentSpeaker(),
             llmPostProcessor: OpenRouterPostProcessor(session: network),
             appleMagicFormatPostProcessor: AppleFoundationModelsPostProcessor(client: UnavailableAppleModel()),
-            localLLMModelManager: LocalLLMModelManager(rootDirectoryProvider: { llmRoot }),
+            localLLMModelManager: LocalLLMModelManager(
+                rootDirectoryProvider: { llmRoot },
+                urlSessionConfiguration: StubURLProtocol.sessionConfiguration()
+            ),
             llmSettingsStore: LLMSettingsStore(userDefaults: defaults),
             magicFormatPromptFileStore: MagicFormatPromptFileStore(promptsDirectoryURL: root.appendingPathComponent("prompts", isDirectory: true)),
             generalSettingsStore: GeneralSettingsStore(userDefaults: defaults),

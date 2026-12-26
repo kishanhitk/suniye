@@ -81,7 +81,7 @@ struct MeetingReply {
     /// `loose`: the marks of a line with no sentence. `isItem`: the line is
     /// a list item.
     private static func parse(_ line: String, numbered: Bool) -> (sentences: [(text: String, marks: [Mark])], loose: [Mark], unreadable: Int, isItem: Bool) {
-        var rest = Substring(line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces))
+        var rest = Substring(line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "").trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
         if let mark {
             rest = rest[mark.range.upperBound...]
@@ -187,6 +187,9 @@ struct MeetingReply {
     private static let marker = /[\s,]*\[([^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
     /// Also a closed bracket of meeting numbers alone, "[2]" or "[2, 3]".
     private static let numberedMarker = /[\s,]*\[(\s*\d+(?:\s*,\s*\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
+    /// Words of the prompt that a model writes as the source of a sentence. The
+    /// "[Meeting]" of an email is a placeholder, and it stays.
+    private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/
     /// Apple's model starts sentences with these words of the prompt as the
     /// prompt writes them, and the tokenizer finds no sentence that starts in
     /// lower case.
@@ -238,7 +241,8 @@ struct MeetingAnswerResult: Sendable {
         /// is not that time.
         case cited(MeetingAnswer.Cite, moved: Bool)
         /// The words found the line: no time of the reply led to one that
-        /// shares them.
+        /// shares them, or a line holds far more of them than the line at
+        /// the time.
         case placedByWords(MeetingAnswer.Cite)
         /// Or from `MeetingAskFacts`.
         case fromNotes
@@ -287,17 +291,24 @@ struct MeetingAnswerResult: Sendable {
     /// Empty when the source lacks the answer.
     let sentences: [Sentence]
     let unreadableTimes: Int
+    /// Of an Ask of one meeting: the model read only some lines of the
+    /// transcript.
+    var isFromPart = false
 
     var answer: MeetingAnswer {
-        MeetingAnswer(sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, summaryOf: $0.summaryOf, start: $0.start) })
+        MeetingAnswer(
+            sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, summaryOf: $0.summaryOf, start: $0.start) },
+            isFromPart: isFromPart
+        )
     }
 }
 
 extension MeetingAnswerResult {
     /// `outcome`: of each sentence and its position, nil when the answer
-    /// leaves the sentence out. The first sentence that stays on a line of
-    /// the reply starts that line.
-    init(_ reply: MeetingReply, outcome: (Int, MeetingReply.Sentence) -> Outcome?) {
+    /// leaves the sentence out. A sentence that repeats the one before it
+    /// goes too: a small model can write it again and again. The first
+    /// sentence that stays on a line of the reply starts that line.
+    init(_ reply: MeetingReply, isFromPart: Bool = false, outcome: (Int, MeetingReply.Sentence) -> Outcome?) {
         var sentences: [Sentence] = []
         var start = MeetingAnswer.Sentence.Start.line
         for (index, sentence) in reply.sentences.enumerated() {
@@ -305,10 +316,12 @@ extension MeetingAnswerResult {
                 start = sentence.start
             }
             guard let outcome = outcome(index, sentence) else { continue }
-            sentences.append(Sentence(text: sentence.text, outcome: outcome, start: start))
+            let next = Sentence(text: sentence.text, outcome: outcome, start: start)
+            if let last = sentences.last, last.text == next.text, last.cite?.meetingID == next.cite?.meetingID { continue }
+            sentences.append(next)
             start = .sameLine
         }
-        self.init(sentences: sentences, unreadableTimes: reply.unreadableTimes)
+        self.init(sentences: sentences, unreadableTimes: reply.unreadableTimes, isFromPart: isFromPart)
     }
 }
 
@@ -325,6 +338,12 @@ struct MeetingAnswerCheck {
     private let facts: MeetingTerms
     private let relevance: MeetingAnswerRelevance
     private let tagger = MeetingTerms.tagger()
+
+    /// A read line that holds this share of a sentence's words is its line,
+    /// also when the model wrote the time of a line that holds `quoteLead`
+    /// less, such as the reply after it.
+    private static let quoteShare = 0.8
+    private static let quoteLead = 0.3
 
     /// `searchWords`: "" when the Ask did not need them.
     init(_ input: MeetingAskInput, question: String, searchWords: String) {
@@ -352,19 +371,19 @@ struct MeetingAnswerCheck {
         // it before facts beside the question.
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && relevance.isShared(by: $0.terms) }
         let isRefusal = Self.isNotSaid(reply.sentences[0].text) && !isAnswered
-        return MeetingAnswerResult(reply) { index, _ in isRefusal ? nil : sources[index]?.outcome }
+        return MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in isRefusal ? nil : sources[index]?.outcome }
     }
 
-    /// The result of a reply to `answerAfterRefusal`, nil when the model
-    /// refuses again. When no line answers, a small model copies a line
-    /// beside the question and answers from it, often with the words of the
-    /// question. So the text behind the answer must be about the question
+    /// The result of the answers in a reply to `answerAfterRefusal`, nil when
+    /// the model refuses again. When no line answers, a small model copies a
+    /// line beside the question and answers from it, often with the words of
+    /// the question. So the text behind the answer must be about the question
     /// too, and hold what the answer adds to it.
-    func resultAfterRefusal(of reply: String, read: [Int]) throws -> MeetingAnswerResult? {
-        let reply = try MeetingReply(MeetingAnswerPrompt.answers(in: reply))
+    func resultAfterRefusal(of answers: String, read: [Int]) throws -> MeetingAnswerResult? {
+        let reply = try MeetingReply(answers)
         let sources = sources(of: reply, read: read)
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
-        let result = MeetingAnswerResult(reply) { index, _ in sources[index]?.outcome }
+        let result = MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in sources[index]?.outcome }
         return isAnswered && !Self.isRefusal(result) ? result : nil
     }
 
@@ -415,7 +434,8 @@ struct MeetingAnswerCheck {
     private func source(of sentence: MeetingReply.Sentence, read: [Int], replyLanguage: NLLanguage?) -> Source {
         let terms = MeetingTerms.terms(in: sentence.text, tagger: tagger)
         let named = sentence.times.map { time in read.filter { lines[$0].seconds == time.seconds } }
-        let timed = named.compactMap { transcript.best(for: terms, in: $0)?.index }
+        let timedMatches = named.compactMap { transcript.best(for: terms, in: $0) }
+        let timed = timedMatches.map(\.index)
         // Without the auxiliary verbs: "Where is the release?" is not the
         // line of "The release is planned for Tuesday."
         let content = MeetingTerms.terms(in: sentence.text, tagger: tagger, keepsAuxiliaries: false)
@@ -428,8 +448,11 @@ struct MeetingAnswerCheck {
             Source(terms: terms, outcome: outcome, isSupported: isSupported, isAnswer: isAnswer)
         }
 
-        if let line = timed.first {
-            return source(.cited(MeetingAnswer.Cite(lines[line]), moved: false))
+        if let timedLine = timedMatches.first {
+            if let line, line.share >= Self.quoteShare, line.share >= timedLine.share + Self.quoteLead {
+                return source(.placedByWords(MeetingAnswer.Cite(lines[line.index])))
+            }
+            return source(.cited(MeetingAnswer.Cite(lines[timedLine.index]), moved: false))
         }
         // "You have to do the following:" holds no fact.
         guard !sentence.text.hasSuffix(":") else { return source(.noLine, isSupported: false) }

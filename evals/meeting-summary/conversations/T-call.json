@@ -1,0 +1,189 @@
+{
+ "name": "T-call",
+ "title": "Zoom call",
+ "start": "2025-12-10 14:00",
+ "invited": [],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "u-about",
+   "kind": "broad",
+   "text": "What was this meeting about?"
+  },
+  {
+   "id": "u-decide",
+   "kind": "broad",
+   "text": "What did we decide?"
+  },
+  {
+   "id": "u-actions",
+   "kind": "broad",
+   "text": "What are the action items?"
+  },
+  {
+   "id": "u-next",
+   "kind": "broad",
+   "text": "What are my next steps?"
+  },
+  {
+   "id": "u-open",
+   "kind": "broad",
+   "text": "What questions are still open?"
+  },
+  {
+   "id": "u-them",
+   "kind": "broad",
+   "text": "What did the other person say?"
+  },
+  {
+   "id": "f-problem",
+   "kind": "fact",
+   "text": "What is the problem with onboarding?",
+   "reference": "40% of new users drop, mostly on the accessibility permission step."
+  },
+  {
+   "id": "f-permission",
+   "kind": "fact",
+   "text": "Which permission causes the drop?",
+   "reference": "The accessibility permission."
+  },
+  {
+   "id": "f-design",
+   "kind": "fact",
+   "text": "When will the design be ready?",
+   "reference": "Tuesday."
+  },
+  {
+   "id": "f-email",
+   "kind": "fact",
+   "text": "What about the email field?",
+   "reference": "Not decided; the user asks Neha, who needs it for the newsletter."
+  },
+  {
+   "id": "f-next",
+   "kind": "fact",
+   "text": "When do we talk again?",
+   "reference": "Thursday at eleven."
+  },
+  {
+   "id": "f-agree",
+   "kind": "fact",
+   "text": "Did we agree to ask for the permission later?",
+   "reference": "Yes, after the first dictation, with clipboard first."
+  },
+  {
+   "id": "absent-0",
+   "kind": "absent",
+   "text": "What did we decide about the logo redesign?"
+  },
+  {
+   "id": "absent-1",
+   "kind": "absent",
+   "text": "How much does the video cost?"
+  },
+  {
+   "id": "absent-2",
+   "kind": "absent",
+   "text": "Who presents at the board meeting?"
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "Who was in this meeting?",
+   "reference": "You and one other person, whom the meeting does not name. Neha was not there."
+  }
+ ],
+ "segments": [
+  {
+   "track": "them",
+   "audioStart": 0,
+   "audioEnd": 104615,
+   "text": "Hey, can you hear me? Yeah, perfect. So I wanted to talk about the onboarding flow today."
+  },
+  {
+   "track": "you",
+   "audioStart": 109415,
+   "audioEnd": 195569,
+   "text": "Yes, I can hear you. Sure, the onboarding flow. What is the problem there?"
+  },
+  {
+   "track": "them",
+   "audioStart": 200369,
+   "audioEnd": 329599,
+   "text": "So we looked at the numbers and forty percent of new users drop in the onboarding, mostly on the permissions step."
+  },
+  {
+   "track": "you",
+   "audioStart": 334400,
+   "audioEnd": 420553,
+   "text": "Forty percent is a lot. Is it the microphone permission or the accessibility permission?"
+  },
+  {
+   "track": "them",
+   "audioStart": 425353,
+   "audioEnd": 573046,
+   "text": "It is the accessibility permission. People see the system settings window and they do not know what to do, so they close the app."
+  },
+  {
+   "track": "you",
+   "audioStart": 577846,
+   "audioEnd": 725538,
+   "text": "Right. I think we should show a short video next to the permission, and ask for the accessibility permission later, after the first dictation."
+  },
+  {
+   "track": "them",
+   "audioStart": 730338,
+   "audioEnd": 865723,
+   "text": "I like that. If we ask for the permission later, then the first dictation has to copy the text to the clipboard."
+  },
+  {
+   "track": "you",
+   "audioStart": 870523,
+   "audioEnd": 987446,
+   "text": "Yes, let us do that. Clipboard first, then ask for the permission. Can you make the design by Monday?"
+  },
+  {
+   "track": "them",
+   "audioStart": 992246,
+   "audioEnd": 1078400,
+   "text": "Monday is tight, I can do Tuesday. And who will change the onboarding code?"
+  },
+  {
+   "track": "you",
+   "audioStart": 1083200,
+   "audioEnd": 1175507,
+   "text": "I will change the onboarding code this week. It is around two days of work."
+  },
+  {
+   "track": "them",
+   "audioStart": 1180307,
+   "audioEnd": 1297230,
+   "text": "Okay. One more thing, do we keep the email field in the onboarding? A lot of users skip it."
+  },
+  {
+   "track": "you",
+   "audioStart": 1302030,
+   "audioEnd": 1418953,
+   "text": "Hmm, I am not sure. Let me ask Neha about the email field, she needs it for the newsletter."
+  },
+  {
+   "track": "them",
+   "audioStart": 1423753,
+   "audioEnd": 1516061,
+   "text": "Cool. Then the plan is clear for the onboarding. Shall we talk again on Thursday?"
+  },
+  {
+   "track": "you",
+   "audioStart": 1520861,
+   "audioEnd": 1576246,
+   "text": "Yes, Thursday at eleven works for me. Thanks, bye."
+  },
+  {
+   "track": "them",
+   "audioStart": 1581046,
+   "audioEnd": 1597046,
+   "text": "Bye bye."
+  }
+ ]
+}

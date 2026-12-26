@@ -1,0 +1,236 @@
+{
+ "name": "C3",
+ "title": "Test phones",
+ "start": "2025-12-18 11:00",
+ "invited": [
+  "Meera Iyer"
+ ],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "b0",
+   "kind": "broad",
+   "text": "What was this call about?",
+   "reference": "Buying test phones for Tom's sync testing within this month's hardware budget."
+  },
+  {
+   "id": "b1",
+   "kind": "broad",
+   "text": "What did we decide?",
+   "reference": "Two Samsungs now (Galaxy A55 and Galaxy S24 FE), the iPhone 15 in January with the new budget, Dana's old iPhone until then. Meera orders from the company account by Monday. SIM cards are not decided."
+  },
+  {
+   "id": "b2",
+   "kind": "broad",
+   "text": "What do I have to do?",
+   "reference": "Ask Priya about the SIM cards, in the planning call."
+  },
+  {
+   "id": "f3",
+   "kind": "fact",
+   "text": "How much hardware budget is left this month?",
+   "reference": "60,000 rupees."
+  },
+  {
+   "id": "f4",
+   "kind": "fact",
+   "text": "What would all three phones cost?",
+   "reference": "About 1,10,000 rupees (one lakh ten thousand)."
+  },
+  {
+   "id": "f5",
+   "kind": "fact",
+   "text": "Why is so little budget left?",
+   "reference": "Two MacBooks were bought in December."
+  },
+  {
+   "id": "f6",
+   "kind": "fact",
+   "text": "What do the two Samsungs cost?",
+   "reference": "About 58,000 rupees."
+  },
+  {
+   "id": "f7",
+   "kind": "fact",
+   "text": "Who orders the phones, and by when?",
+   "reference": "Meera, from the company account (not your card), by Monday."
+  },
+  {
+   "id": "f8",
+   "kind": "fact",
+   "text": "Which iPhone does Tom use for now?",
+   "reference": "Dana's old iPhone from the office drawer, probably an iPhone 13."
+  },
+  {
+   "id": "f9",
+   "kind": "fact",
+   "text": "Do the phones get company plan SIMs or prepaid ones?",
+   "reference": "Not decided. Priya knows what the testing needs; ask her."
+  },
+  {
+   "id": "n10",
+   "kind": "absent",
+   "text": "From which store does Meera order?",
+   "reference": "Not said."
+  },
+  {
+   "id": "n11",
+   "kind": "absent",
+   "text": "How many SIM cards are needed?",
+   "reference": "Not said."
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "How long was this meeting?",
+   "reference": "2 minutes."
+  },
+  {
+   "id": "r1",
+   "kind": "request",
+   "text": "What should I have asked?",
+   "reference": "Any question that follows from the call, for example which SIM cards the phones need, which stayed open, or when the phones arrive."
+  }
+ ],
+ "segments": [
+  {
+   "track": "them",
+   "audioStart": 8000,
+   "audioEnd": 79200,
+   "text": "हाँ Rohan, बोलो. Tom का message आया था, phones के बारे में."
+  },
+  {
+   "track": "you",
+   "audioStart": 84800,
+   "audioEnd": 186240,
+   "text": "Haan, haan. So basically Tom needs test phones for the sync testing. He sent three models."
+  },
+  {
+   "track": "them",
+   "audioStart": 191840,
+   "audioEnd": 295680,
+   "text": "हाँ मैंने देखा. Galaxy A55, Galaxy S24 FE, और एक iPhone 15. तीनों?"
+  },
+  {
+   "track": "you",
+   "audioStart": 301280,
+   "audioEnd": 423040,
+   "text": "Haan, I was thinking all three. The basement problem, we have to test on what the Coolair technicians actually use."
+  },
+  {
+   "track": "them",
+   "audioStart": 428640,
+   "audioEnd": 590880,
+   "text": "ठीक है. पर एक problem है. इस महीने का hardware budget, उसमें सिर्फ साठ हज़ार बचा है. तीनों phones मिलाकर लगभग एक लाख दस हज़ार हो जाता है."
+  },
+  {
+   "track": "you",
+   "audioStart": 596480,
+   "audioEnd": 630880,
+   "text": "Oh. Sixty thousand only?"
+  },
+  {
+   "track": "them",
+   "audioStart": 636480,
+   "audioEnd": 720960,
+   "text": "हाँ, साठ हज़ार. December में laptops ले लिए थे ना, वो दो MacBooks."
+  },
+  {
+   "track": "you",
+   "audioStart": 726560,
+   "audioEnd": 872160,
+   "text": "Right, right. Okay, so, hmm. Then let's do, iPhone we already have, Dana's old one is lying in the office na?"
+  },
+  {
+   "track": "them",
+   "audioStart": 877760,
+   "audioEnd": 929280,
+   "text": "हाँ, वो drawer में है. iPhone 13 है शायद."
+  },
+  {
+   "track": "you",
+   "audioStart": 934880,
+   "audioEnd": 1001280,
+   "text": "That's fine for now. So two phones, the two Samsungs."
+  },
+  {
+   "track": "them",
+   "audioStart": 1006880,
+   "audioEnd": 1137760,
+   "text": "दोनों Samsung, A55 और S24 FE. वो लगभग, रुको, अट्ठावन हज़ार के आसपास आएगा. Budget में हो जाएगा."
+  },
+  {
+   "track": "you",
+   "audioStart": 1143360,
+   "audioEnd": 1227840,
+   "text": "Perfect. And the iPhone 15, January mein dekhte hain, new budget."
+  },
+  {
+   "track": "them",
+   "audioStart": 1233440,
+   "audioEnd": 1277440,
+   "text": "हाँ, January में. मैं note कर लेती हूँ."
+  },
+  {
+   "track": "you",
+   "audioStart": 1283040,
+   "audioEnd": 1335840,
+   "text": "And who's ordering? Should I do it from my card or?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1341440,
+   "audioEnd": 1449760,
+   "text": "नहीं नहीं, card से मत करना, फिर reimbursement का झंझट. मैं company account से order कर दूँगी."
+  },
+  {
+   "track": "you",
+   "audioStart": 1455360,
+   "audioEnd": 1532640,
+   "text": "Okay, thanks. By when, roughly? Tom is kind of blocked."
+  },
+  {
+   "track": "them",
+   "audioStart": 1538240,
+   "audioEnd": 1637440,
+   "text": "Monday तक order हो जाएगा. Delivery दो तीन दिन में, तो शायद अगले हफ्ते के बीच तक आ जाएँगे."
+  },
+  {
+   "track": "you",
+   "audioStart": 1643040,
+   "audioEnd": 1789120,
+   "text": "That works. One thing, SIM cards. Do they need SIMs? For the offline testing I think they need real network, then no network."
+  },
+  {
+   "track": "them",
+   "audioStart": 1794720,
+   "audioEnd": 1939200,
+   "text": "अच्छा सवाल है. Company plan पे डालें या prepaid लें, मुझे नहीं पता. Priya से पूछना पड़ेगा, वो बताएगी कि testing में क्या चाहिए."
+  },
+  {
+   "track": "you",
+   "audioStart": 1944800,
+   "audioEnd": 2004160,
+   "text": "Haan, let's ask her. I'll mention it in the planning call."
+  },
+  {
+   "track": "them",
+   "audioStart": 2009760,
+   "audioEnd": 2140000,
+   "text": "ठीक है. तो final: दो Samsung, अभी, Monday तक order. iPhone 15 January में. SIM का अभी decide नहीं हुआ."
+  },
+  {
+   "track": "you",
+   "audioStart": 2145600,
+   "audioEnd": 2185600,
+   "text": "Yes, that's it. Thanks Meera."
+  },
+  {
+   "track": "them",
+   "audioStart": 2191200,
+   "audioEnd": 2198880,
+   "text": "Bye."
+  }
+ ]
+}

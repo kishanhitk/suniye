@@ -23,6 +23,8 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 | Them | The sound of every other app on the Mac | macOS 14.4 or later, and System Audio Recording access (macOS asks at the first recording) |
 
 - Other sounds that play on the Mac go into "Them" too: music, videos, notification sounds.
+- At the first recording, "You" records while macOS asks for System Audio Recording access. "Them" starts when you allow it, and has silence up to then.
+- A track that stops giving audio starts again by itself, for example after another app changes the sample rate of the microphone, or when macOS restarts its audio service. The gap is silence. While a track cannot start, for example with no microphone connected, and for about a second after the call track stopped giving audio, the meeting page shows a warning triangle at "You" or "Them", and Suniye tries again a second after each failed start. When the meeting page is not on screen in Suniye, a toast says "The microphone stopped" or "Call audio stopped" once.
 - The mute button of the call app does not mute Suniye. When you mute yourself in the call, Suniye still records your microphone.
 - **Mute Microphone** (the microphone button on the pill, between Pause and Stop, and on the meeting page) makes the "You" track record silence. "Them" keeps recording. It does not mute the call app: the call still hears you.
   - The pill shows a crossed microphone in place of the meter, the meeting page shows "You muted", and the transcript shows the line "Microphone muted" at that time.
@@ -67,8 +69,9 @@ Suniye does not tell the other people in a call that you record it. Some places 
 | Otter text (`.txt`) | "Name  0:16" rows, each with the text rows after it. The "Transcribed by https://otter.ai" row is not read. |
 | Timed text (`.txt`, `.md`, `.markdown`) | "Name [00:05]: text", "[00:05] Name: text" and "[00:05] text" rows. A row with no time joins the line before it. In Markdown, heading and list marks are removed, and the bold and italic marks of the time and the name. A heading, a code fence or a rule with no time is not read. |
 
-- A "Name: " start in a cue names a speaker when the name has 1 to 4 words, at most 40 characters, and no "?". A word may end in "." only as an initial or a title ("Priya S.", "Dr. Priya Shah"); a "." inside a word is allowed ("priya.shah"). "Note: the price holds" reads as the speaker "Note".
-- In timed text, "[00:05] We have three options: ship or wait." reads as the speaker "We have three options".
+- A "Name: " start names a speaker only in a file that names its speakers: its first line has such a start, or at least two lines and one line in ten have a speaker. In any other file the start stays in the text: "And a last question: who owns the copy?" names no speaker.
+- In a file that names its speakers, a "Name: " start in a cue names a speaker when the name has 1 to 4 words, at most 40 characters, and no "?". A word may end in "." only as an initial or a title ("Priya S.", "Dr. Priya Shah"); a "." inside a word is allowed ("priya.shah"). "Note: the price holds" reads as the speaker "Note".
+- In timed text of such a file, "[00:05] We have three options: ship or wait." reads as the speaker "We have three options".
 - Text must be UTF-8, or UTF-16 with a byte order mark.
 - A line with no end, or with an end before its start, ends where the next line starts, else 2 s after its start. A line of more than 60 words is stored as lines of at most 60 words: whole sentences, and a longer sentence is cut between words. Each stored line has the time of its line. Copy, Export and the summary join them into one turn.
 - The meeting has the file name as its title, without an Otter "_otter_ai" ending, until the summary gives one. Its date is the file's creation date, else its modification date. It lasts until the last line ends.
@@ -133,7 +136,7 @@ Call detection reads the Core Audio process list. It reads nothing while no inpu
 
 When the "Them" track of a recording that follows a call gets no sound (below about -60 dBFS) for 2 minutes while the meeting is not paused, a banner shows above the tabs of the meeting page, and the pill shows a warning triangle in place of the level meter or the crossed microphone:
 
-- The track had sound before: "Call audio stopped", "No sound from the call since 00:08." with the recorded time from which no sound came (after **Resume**, the time of the resume), and **Restart Call Audio**.
+- The track had sound before: "Call audio stopped", "No sound from the call since 00:08." with the recorded time from which no sound came (after **Resume**, the time when the call audio started again), and **Restart Call Audio**.
 - The track never had sound: "No sound from the call for 2 minutes", "If people are talking, Suniye may need permission to record system audio.", and **Open System Settings**, which opens Screen & System Audio Recording.
 
 When the meeting page is not on screen in Suniye, a toast with the recorded time shows too: "Call audio stopped" with **Restart Call Audio**, or "No sound from the call" with **Open Meeting**.
@@ -255,7 +258,7 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 ## Transcript
 
 - While the meeting records, the meeting page has two tabs: **Notes** (first) and **Transcript**. The Transcript tab shows the lines a few seconds after the speech, with "You" and "Them". It follows new lines while it is scrolled to the end. The lines have no copy, edit, player or time links until the meeting ends.
-- A shown line never changes, moves or goes during the call. A line shows when no earlier line can still come: the transcript of each track has reached its start. When the call plays on speakers, a "You" line also waits until the "Them" lines near it are written; a "You" line that repeats them (the microphone heard the call) never shows.
+- A shown line never changes, moves or goes during the call. It waits until no earlier line can come and no more words can join it. While one track has failed or still starts, the other track holds back its last second of audio. When the call plays on speakers, a "You" line also waits until the "Them" lines near it are written; a "You" line that repeats them (the microphone heard the call) never shows.
 - The words of a dictation are not in the transcript: the microphone track gets silence while the dictation records. A line "Dictation, 14 s" shows in its place, after the dictation ends.
 - A line "Dictation" or "Microphone muted" cannot be edited, has no time link and is not in Copy Transcript or Export as Markdown.
 - Lines are saved as they show. After a quit or a crash, **Finish Transcript** starts after the last saved line.
@@ -263,7 +266,7 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 - When Suniye cannot read the transcript of a finished meeting, the Transcript tab shows "Suniye can’t read the transcript.", and Ask, the matching lines and the change notices are off. Export fails with that cause, and `suniye meetings show` fails with an unreadable error. Search does not match its lines.
 - When the transcript model cannot load at the start, the Transcript tab says "The transcript comes after you stop." with the cause, and the stop tries the model again.
 - The pill shows a red dot, the recorded time and one level meter for the louder track. **Settings → Indicator → Show meeting time** (on by default) shows or hides the time. With the pointer over the pill, it shows Pause, Mute Microphone, Stop and Open Notes, and the last 3 lines of the live transcript above it (below it when the pill is at the top of the screen). The lines have no scroll and no copy.
-- After the stop, the transcript model writes the rest of the transcript from the audio files: the audio after the last saved line of each track. The meeting page shows "Finishing the transcript…" with the minutes done. Lines shown during the call stay, except a "You" line that the echo filter drops because the call moved to speakers, and lines after the end of a call that a recording followed.
+- After the stop, the transcript model writes the rest of the transcript from the audio files: the audio after the last saved line of each track. The meeting page shows "Finishing the transcript…" with the minutes done. Lines shown during the call stay, with two exceptions. The echo filter drops a "You" line when the call moved to speakers. When a recording followed a call, a piece of audio that reaches past the end of the call is written again up to that end, and later pieces go.
 - **Settings → Meetings → Transcript model**:
   - **Same as Dictation** (default): the dictation model, on the dictation engine.
   - A model you pick, the dictation model too: it loads on an engine of its own when the meeting starts and unloads after the transcript, so a switch of the dictation model does not change it. Dictation keeps its model. The Mac holds both models in memory for the whole meeting.
@@ -274,6 +277,8 @@ When Suniye cannot write the record of a meeting, for example on a full disk, th
 - Picking a model that is not on the Mac downloads it. It becomes the transcript model when the download is done.
 - When the transcript model is not on the Mac at the stop, the meeting shows that cause and **Finish Transcript**.
 - The audio goes to the model in pieces of 6 to 12 s, cut at pauses. From the moment the call plays on speakers, the "You" pieces are 2 to 12 s, so a reply right after the call's echo is not dropped with it.
+- The text of a piece is divided at each pause of 0.5 s or more. The place is an estimate: the word that has the same share of the text before it as the pause has of the sound. A reply in that pause shows between the two parts. Parts of one piece with no line of the other side between them are one line. The echo rule checks each part by itself.
+- The time of a line is the time of its first sound.
 - The audio files go when the transcript is final, or later when you keep them (see [Meeting audio](#meeting-audio)).
 
 Measured on 14 Nov 2026 with one hour of a real meeting: AMI Meeting Corpus IN1016, 60.1 min, 4 people in a room. "You" is one person's headset and "Them" the other three; each headset is silent outside its speaker's annotated speech. The dictation model is Parakeet TDT 0.6B v3. The pieces were 2 to 12 s.
@@ -361,7 +366,7 @@ While the audio is on the Mac and covers the whole meeting, **Transcribe Again�
 | ChatGPT | Your ChatGPT plan, default GPT-6.1 Sol | OpenAI |
 | API endpoint | The Magic Format endpoint and key, with a model ID for summaries | That service |
 
-- A hosted model (ChatGPT, API endpoint) gets the transcript text, your notes, the saved summaries, the meeting titles and dates, and your questions about the meetings. It never gets audio.
+- A hosted model (ChatGPT, API endpoint) gets the transcripts, your notes, the saved summaries, the titles and dates of the meetings, and your questions about them. It never gets audio.
 - Suniye uses a hosted model only after you choose it and agree in its sheet. Automatic never uses one.
 - A hosted model writes the summary from the whole transcript in one request, for a meeting up to about 4 hours of talk. A longer one goes to notes on parts first.
 - A dictation does not stop a hosted summary.
@@ -528,16 +533,19 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 ## Ask
 
 - A finished meeting's page has **Ask about this meeting** under its tabs. ⌘J puts the cursor in it. Return asks.
-- The model of **Summary model** reads the transcript and your notes, and it decides if they answer the question. When they do not, the answer is "This meeting does not say.", or the model says it in its own words.
+- The model of **Summary model** reads the transcript and your notes, and it decides if they answer the question. When they do not, the answer is "This meeting does not say.", or the model says it in its own words. When the model read only a part of the transcript, the page says "No answer found. Suniye read only part of the transcript. Try other words."
 - The model also gets the title, the date and the length of the meeting. A model on the Mac also gets the names of the people whom the calendar event invites, up to 20. A hosted model does not get this list.
-- A model on the Mac reads the whole transcript of about 25 minutes of talk. Of a longer one it reads the lines that share words with the question, or with search words that it writes for the question, up to about 7 minutes of talk. When no line does, it reads the end of the transcript. So an answer about a long meeting can leave something out. A hosted model reads the whole transcript.
+- In a call whose other people have no name in the transcript, the local model gets a first name for you for two kinds of questions: a general question about your tasks and words or about theirs, such as "What do I have to do?", and a question about who does something, such as "Who sends the deck?". The meeting does not hold this name, for example "Alex". The model reads "What does Alex have to do?", and your lines have the name too. So it keeps your tasks apart from the tasks of the others. In the answer, Suniye changes the name back to "you", and the label "Others" to "they" or "them". For every other question, such as "When do I send the deck?", your lines have the label "User".
+- A model on the Mac reads the whole transcript of about 25 minutes of talk. Apple Intelligence on macOS 26 has a smaller context and reads about 10 minutes. Of a longer one it reads the lines that share words with the question, or with search words that it writes for the question, up to about 7 minutes of talk. When no line does, it reads the end of the transcript. So an answer about a long meeting can leave something out. A hosted model reads the whole transcript when it fits the model's context.
 - When a model on the Mac says that the meeting does not answer the question, Suniye asks it once more with the same lines, and the model first copies the line that comes closest to an answer. When that gives no answer about a long meeting, Suniye asks with other lines that share words with the question. A request that does not fit the model's context does not run. Suniye shows such an answer only when a transcript line or a note behind it shares a word with the question or with the search words, and holds a word that the answer adds to the question. The name of the line's speaker counts as a word of the line. Else the first answer stays. For a question that names no subject, such as "What did we decide?", the line or note needs no word of the question. When the model reads only a part of a long meeting, such a question gets no second request. A hosted model gets one request for the answer.
+- When the model writes the same sentence again directly after it, the answer shows the sentence one time.
 - A sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
-- Suniye finds that line on the Mac, among the lines that the model read: the line at the model's time when it shares words with the sentence, else the line that shares most of the sentence's words. Such a line shares at least two words, or the only one when the sentence has one; verbs such as "is" and "will" do not count. When no line shares its words, such as for an English answer about talk in Hindi, it is the line at the model's time. A fact from your notes, a fact about the meeting itself, such as its date, a line that starts a list, and a sentence with no such line show with no time. When the answer and the line at the model's time are in different languages, a fact from your notes keeps that time, because the line can hold the same fact. A line that is too short to tell its language counts as the language of the talk. The line can also be about something else. A time at which no line starts never shows.
+- Suniye finds that line on the Mac, among the lines that the model read: the line at the model's time when it shares words with the sentence, else the line that shares most of the sentence's words. Such a line shares at least two words, or the only one when the sentence has one; verbs such as "is" and "will" do not count. A line that holds nearly all the words of the sentence is its line also when the model wrote the time of another line that holds far fewer of them, such as the reply after it. When no line shares its words, such as for an English answer about talk in Hindi, it is the line at the model's time. A fact from your notes, a fact about the meeting itself, such as its date, a line that starts a list, and a sentence with no such line show with no time. When the answer and the line at the model's time are in different languages, a fact from your notes keeps that time, because the line can hold the same fact. A line that is too short to tell its language counts as the language of the talk. The line can also be about something else. A time at which no line starts never shows.
 - An answer of a model on the Mac has at most 400 tokens, also in **Ask your meetings**. When this limit cuts an answer of the local model, its whole sentences stay and the cut one goes. Apple Intelligence gives no sign of the cut, so its cut sentence shows. A reply with no sentence is a failure: "The model wrote nothing."
 - One Ask runs at a time. **Cancel** or Esc stops it. A new Ask of another meeting or of **Ask your meetings** also stops it. A stopped Ask gives its question back to its field, also when you open its page later. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
+- A long answer scrolls in its card. Some lines of the page above the card stay in view.
 - **Copy** copies the answer with its times. **Add to Notes** adds it, under its question, at the end of your notes.
-- The page keeps the last answer of each meeting in `answer.json` until the close button or a new Ask. When your notes or the transcript change after it, the page says "Your notes changed after this answer.", "The transcript changed after this answer." or "Your notes and the transcript changed after this answer.", with **Ask Again**.
+- The page keeps the last answer of each meeting in `answer.json` until the close button or a new Ask. An answer with no sentence, such as "This meeting does not say.", does not come back after Suniye quits or after **Restore** from the Trash. When your notes or the transcript change after it, the page says "Your notes changed after this answer.", "The transcript changed after this answer." or "Your notes and the transcript changed after this answer.", with **Ask Again**.
 - When Suniye cannot write or remove `answer.json`, the page says "Couldn’t save this answer." or "Couldn’t remove the last answer.", with **Try Again**.
 - A failure shows its cause and its buttons, as a summary failure does: **Try Again**, and **Ask on this Mac** when a hosted model failed and a model on the Mac is ready.
 
@@ -572,29 +580,61 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - During the countdown after a call ends, an Ask reads only the lines that end by the call's end.
 - A call that goes silent ends where its sound stopped. When the stop cuts the recording there, an Ask that read a later line stops, and its answer goes.
 - An Ask that runs at the stop goes on with the lines that it read. While the transcript finishes, the times are plain text and the field takes no question. When the final transcript fails, the Ask and its answer stay, with no field.
-- With the final transcript, a time opens its line there. A line that the final transcript does not have keeps its time as plain text. "The transcript changed after this answer." shows when the final lines up to the time of the Ask differ from the lines that it read. More lines after them are no change.
+- With the final transcript, a time opens its line there. A line that the final transcript does not have keeps its time as plain text. "The transcript changed after this answer." shows when a line that the Ask read is different in the final transcript, or is gone. A line that shows after the Ask comes after the lines that it read, and is no change, also when it ends before one of them. A line that the final pass decodes from a failed part of the audio can come before them: then the note shows.
 
 ### Measured answers
 
-19 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)), on the models of [Measured limits](#measured-limits).
+22 Dec 2026, with `evals/meeting-summary` ([evals/README.md](../evals/README.md)), on the models of [Measured limits](#measured-limits).
 
-- Meetings: A and B of [Measured limits](#measured-limits), and C-45, a third fact set that the tuning of the answer rules did not use.
-- Questions: A and B have 6 plain and 6 reworded questions for each meeting. C-45 has 4 plain and 8 reworded questions. "None" and "near" questions have no answer in the meeting.
-- A matched answer holds the expected words of the fact and cites the fact's line. The scorer does not read the meaning: the Osaka and dark mode claims below are matched answers.
+229 questions about 17 meetings of 24 seconds to 64 minutes: 13 calls and talks that we wrote, and 4 public recordings. A second model graded each answer with the whole transcript. It did not know which version wrote the answer. A good answer gets 2 or 3 of 3 points: it is right, but with 2 points it misses an important part or a part is unclear. It can also hold a false claim: the last column counts those.
 
-| Model | Matched answers: A and B | Matched answers: C-45 | "Does not say" when the meeting does not say | Median seconds |
+| Model | Version | Broad question: good answer | Topic or fact: good answer | About the meeting itself: good answer | Text or view: good answer | Not in the meeting: says so | Says "does not say", but the meeting answers | Answers with a false claim |
+|---|---|---|---|---|---|---|---|---|
+| The local model | v0.0.104 | 13 of 76 | 46 of 90 | 0 of 10 | 1 of 9 | 37 of 44 | 88 of 185 | 12 of 229 |
+| The local model | v0.0.106 | 54 of 76 | 78 of 90 | 8 of 10 | 9 of 9 | 32 of 44 | 3 of 185 | 42 of 229 |
+| Apple Intelligence | v0.0.104 | 11 of 76 | 43 of 90 | 0 of 10 | 0 of 9 | 37 of 44 | 107 of 185 | 11 of 229 |
+| Apple Intelligence | v0.0.106 | 40 of 76 | 67 of 90 | 8 of 10 | 0 of 9 | 34 of 44 | 5 of 185 | 90 of 229 |
+
+- Good answers of v0.0.106 by length, broad questions, then topic or fact:
+
+  | Length | The local model | Apple Intelligence |
+  |---|---|---|
+  | Up to 5 minutes, 10 meetings | 36 of 43, 53 of 58 | 26 of 43, 47 of 58 |
+  | 5 to 25 minutes, 4 meetings | 8 of 15, 19 of 24 | 7 of 15, 16 of 24 |
+  | 25 to 64 minutes, 3 meetings | 10 of 18, 6 of 8 | 7 of 18, 4 of 8 |
+
+- More than half of the false claims name the wrong person, mostly for a task or a statement: 23 of 42 for the local model, 53 of 90 for Apple Intelligence. Example: "You will send the list", when the other person sends it.
+- Times, a sample of 204 sentences with a time for each model, graded by the second model: the line says the sentence for 178 (the local model) and 134 (Apple Intelligence), it is about it for 25 and 67, and it is about something else for 1 and 3.
+- "Text or view" is a request such as "Write a follow-up email." or "What are the risks?".
+- Seconds for an answer on an Apple M5 with 24 GB and no other work, 41 questions with each model, median, then the slowest:
+
+  | Length | The local model | Apple Intelligence |
+  |---|---|---|
+  | 5 minutes | 1.7, 5.2 | 3.1, 13.8 |
+  | 20 minutes | 2.7, 8.8 | 17.7, 35.1 |
+  | 64 minutes | 4.2, 7.8 | 6.4, 15.9 |
+
+  The server of the local model keeps the last prompt, so a second question about the same meeting is faster. Apple Intelligence gets a new session for each question. Both models read only a part of the 64-minute meeting.
+
+Planted facts, on meetings A and B of [Measured limits](#measured-limits), and C-45, a third fact set. A and B have 6 plain and 6 reworded questions for each meeting. C-45 has 4 plain and 8 reworded questions. A matched answer holds the expected words of the fact and cites the fact's line.
+
+| Model | Version | Matched answers: A and B | Matched answers: C-45 | "Does not say" when the meeting does not say |
 |---|---|---|---|---|
-| The local model | 42 of 48 | 10 of 12 | 13 of 20 | 1.1-2.1 |
-| Apple Intelligence | 40 of 48 | 9 of 12 | 13 of 20 | 1.5-2.7 |
+| The local model | v0.0.104 | 42 of 48 | 10 of 12 | 13 of 20 |
+| The local model | v0.0.106 | 44 of 48 | 10 of 12 | 11 of 20 |
+| Apple Intelligence | v0.0.104 | 40 of 48 | 9 of 12 | 13 of 20 |
+| Apple Intelligence | v0.0.106 | 40 of 48 | 11 of 12 | 17 of 20 |
 
-Ask your meetings, on A-45 and B-45 with two short meetings, one this month and one last month:
+Ask your meetings, v0.0.106, on A-45 and B-45 with two short meetings, one this month and one last month:
 
-| Model | Matched answers, in the fact's meeting | Date questions | "Your meetings do not say" when they do not | Median seconds |
-|---|---|---|---|---|
-| The local model | 20 of 24 | 2 of 2 | 7 of 8 | 0.9 |
-| Apple Intelligence | 19 of 24 | 2 of 2 | 7 of 8 | 1.2 |
+| Model | Matched answers, in the fact's meeting | Date questions | "Your meetings do not say" when they do not |
+|---|---|---|---|
+| The local model | 19 of 24 | 2 of 2 | 7 of 8 |
+| Apple Intelligence | 19 of 24 | 2 of 2 | 7 of 8 |
 
-- Answers with a time that say the opposite of their line, read by hand: Apple 3 of 59 in a meeting Ask and 1 of 23 in Ask your meetings. The local model: 0 of 63 and 0 of 23.
+- v0.0.104 had the same numbers, except 20 of 24 for the local model.
+
+- 19 Dec 2026, before v0.0.104: answers with a time that say the opposite of their line, read by hand: Apple 3 of 59 in a meeting Ask and 1 of 23 in Ask your meetings. The local model: 0 of 63 and 0 of 23.
   - The line "we still do not know if the Osaka office needs its own instance" became "still does not need its own instance".
   - The line "we are not shipping dark mode this quarter" became "did not move out this quarter", in both kinds of Ask.
   - The line "nobody has checked yet whether the Lisbon team needs a separate VPN" became "needs a separate VPN".
@@ -739,4 +779,4 @@ An import works in `meetings/.imports/<meeting id>/` until its transcript is don
 - An index file from an earlier version is cleaned once at launch: a merge, then VACUUM. VACUUM needs free disk of up to twice the file. When it fails, Suniye logs the index size and the free space and tries again at the next launch.
 - During each write, SQLite keeps the original pages in a journal file next to the index and deletes that file at the end. Like every deleted file, its disk space follows macOS rules for freed space.
 
-**Settings → Meetings → Meeting files** shows the space on disk and **Show in Finder**.
+**Settings → Meetings → Meeting files** shows the size of the meeting files and **Show in Finder**.

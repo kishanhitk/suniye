@@ -28,10 +28,12 @@ struct MeetingPersonPage: View {
                 actionItems
                 meetingList
             }
+            .aboveMeetingAsk()
             MeetingLibraryAsk(meetings: meetings, appState: appState, scope: scope, placeholder: "Ask about \(name)")
                 .id(scope)
                 .padding(.horizontal, AppMetrics.detailPaddingHorizontal)
                 .padding(.bottom, AppMetrics.detailPaddingBottom)
+                .layoutPriority(1)
         }
         .meetingActionDialogs(actions, meetings: meetings)
         .task(id: ListTextLoad(value: meetingIDs, revision: meetings.listTextRevision)) {
@@ -62,13 +64,13 @@ struct MeetingPersonPage: View {
     private var actionItems: some View {
         let shown = rows.filter { !$0.item.isDone || checks.checkedHere.contains($0.id) }
         if !shown.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 sectionHeader("Open action items")
                 ForEach(shown) { row in
                     if let record = meetings.record(row.meetingID) {
                         MeetingActionItemRowView(
                             row: row,
-                            detail: "\(record.title) · \(MeetingDayText.text(record.startedAt))",
+                            detail: "\(record.title) · \(MeetingDayText.text(record.startedAt, now: meetings.agenda.today))",
                             done: checks.isDone(row),
                             canCheck: meetings.canCheckActionItems(of: record.id),
                             reminders: meetings.reminderSync,
@@ -85,7 +87,7 @@ struct MeetingPersonPage: View {
     /// Their live recording, their events of today and tomorrow, then their
     /// recorded meetings, newest first.
     private var meetingList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             sectionHeader("Meetings")
             if let live = meetings.live, meetingIDs.contains(live.id) {
                 LiveMeetingRow(session: live) { open(live.id, tab: nil) }
@@ -101,7 +103,7 @@ struct MeetingPersonPage: View {
                 )
             }
             ForEach(records.filter { $0.id != meetings.live?.id }, id: \.id) { record in
-                let isToday = Calendar.autoupdatingCurrent.isDateInToday(record.startedAt)
+                let isToday = Calendar.autoupdatingCurrent.isDate(record.startedAt, inSameDayAs: meetings.agenda.today)
                 MeetingRow(record: record, snippet: snippet(for: record, isToday: isToday), showsDay: !isToday) {
                     open(record.id, tab: nil)
                 }

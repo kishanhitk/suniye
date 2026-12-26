@@ -391,6 +391,7 @@ python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 - Hosted models are not in the eval: they need a user account.
 - `score.py --other` also prints each other item.
 - Named speakers: `SUNIYE_SUMMARY_EVAL_NAMED=1` reads each meeting as an imported transcript. "You" lines get "Priya Shah", "Them" lines "Arjun Rao", every line is on the call track, and the prompt takes the named speaker rule. Write it to its own folder and score both: `SUNIYE_SUMMARY_EVAL_NAMED=1 evals/meeting-summary/run.sh . local /tmp/summary-eval/out-named`, then `python3 evals/meeting-summary/score.py calls=/tmp/summary-eval/out-branch named=/tmp/summary-eval/out-named`.
+- A smaller context: `SUNIYE_SUMMARY_EVAL_CONTEXT=4096` limits each request to what a model with 4,096 tokens can read, for the summaries, `conversations` and `ask`. Apple's model has 4,096 tokens on macOS 26 and 8,192 on macOS 27.
 
 ### Scores
 
@@ -402,9 +403,28 @@ python3 evals/meeting-summary/score.py branch=/tmp/summary-eval/out-branch
 - Open asks, `-asked` meetings only: the question that nobody answered, under **Open questions**, of 1.
 - Answered, `-asked` meetings only: items under **Action items**, **Decisions** or **Open questions** that hold a question that someone answered with news. `--other` also prints them.
 
-### Ask
+### Ask about real conversations
 
-The same meetings, plus 2 for Ask only, answered by the app's `MeetingAnswerWriter`. `make_meetings.py` writes them to `meetings-ask/` with their questions.
+Measure each change of the Ask with this set and with the planted facts of the next section. This set has the questions that users ask, such as "What did we decide?", and most of its meetings are short. The planted facts are in meetings of 45 and 120 minutes, and half of their questions about a fact use other words than the talk. A change can help one set and harm the other.
+
+- `make_conversations.py` writes 17 meetings to `meetings-conversations/`: 4 public meetings of 19 to 64 minutes ([QMSum](https://github.com/Yale-LILY/QMSum), MIT license, pinned commit), and the 13 calls and talks of `conversations/`, which we wrote, of 24 seconds to 20 minutes, in English, Hindi and Hinglish.
+- "broad" questions fit every meeting. "topic" and "fact" questions have a reference answer. "absent" questions have no answer in the meeting.
+- "about" questions ask about the meeting itself, such as "Who was in this meeting?". "request" questions ask for a text or a view, such as "Write a follow-up email.". Only the 13 written meetings have them.
+- Each meeting has a title and a start, and 8 have the people whom a calendar event invites. The model and the judge get them. With one other person in the event, the lines of the call have that person's first name, as in the app.
+- The user of a public meeting is one of its people. A question such as "What are my next steps?" asks about that person.
+
+```bash
+evals/meeting-summary/run.sh . local /tmp/ask-eval/new conversations
+evals/meeting-summary/run.sh . apple /tmp/ask-eval/new conversations
+python3 evals/meeting-summary/judge_ask.py /tmp/ask-eval/judge old=/tmp/ask-eval/old new=/tmp/ask-eval/new
+```
+
+- `judge_ask.py` gives the answers of all runs to a blind judge, the Codex CLI, with the whole transcript. The grades and reasons are in `grades.json` of its work folder.
+- Grade both versions in one run: the grades of two runs do not compare. A failed Ask counts as a wrong answer. The script stops when an answer of one of the two models is missing; `--models local` grades one model.
+
+### Ask about planted facts
+
+The same meetings as the summary, plus 2 for Ask only, answered by the app's `MeetingAnswerWriter`. `make_meetings.py` writes them to `meetings-ask/` with their questions.
 
 - Each fact has a "plain" question with the fact's words, and a "reworded" question in other words.
 - "none" and "near" questions have no answer in the meeting; a "near" question names a word of the meeting.
@@ -418,10 +438,11 @@ evals/meeting-summary/run.sh . apple /tmp/ask-eval/out ask
 python3 evals/meeting-summary/score_ask.py --answers /tmp/ask-eval/out
 ```
 
-- A right answer has kept sentences, and they hold the question's `match` without their times. With its time: the sentences that cite the fact's own line hold the whole `match`.
+- A right answer is not the "does not say" line, and its sentences hold the question's `match` without their times. With its time: the sentences that cite the fact's own line hold the whole `match`.
 - A notes question is right when a sentence from the notes holds the first group of its `match`.
-- The sentences table counts what the reply check did with each sentence: cited by its time (`cited`), by a near line (`moved`), by its words (`by_words`), from the notes, or dropped (`refusal`, `irrelevant`, `no_line`).
+- The sentences table counts how the reply check placed each sentence: by its time (`cited`), by its words (`by_words`), from the notes, or with no line (`no_line`).
 - Count wrong claims with a time by hand, from `--answers`.
+- Score a run with the script of its own version: up to v0.0.104 a run also holds the sentences that the app dropped.
 
 ### Ask your meetings
 
@@ -434,7 +455,7 @@ python3 evals/meeting-summary/score_library.py --answers /tmp/library-eval/out
 ```
 
 - Right meeting and time: a right answer whose sentences that cite the fact's line in the fact's meeting hold the whole `match`.
-- Dates: the date questions whose answer cites the line of the meeting in the named month and holds its `match`, with no kept sentence that matches a `mustNot` pattern. The pattern of "dates-this-month" matches a sentence that names Pinewood and does not say that it was dropped.
+- Dates: the date questions whose answer cites the line of the meeting in the named month and holds its `match`, with no sentence that matches a `mustNot` pattern. The pattern of "dates-this-month" matches a sentence that names Pinewood and does not say that it was dropped.
 - Sentences that cite another meeting are listed for a reading by hand.
 
 ## Speaker split (`evals/speaker-split`)

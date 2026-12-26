@@ -113,6 +113,7 @@ enum LocalLLMInstallState: Equatable {
     case downloading(LocalLLMDownloadProgress)
     case verifying
     case installed(Int64)
+    /// The last download failed, with its cause.
     case failed(String)
 
     var isInstalled: Bool {
@@ -176,9 +177,13 @@ final class LocalLLMModelManager {
     private let preferred = LocalLLMModelCatalog.preferredModelID
     private let fileManager = FileManager.default
     private let rootDirectoryProvider: () throws -> URL
-    private let downloader = URLSessionLocalLLMDownloader()
+    private let downloader: URLSessionLocalLLMDownloader
 
-    init(rootDirectoryProvider: (() throws -> URL)? = nil) {
+    init(
+        rootDirectoryProvider: (() throws -> URL)? = nil,
+        urlSessionConfiguration: URLSessionConfiguration = .default
+    ) {
+        downloader = URLSessionLocalLLMDownloader(configuration: urlSessionConfiguration)
         self.rootDirectoryProvider = rootDirectoryProvider ?? {
             guard let appSupport = AppSupportDirectory.url(fileManager: .default) else {
                 throw ModelError.appSupportUnavailable
@@ -371,6 +376,7 @@ final class LocalLLMModelManager {
 }
 
 final class URLSessionLocalLLMDownloader: NSObject, URLSessionDownloadDelegate {
+    private let configuration: URLSessionConfiguration
     private let lock = NSLock()
     private var activeTask: URLSessionDownloadTask?
     private var continuation: CheckedContinuation<(URL, URLResponse), Error>?
@@ -380,6 +386,10 @@ final class URLSessionLocalLLMDownloader: NSObject, URLSessionDownloadDelegate {
     private var progressBlock: (@Sendable (LocalLLMDownloadProgress) -> Void)?
     private var fallbackExpectedSizeBytes: Int64 = 0
     private var temporaryFileBasename = "local-llm-model"
+
+    init(configuration: URLSessionConfiguration) {
+        self.configuration = configuration
+    }
 
     func download(
         from url: URL,
@@ -394,7 +404,7 @@ final class URLSessionLocalLLMDownloader: NSObject, URLSessionDownloadDelegate {
         downloadedFileURL = nil
         downloadResponse = nil
 
-        let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         defer {
             session.finishTasksAndInvalidate()
             lock.withLock {
