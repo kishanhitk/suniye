@@ -2,6 +2,8 @@
 # imports_files: the transcript files of rows.py, one at a time, each with its meeting or its toast.
 
 ROWS=$OUT/rows
+WAIT=$HOME/import-wait
+ON_DESK=
 
 # Changes the meeting settings while the app is not running: <python statement on the dict s>.
 meeting_settings() {
@@ -18,12 +20,24 @@ print(json.dumps(s, sort_keys=True))' settings.plist "$1" > settings.json || { n
   start_app
 }
 
-# The Import panel with a file of the Desktop, up to the click on Open. A toast shows for 5 s, so the caller reads at once.
-panel_open() { # <file name on the Desktop>
+# The Import panel with the one file on the Desktop, up to the click on Open. A toast shows for 5 s, so the caller reads
+# at once. A file waits in $WAIT until its import: with many files on the Desktop, the panel shows only some of them.
+# The file of the import before leaves the Desktop now, because a meeting can still read its audio file after it shows.
+panel_open() { # <file name in $WAIT>
+  mkdir -p "$WAIT/done"
+  [ -z "$ON_DESK" ] || mv "$DESK/$ON_DESK" "$WAIT/done/" || note "!! $ON_DESK did not leave the Desktop"
+  mv "$WAIT/$1" "$DESK/" || { note "!! $1 is not in $WAIT"; return 1; }
+  ON_DESK=$1
   to_list; ./ui press "$(app)" "Import…" 3 || { note "!! no Import button"; return 1; }
-  sleep 3; ./ui left "$(app)" Desktop 5 > /dev/null || { note "!! no Desktop in the panel"; shot "panel-no-desktop"; return 1; }
-  sleep 2; ./ui click "$(app)" "${1%%.*}*" 5 || { note "!! no $1 in the panel"; shot "panel-no-$1"; return 1; }
-  sleep 1; ./ui click "$(app)" Open 3 || { note "!! no Open button for $1"; shot "panel-no-open-$1"; return 1; }
+  sleep 3; ./ui left "$(app)" Desktop 5 > /dev/null || { note "!! no Desktop in the panel"; shot "panel-no-desktop"; panel_cancel; return 1; }
+  sleep 2; ./ui click "$(app)" "${1%%.*}*" 5 || { note "!! no $1 in the panel"; shot "panel-no-$1"; panel_cancel; return 1; }
+  sleep 1; ./ui click "$(app)" Open 3 || { note "!! no Open button for $1"; shot "panel-no-open-$1"; panel_cancel; return 1; }
+}
+
+# An open panel blocks every later step, so a failed step closes it.
+panel_cancel() {
+  ./ui click "$(app)" Cancel 3 > /dev/null || ./ui key 53
+  sleep 1; ./ui has "$(app)" "New Folder" 1 && note "!! the panel is still open after Cancel"
 }
 
 # A drop of a file from a Finder window on the Meetings page.
@@ -71,7 +85,7 @@ copy_tab() { # <meeting folder> <file>: the text of Copy Transcript
 export_md() { # <meeting folder> <file>: Export as Markdown to the Desktop
   local before_md after_md
   to_list; open_meeting "$1"; before_md=$(ls "$DESK"/*.md 2>/dev/null)
-  ./ui press "$(app)" More 3; sleep 1; ./ui press "$(app)" "Export as Markdown…" 3 || { note "!! no Export as Markdown"; return 1; }
+  ./ui click "$(app)" More 3; sleep 1; ./ui press "$(app)" "Export as Markdown…" 3 || { note "!! no Export as Markdown"; shot "no-export-$2"; ./ui key 53; return 1; }
   sleep 3; shot "save-panel-$2"; ./ui left "$(app)" Desktop 5 > /dev/null || note "!! no Desktop in the save panel"
   sleep 2; ./ui click "$(app)" Save 3 || { note "!! no Save button"; shot "save-no-button-$2"; return 1; }
   sleep 2; ./ui press "$(app)" Replace 1
@@ -85,17 +99,17 @@ folder_of() { awk -F'\t' -v f="$1" '$1 == f {print $2}' "$ROWS/results.tsv"; }
 imports_files() {
   local file how m
   note "=== imports: transcript files"
-  mkdir -p "$ROWS" "$DESK" drop; : > "$ROWS/results.tsv"
+  mkdir -p "$ROWS" "$DESK" "$WAIT" drop; : > "$ROWS/results.tsv"
   python3 -I rows.py "$ROWS/made" > /dev/null || { note "!! rows.py failed"; return 1; }
   cp "$ROWS/made/expect.json" "$ROWS/"
   for file in $(python3 -I -c 'import json, sys; print(" ".join(f["file"] for f in json.load(open(sys.argv[1]))))' "$ROWS/expect.json"); do
     case $(python3 -I -c 'import json, sys; print(next(f["how"] for f in json.load(open(sys.argv[1])) if f["file"] == sys.argv[2]))' "$ROWS/expect.json" "$file") in
       drop) cp "$ROWS/made/$file" drop/ ;;
-      *) cp "$ROWS/made/$file" "$DESK/" ;;
+      *) cp "$ROWS/made/$file" "$WAIT/" ;;
     esac
   done
-  SetFile -d "$(date -v-400d '+%m/%d/%Y 10:00:00')" "$DESK/r57-old.txt" || note "!! SetFile did not change the creation date"
-  note "r57-old.txt: created $(stat -f '%SB' "$DESK/r57-old.txt")"
+  SetFile -d "$(date -v-400d '+%m/%d/%Y 10:00:00')" "$WAIT/r57-old.txt" || note "!! SetFile did not change the creation date"
+  note "r57-old.txt: created $(stat -f '%SB' "$WAIT/r57-old.txt")"
   meeting_settings 's["transcriptRetention"] = "sevenDays"'
 
   # A toast first: can the texts of the app show it?
@@ -114,7 +128,7 @@ imports_files() {
   m=$(folder_of r65-cues.vtt)
   if [ -d "$m" ]; then
     to_list; open_meeting "$m"; ./ui press "$(app)" Transcript 3; sleep 1; shot r76-transcript; ./ui text "$(app)" > "$ROWS/r76-transcript.txt"
-    ./ui press "$(app)" More 3; sleep 1; shot r76-more; ./ui text "$(app)" > "$ROWS/r76-more.txt"; ./ui key 53; sleep 1
+    ./ui click "$(app)" More 3; sleep 1; shot r76-more; ./ui text "$(app)" > "$ROWS/r76-more.txt"; ./ui key 53; sleep 1
   fi
 
   # Rows 73 and 75: Copy and Export.
