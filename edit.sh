@@ -1,6 +1,6 @@
 # edit.sh: the Edit and Trash rows of the after-call matrix, in the running app. fresh.sh reads this file after imports.sh.
 # edits_trash: text typed just before a quit, a tab change, leaving the page and Move to Trash (rows 639, 644), and the Trash
-# (rows 643 to 650). Typed text saves 750 ms after the last key (MeetingTextSaves.pause), so each check acts within that time
+# (rows 643 to 650). edits_text: the Edit rows 628 to 638. Typed text saves 750 ms after the last key (MeetingTextSaves.pause), so each check acts within that time
 # and then stops the app with kill -9: the text is on the disk only when the action itself saved it.
 
 CLI=/Applications/Suniye.app/Contents/Helpers/suniye
@@ -273,4 +273,125 @@ edits_trash() {
   ./ui press "$(app)" "Empty Trash" 3 > /dev/null; sleep 3
   verdict "649: Empty Trash deletes every meeting it showed" eval '[ ! -d "$d" ] && [ ! -d "$e" ] && [ ! -d "$f" ]'
   from_trash_list
+}
+
+source_of() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1] + "/meeting.json")).get("titleSource", ""))' "$1"; }
+seg_of() { # <meeting folder> <text>: the start, the speaker and the id of the first line that holds the text
+  python3 -I -c 'import json, sys
+rows = [s for r in map(json.loads, filter(str.strip, open(sys.argv[1] + "/segments.jsonl", encoding="utf-8"))) for s in (r if isinstance(r, list) else [r])]
+hit = [s for s in rows if sys.argv[2] in s["text"]]
+print("%s %s %s" % (hit[0]["audioStart"], hit[0].get("speaker", hit[0].get("track")), hit[0]["id"]) if hit else "none")' "$1" "$2"
+}
+seg_count() { python3 -I -c 'import json, sys
+print(sum(len(r) if isinstance(r, list) else 1 for r in map(json.loads, filter(str.strip, open(sys.argv[1] + "/segments.jsonl", encoding="utf-8")))))' "$1"; }
+wait_change() { # <file> <modification time before> <seconds>: until the file changes
+  local end=$(($(date +%s) + $3))
+  while [ "$(stat -f %m "$1" 2>/dev/null)" = "$2" ]; do
+    [ "$(date +%s)" -lt $end ] && [ $SECONDS -lt $LIMIT ] || { note "!! $(basename "$1") did not change in $3 s"; return 1; }
+    sleep 5
+  done
+}
+search_for() { # <text>: the texts of the list after a search
+  to_list; ./ui click "$(app)" "Search*" 3 > /dev/null; ./ui key 0 command; ./ui type "$1"; sleep 3
+  ./ui text "$(app)" | grep -v '^\[field'; ./ui key 53
+}
+
+# edits_text: the Edit rows 628 to 638: the title, a transcript line, the Markdown editor, the Notes tab, the memory of closed
+# editors, the edited text in Copy, Export, Search and Regenerate, files that Suniye cannot read, and plain text in Search.
+edits_text() {
+  local a b old t out before after
+  note "=== edit: the title, transcript lines, Markdown, files that cannot be read"
+  mkdir -p "$ROWS" "$DESK" "$WAIT"; : > "$ROWS/results.tsv"
+  vtt t-quarry quarry; vtt t-lantern lantern
+  import_row t-quarry.vtt panel; a=$(folder_of t-quarry.vtt)
+  [ -d "$a" ] || { note "!! FAIL: t-quarry.vtt made no meeting"; return 1; }
+  page "$a" Summary; ./ui press "$(app)" "Download*" 5 || note "the Download button is not there"
+  wait_status "$a" 1500 || return 1
+  old=$(title_of "$a"); note "A: $old ($(source_of "$a"))"
+
+  # Row 628: the title.
+  page "$a" Summary; ./ui left "$(app)" Title 3 > /dev/null; ./ui key 124 command; ./ui type " renamed"; ./ui key 36; sleep 2
+  verdict "628: Return keeps the new title ($(title_of "$a"), $(source_of "$a"))" eval '[ "$(title_of "$a")" = "$old renamed" ] && [ "$(source_of "$a")" = user ]'
+  ./ui left "$(app)" Title 3 > /dev/null; ./ui key 124 command; ./ui type " dropped"; ./ui key 53; sleep 2
+  verdict "628: Esc drops the typed title ($(title_of "$a"))" eval '[ "$(title_of "$a")" = "$old renamed" ] && ! ./ui text "$(app)" | grep -q "renamed dropped"'
+  ./ui left "$(app)" Title 3 > /dev/null; ./ui key 124 command; ./ui type " kept"; ./ui left "$(app)" Overview 3 > /dev/null; sleep 2
+  verdict "628: a click elsewhere keeps the new title ($(title_of "$a"))" eval '[ "$(title_of "$a")" = "$old renamed kept" ]'
+  ./ui left "$(app)" Title 3 > /dev/null; ./ui key 0 command; ./ui key 51; ./ui key 36; sleep 2; shot title-emptied
+  verdict "628: an empty title goes back to the old one ($(title_of "$a"))" eval '[ "$(title_of "$a")" = "$old renamed kept" ] && ./ui text "$(app)" | grep -qF "$old renamed kept"'
+  t=$(stat -f %m "$a/summary.md")
+  ./ui click "$(app)" "Regenerate Summary" 3 > /dev/null; sleep 1
+  ./ui press "$(app)" "Automatic*" 3 > /dev/null || { note "!! no Automatic in the Regenerate menu"; shot regenerate-menu; ./ui key 53; }
+  wait_change "$a/summary.md" "$t" 900; wait_status "$a" 300
+  verdict "628: a title that you set stays when a new summary is written ($(title_of "$a"))" eval '[ "$(stat -f %m "$a/summary.md")" != "$t" ] && [ "$(title_of "$a")" = "$old renamed kept" ]'
+
+  # Row 629: a transcript line.
+  page "$a" Transcript
+  before=$(seg_of "$a" "budget holds")
+  ./ui left "$(app)" "budget holds" 3 > /dev/null; ./ui type "Z629"; ./ui key 36; sleep 2
+  after=$(seg_of "$a" Z629)
+  verdict "629: Return keeps the edit, and the line keeps its time, speaker and id ($before; $after)" eval '[ "$after" != none ] && [ "$before" = "$after" ]'
+  ./ui left "$(app)" "crash reports" 3 > /dev/null; ./ui type "E629"; ./ui key 53; sleep 2
+  verdict "629: Esc ends the edit, and the text stays ($(seg_of "$a" E629))" eval '[ "$(seg_of "$a" E629)" != none ]'
+  ./ui left "$(app)" "store review" 3 > /dev/null; ./ui type "U629"; ./ui key 6 command; sleep 1; out=$(./ui text "$(app)"); ./ui key 36; sleep 2
+  verdict "629: ⌘Z undoes the typing while the page is open" eval '! grep -q U629 <<< "$out" && [ "$(seg_of "$a" U629)" = none ]'
+  t=$(seg_count "$a")
+  ./ui left "$(app)" "prices." 3 > /dev/null; ./ui key 124 command
+  for _ in $(seq 30); do ./ui key 51 option; done
+  ./ui key 36; sleep 2; shot line-emptied
+  verdict "629: a line that you empty goes when the edit ends ($t lines, now $(seg_count "$a"))" eval '[ "$(seg_count "$a")" = $((t - 1)) ] && [ "$(seg_of "$a" "checks the prices")" = none ]'
+
+  # Row 633: an empty Notes tab shows the empty editor. Row 630: Markdown in the notes, typed as a user types it.
+  import_row t-lantern.vtt panel; b=$(folder_of t-lantern.vtt)
+  page "$b" Notes; shot notes-empty
+  verdict "633: the empty Notes tab shows the empty editor" eval './ui text "$(app)" | grep -vF "[field Ask about this meeting]" | grep -qE "^\[field [^]]*\] *$"'
+  ./ui type "# Plan head"; ./ui key 36; ./ui type "- one item"; ./ui key 36; ./ui type "two item"; ./ui key 36; ./ui key 36
+  ./ui type "after list **bold** and *slant* and [site](https://example.com)"; ./ui key 36
+  ./ui type "1. first"; ./ui key 36; ./ui type "second"; ./ui key 36; ./ui key 36; ./ui type "- [ ] task one"
+  sleep 2; shot markdown-caret-last; ./ui left "$(app)" "Plan head" 3 > /dev/null; sleep 1; shot markdown-caret-first
+  cp "$b/notes.txt" "$ROWS/630-notes.txt"
+  verdict "630: Return in an item starts a new item, Return in an empty item ends the list ($(tr '\n' '|' < "$b/notes.txt"))" eval 'grep -qx -- "- two item" "$b/notes.txt" && grep -qx "2. second" "$b/notes.txt" && grep -q "^after list" "$b/notes.txt" && grep -qx -- "- \[ \] task one" "$b/notes.txt"'
+
+  # Row 634: closed editors do not stay in memory.
+  note "634: memory before (resident MB, footprint): $(memory "$(app)")"
+  for t in $(seq 40); do page "$a" Summary; page "$a" Notes; [ $((t % 20)) -eq 0 ] && note "634: after $t page opens: $(memory "$(app)")"; done
+
+  # Row 635: Copy, Export, Search and Regenerate use the edited text.
+  page "$a" Summary; ./ui left "$(app)" Overview 3 > /dev/null; ./ui key 125; ./ui key 124 command; ./ui type " zephyr635"; sleep 2
+  printf 'nothing' | pbcopy; ./ui press "$(app)" "Copy Summary" 3 > /dev/null; sleep 1
+  verdict "635: Copy Summary has the edited summary" eval 'pbpaste | grep -q zephyr635'
+  export_md "$a" 635-export.md
+  verdict "635: Export as Markdown has the edited summary and transcript" eval 'grep -q zephyr635 "$ROWS/635-export.md" && grep -q Z629 "$ROWS/635-export.md"'
+  verdict "635: Search finds the edited summary and the edited line" eval 'search_for zephyr635 | grep -q zephyr635 && search_for Z629 | grep -q Z629'
+  page "$a" Transcript; ./ui left "$(app)" Friday 3 > /dev/null; ./ui key 124 option; ./ui key 51 option; ./ui type "Sunday"; ./ui key 36; sleep 2
+  note "635: the changed line: $(seg_of "$a" Sunday)"
+  page "$a" Summary; out=$(./ui text "$(app)"); shot changes-notice
+  t=$(stat -f %m "$a/summary.md")
+  ./ui press "$(app)" Regenerate 3 > /dev/null; sleep 2; ./ui press "$(app)" Replace 3 > /dev/null
+  wait_change "$a/summary.md" "$t" 900; wait_status "$a" 300; sleep 2; out=$(./ui text "$(app)")
+  note "635: the new summary: $(grep -i -E 'sunday|friday' "$a/summary.md" | tr '\n' '|')"
+  verdict "635: Regenerate reads the edited transcript: the summary says Sunday, and the change notice is gone" eval 'grep -qi sunday "$a/summary.md" && ! grep -qi friday "$a/summary.md" && ! grep -qE "^\[(Button|Link) Regenerate(\]| \|)" <<< "$out"'
+
+  # Rows 636, 637: files that Suniye cannot read. The app reads them again at the next start.
+  quit_app; chmod 000 "$a/summary.md"; start_app
+  "$CLI" status 2>&1 | grep -q "Command line access: on" || cli_on
+  page "$a" Summary; out=$(./ui text "$(app)"); shot summary-unreadable
+  verdict "637: the Summary tab says “Couldn’t read the summary.”" eval 'grep -qF "Couldn’t read the summary." <<< "$out"'
+  "$CLI" meetings show "$(basename "$a" | tr a-z A-Z)" --part summary --json > "$ROWS/636-cli-summary.json" 2>&1
+  verdict "636: suniye meetings show gives unreadable for the summary ($(head -c 120 "$ROWS/636-cli-summary.json"))" eval 'grep -qi unreadable "$ROWS/636-cli-summary.json"'
+  touch "$ROWS/export-from"; ./ui click "$(app)" More 3 > /dev/null; sleep 1; ./ui press "$(app)" "Export as Markdown…" 3 > /dev/null; sleep 3
+  ./ui press "$(app)" Save 3 > /dev/null; sleep 2; ./ui press "$(app)" Replace 1 > /dev/null; out=$(./ui text "$(app)"); shot export-unreadable
+  verdict "636: Export of an unreadable summary shows the cause and writes no file" eval 'grep -qi "summary.md" <<< "$out" && [ -z "$(find "$DESK" "$HOME/Documents" "$HOME" -maxdepth 1 -name "*.md" -newer "$ROWS/export-from" 2>/dev/null)" ]'
+  ./ui press "$(app)" OK 3 > /dev/null; ./ui key 53
+  quit_app; chmod 644 "$a/summary.md"; chmod 000 "$b/notes.txt"; start_app
+  page "$b" Notes; out=$(./ui text "$(app)"); shot notes-unreadable
+  verdict "637: the Notes tab says “Couldn’t read the notes.” and Ask is off" eval 'grep -qF "Couldn’t read the notes." <<< "$out" && grep -qE "^\[field Ask about this meeting\] \(off\)" <<< "$out"'
+  verdict "637: Search does not match the lines of notes that cannot be read" eval '! search_for "two item" | grep -qF "$(title_of "$b")"'
+  quit_app; chmod 644 "$b/notes.txt"; start_app
+  verdict "637: once the notes can be read again, Search finds the same words" eval 'search_for "two item" | grep -q "two item"'
+
+  # Row 638: the list and Search read the summary and the notes as plain text; Search finds headings of the notes only.
+  out=$(search_for bold); shot search-plain
+  verdict "638: a Search line of the notes has no Markdown marks" eval 'grep -q "after list bold and slant" <<< "$out" && ! grep -q "\*\*bold" <<< "$out"'
+  verdict "638: Search finds the heading of the notes" eval 'search_for "Plan head" | grep -q "Plan head"'
+  verdict "638: Search leaves out the headings of the summary" eval '! search_for Overview | grep -qi "overview"'
 }
