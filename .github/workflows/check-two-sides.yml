@@ -14,7 +14,11 @@ jobs:
       max-parallel: 2
       matrix:
         include:
+          - machine: xcode-27
+            steps: c2 model c5-ask c2-speakers
           - machine: macos-26
+            steps: c2 c5
+          - machine: macos-15
             steps: c2 c5
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 150
