@@ -221,8 +221,8 @@ questions_after() { # <name>: the summary and two questions of the last meeting
 }
 
 sample() { # <seconds since Record Meeting>: a row of monitor.tsv
-  local rss= cpu= folder= you= them= segments= newest= free swap p; p=$(app)
-  [ -n "$p" ] && read -r rss cpu <<< "$(ps -o rss=,time= -p "$p")"
+  local rss= cpu= footprint= folder= you= them= segments= newest= free swap p; p=$(app)
+  [ -n "$p" ] && { read -r rss cpu <<< "$(ps -o rss=,time= -p "$p")"; footprint=$(top -l 1 -pid "$p" -stats mem | tail -1 | tr -d ' +-' | grep -E '^[0-9.]+[BKMG]$'); }
   if [ -n "$MEETING" ]; then
     folder=$(du -sk "$MEETING" | cut -f1)
     you=$(stat -f %z "$MEETING/you.wav" 2>/dev/null); them=$(stat -f %z "$MEETING/them.wav" 2>/dev/null)
@@ -231,7 +231,7 @@ sample() { # <seconds since Record Meeting>: a row of monitor.tsv
   fi
   free=$(vm_stat | awk '/page size of/ {size = $8} /^Pages (free|inactive|speculative)/ {pages += $NF} END {printf "%d", pages * size / 1048576}')
   swap=$(sysctl -n vm.swapusage | sed -E 's/.*used = ([0-9.]+)M.*/\1/')
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$1" "$(status)" "$rss" "$cpu" "$folder" "$you" "$them" \
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$1" "$(status)" "$rss" "$footprint" "$cpu" "$folder" "$you" "$them" \
     "$segments" "$newest" "$free" "$swap" >> "$2/monitor.tsv"
 }
 
@@ -247,7 +247,7 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
   note "free disk: $(df -h . | tail -1 | awk '{print $4}')"
   start_recording "$name" "Test Headphones" || return 1
   pressed=$PRESSED
-  printf 'epoch\trecorded\tstatus\trss_kb\tcpu\tfolder_kb\tyou_bytes\tthem_bytes\tsegments\tnewest_end\tfree_mb\tswap_mb\n' > "$out/monitor.tsv"
+  printf 'epoch\trecorded\tstatus\trss_kb\tfootprint\tcpu\tfolder_kb\tyou_bytes\tthem_bytes\tsegments\tnewest_end\tfree_mb\tswap_mb\n' > "$out/monitor.tsv"
   caffeinate -dimsu & keep=$!
   ./mic go "prep/$name/call.wav" > "$out/go.txt" 2>&1 & player=$!
   note "the voice and the call started $(($(date +%s) - pressed)) s after Record Meeting"
@@ -298,7 +298,8 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
   python3 -I long_score.py "prep/$name" "$out" "$store" > "$out/score.txt" 2>&1
   python3 -I monitor.py "$out" > "$out/monitor.txt" 2>&1
   note "$name: $(head -5 "$out/score.txt" | tr '\n' ' ')"
-  note "overloads of the audio service: $(/usr/bin/log show --predicate 'process == "coreaudiod"' --last 5h 2>/dev/null | grep -ci overload)"
+  /usr/bin/log show --predicate 'process == "coreaudiod"' --last 5h 2>/dev/null | grep -i overload > "$out/overloads.txt"
+  note "overloads of the audio service: $(wc -l < "$out/overloads.txt" | tr -d ' ')"
   wait_for 4200 summarizing
   note "$name: status $(status) $(($(date +%s) - from)) s after the stop"
   sample $(($(date +%s) - pressed)) "$out"
