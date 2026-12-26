@@ -11,7 +11,7 @@ jobs:
   released:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
-      app: 0.0.107
-      steps: slow
-      machines: '["macos-15", "macos-26", "xcode-27"]'
-      name: -slow
+      app: tip
+      steps: imports-files
+      machines: '["macos-15", "xcode-27"]'
+      name: -imports-files
