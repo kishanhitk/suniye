@@ -159,7 +159,7 @@ enum MeetingPronouns {
                 let verb = before.tag == .verb
                     || before.range.lowerBound == text.startIndex && firstVerb(of: text.prefix(1).lowercased() + text.dropFirst(), afterTo: true) != nil
                 let objectAfter = after.map { [.determiner, .preposition, .pronoun, .number].contains($0.tag) } ?? true
-                let causative = causatives.contains(before.lemma ?? "") && after?.isFinite != true
+                let causative = isCausative(before, in: text) && after?.isFinite != true
                 isObject = isObject || verb && (causative || objectAfter)
             }
             var pair: String
@@ -276,13 +276,22 @@ enum MeetingPronouns {
             if word.word == "them", next.tag == .verb || modals.contains(next.word.lowercased()) {
                 guard !next.isFinite, !modals.contains(next.word.lowercased()) else { return true }
                 let verb = words[..<i].last { !["and", "or", "you", "them"].contains($0.word.lowercased()) }
-                return !causatives.contains(verb?.lemma ?? "")
+                return verb.map { !isCausative($0, in: text) } ?? true
             }
             return word.tag == .preposition && next.word == "they"
         }
     }
 
     private static let causatives: Set<String> = ["let", "help", "make", "have", "see", "watch", "hear"]
+
+    /// "Have Them review the deck", but not the question "Has Them set up
+    /// the account?", where "have" is a helping verb.
+    private static func isCausative(_ verb: Token, in text: String) -> Bool {
+        guard causatives.contains(verb.lemma ?? "") else { return false }
+        let question = verb.lemma == "have" && verb.range.lowerBound == text.startIndex
+            && text.trimmingCharacters(in: .whitespaces).hasSuffix("?")
+        return !question
+    }
 
     /// `reply` with each word of `user` as "you" and each word of `others` as
     /// "they" or "them", and the verbs after them in the form of "you" and
