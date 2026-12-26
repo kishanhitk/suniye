@@ -204,7 +204,7 @@ struct MeetingLibraryCheck {
                 }
             }
         }
-        guard !added.isEmpty else { return nil }
+        guard !added.isEmpty, !Self.startsNotSaid(sentence.text) else { return nil }
         let isAbout = relevance?.isShared(by: terms) ?? true
         let supported = meetings.contains { meeting in
             guard meeting.terms.intersection(wanted).count >= 2 else { return false }
@@ -256,12 +256,20 @@ struct MeetingLibraryCheck {
         return terms
     }
 
-    /// The phrase of the prompt, also as a model varies it. It must be the
-    /// whole sentence: "The notes do not say the date, but Priya sends it
-    /// on Friday." holds a fact.
+    /// The phrase of the prompt, also as a model varies it.
+    private static let notSaid = [MeetingLibraryPrompt.notSaid, "The meetings do not say.", MeetingAnswerPrompt.notSaid, "The meeting does not say.", "The transcript does not say."]
+
+    /// The phrase as the whole sentence: "The notes do not say the date, but
+    /// Priya sends it on Friday." holds a fact.
     private static func isNotSaid(_ sentence: String) -> Bool {
-        [MeetingLibraryPrompt.notSaid, "The meetings do not say.", MeetingAnswerPrompt.notSaid, "The meeting does not say.", "The transcript does not say."]
-            .contains { MeetingReply.says($0, sentence) }
+        notSaid.contains { MeetingReply.says($0, sentence) }
+    }
+
+    /// "Your meetings do not say anything about other features.": with no
+    /// source, a claim about meetings that the model read only a part of.
+    private static func startsNotSaid(_ sentence: String) -> Bool {
+        let text = sentence.trimmingCharacters(in: .whitespaces).lowercased()
+        return notSaid.contains { text.hasPrefix($0.dropLast().lowercased()) }
     }
 
     /// Words that hold no fact, as the measured check had them.

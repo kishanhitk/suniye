@@ -1518,9 +1518,9 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testAskYourMeetingsKeepsAFactInASentenceThatSaysWhatTheMeetingsDoNotSay() async throws {
-        let vendor = try await transcribedMeeting(daysAgo: 1, [(.them, "The vendor contract ends on Friday.")])
+        let vendor = try await transcribedMeeting(daysAgo: 1, [(.them, "The vendor contract ends on Friday, and legal signs it.")])
         _ = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])
-        await summaryModel.answerQuestions(with: ["The notes do not say the hour, but the vendor contract ends on Friday [1 00:15]."])
+        await summaryModel.answerQuestions(with: ["The notes do not say the hour, but the vendor contract ends on Friday [1 00:15]. Your meetings do not say when legal signs the vendor contract."])
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -1529,7 +1529,7 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertTrue(answered)
         guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
-        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [vendor.id], "only the phrase as a whole sentence is a refusal")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [vendor.id], "only the phrase as a whole sentence is a refusal, and a sentence that starts with it needs a link")
     }
 
     func testAskYourMeetingsKeepsNoFactBeforeATrailingNotSaid() async throws {
