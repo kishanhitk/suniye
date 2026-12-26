@@ -38,7 +38,6 @@ enum MeetingPronouns {
             text = labelForms(paired, you: you, others: others)
             // "Pricing agreed, Them to send the contract": no subject can go before "to". "ask Them to send" has an object.
             let owners = labels.joined(separator: "|")
-            let askers = "ask|asks|asked|tell|tells|told|remind|reminds|reminded|want|wants|wanted|need|needs|needed|get|gets|got|allow|allows|allowed|expect|expects|expected"
             let subjectBeforeTo = #"(?<!\b(?i:\#(askers)) )\b(?:\#(owners))(?: and (?:\#(owners)))?(?: \([^)]*\))? to \p{Ll}"#
             guard text.range(of: subjectBeforeTo, options: .regularExpression) == nil else { return line }
             return replacing(text, user: [you], others: others)
@@ -188,6 +187,8 @@ enum MeetingPronouns {
 
         var isFinite: Bool { lemma != word.lowercased() }
     }
+
+    private static let askers = "ask|asks|asked|tell|tells|told|remind|reminds|reminded|want|wants|wanted|need|needs|needed|get|gets|got|allow|allows|allowed|expect|expects|expected"
 
     private static let modals: Set<String> = ["will", "would", "can", "could", "should", "must", "may", "might", "shall"]
 
