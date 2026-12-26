@@ -1367,6 +1367,23 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [pricing.id])
     }
 
+    func testAskYourMeetingsKeepsAFactOfTheMeetingsHeader() async throws {
+        let release = try await transcribedMeeting()
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The budget review moves to January.")])
+        let day = MeetingLibraryPrompt.day(release.startedAt, calendar: .current)
+        await summaryModel.answerQuestions(with: ["The release sync was on \(day) [1 00:00]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When was the Android release sync?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["The release sync was on \(day)."], "the day stands in the header of meeting 1")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil])
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])

@@ -282,7 +282,7 @@ actor MeetingLibraryWriter {
 
     private func answer(from groups: [MeetingLibraryPrompt.Group], asking: Asking) async throws -> MeetingLibraryResult {
         let reply = try await model.reply(to: asking.prompt.request(groups))
-        let result = try MeetingLibraryCheck(groups: groups, question: asking.prompt.searchText, relevance: asking.relevance, tagger: asking.tagger).result(of: reply)
+        let result = try MeetingLibraryCheck(groups: groups, prompt: asking.prompt, relevance: asking.relevance, tagger: asking.tagger).result(of: reply)
         return MeetingLibraryResult(
             result: result,
             numbered: groups.map(\.meeting.id),
@@ -549,8 +549,14 @@ struct MeetingLibraryPrompt {
 
     /// "Meeting 2: 2.4 planning, Tue 23 Dec 2025. With Priya Nair."
     func header(_ group: Group, number: Int) -> String {
+        "Meeting \(number): \(facts(group))"
+    }
+
+    /// The header after its number: "2.4 planning, Tue 23 Dec 2025. With
+    /// Priya Nair."
+    func facts(_ group: Group) -> String {
         let with = namesAttendees && !group.meeting.attendees.isEmpty ? " With \(group.meeting.attendees.joined(separator: ", "))." : ""
-        return "Meeting \(number): \(group.meeting.title), \(Self.day(group.meeting.startedAt, calendar: calendar)).\(with)"
+        return "\(group.meeting.title), \(Self.day(group.meeting.startedAt, calendar: calendar)).\(with)"
     }
 
     func summaryBlock(_ group: Group, number: Int) -> String {

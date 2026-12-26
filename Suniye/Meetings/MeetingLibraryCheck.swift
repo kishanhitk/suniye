@@ -39,10 +39,10 @@ struct MeetingLibraryCheck {
     private let relevance: MeetingAnswerRelevance?
     private let tagger: NLTagger
 
-    init(groups: [MeetingLibraryPrompt.Group], question: String, relevance: MeetingAnswerRelevance?, tagger: NLTagger) {
+    init(groups: [MeetingLibraryPrompt.Group], prompt: MeetingLibraryPrompt, relevance: MeetingAnswerRelevance?, tagger: NLTagger) {
         self.tagger = tagger
         self.relevance = relevance
-        asked = Self.terms(in: question, tagger: tagger)
+        asked = Self.terms(in: prompt.searchText, tagger: tagger)
         names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.words(in: $0).first })
         meetings = groups.map { group in
             let others: Bool = if case .call = group.meeting.speakerLabels {
@@ -55,7 +55,10 @@ struct MeetingLibraryCheck {
                 return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: spoken, tagger: tagger), isOthers: others && ask.track == .them)
             }
             let summary = group.summary.map { Self.terms(in: $0, tagger: tagger) }
-            return Meeting(id: group.meeting.id, summary: summary, lines: lines, terms: lines.map(\.terms).reduce(summary ?? []) { $0.union($1) })
+            // "The meeting was on Tue 16 Dec 2025." has its source in the
+            // header of the meeting.
+            let header = Self.terms(in: prompt.facts(group), tagger: tagger)
+            return Meeting(id: group.meeting.id, summary: summary, lines: lines, terms: lines.map(\.terms).reduce(header.union(summary ?? [])) { $0.union($1) })
         }
     }
 
