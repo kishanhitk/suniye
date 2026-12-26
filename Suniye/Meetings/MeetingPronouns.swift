@@ -133,51 +133,42 @@ enum MeetingPronouns {
         }
     }
 
-    /// A pair of labels as one object: "let you and them make a call",
-    /// "Email you and them the notes", "Owner: you and them" and "Decision:
-    /// you and them by Friday". Every other pair is left to `replacing`,
-    /// with "User" as the user: "User and Others will" becomes "You and they
-    /// will". In a pair with "Them" or "Others", "User" is the user.
+    /// A pair of one label of the user and one of the others as "you and
+    /// them" where it is an object: "Email you and them the notes", "Owner:
+    /// you and them by Friday". A subject pair keeps its labels, with "User"
+    /// as "You", and `replacing` writes "they": "You and they will".
     private static func pairs(_ text: String, you: String, others: Set<String>) -> String {
         let users = [you, "User"]
         let names = (users + others).joined(separator: "|")
         let matches = text.matches(of: try! Regex(#"\b(\#(names)) (and|or) (\#(names))(?![\p{L}'’])"#))
         guard !matches.isEmpty else { return text }
-        let tokens = tokens(of: text)
+        let tokens = tokens(of: text).filter { !["both", "either", "each", "all"].contains($0.word.lowercased()) }
         var output = "", cursor = text.startIndex
         for match in matches {
             let words = text[match.range].split(separator: " ").map(String.init)
-            guard users.contains(words[0]) != users.contains(words[2]) else { continue }
-            let before = tokens.last { $0.range.upperBound <= match.range.lowerBound && !pairWords.contains($0.word.lowercased()) }
-            let next = tokens.first { $0.range.lowerBound >= match.range.upperBound }
-            let after = tokens.first { $0.range.lowerBound >= match.range.upperBound && !pairWords.contains($0.word.lowercased()) }
-            guard after?.word != "to" else { continue }
-            let ends = next.map { [",", ";", ".", ")", "?", "!"].contains($0.word) || ["by", "before"].contains($0.word.lowercased()) } ?? true
-            let clause = tokens.drop { $0.range.lowerBound < match.range.upperBound }.prefix { ![",", ";", ".", "?", "!"].contains($0.word) }
-            let verbLater = clause.contains { ($0.tag == .verb && $0.isFinite) || modals.contains($0.word.lowercased()) }
-            var isObject = ends
-            if let before, !modals.contains(before.word.lowercased()), !["do", "does", "did"].contains(before.word.lowercased()) {
-                // "Email You and Them the notes": the tagger takes a verb at the start of a line for a noun.
-                let verb = before.tag == .verb
-                    || before.range.lowerBound == text.startIndex && firstVerb(of: text.prefix(1).lowercased() + text.dropFirst(), afterTo: true) != nil
-                let objectAfter = after.map { [.determiner, .preposition, .pronoun, .number].contains($0.tag) } ?? true
-                let causative = isCausative(before, in: text) && after?.isFinite != true
-                isObject = isObject || verb && (causative || objectAfter)
-            }
-            var pair: String
-            if isObject && !verbLater {
-                pair = words.map { users.contains($0) ? "you" : others.contains($0) ? "them" : $0 }.joined(separator: " ")
-                if before == nil || before?.tag == .sentenceTerminator { pair = pair.prefix(1).uppercased() + pair.dropFirst() }
-            } else {
-                pair = words.map { $0 == "User" ? you : $0 }.joined(separator: " ")
-            }
-            output += text[cursor ..< match.range.lowerBound] + pair
+            let before = tokens.last { $0.range.upperBound <= match.range.lowerBound }
+            let clause = tokens.drop { $0.range.lowerBound < match.range.upperBound }.prefix { ![",", ";", ".", "?", "!", ")"].contains($0.word) }
+            guard users.contains(words[0]) != users.contains(words[2]), clause.first?.word != "to" else { continue }
+            let pair = isObject(after: before, clause: clause, in: text)
+                ? words.map { users.contains($0) ? "you" : others.contains($0) ? "them" : $0 }
+                : words.map { $0 == "User" ? you : $0 }
+            let start = before == nil || before?.tag == .sentenceTerminator
+            output += text[cursor ..< match.range.lowerBound] + (start ? pair[0].prefix(1).uppercased() + pair[0].dropFirst() : pair[0]) + " " + pair[1...].joined(separator: " ")
             cursor = match.range.upperBound
         }
         return output + text[cursor...]
     }
 
-    private static let pairWords: Set<String> = ["both", "either", "each", "all"]
+    /// The tagger misses some verbs, such as "sign" and "review", so a pair at
+    /// the start of a clause is a subject when a word follows it.
+    private static func isObject(after before: Token?, clause: ArraySlice<Token>, in text: String) -> Bool {
+        guard let next = clause.first, ![.determiner, .pronoun, .number].contains(next.tag) else { return true }
+        if let verb = clause.first(where: { $0.tag == .verb || modals.contains($0.word.lowercased()) }) {
+            // "let you and them make a call"
+            return !verb.isFinite && before.map { isCausative($0, in: text) } ?? false
+        }
+        return before?.word.first?.isLetter == true || ["by", "before"].contains(next.word.lowercased())
+    }
 
     /// The words of `text` with their class and lemma. The tagger gives no
     /// lemma for a word that it does not know.
