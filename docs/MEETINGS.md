@@ -476,6 +476,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
   - A line such as "We still do not know if the Osaka office needs its own instance." does not show there either.
 - The built-in templates have a **Dates and numbers** section for the dates and numbers that fit no other section.
 - A template with no list section is summarized by the model in one step, or from notes on the parts when the transcript is long. So is a template so long that a part would hold less than 1,000 tokens of transcript.
+- A model on the Mac can write a list where your template asks for a paragraph.
 - **Regenerate** (the arrow at the right of the tabs, on the Summary tab) opens the templates; the current one has a checkmark. The menu lists **Automatic** first. The template that you pick writes the summary again, with the model of **Summary model**. Another template also becomes the **Default template**, unless the default is Automatic. A summary that you edited is replaced only after you answer "Replace your edited summary?".
 - While the meeting records, **Template:** next to the meters shows the template of its summary, or Automatic. The template that you pick there writes the summary after the stop, and becomes the **Default template**, unless the default is Automatic.
 
