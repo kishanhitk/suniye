@@ -38,12 +38,15 @@ update() {
   old=$(version); note "=== update: the app looks for a new version in the background, from $old"
   mkdir -p "$OUT/update"; first=$(first_meeting)
   # A note of the user, typed into a finished meeting.
-  to_list; open_meeting "$first"; ./ui press "$(app)" Notes 3; sleep 1; ./ui area "$(app)"; ./ui type "Order the cake for Friday."; sleep 4
+  to_list; open_meeting "$first"; ./ui press "$(app)" Notes 3; sleep 1
+  # The tab puts the caret in the notes.
+  ./ui type "Order the cake for Friday."; sleep 4; shot update-note
   note "the typed note: $(cat "$first/notes.txt" 2>/dev/null | tr '\n' '|')"
   quit_app
   # The settings of the update that every user has.
   defaults delete $ID SUEnableAutomaticChecks; defaults delete $ID SUAutomaticallyUpdate; defaults delete $ID SULastCheckTime 2>/dev/null
   start_app; from=$(date +%s)
+  note "$(grep -o 'install: path=.*read_only_volume=[a-z]*' "$SUPPORT/logs/app.log" | tail -1)"
   if shows "Restart to update" 420; then note "the update is ready after $(($(date +%s) - from)) s"; else note "!! no update in 420 s"; shot update-none; note "$(updates 8)"; return 1; fi
   shot update-ready
 

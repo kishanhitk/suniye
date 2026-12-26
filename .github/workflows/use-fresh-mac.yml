@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       app:
-        description: A released version, or "new" for the artifact with the name "app"
+        description: A released version, "brew" for the Homebrew cask, or "new" for the artifact with the name "app"
         type: string
         required: true
       steps:

@@ -1,6 +1,6 @@
 #!/bin/bash
-# fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
-# user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
+# fresh.sh <version, brew or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version
+# as a user does, from its disk image or with Homebrew, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
 # macOS. The steps, in this order: first offline model granted devices pause hold quit denied unanswered late long
 # browsers calendar later reminders files stores disk hour channel update.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
@@ -120,12 +120,19 @@ install() {
   if [ -n "$BUILT" ]; then
     ditto "$BUILT" /Applications/Suniye.app; start_app || exit 1; return
   fi
-  local tag=v$VERSION; [ "$VERSION" != tip ] || tag=tip
-  curl -sSfL -o Suniye.dmg "https://github.com/kishanhitk/suniye/releases/download/$tag/Suniye.dmg" || exit 1
-  hdiutil attach -nobrowse -readonly -mountpoint "$PWD/dmg" Suniye.dmg > /dev/null || exit 1
-  ditto dmg/Suniye.app /Applications/Suniye.app && hdiutil detach dmg > /dev/null
-  # The mark that Safari puts on a download.
-  xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" /Applications/Suniye.app
+  if [ "$VERSION" = brew ]; then
+    brew trust --cask kishanhitk/tap/suniye > "$OUT/brew.txt" 2>&1
+    brew install --cask kishanhitk/tap/suniye >> "$OUT/brew.txt" 2>&1 || { note "!! $(tail -3 "$OUT/brew.txt" | tr '\n' '|')"; exit 1; }
+  else
+    local tag=v$VERSION; [ "$VERSION" != tip ] || tag=tip
+    curl -sSfL -o Suniye.dmg "https://github.com/kishanhitk/suniye/releases/download/$tag/Suniye.dmg" || exit 1
+    hdiutil attach -nobrowse -readonly -mountpoint "$PWD/dmg" Suniye.dmg > /dev/null || exit 1
+    ditto dmg/Suniye.app /Applications/Suniye.app && hdiutil detach dmg > /dev/null
+    # The mark of a download from Safari after a drag to Applications in Finder. With 0081, the mark before the drag,
+    # macOS runs the app from a random read-only folder.
+    xattr -w com.apple.quarantine "0181;$(printf '%x' "$(date +%s)");Safari;" /Applications/Suniye.app
+  fi
+  note "mark of the download: $(xattr -p com.apple.quarantine /Applications/Suniye.app 2>&1)"
   note "build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' -c 'Print :CFBundleIdentifier' /Applications/Suniye.app/Contents/Info.plist | tr '\n' ' ')"
   note "Gatekeeper: $(spctl --assess --type execute -vv /Applications/Suniye.app 2>&1 | tr '\n' ' ')"
   open /Applications/Suniye.app &
@@ -195,7 +202,7 @@ change() { # rate <hertz> | restart | ask | pause | resume | hold <milliseconds>
 
 # One recording of a call that plays completely, with the texts and a picture of the screen every second or two.
 call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the question, or none> <seconds before the answer> <second in which the page opens> [<seconds after Record>:<change>]...
-  local name=$1 how=$2 times=$3 button=$4 delay=$5 page=$6 player started recorded asked before at files next end asking seen _
+  local name=$1 how=$2 times=$3 button=$4 delay=$5 page=$6 asked= player started recorded before at files next end asking seen _
   shift 6
   MEETING=
   note "=== $name: started $how, the call plays $times times, answer $button after $delay s"
@@ -246,7 +253,14 @@ call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the
     echo "$at s: $(./ui ping "$(app)")" >> "$OUT/$name/answers.txt"
     echo "$at s: $(./ui card "$(app)")" >> "$OUT/$name/card.txt"
     seen=$(questions)
-    [ "$seen" = "$asking" ] || { note "$at s after the start of the call the question of macOS changed: $(echo "$seen" | tr '\n' '|')"; asking=$seen; }
+    if [ "$seen" != "$asking" ]; then
+      note "$at s after the start of the call the question of macOS changed: $(echo "$seen" | tr '\n' '|')"
+      # A slow machine asks later than the wait above.
+      if [ -z "$asked" ] && [ -n "$seen" ] && [ "$button" != none ]; then
+        asked=$(date +%s); shot "$name-question"; sleep "$delay"; answer "$button"; seen=$(questions)
+      fi
+      asking=$seen
+    fi
     sleep 1
   done
   sleep 6; shot "$name-end-of-call"
