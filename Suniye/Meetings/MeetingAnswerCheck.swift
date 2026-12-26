@@ -27,6 +27,8 @@ struct MeetingReply {
         let text: String
         /// The readable marks of the sentence, in reply order.
         let marks: [Mark]
+        /// The sentence holds a bracket, also one with no readable mark.
+        let isMarked: Bool
         let start: MeetingAnswer.Sentence.Start
 
         var times: [Time] {
@@ -61,8 +63,8 @@ struct MeetingReply {
                 }
                 continue
             }
-            sentences.append(Sentence(text: first.text, marks: carried + first.marks, start: parsed.isItem ? .item : .line))
-            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, start: .sameLine) }
+            sentences.append(Sentence(text: first.text, marks: carried + first.marks, isMarked: !carried.isEmpty || first.isMarked, start: parsed.isItem ? .item : .line))
+            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, isMarked: $0.isMarked, start: .sameLine) }
             carried = []
         }
         guard !sentences.isEmpty || numbered && marked else {
@@ -80,7 +82,7 @@ struct MeetingReply {
 
     /// `loose`: the marks of a line with no sentence. `isItem`: the line is
     /// a list item.
-    private static func parse(_ line: String, numbered: Bool) -> (sentences: [(text: String, marks: [Mark])], loose: [Mark], unreadable: Int, isItem: Bool) {
+    private static func parse(_ line: String, numbered: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool) {
         var rest = Substring(line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "").trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
         if let mark {
@@ -88,9 +90,11 @@ struct MeetingReply {
         }
         var plain = ""
         var marks: [(offset: Int, mark: Mark)] = []
+        var brackets: [Int] = []
         var unreadable = 0
         while let match = rest.firstMatch(of: numbered ? numberedMarker : marker) {
             plain += rest[..<match.range.lowerBound]
+            brackets.append(plain.count)
             let marked = numbered ? Self.numberedMarks(in: match.output.1) : Self.times(in: match.output.1).map(Mark.time)
             marks += marked.map { (plain.count, $0) }
             unreadable += marked.isEmpty ? 1 : 0
@@ -104,13 +108,13 @@ struct MeetingReply {
         let tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = plain
         let ranges = tokenizer.tokens(for: plain.startIndex ..< plain.endIndex)
-        var sentences: [(text: String, marks: [Mark])] = []
+        var sentences: [(text: String, marks: [Mark], isMarked: Bool)] = []
         for (index, range) in ranges.enumerated() {
             let start = index == 0 ? 0 : plain.distance(from: plain.startIndex, to: range.lowerBound)
             let end = index == ranges.count - 1 ? Int.max : plain.distance(from: plain.startIndex, to: range.upperBound)
             let text = plain[range].trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
-            sentences.append((text, marks.filter { $0.offset >= start && $0.offset < end }.map(\.mark)))
+            sentences.append((text, marks.filter { $0.offset >= start && $0.offset < end }.map(\.mark), brackets.contains { $0 >= start && $0 < end }))
         }
         return (sentences, sentences.isEmpty ? marks.map(\.mark) : [], unreadable, mark != nil)
     }

@@ -75,7 +75,8 @@ struct MeetingLibraryCheck {
     func result(of reply: String) throws -> MeetingAnswerResult {
         let reply = try MeetingReply(reply, numbered: true)
         let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
-        let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.map { outcome(of: $0, replyLanguage: language) })
+        let marks = Self.listMarks(of: reply.sentences)
+        let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], replyLanguage: language) })
         // A model writes the phrase first, then facts beside the question.
         if let first = reply.sentences.first, first.text.lowercased().contains(Self.notSaid) {
             let answers = zip(reply.sentences, outcomes).contains { sentence, outcome in
@@ -87,6 +88,33 @@ struct MeetingLibraryCheck {
             }
         }
         return MeetingAnswerResult(reply) { index, _ in outcomes[index] }
+    }
+
+    /// The marks that check each sentence: its own, or for a list item with
+    /// no bracket, those of the next item of its list that has marks, else
+    /// those of the line before the list. A model can mark only the last
+    /// item: "* Corvel / * Ostra / * Pinewood [1 01:00]". An item with a
+    /// bracket that holds no mark keeps none.
+    private static func listMarks(of sentences: [MeetingReply.Sentence]) -> [[MeetingReply.Mark]] {
+        var marks = sentences.map(\.marks)
+        var inList = false
+        var lead: [MeetingReply.Mark] = []
+        for index in sentences.indices {
+            let sentence = sentences[index]
+            if sentence.start == .item {
+                inList = true
+            } else if sentence.start == .line {
+                inList = false
+            }
+            guard inList else {
+                lead = sentence.marks
+                continue
+            }
+            guard !sentence.isMarked else { continue }
+            let rest = sentences.indices.dropFirst(index + 1).prefix { sentences[$0].start != .line }
+            marks[index] = rest.lazy.map { sentences[$0].marks }.first { !$0.isEmpty } ?? lead
+        }
+        return marks
     }
 
     /// A heading, such as "Action items included:", stays when a sentence
@@ -101,7 +129,7 @@ struct MeetingLibraryCheck {
     }
 
     /// Nil for a sentence that the answer leaves out.
-    private func outcome(of sentence: MeetingReply.Sentence, replyLanguage: NLLanguage?) -> MeetingAnswerResult.Outcome? {
+    private func outcome(of sentence: MeetingReply.Sentence, marks: [MeetingReply.Mark], replyLanguage: NLLanguage?) -> MeetingAnswerResult.Outcome? {
         let text = sentence.text.trimmingCharacters(in: CharacterSet(charactersIn: " -*•."))
         guard !text.isEmpty, text.uppercased() != "NOTHING", !sentence.text.lowercased().contains("do not say") else { return nil }
         let terms = Self.terms(in: sentence.text, tagger: tagger)
@@ -111,7 +139,7 @@ struct MeetingLibraryCheck {
         let wanted = added.isEmpty ? terms : added
         guard !wanted.isEmpty else { return nil }
         let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.words(in: sentence.text))
-        for mark in sentence.marks {
+        for mark in marks {
             switch mark {
             case let .summary(number):
                 guard meetings.indices.contains(number - 1), let summary = meetings[number - 1].summary, !summary.isDisjoint(with: wanted) else { continue }
