@@ -118,16 +118,25 @@ struct MeetingLibraryCheck {
     /// "Meeting 3: Corvel, Tue 16 Dec 2025" and "Meeting 3 (Corvel, Tue 16
     /// Dec 2025)" as "Corvel, Tue 16 Dec 2025" and "Corvel (Tue 16 Dec 2025)".
     private func titled(_ text: String) -> String {
-        let copied = titles.enumerated().reduce(text) { text, meeting in
-            let (number, title) = (meeting.offset + 1, meeting.element)
-            guard !title.isEmpty else { return text }
-            return text.replacingOccurrences(of: "Meeting \(number): \(title)", with: title)
-                .replacingOccurrences(of: "Meeting \(number) (\(title), ", with: "\(title) (")
+        var shown = ""
+        var rest = text[...]
+        for match in text.matches(of: /\bMeeting (\d+)(?!\d|:\d)/) where match.range.lowerBound >= rest.startIndex {
+            shown += text[rest.startIndex ..< match.range.lowerBound]
+            rest = text[match.range.upperBound...]
+            guard let number = Int(match.output.1), titles.indices.contains(number - 1) else {
+                shown += match.output.0
+                continue
+            }
+            let title = titles[number - 1]
+            shown += title
+            if rest.hasPrefix(": \(title)") {
+                rest = rest.dropFirst(title.count + 2)
+            } else if rest.hasPrefix(" (\(title), ") {
+                shown += " ("
+                rest = rest.dropFirst(title.count + 4)
+            }
         }
-        return copied.replacing(/\bMeeting (\d+)(?!\d|:\d)/) { match in
-            guard let number = Int(match.output.1), titles.indices.contains(number - 1) else { return String(match.output.0) }
-            return titles[number - 1]
-        }
+        return shown + rest
     }
 
     /// The marks that check each sentence: its own, or for a list item with
@@ -179,7 +188,7 @@ struct MeetingLibraryCheck {
         // we ship dark mode this quarter?", so only its mark can place it.
         let wanted = added.isEmpty ? terms : added
         guard !wanted.isEmpty else { return nil }
-        let shown = Self.terms(in: titled(sentence.text), tagger: tagger).subtracting(asked)
+        let shown = Self.terms(in: titled(sentence.text), tagger: tagger)
         let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: sentence.text))
         for mark in marks {
             switch mark {
@@ -229,11 +238,11 @@ struct MeetingLibraryCheck {
     }
 
     /// The terms of each line of the meeting's summary, and of its header
-    /// for a sentence whose shown words other than those of the question are
-    /// all in the header: "Meeting 1: Corvel review, Tue 16 Dec 2025."
-    /// answers "When did I last talk to Priya?" when Priya is an attendee,
-    /// but the header is no source of "Priya agreed to a discount in the
-    /// Corvel review."
+    /// for a sentence whose shown words are all in the header: "Meeting 1:
+    /// Corvel review, Tue 16 Dec 2025." answers "When did I last talk to
+    /// Priya?" when Priya is an attendee, but the header is no source of
+    /// "Priya approved the discount on Tue 16 Dec 2025.", also when the
+    /// question asks when Priya approved it.
     private static func sources(in meeting: Meeting, shown: Set<String>) -> [Set<String>] {
         (meeting.summary ?? []) + (!shown.isEmpty && shown.isSubset(of: meeting.header) ? [meeting.header] : [])
     }
