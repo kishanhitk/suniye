@@ -187,9 +187,9 @@ edits_trash() {
   # After the ··· menu was open one time, ⌘⌫ in a notes line must delete the line, not move the meeting to the Trash.
   page "$a" Summary; ./ui click "$(app)" More 3 > /dev/null; sleep 1; shot menu-open-once; ./ui key 53; sleep 1
   ./ui press "$(app)" Notes 3 > /dev/null; sleep 1; ./ui clickarea "$(app)" "Keys check" > /dev/null; ./ui key 125 command
-  ./ui key 36; ./ui type "line to delete"; sleep 0.3; note "643: before ⌘⌫ in the notes: $(./ui focus "$(app)")"
+  ./ui key 36; ./ui type "line to delete"; sleep 0.3; typed=$(./ui text "$(app)"); note "643: before ⌘⌫ in the notes: $(./ui focus "$(app)")"
   ./ui key 51 command; sleep 2; out=$(./ui text "$(app)"); shot command-delete-after-menu
-  verdict "643: after the ··· menu was open, ⌘⌫ in the notes deletes the line and the meeting stays" eval '! in_trash "$a" && ! grep -q "line to delete" <<< "$out"'
+  verdict "643: after the ··· menu was open, ⌘⌫ in the notes deletes the line and the meeting stays" eval 'grep -q "line to delete" <<< "$typed" && ! in_trash "$a" && ! grep -q "line to delete" <<< "$out"'
   in_trash "$a" && restore "$a"
   page "$a" Notes
   ./ui type " cmd line"; ./ui key 51 command; sleep 2; shot command-delete-notes
@@ -254,7 +254,7 @@ edits_trash() {
   to_list; out=$(./ui text "$(app)")
   verdict "646: B is not in the meetings list" eval '! grep -qF "$(title_of "$b")" <<< "$out"'
   ./ui click "$(app)" "Search*" 3 > /dev/null; ./ui type "lantern"; sleep 3; out=$(./ui text "$(app)"); shot search-trashed; ./ui key 53
-  verdict "646: Search for “lantern” shows no line of B" eval '! grep -qi "lantern" <<< "$(grep -v "^\[field" <<< "$out")"'
+  verdict "646: Search for “lantern” shows no line of B" eval 'grep -q "^\[field Search meetings\] lantern" <<< "$out" && ! grep -qi "lantern" <<< "$(grep -v "^\[field" <<< "$out")"'
   "$CLI" meetings list --json > "$ROWS/cli-list.json" 2>&1; "$CLI" meetings search lantern --json > "$ROWS/cli-search.json" 2>&1
   "$CLI" meetings show "$(basename "$b" | tr a-z A-Z)" --json > "$ROWS/cli-show.json" 2>&1
   note "646: suniye show of B: $(head -c 160 "$ROWS/cli-show.json")"
@@ -335,6 +335,7 @@ search_for() { # <text>: the texts of the list after a search
   texts=$(./ui text "$(app)"); shot "search-$SECONDS-$(tr -cd 'a-zA-Z0-9' <<< "$1")" >&2
   note "search $1: $(grep -E '^\[field Search' <<< "$texts")" >&2
   grep -v '^\[field' <<< "$texts"; ./ui key 53
+  grep -qF "[field Search meetings] $1" <<< "$texts" || { note "!! the search field does not hold “$1”" >&2; return 3; }
 }
 
 # edits_text: the Edit rows 628 to 638: the title, a transcript line, the Markdown editor, the Notes tab, the memory of closed
@@ -373,8 +374,8 @@ edits_text() {
   verdict "629: Return keeps the edit, and the line keeps its time, speaker and id ($before; $after)" eval '[ "$after" != none ] && [ "$before" = "$after" ]'
   ./ui left "$(app)" "crash reports" 3 > /dev/null; ./ui type "E629"; ./ui key 53; sleep 2
   verdict "629: Esc ends the edit, and the text stays ($(seg_of "$a" E629))" eval '[ "$(seg_of "$a" E629)" != none ]'
-  ./ui left "$(app)" "store review" 3 > /dev/null; ./ui type "U629"; ./ui key 6 command; sleep 1; out=$(./ui text "$(app)"); ./ui key 36; sleep 2
-  verdict "629: ⌘Z undoes the typing while the page is open" eval '! grep -q U629 <<< "$out" && [ "$(seg_of "$a" U629)" = none ]'
+  ./ui left "$(app)" "store review" 3 > /dev/null; ./ui type "U629"; sleep 0.3; typed=$(./ui text "$(app)"); ./ui key 6 command; sleep 1; out=$(./ui text "$(app)"); ./ui key 36; sleep 2
+  verdict "629: ⌘Z undoes the typing while the page is open" eval 'grep -q U629 <<< "$typed" && ! grep -q U629 <<< "$out" && [ "$(seg_of "$a" U629)" = none ]'
   t=$(seg_count "$a")
   ./ui left "$(app)" "prices." 3 > /dev/null; ./ui key 124 command
   for _ in $(seq 30); do ./ui key 51 option; done
@@ -426,7 +427,7 @@ edits_text() {
   quit_app; chmod 644 "$a/summary.md"; chmod 000 "$b/notes.txt"; start_app
   page "$b" Notes; out=$(./ui text "$(app)"); shot notes-unreadable
   verdict "637: the Notes tab says “Couldn’t read the notes.” and Ask is off" eval 'grep -qF "Couldn’t read the notes." <<< "$out" && grep -qE "^\[field Ask about this meeting\] \(off\)" <<< "$out"'
-  verdict "637: Search does not match the lines of notes that cannot be read" eval '! search_for "two item" | grep -qF "$(title_of "$b")"'
+  verdict "637: Search does not match the lines of notes that cannot be read" eval 'out=$(search_for "two item") && ! grep -qF "$(title_of "$b")" <<< "$out"'
   quit_app; chmod 644 "$b/notes.txt"; start_app
   verdict "637: once the notes can be read again, Search finds the same words" eval 'search_for "two item" | grep -q "two item"'
 
@@ -434,5 +435,5 @@ edits_text() {
   out=$(search_for bold); shot search-plain
   verdict "638: a Search line of the notes has no Markdown marks" eval 'grep -qi "after list bold and slant" <<< "$out" && ! grep -q "\*\*bold" <<< "$out"'
   verdict "638: Search finds the heading of the notes" eval 'search_for "Plan head" | grep -q "Plan head"'
-  verdict "638: Search leaves out the headings of the summary" eval '! search_for Overview | grep -qi "overview"'
+  verdict "638: Search leaves out the headings of the summary" eval 'out=$(search_for Overview) && ! grep -qi "overview" <<< "$out"'
 }
