@@ -1436,7 +1436,7 @@ final class MeetingFlowTests: XCTestCase {
         _ = try await transcribedMeeting()
         _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The budget review moves to January.")])
         await summaryModel.answerQuestions(with: [
-            "Decisions:\n- We ship the Android release on Thursday [1 00:45].\n- Priya owns the pricing page copy for the launch [1 01:00].\nOpen points:\n- The office move is in March [1 01:30].",
+            "Android release [1 00:45]:\n- We ship the Android release on Thursday [1 00:45].\nOwners:\n- Priya owns the pricing page copy for the launch [1 01:00].\nOpen points:\n- The office move is in March [1 01:30].",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -1447,10 +1447,12 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(answered)
         guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(text.sentences.map(\.text), [
-            "Decisions:",
+            "Android release:",
             "We ship the Android release on Thursday.",
+            "Owners:",
             "Priya owns the pricing page copy for the launch.",
         ], "a heading goes with its last sentence")
+        XCTAssertEqual(text.sentences.map { $0.cite?.seconds }, [45, 45, nil, 60], "a heading keeps its own link")
     }
 
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {

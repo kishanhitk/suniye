@@ -95,7 +95,7 @@ struct MeetingLibraryCheck {
         var outcomes = outcomes
         for (index, sentence) in sentences.enumerated() where sentence.text.hasSuffix(":") {
             let items = sentences.indices.dropFirst(index + 1).prefix { sentences[$0].start != .line && !sentences[$0].text.hasSuffix(":") }
-            outcomes[index] = items.contains { outcomes[$0] != nil } ? .noLine : nil
+            outcomes[index] = items.contains { outcomes[$0] != nil } ? outcomes[index] ?? .noLine : nil
         }
         return outcomes
     }
