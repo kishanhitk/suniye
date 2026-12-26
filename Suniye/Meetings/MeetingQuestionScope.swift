@@ -13,8 +13,8 @@ struct MeetingQuestionScope {
     /// time limits them; then those with an attendee whose first or last
     /// name the question holds, or a company whose words it holds, when
     /// there is one.
-    /// The meetings whose title terms are at least half in the question come
-    /// first, then the meetings in the time of `dates`, then the others;
+    /// The meetings whose title terms are at least half in the question,
+    /// without its date words, come first, then the meetings in the time of `dates`, then the others;
     /// newest first in each.
     init(question: String, meetings: [MeetingLibraryMeeting], dates: MeetingDateWords?, tagger: NLTagger) {
         var scope = meetings.sorted { $0.startedAt > $1.startedAt }
@@ -31,7 +31,7 @@ struct MeetingQuestionScope {
                 return !parts.isEmpty && words.isSuperset(of: parts)
             }
         }
-        let asked = MeetingTerms.terms(in: question, tagger: tagger)
+        let asked = MeetingTerms.terms(in: dates?.removed(from: question) ?? question, tagger: tagger)
         let order = { (scope: [MeetingLibraryMeeting]) -> [MeetingLibraryMeeting] in
             let titled = scope.filter { meeting in
                 let title = MeetingTerms.terms(in: meeting.title, tagger: tagger)

@@ -1597,6 +1597,29 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map(\.text), [], "the line \"Priya: Let me check the contract.\" says nothing about Friday")
     }
 
+    func testAskYourMeetingsPutsNoMeetingFirstForADateWordInItsTitle() async throws {
+        clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
+        let review = try await transcribedMeeting(daysAgo: 3, [(.them, "Nothing to add.")])
+        _ = try await store.update(review.id) { $0.title = "Today review" }
+        try await store.saveSummary("## Overview\nThe vendor contract moved to Corvel.", for: review.id)
+        let release = try await transcribedMeeting()
+        try await store.saveSummary("## Overview\nThe vendor shortlist is final.", for: release.id)
+        await summaryModel.answerQuestions(with: ["Your meetings do not say."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What did we decide about the vendor today?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        let request = try XCTUnwrap(zip(kinds, inputs).first { $0.0 == .answer }?.1)
+        let today = try XCTUnwrap(request.range(of: "The vendor shortlist is final.")).lowerBound
+        let titled = try XCTUnwrap(request.range(of: "The vendor contract moved to Corvel.")).lowerBound
+        XCTAssertLessThan(today, titled, "\"today\" names the time of the question, not the title \"Today review\"")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])
