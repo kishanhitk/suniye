@@ -277,13 +277,11 @@ enum MeetingPronouns {
 
     private static let causatives: Set<String> = ["let", "help", "make", "have", "see", "watch", "hear"]
 
-    /// "Have Them review the deck", but not the question "Has Them set up
-    /// the account?", where "have" is a helping verb.
+    /// "Have Them review the deck", but not "have" in a question, where it
+    /// is a helping verb: "Has Them set up the account?"
     private static func isCausative(_ verb: Token, in text: String) -> Bool {
         guard causatives.contains(verb.lemma ?? "") else { return false }
-        let question = verb.lemma == "have" && verb.range.lowerBound == text.startIndex
-            && text.trimmingCharacters(in: .whitespaces).hasSuffix("?")
-        return !question
+        return verb.lemma != "have" || !text.trimmingCharacters(in: .whitespaces).hasSuffix("?")
     }
 
     /// `reply` with each word of `user` as "you" and each word of `others` as
