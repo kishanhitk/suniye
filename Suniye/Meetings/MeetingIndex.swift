@@ -309,6 +309,22 @@ actor MeetingIndex {
         }
     }
 
+    /// All lines of the meeting `id`, in order; none while its lines are not
+    /// usable, as `candidates` finds none.
+    func lines(of id: UUID) throws -> [MeetingIndexLine] {
+        guard !unusable.contains(id) else { return [] }
+        guard open() != nil else { throw SearchError() }
+        do {
+            return try rows(
+                "SELECT meeting, position, segment, track, start, seconds, text, terms, speaker FROM lines WHERE meeting = ? ORDER BY position",
+                text: id.uuidString
+            ).map(\.line)
+        } catch {
+            fail("lines", error)
+            throw SearchError()
+        }
+    }
+
     /// The number of lines of some meetings, and of those lines that hold
     /// each term.
     struct Counts: MeetingTermCounts, Sendable {

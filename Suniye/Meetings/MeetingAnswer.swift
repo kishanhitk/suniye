@@ -63,14 +63,7 @@ extension MeetingAskInput {
     /// speakers, and `notes` as Markdown.
     init(segments: [MeetingSegment], record: MeetingRecord, notes: String) {
         let timeline = MeetingTimeline(pauses: record.pauses)
-        let labels = record.speakerLabels
         self.init(
-            facts: MeetingAskFacts(
-                title: record.title,
-                startedAt: record.startedAt,
-                length: record.meetingLength,
-                invited: record.event?.others.map(\.name) ?? []
-            ),
             lines: segments.map { segment in
                 MeetingAskLine(
                     meetingID: record.id,
@@ -78,12 +71,27 @@ extension MeetingAskInput {
                     track: segment.track,
                     audioStart: segment.audioStart,
                     seconds: Int(timeline.wallSeconds(forSample: segment.audioStart).rounded(.down)),
-                    speaker: labels?.label(segment),
+                    speaker: record.speakerLabels?.label(segment),
                     text: segment.text
                 )
             },
+            record: record,
+            notes: notes
+        )
+    }
+
+    /// `lines`: in time order, with the page's times and speakers.
+    init(lines: [MeetingAskLine], record: MeetingRecord, notes: String) {
+        self.init(
+            facts: MeetingAskFacts(
+                title: record.title,
+                startedAt: record.startedAt,
+                length: record.meetingLength,
+                invited: record.event?.others.map(\.name) ?? []
+            ),
+            lines: lines,
             notes: MarkdownPlainText.lines(of: notes, headings: true),
-            speakerLabels: labels
+            speakerLabels: record.speakerLabels
         )
     }
 }
