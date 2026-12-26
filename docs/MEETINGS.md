@@ -766,7 +766,7 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 
 - **Move to Trash** is in the ··· menu, the context menu of a row, the "Too little speech to summarize" state, the banner of a recording that a quit stopped and the "Only a few words were recorded" card. It asks no question. A toast says "Moved to Trash" with **Undo**.
 - Move to Trash first saves the text that you typed. When a save fails, the meeting stays and an alert names the text: "Couldn’t save your notes", "Couldn’t save your summary", "Couldn’t save the transcript" or "Couldn’t save the title".
-- A summary that a model writes when you move the meeting ends first. Move to Trash is off while the meeting records, a transcript is written, or Regenerate starts.
+- Move to Trash stops a summary that a model writes, and **Restore** starts it again. Move to Trash is off while the meeting records, a transcript is written, or Regenerate starts.
 - A meeting in the Trash is in no list, search, Ask, "Earlier in This Series" and `suniye` output. **Restore** brings it back with its last answer.
 - **Trash** in the menu left of the search field shows the meetings in the Trash, the last one moved first, with the days until Suniye deletes them. **Restore** and **Delete Immediately…** are on each row. **Empty Trash…** deletes all of them after a question.
 - Suniye deletes a meeting 30 days after it went to the Trash, at the first calendar check after that time (every 30 s, also with no calendar), or at the next launch. When that delete fails, the row shows "Couldn’t delete. Suniye tries again." When **Delete Immediately** or **Empty Trash** fails, an alert shows the error and the row stays.
