@@ -43,7 +43,7 @@ struct MeetingLibraryCheck {
     private let question: String
     private let asked: Set<String>
     /// The first names of the attendees of the prompt's meetings, as
-    /// `MeetingLibraryMeeting.words` gives them.
+    /// `MeetingLibraryMeeting.nameWords` gives them.
     private let names: Set<String>
     /// Nil for a question with no subject.
     private let relevance: MeetingAnswerRelevance?
@@ -54,7 +54,7 @@ struct MeetingLibraryCheck {
         self.relevance = relevance
         question = prompt.searchText
         asked = Self.terms(in: question, tagger: tagger)
-        names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.words(in: $0).first })
+        names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.nameWords(in: $0).first })
         titles = groups.map(\.meeting.title)
         meetings = groups.map { group in
             let others: Bool = if case .call = group.meeting.speakerLabels {
@@ -167,7 +167,7 @@ struct MeetingLibraryCheck {
         // we ship dark mode this quarter?", so only its mark can place it.
         let wanted = added.isEmpty ? terms : added
         guard !wanted.isEmpty else { return nil }
-        let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.words(in: sentence.text))
+        let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: sentence.text))
         for mark in marks {
             switch mark {
             case let .summary(number):
@@ -223,7 +223,7 @@ struct MeetingLibraryCheck {
     private func source(at seconds: Int, in meeting: Int, wanted: Set<String>, named: Set<String>, replyLanguage: NLLanguage?) -> (index: Int, shared: Int)? {
         let lines = meetings[meeting].lines
         guard let index = lines.firstIndex(where: { $0.ask.seconds == seconds }) else { return nil }
-        if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.words(in: lines[index].spoken)) {
+        if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.nameWords(in: lines[index].spoken)) {
             return nil
         }
         let shared = Self.near(index, in: lines).intersection(wanted).count

@@ -31,7 +31,7 @@ struct MeetingLibraryMeeting: Equatable, Sendable {
     /// The lowercased words of `text`. A hyphen or an apostrophe inside a
     /// word keeps it one word: "Anne-Marie" is "anne-marie". A possessive
     /// "'s" goes: "Dana's" is "dana".
-    static func words(in text: String) -> [String] {
+    static func nameWords(in text: String) -> [String] {
         text.lowercased()
             .split { !$0.isLetter && !$0.isNumber && $0 != "-" && $0 != "'" && $0 != "’" }
             .map { $0.replacing(/['’]s$/, with: "").trimmingCharacters(in: CharacterSet(charactersIn: "-'’")) }

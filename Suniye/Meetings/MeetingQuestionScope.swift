@@ -21,13 +21,13 @@ struct MeetingQuestionScope {
         if let dates, Self.limits(question, to: dates, tagger: tagger) {
             scope = scope.filter { dates.holds($0.startedAt) }
         }
-        let words = Set(MeetingLibraryMeeting.words(in: question)).subtracting(MeetingTerms.nonNameWords(in: question, tagger: tagger))
+        let words = Set(MeetingLibraryMeeting.nameWords(in: question)).subtracting(MeetingTerms.nonNameWords(in: question, tagger: tagger))
         let named = scope.filter { meeting in
             meeting.attendees.contains { name in
-                let parts = MeetingLibraryMeeting.words(in: name)
+                let parts = MeetingLibraryMeeting.nameWords(in: name)
                 return [parts.first, parts.last].compactMap { $0 }.contains(where: words.contains)
             } || meeting.companies.contains { company in
-                let parts = MeetingLibraryMeeting.words(in: company)
+                let parts = MeetingLibraryMeeting.nameWords(in: company)
                 return !parts.isEmpty && words.isSuperset(of: parts)
             }
         }
@@ -55,7 +55,7 @@ struct MeetingQuestionScope {
     static func limits(_ question: String, to dates: MeetingDateWords, tagger: NLTagger) -> Bool {
         let rest = dates.removed(from: question)
         guard namesNoSubject(rest, tagger: tagger) else { return false }
-        return !dates.holdsNow || !Set(MeetingLibraryMeeting.words(in: rest)).isDisjoint(with: pastWords)
+        return !dates.holdsNow || !Set(MeetingLibraryMeeting.nameWords(in: rest)).isDisjoint(with: pastWords)
     }
 
     /// `question`, with no time words, holds only words that frame it or ask
