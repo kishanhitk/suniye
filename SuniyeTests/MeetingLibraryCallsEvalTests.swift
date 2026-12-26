@@ -12,12 +12,6 @@ import XCTest
 /// read them too. With SUNIYE_LIBRARY_EVAL_WORDS, a lab result file, each
 /// question uses the search words of that run.
 final class MeetingLibraryCallsEvalTests: XCTestCase {
-    private struct Segment: Decodable {
-        let track: MeetingTrack
-        let audioStart: Int
-        let text: String
-    }
-
     private struct Attendee: Decodable {
         let name: String
         let email: String
@@ -46,7 +40,7 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
     }
 
     private struct Conversation: Decodable {
-        let segments: [Segment]
+        let segments: [MeetingEvalLibrary.Line]
     }
 
     private struct Sentence: Encodable {
@@ -113,39 +107,25 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
         var meetings: [MeetingLibraryMeeting] = []
         var nameOf: [UUID: String] = [:]
         for meeting in set.meetings {
-            var record = MeetingRecord(title: meeting.title, startedAt: meeting.startedAt, tracks: [.you, .them], status: .done, templateID: "general")
-            record.endedAt = meeting.startedAt.addingTimeInterval(meeting.seconds)
-            record.event = MeetingEvent(
-                id: MeetingEventID(identifier: meeting.name, start: meeting.startedAt),
-                seriesID: nil,
-                calendarID: "eval",
-                title: meeting.title,
-                end: meeting.startedAt.addingTimeInterval(meeting.seconds),
-                isAllDay: false,
-                isDeclined: false,
-                attendees: meeting.attendees.map { MeetingAttendee(name: $0.name, email: $0.email, isMe: $0.isMe) },
-                location: nil,
-                callLink: nil
-            )
-            try await store.create(record)
+            let lines = try decoder.decode(Conversation.self, from: Data(contentsOf: conversations.appendingPathComponent("\(meeting.name).json"))).segments
+            let record = try await MeetingEvalLibrary.save(title: meeting.title, startedAt: meeting.startedAt, seconds: meeting.seconds, lines: lines, store: store, index: index) {
+                $0.event = MeetingEvent(
+                    id: MeetingEventID(identifier: meeting.name, start: meeting.startedAt),
+                    seriesID: nil,
+                    calendarID: "eval",
+                    title: meeting.title,
+                    end: meeting.startedAt.addingTimeInterval(meeting.seconds),
+                    isAllDay: false,
+                    isDeclined: false,
+                    attendees: meeting.attendees.map { MeetingAttendee(name: $0.name, email: $0.email, isMe: $0.isMe) },
+                    location: nil,
+                    callLink: nil
+                )
+            }
             if let summary = meeting.summaries[modelName] {
                 try await store.saveSummary(summary, for: record.id)
             }
             let library = MeetingLibraryMeeting(record, me: [])
-            let segments = try decoder.decode(Conversation.self, from: Data(contentsOf: conversations.appendingPathComponent("\(meeting.name).json"))).segments
-            let lines = segments.sorted { $0.audioStart < $1.audioStart }.enumerated().map { position, segment in
-                MeetingIndexLine(
-                    meetingID: library.id,
-                    position: position,
-                    segmentID: UUID(),
-                    track: segment.track,
-                    audioStart: segment.audioStart,
-                    seconds: segment.audioStart / MeetingAudioFormat.sampleRate,
-                    text: segment.text,
-                    speaker: nil
-                )
-            }
-            await index.replace(library.id, lines: lines)
             meetings.append(library)
             nameOf[library.id] = meeting.name
         }

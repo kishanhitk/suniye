@@ -13,12 +13,6 @@ import XCTest
 /// 15th of this month: A-45 is dated in the last month, B-45 and D-this
 /// today, D-last in the last month.
 final class MeetingLibraryEvalTests: XCTestCase {
-    private struct Segment: Decodable {
-        let track: MeetingTrack
-        let audioStart: Int
-        let text: String
-    }
-
     private struct AskMeeting: Decodable {
         struct Question: Decodable {
             let id: String
@@ -27,7 +21,7 @@ final class MeetingLibraryEvalTests: XCTestCase {
 
         let name: String
         let questions: [Question]
-        let segments: [Segment]
+        let segments: [MeetingEvalLibrary.Line]
     }
 
     private struct Dates: Decodable {
@@ -36,7 +30,7 @@ final class MeetingLibraryEvalTests: XCTestCase {
             let title: String
             /// Months before this one.
             let month: Int
-            let segments: [Segment]
+            let segments: [MeetingEvalLibrary.Line]
         }
 
         struct Question: Decodable {
@@ -96,35 +90,25 @@ final class MeetingLibraryEvalTests: XCTestCase {
         let monthStart = try XCTUnwrap(calendar.dateInterval(of: .month, for: Date())).start
         let now = try XCTUnwrap(calendar.date(byAdding: DateComponents(day: 14, hour: 12), to: monthStart))
         let lastMonth = try XCTUnwrap(calendar.dateInterval(of: .month, for: try XCTUnwrap(calendar.date(byAdding: .month, value: -1, to: now)))).start
-        var records: [(name: String, meeting: MeetingLibraryMeeting, segments: [Segment])] = []
-        for (index, meeting) in askMeetings.enumerated() {
-            let startedAt = index == 0 ? lastMonth.addingTimeInterval(5 * 86_400) : now.addingTimeInterval(-7_200)
-            records.append((meeting.name, Self.meeting(title: "Planning sync", startedAt: startedAt), meeting.segments))
-        }
-        for meeting in dates.meetings {
-            let startedAt = meeting.month == 0 ? now.addingTimeInterval(-3_600) : lastMonth.addingTimeInterval(12 * 86_400)
-            records.append((meeting.name, Self.meeting(title: meeting.title, startedAt: startedAt), meeting.segments))
-        }
-
         let indexFolder = outputURL.appendingPathComponent("library-index-\(modelName)", isDirectory: true)
         try? FileManager.default.removeItem(at: indexFolder)
         try FileManager.default.createDirectory(at: indexFolder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: indexFolder) }
         let index = MeetingIndex(fileURL: indexFolder.appendingPathComponent("meetings-index.sqlite"))
-        for record in records {
-            let lines = record.segments.sorted { $0.audioStart < $1.audioStart }.enumerated().map { position, segment in
-                MeetingIndexLine(
-                    meetingID: record.meeting.id,
-                    position: position,
-                    segmentID: UUID(),
-                    track: segment.track,
-                    audioStart: segment.audioStart,
-                    seconds: segment.audioStart / MeetingAudioFormat.sampleRate,
-                    text: segment.text,
-                    speaker: nil
-                )
-            }
-            await index.replace(record.meeting.id, lines: lines)
+        let store = MeetingStore(rootDirectory: indexFolder.appendingPathComponent("meetings", isDirectory: true))
+        var meetings: [(title: String, name: String, startedAt: Date, lines: [MeetingEvalLibrary.Line])] = []
+        for (position, meeting) in askMeetings.enumerated() {
+            let startedAt = position == 0 ? lastMonth.addingTimeInterval(5 * 86_400) : now.addingTimeInterval(-7_200)
+            meetings.append(("Planning sync", meeting.name, startedAt, meeting.segments))
+        }
+        for meeting in dates.meetings {
+            let startedAt = meeting.month == 0 ? now.addingTimeInterval(-3_600) : lastMonth.addingTimeInterval(12 * 86_400)
+            meetings.append((meeting.title, meeting.name, startedAt, meeting.segments))
+        }
+        var records: [(name: String, meeting: MeetingLibraryMeeting)] = []
+        for meeting in meetings {
+            let record = try await MeetingEvalLibrary.save(title: meeting.title, startedAt: meeting.startedAt, seconds: 2_700, lines: meeting.lines, store: store, index: index)
+            records.append((meeting.name, MeetingLibraryMeeting(record, me: [])))
         }
         let nameOf = Dictionary(uniqueKeysWithValues: records.map { ($0.meeting.id, $0.name) })
 
@@ -132,7 +116,6 @@ final class MeetingLibraryEvalTests: XCTestCase {
             + dates.questions.map { (id: $0.id, text: $0.text) }
         let (appModel, stop) = try MeetingEvalModel.named(modelName)
         _ = await appModel.tokenCount("Warm up.")
-        let store = MeetingStore(rootDirectory: indexFolder.appendingPathComponent("meetings", isDirectory: true))
         let writer = MeetingLibraryWriter(model: appModel, index: index, store: store)
         var answers: [Answer] = []
         for question in questions {
@@ -160,11 +143,5 @@ final class MeetingLibraryEvalTests: XCTestCase {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let run = Run(model: modelName, meetings: Dictionary(uniqueKeysWithValues: records.map { ($0.name, $0.meeting.startedAt.formatted(.iso8601)) }), answers: answers)
         try encoder.encode(run).write(to: outputURL.appendingPathComponent("library-\(modelName).json"))
-    }
-
-    private static func meeting(title: String, startedAt: Date) -> MeetingLibraryMeeting {
-        var record = MeetingRecord(title: title, startedAt: startedAt, tracks: [.you, .them], status: .done, templateID: "general")
-        record.endedAt = startedAt.addingTimeInterval(2_700)
-        return MeetingLibraryMeeting(record, me: [])
     }
 }
