@@ -286,6 +286,7 @@
 		AAD111439F0F00767FB978CC /* TranscriptRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA73BA41B4C1D29882739D09 /* TranscriptRows.swift */; };
 		ABBE39ACCFDBB6ADD2342962 /* AppAnalytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15D7D20796CE98FF1612651 /* AppAnalytics.swift */; };
 		AC5559B538846DF4C0FB19AE /* SuniyeControl in Frameworks */ = {isa = PBXBuildFile; productRef = 81F0F345B20D63123E2D2C15 /* SuniyeControl */; };
+		ACE20608443960F98B125997 /* MeetingPronouns.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7FFDA6EE9183E70451E8773 /* MeetingPronouns.swift */; };
 		AD3FEEFC71CB4B5FDBC5BB40 /* MarkdownPlainText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB69B8EB1406A11E2B610DB /* MarkdownPlainText.swift */; };
 		AD4B3865600E1270C50BDB96 /* MeetingAnalytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25C00C743730B7934B1EF776 /* MeetingAnalytics.swift */; };
 		ADABCDE7C330B8FD588335DC /* UpdateRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 328A8FC8B248CF670F88244A /* UpdateRow.swift */; };
@@ -869,6 +870,7 @@
 		D4B84F0C66217B2EFFED5EA0 /* MeetingSpeechWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingSpeechWatch.swift; sourceTree = "<group>"; };
 		D4C113676E2BF25CA92F7E4A /* VocabularyPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VocabularyPage.swift; sourceTree = "<group>"; };
 		D523756409499792AA10E2E5 /* LibraryCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCommands.swift; sourceTree = "<group>"; };
+		D7FFDA6EE9183E70451E8773 /* MeetingPronouns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingPronouns.swift; sourceTree = "<group>"; };
 		D8AAE91358FFD9EDBEFA9ACC /* Suniye.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Suniye.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D8E18F0094D1C9B71CCE656A /* CohereVocabularyBias.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohereVocabularyBias.swift; sourceTree = "<group>"; };
 		D9F66A50B99441E0D3F5363A /* ChatGPTOAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTOAuth.swift; sourceTree = "<group>"; };
@@ -1779,6 +1781,7 @@
 				972B942271A977DA27849FDA /* MeetingNotes.swift */,
 				8223CBB76414CE1D40E9EECF /* MeetingPeople.swift */,
 				1CF926C31909028A49323791 /* MeetingPlayback.swift */,
+				D7FFDA6EE9183E70451E8773 /* MeetingPronouns.swift */,
 				95383EFBBB86706B093E2524 /* MeetingRecorder.swift */,
 				2B1705C718ACC07311D5EB0F /* MeetingReminders.swift */,
 				EDC5A464605428F5C5E95045 /* MeetingResampler.swift */,
@@ -2446,6 +2449,7 @@
 				C67E3385F07457D33B8EE904 /* MeetingPersonPage.swift in Sources */,
 				8A2AC7580CCED996CA84219C /* MeetingPlayback.swift in Sources */,
 				72F504DA0912B1129FB6CFF8 /* MeetingPlayerBar.swift in Sources */,
+				ACE20608443960F98B125997 /* MeetingPronouns.swift in Sources */,
 				D4821ADB5A77D09C08664537 /* MeetingRecorder.swift in Sources */,
 				DF6846E09F04FD52F2C7464C /* MeetingReminders.swift in Sources */,
 				9EAABF9C9ACA6B62C3D40F51 /* MeetingResampler.swift in Sources */,

@@ -334,12 +334,15 @@ actor MeetingSummaryWriter {
         guard Self.hasEnoughSpeech(input.segments, notes: input.notes) else {
             throw MeetingSummaryError.tooLittleSpeech
         }
+        let summary: MeetingSummary
         if !model.readsWholeTranscript,
            let layout = MeetingSummaryLayout(template: input.template),
-           let summary = try await writeBySection(input, layout: layout) {
-            return summary
+           let bySection = try await writeBySection(input, layout: layout) {
+            summary = bySection
+        } else {
+            summary = try await writeWhole(input)
         }
-        return try await writeWhole(input)
+        return MeetingPronouns.summary(summary, of: input)
     }
 
     // MARK: - By section
@@ -658,6 +661,10 @@ enum MeetingSummaryPrompt {
         )
     }
 
+    /// The start of the rules of a part, join and notes request. A small
+    /// model can write them again after its answer.
+    static let rulesStart = "Rules:\n" + noteItemRule
+
     static func part(transcript: String, number: Int, of count: Int, speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .part(number: number, count: count),
@@ -670,8 +677,7 @@ enum MeetingSummaryPrompt {
             Fill in these four lines from this part of the meeting:
             \(noteLines)
 
-            Rules:
-            \(noteItemRule)
+            \(rulesStart)
             - Write each item in your own short words. Do not copy lines of the transcript.
             - Keep names, numbers and dates as the transcript says them.
             - For a task, say who does it and by when.
@@ -692,8 +698,7 @@ enum MeetingSummaryPrompt {
             Join these notes into the same four lines:
             \(noteLines)
 
-            Rules:
-            \(noteItemRule)
+            \(rulesStart)
             - Keep every decision, every task with who does it, every date and number, and every open question.
             - Remove repeats.
             - Write in the language of the notes.
@@ -708,7 +713,7 @@ enum MeetingSummaryPrompt {
 
     /// The items of one part under the template's list sections.
     static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
-        let rules = [noteItemRule, labelRule, onlyLinesRule, itemLimitRule]
+        let rules = [labelRule, onlyLinesRule, itemLimitRule]
             + sections.compactMap { sectionRules[$0] }
             + [
                 "- Write each item in your own short words. Do not copy lines of the transcript.",
@@ -728,7 +733,7 @@ enum MeetingSummaryPrompt {
             \(templateGuide(template))Fill in these lines from this part of the meeting:
             \(labels(sections))
 
-            Rules:
+            \(rulesStart)
             \(rules.joined(separator: "\n"))
             """
         )
@@ -745,8 +750,7 @@ enum MeetingSummaryPrompt {
             \(templateGuide(template))Fill in these lines from the notes:
             \(labels(sections))
 
-            Rules:
-            \(noteItemRule)
+            \(rulesStart)
             \(labelRule)
             \(onlyLinesRule)
             - Keep the user's words.
@@ -1200,11 +1204,16 @@ enum MeetingSummaryText {
     }
 
     /// An item that says that its section has nothing, such as "None.", "No
-    /// decisions were made." or "No dates or numbers were mentioned.": its
-    /// first word is one of `emptyLeads`, and each other word is a word of the
-    /// section's name or of `emptyWords`. "No decision about the budget yet"
-    /// says something.
+    /// decisions were made." or "You: no specific action items in this
+    /// segment.": after the speaker labels and a colon, if any, its first word
+    /// is one of `emptyLeads`, and each other word is a word of the section's
+    /// name or of `emptyWords`. "No decision about the budget yet" and
+    /// "Pricing: no decision yet" say something.
     static func saysNothing(_ item: String, about section: String) -> Bool {
+        if let colon = item.firstIndex(of: ":"), checkWords(String(item[..<colon])).allSatisfy(speakerWords.contains),
+           saysNothing(String(item[item.index(after: colon)...]), about: section) {
+            return true
+        }
         let words = checkWords(item)
         guard let first = words.first else { return true }
         guard emptyLeads.contains(first) else { return false }
@@ -1234,8 +1243,12 @@ enum MeetingSummaryText {
             "raised", "noted", "given", "identified", "set", "reached", "listed", "found", "said", "decided", "asked",
             "in", "or", "and", "any", "the", "this", "yet",
             "specific", "further", "other", "formal", "important", "applicable",
-            "meeting", "part", "transcript", "agreement",
+            "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly",
+            "for", "of",
         ])
+
+    /// The speaker labels of a call and the words that a model writes for them.
+    private static let speakerWords: Set<String> = ["you", "them", "they", "user", "others", "and"]
 }
 
 extension MeetingRecord {
