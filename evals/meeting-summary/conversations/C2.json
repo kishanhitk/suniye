@@ -1,0 +1,208 @@
+{
+ "name": "C2",
+ "title": "Standup",
+ "start": "2025-12-17 09:30",
+ "invited": [
+  "Priya Shah",
+  "Arjun Rao",
+  "Tom Becker"
+ ],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "b0",
+   "kind": "broad",
+   "text": "What was this standup about?",
+   "reference": "The sync fix (still Thursday), a retry test Arjun adds before the merge, Tom's duplicates on an old build, and test phones for Tom."
+  },
+  {
+   "id": "b1",
+   "kind": "broad",
+   "text": "What did we decide?",
+   "reference": "The sync fix stays on Thursday; Arjun adds a test for the retry before the merge and sends Tom a new build; more test phones get ordered through Meera."
+  },
+  {
+   "id": "b2",
+   "kind": "broad",
+   "text": "What do I have to do?",
+   "reference": "Pass the phone models from Tom to Meera so she orders them."
+  },
+  {
+   "id": "f3",
+   "kind": "fact",
+   "text": "What is the last review comment on the fix?",
+   "reference": "The retry: when the phone comes back online it sends the same job twice if the first request timed out. Arjun wants a test for it."
+  },
+  {
+   "id": "f4",
+   "kind": "fact",
+   "text": "How long does the retry test take?",
+   "reference": "About half a day. Arjun does it this morning."
+  },
+  {
+   "id": "f5",
+   "kind": "fact",
+   "text": "How often did Tom see duplicates?",
+   "reference": "About one time in five, with airplane mode."
+  },
+  {
+   "id": "f6",
+   "kind": "fact",
+   "text": "Why did Tom still see duplicates?",
+   "reference": "He tested Monday's build, which does not have the retry change."
+  },
+  {
+   "id": "f7",
+   "kind": "fact",
+   "text": "Who sends Tom a new build?",
+   "reference": "Arjun."
+  },
+  {
+   "id": "f8",
+   "kind": "fact",
+   "text": "Why is Tom blocked?",
+   "reference": "He has only one old Android phone, so he cannot test the basement case on newer Android."
+  },
+  {
+   "id": "f9",
+   "kind": "fact",
+   "text": "What phones do the Coolair technicians use?",
+   "reference": "Mostly newer Samsung phones."
+  },
+  {
+   "id": "n10",
+   "kind": "absent",
+   "text": "Which phone models does Tom want?",
+   "reference": "Not said: Tom sends the models after the call."
+  },
+  {
+   "id": "n11",
+   "kind": "absent",
+   "text": "How much do the test phones cost?",
+   "reference": "Not discussed."
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "Who was in this meeting?",
+   "reference": "You, Priya, Arjun and Tom."
+  },
+  {
+   "id": "r1",
+   "kind": "request",
+   "text": "What are the risks?",
+   "reference": "The retry has no test yet, and the merge waits for it. Tom saw the duplicates one time in five, on Monday's build without the retry change. He has no newer Android phone to test the basement case."
+  }
+ ],
+ "segments": [
+  {
+   "track": "you",
+   "audioStart": 8000,
+   "audioEnd": 90240,
+   "text": "Morning. Let's keep it short, I have the Coolair prep after this. Priya?"
+  },
+  {
+   "track": "them",
+   "audioStart": 95840,
+   "audioEnd": 247360,
+   "text": "Yeah, so, the sync fix. Arjun reviewed it last night, there's one comment left, it's small. I think we're still fine for Thursday."
+  },
+  {
+   "track": "them",
+   "audioStart": 251360,
+   "audioEnd": 380800,
+   "text": "It's the, the retry. When the phone comes back online it sends the same job twice if the first request timed out. I want a test for that before we merge."
+  },
+  {
+   "track": "you",
+   "audioStart": 386400,
+   "audioEnd": 407360,
+   "text": "How long is that?"
+  },
+  {
+   "track": "them",
+   "audioStart": 412960,
+   "audioEnd": 446880,
+   "text": "Half a day? I can do it this morning."
+  },
+  {
+   "track": "you",
+   "audioStart": 433280,
+   "audioEnd": 443520,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 452480,
+   "audioEnd": 639520,
+   "text": "On that, so, I tried it again yesterday with airplane mode. On, edit the job, off. The duplicates come back maybe one time in five. Not always."
+  },
+  {
+   "track": "them",
+   "audioStart": 643520,
+   "audioEnd": 676480,
+   "text": "One in five with the fix or without?"
+  },
+  {
+   "track": "them",
+   "audioStart": 680480,
+   "audioEnd": 717760,
+   "text": "With. The build from Monday."
+  },
+  {
+   "track": "them",
+   "audioStart": 721760,
+   "audioEnd": 782560,
+   "text": "Monday's build doesn't have the retry change. That's why. I'll send you a new one."
+  },
+  {
+   "track": "them",
+   "audioStart": 786560,
+   "audioEnd": 982240,
+   "text": "Okay, good. Then my other thing, I'm a bit stuck because I only have the one Android phone and it's the old one. The basement case, I can't really test it on the newer Android."
+  },
+  {
+   "track": "you",
+   "audioStart": 987840,
+   "audioEnd": 1070720,
+   "text": "Right, we talked about that. We need, I think, two more test phones."
+  },
+  {
+   "track": "them",
+   "audioStart": 1076320,
+   "audioEnd": 1175840,
+   "text": "At least one new Android. The Coolair techs, most of them are on Samsung, the newer ones."
+  },
+  {
+   "track": "you",
+   "audioStart": 1181440,
+   "audioEnd": 1319520,
+   "text": "Okay. I'll ask Meera, she does the orders. Actually, Tom, can you send me the models you want? Then I'll pass it to her."
+  },
+  {
+   "track": "them",
+   "audioStart": 1325120,
+   "audioEnd": 1362080,
+   "text": "Yeah, I'll send it after this."
+  },
+  {
+   "track": "you",
+   "audioStart": 1367680,
+   "audioEnd": 1394720,
+   "text": "Arjun, anything else?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1400320,
+   "audioEnd": 1422880,
+   "text": "No, just the test."
+  },
+  {
+   "track": "you",
+   "audioStart": 1428480,
+   "audioEnd": 1566720,
+   "text": "Okay. So, sync fix Thursday, Arjun adds the retry test today, Tom sends the phone models. Thanks, everyone."
+  }
+ ]
+}

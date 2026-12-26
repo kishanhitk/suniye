@@ -1,0 +1,74 @@
+{
+ "name": "08b-reply-of-exactly-one-second",
+ "chunks": [
+  {
+   "start": 0,
+   "end": 8
+  }
+ ],
+ "turns": [
+  {
+   "start": 0,
+   "end": 3.6,
+   "speaker": "A"
+  },
+  {
+   "start": 3.6,
+   "end": 4.6,
+   "speaker": "B"
+  },
+  {
+   "start": 4.6,
+   "end": 8,
+   "speaker": "C"
+  }
+ ],
+ "expect": {
+  "lines": [
+   [
+    0,
+    3.6,
+    "A"
+   ],
+   [
+    3.6,
+    4.6,
+    "B"
+   ],
+   [
+    4.6,
+    8,
+    "C"
+   ]
+  ],
+  "wrong_time": [
+   0.4,
+   8
+  ],
+  "wrong_lines": [
+   0,
+   3
+  ],
+  "lost": [
+   0,
+   0
+  ]
+ },
+ "reference": [
+  {
+   "start": 0,
+   "end": 4,
+   "speaker": "A"
+  },
+  {
+   "start": 4,
+   "end": 4.6,
+   "speaker": "B"
+  },
+  {
+   "start": 4.6,
+   "end": 8,
+   "speaker": "C"
+  }
+ ]
+}

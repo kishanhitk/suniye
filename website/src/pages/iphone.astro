@@ -1,0 +1,867 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { DOWNLOAD_URL, GITHUB_URL } from "../lib/site";
+import { IPHONE_HEADLINE, IPHONE_META, IPHONE_NOTE, IPHONE_TAGLINE } from "../lib/content/iphone";
+import { MAX_EMAIL_LENGTH } from "../lib/waitlist";
+
+// On demand like every other page, so the URL has no trailing-slash redirect.
+export const prerender = false;
+---
+
+<Layout
+  title={IPHONE_META.title}
+  description={IPHONE_META.description}
+  canonicalPath="/iphone"
+>
+  <div class="ea">
+    <div class="ea-horizon" aria-hidden="true">
+      <div class="ea-planet"></div>
+    </div>
+
+    <header class="ea-nav">
+      <a href="/" class="ea-brand">
+        <picture>
+          <source srcset="/iphone/app-icon-dark.png" media="(prefers-color-scheme: dark)" />
+          <img src="/iphone/app-icon.png" alt="" width="28" height="28" />
+        </picture>
+        <span>Suniye</span>
+      </a>
+      <nav aria-label="Site" class="ea-links">
+        <a href={GITHUB_URL} target="_blank" rel="noopener" data-track="outbound_click:github" class="ea-link">GitHub</a>
+        <a href={DOWNLOAD_URL} data-track="download_click:dmg_iphone_page" class="ea-cta">Download for Mac</a>
+      </nav>
+    </header>
+
+    <main class="ea-main">
+      <div class="ea-mark" aria-hidden="true">
+        <span class="ea-ring" style="--size: 124px; --d: 180ms"></span>
+        <span class="ea-ring" style="--size: 196px; --d: 260ms"></span>
+        <span class="ea-ring" style="--size: 276px; --d: 340ms"></span>
+        <picture class="ea-icon">
+          <source srcset="/iphone/app-icon-dark.png" media="(prefers-color-scheme: dark)" />
+          <img src="/iphone/app-icon.png" alt="" width="64" height="64" />
+        </picture>
+      </div>
+
+      <h1 class="ea-title ea-in" style="--d: 100ms">{IPHONE_HEADLINE}</h1>
+      <p class="ea-sub ea-in" style="--d: 180ms">{IPHONE_TAGLINE}</p>
+
+      <div class="ea-panel ea-in" style="--d: 260ms">
+        <form class="ea-form" method="post" novalidate>
+          <label for="ea-email" class="ea-sr">Email</label>
+          <div class="ea-field">
+            <svg class="ea-field-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2.5" />
+              <path d="M3.5 7l8.5 6 8.5-6" />
+            </svg>
+            <input
+              id="ea-email"
+              name="email"
+              type="email"
+              class="ea-input"
+              inputmode="email"
+              autocomplete="email"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="go"
+              placeholder="Your email"
+              maxlength={MAX_EMAIL_LENGTH}
+              required
+              aria-describedby="ea-email-error"
+            />
+            <button type="submit" class="ea-submit">
+              <span class="ea-submit-idle">Get early access</span>
+              <span class="ea-submit-busy">Adding you…</span>
+            </button>
+          </div>
+          <div class="ea-messages">
+            <p id="ea-email-error" class="ea-error" role="alert" hidden>Enter a valid email.</p>
+            <p class="ea-error" data-save-error role="alert" hidden>Couldn't save. Try again.</p>
+            <p class="ea-note">{IPHONE_NOTE} <a href="/privacy#early-access">Privacy</a></p>
+          </div>
+        </form>
+
+        <div class="ea-done" inert>
+          <div class="ea-done-head">
+            <span class="ea-check" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            </span>
+            <h2 class="ea-done-title" tabindex="-1">You're on the list.</h2>
+          </div>
+          <p class="ea-done-text">We'll email <span class="ea-done-email" data-done-email></span> when Suniye for iPhone is ready for you.</p>
+          <a href="/" class="ea-home">Back to home</a>
+        </div>
+      </div>
+    </main>
+  </div>
+</Layout>
+
+<style is:global>
+  /* The page paints its own background instead of the site's sky wash, and iOS
+     Safari tints its bars from it. */
+  html:has(.ea),
+  html:has(.ea) body {
+    background: #ffffff;
+  }
+  html:has(.ea) {
+    color-scheme: light dark;
+  }
+  html:has(.ea) ::selection {
+    background: rgba(43, 108, 196, 0.18);
+  }
+  @media (prefers-color-scheme: dark) {
+    html:has(.ea),
+    html:has(.ea) body {
+      background: #050608;
+    }
+    html:has(.ea) ::selection {
+      background: rgba(110, 168, 255, 0.32);
+    }
+  }
+</style>
+
+<style>
+  .ea {
+    --ink: #102844;
+    --muted: #4a5f7a;
+    --quiet: #617389;
+    --line: #d7dee7;
+    --accent-ink: #2b6cc4;
+    --field: #ffffff;
+    --field-shadow: 0 1px 2px rgba(16, 40, 68, 0.05), 0 12px 32px -16px rgba(16, 40, 68, 0.24);
+    --accent: #2b6cc4;
+    --accent-hover: #245ead;
+    --tint: rgba(43, 108, 196, 0.12);
+    --error: #b42318;
+    --orbit: rgba(16, 40, 68, 0.08);
+    --planet: linear-gradient(#f2f6fb, #fbfcfe 18%);
+    --rim: rgba(43, 108, 196, 0.5);
+    --halo: rgba(43, 108, 196, 0.16);
+    --dawn: rgba(110, 168, 255, 0.2);
+    --nav-cta-bg: #102844;
+    --nav-cta-ink: #ffffff;
+    --arc: clamp(110px, 18svh, 210px);
+
+    position: relative;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: var(--ink);
+  }
+  @media (prefers-color-scheme: dark) {
+    .ea {
+      --ink: #f5f5f7;
+      --muted: #a3a9b4;
+      --quiet: #8a919c;
+      --line: rgba(255, 255, 255, 0.14);
+      --accent-ink: #6ea8ff;
+      --field: #0f1114;
+      --field-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      --accent-hover: #3373cc;
+      --tint: rgba(110, 168, 255, 0.16);
+      --error: #ff8b7d;
+      --orbit: rgba(255, 255, 255, 0.08);
+      --planet: radial-gradient(40% 5% at 50% 0%, rgba(110, 168, 255, 0.14), transparent), #050608;
+      --rim: rgba(190, 215, 255, 0.95);
+      --halo: rgba(43, 108, 196, 0.55);
+      --dawn: rgba(110, 168, 255, 0.3);
+      --nav-cta-bg: #f5f5f7;
+      --nav-cta-ink: #050608;
+    }
+  }
+  @media (prefers-contrast: more) {
+    .ea {
+      --line: #8fa3ba;
+      --quiet: #4a5f7a;
+    }
+  }
+  @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+    .ea {
+      --line: rgba(255, 255, 255, 0.45);
+      --quiet: #a3a9b4;
+    }
+  }
+
+  .ea-horizon {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    animation: ea-dawn 1600ms var(--curve-out) 200ms both;
+  }
+  .ea-horizon::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--arc) - 180px);
+    width: min(1100px, 150vw);
+    height: 360px;
+    translate: -50% 0;
+    background: radial-gradient(closest-side, var(--dawn), transparent);
+  }
+  .ea-planet {
+    position: absolute;
+    left: 50%;
+    top: calc(100% - var(--arc));
+    width: max(1600px, 220vw);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    translate: -50% 0;
+    background: var(--planet);
+    box-shadow:
+      0 -1px 0 0 var(--rim),
+      0 -14px 56px -10px var(--halo),
+      0 -80px 220px 10px var(--halo);
+  }
+
+  .ea-nav {
+    position: relative;
+    width: 100%;
+    max-width: 72rem;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+  }
+  .ea-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border-radius: 10px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .ea-brand img {
+    display: block;
+    border-radius: 7px;
+  }
+  .ea-brand span {
+    font-family: var(--font-display);
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
+  .ea-links {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ea-link {
+    padding: 12px 8px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--muted);
+    text-decoration: none;
+    transition: color 160ms ease;
+  }
+  .ea-cta {
+    display: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: var(--nav-cta-bg);
+    color: var(--nav-cta-ink);
+    font-size: 14px;
+    line-height: 20px;
+    text-decoration: none;
+    transition:
+      transform 160ms var(--curve-out),
+      opacity 160ms ease;
+  }
+  .ea-cta:active {
+    transform: scale(0.97);
+  }
+  @media (min-width: 768px) {
+    .ea-nav {
+      padding: 12px 24px;
+    }
+    .ea-cta {
+      display: inline-block;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ea-link:hover {
+      color: var(--ink);
+    }
+    .ea-cta:hover {
+      opacity: 0.85;
+    }
+  }
+
+  .ea-main {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(8px, 3svh, 32px) 24px calc(var(--arc) + clamp(24px, 6svh, 56px));
+    text-align: center;
+  }
+  .ea-mark {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    margin-bottom: clamp(24px, 4.5svh, 40px);
+  }
+  .ea-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--size);
+    height: var(--size);
+    border: 1px solid var(--orbit);
+    border-radius: 50%;
+    translate: -50% -50%;
+    mask-image: linear-gradient(#000 20%, transparent 72%);
+    animation: ea-ring 1100ms var(--curve-out) both;
+    animation-delay: var(--d);
+  }
+  .ea-icon img {
+    position: relative;
+    display: block;
+    border-radius: 15px;
+    box-shadow:
+      0 0 0 1px rgba(16, 40, 68, 0.06),
+      0 12px 28px -12px rgba(16, 40, 68, 0.4);
+    animation: ea-icon 700ms var(--curve-out) 40ms both;
+  }
+  @media (prefers-color-scheme: dark) {
+    .ea-icon img {
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.1),
+        0 12px 28px -12px rgba(0, 0, 0, 0.9);
+    }
+  }
+
+  .ea-title {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: clamp(2.25rem, 1.5rem + 4.2vw, 4.5rem);
+    font-weight: 600;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .ea-sub {
+    max-width: 36ch;
+    margin: 14px 0 0;
+    font-size: clamp(1.0625rem, 0.95rem + 0.4vw, 1.1875rem);
+    line-height: 1.45;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+
+  /* The form and the done message share one grid cell, so the panel keeps the
+     taller one's height and the hero does not move when the form is sent. */
+  .ea-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 440px;
+    margin-top: clamp(24px, 4svh, 36px);
+  }
+  .ea-panel > * {
+    grid-area: 1 / 1;
+    align-self: start;
+  }
+
+  .ea-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition:
+      opacity 120ms ease-out,
+      visibility 0s;
+  }
+  .ea-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ea-field {
+    display: flex;
+    align-items: center;
+    height: 56px;
+    padding-right: 6px;
+    border: 1px solid var(--line);
+    border-radius: 9999px;
+    background: var(--field);
+    box-shadow: var(--field-shadow);
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+  .ea-field:has(.ea-input:focus) {
+    border-color: var(--accent-ink);
+    box-shadow:
+      var(--field-shadow),
+      0 0 0 4px color-mix(in oklab, var(--accent-ink) 20%, transparent);
+  }
+  .ea-field:has(.ea-input[aria-invalid="true"]) {
+    border-color: var(--error);
+    box-shadow:
+      var(--field-shadow),
+      0 0 0 4px color-mix(in oklab, var(--error) 16%, transparent);
+  }
+  .ea-field-icon {
+    flex: none;
+    margin-left: 20px;
+    color: var(--quiet);
+    transition: color 160ms ease;
+  }
+  .ea-field:has(.ea-input:focus) .ea-field-icon {
+    color: var(--accent-ink);
+  }
+  .ea-field:has(.ea-input[aria-invalid="true"]) .ea-field-icon {
+    color: var(--error);
+  }
+  .ea-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 12px 0 10px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    caret-color: var(--accent);
+    font: inherit;
+    font-size: 16px;
+    outline: none;
+  }
+  .ea-input::placeholder {
+    color: var(--quiet);
+    opacity: 1;
+  }
+  .ea-input:read-only {
+    color: var(--muted);
+  }
+  .ea-input:-webkit-autofill,
+  .ea-input:-webkit-autofill:hover,
+  .ea-input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--ink);
+    -webkit-box-shadow: 0 0 0 1000px var(--field) inset;
+    transition: background-color 600000s 0s;
+  }
+
+  .ea-submit {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 44px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--accent);
+    color: #ffffff;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      transform 160ms var(--curve-out),
+      background-color 160ms ease;
+  }
+  .ea-submit > span {
+    grid-area: 1 / 1;
+  }
+  .ea-submit-busy,
+  .ea-submit[aria-disabled="true"] .ea-submit-idle {
+    visibility: hidden;
+  }
+  .ea-submit[aria-disabled="true"] .ea-submit-busy {
+    visibility: visible;
+  }
+  .ea-submit[aria-disabled="true"] {
+    cursor: progress;
+  }
+  .ea-submit:active:not([aria-disabled="true"]) {
+    transform: scale(0.97);
+    background: var(--accent-hover);
+  }
+  .ea-submit:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ea-submit:not([aria-disabled="true"]):hover {
+      background: var(--accent-hover);
+    }
+  }
+
+  @media (max-width: 420px) {
+    .ea-field-icon {
+      display: none;
+    }
+    .ea-input {
+      padding-left: 20px;
+    }
+  }
+
+  /* Below 340px the button cannot share a row with a readable address. */
+  @media (max-width: 340px) {
+    .ea-field {
+      flex-direction: column;
+      align-items: stretch;
+      height: auto;
+      padding: 6px;
+      border-radius: 28px;
+    }
+    .ea-input {
+      height: 44px;
+      padding: 0 12px;
+      text-align: center;
+    }
+  }
+
+  /* An error takes the note's place, so nothing below the field moves. */
+  .ea-messages {
+    display: grid;
+  }
+  .ea-messages > * {
+    grid-area: 1 / 1;
+  }
+  .ea-messages:has(.ea-error:not([hidden])) .ea-note {
+    visibility: hidden;
+  }
+
+  .ea-error {
+    margin: 2px 0 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--error);
+    animation: ea-fade 160ms ease-out both;
+  }
+  .ea-note {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--quiet);
+    text-wrap: balance;
+  }
+  .ea-note a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    text-underline-offset: 2px;
+    transition: color 160ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ea-note a:hover {
+      color: var(--ink);
+    }
+  }
+
+  /* The panel is as tall as its taller layer, and this layer is taller than the
+     form. Room for three lines of text keeps a long address from making the
+     panel grow, and so moving the page, when the message appears. */
+  .ea-done {
+    --done-head: 32px;
+    --done-line: 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: calc(var(--done-head) + 8px + 3 * var(--done-line) + 4px + 44px);
+    visibility: hidden;
+    opacity: 0;
+  }
+  .ea-panel[data-state="done"] .ea-form {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 120ms ease-out,
+      visibility 0s 120ms;
+  }
+  .ea-panel[data-state="done"] .ea-done {
+    visibility: visible;
+    opacity: 1;
+    animation: ea-done 420ms var(--curve-out) 100ms both;
+  }
+  .ea-done-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: var(--done-head);
+  }
+  .ea-check {
+    position: relative;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--tint);
+    color: var(--accent-ink);
+  }
+  .ea-check path {
+    stroke-dasharray: 20;
+    stroke-dashoffset: 20;
+  }
+  .ea-panel[data-state="done"] .ea-check path {
+    animation: ea-draw 360ms var(--curve-out) 260ms forwards;
+  }
+  .ea-done-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: var(--done-head);
+    letter-spacing: -0.02em;
+    outline: none;
+  }
+  .ea-done-text {
+    max-width: 34ch;
+    margin: 8px 0 0;
+    font-size: 15px;
+    line-height: var(--done-line);
+    color: var(--muted);
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  .ea-done-email {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .ea-home {
+    margin-top: 4px;
+    padding: 12px 8px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+    text-underline-offset: 3px;
+    transition: text-decoration-color 160ms ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ea-home:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+
+  .ea-brand:active,
+  .ea-link:active,
+  .ea-note a:active,
+  .ea-home:active {
+    opacity: 0.6;
+  }
+  .ea-brand:focus-visible,
+  .ea-link:focus-visible,
+  .ea-cta:focus-visible,
+  .ea-note a:focus-visible,
+  .ea-home:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  @media (forced-colors: active) {
+    .ea-field:has(.ea-input:focus) {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+  }
+
+  .ea-in {
+    animation: ea-rise 800ms var(--curve-out) both;
+    animation-delay: var(--d);
+  }
+  @keyframes ea-rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+      filter: blur(6px);
+    }
+  }
+  @keyframes ea-icon {
+    from {
+      opacity: 0;
+      scale: 0.92;
+      filter: blur(4px);
+    }
+  }
+  @keyframes ea-ring {
+    from {
+      opacity: 0;
+      scale: 0.82;
+    }
+  }
+  @keyframes ea-dawn {
+    from {
+      opacity: 0;
+      transform: translateY(48px);
+    }
+  }
+  @keyframes ea-done {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+      filter: blur(4px);
+    }
+  }
+  @keyframes ea-draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes ea-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ea-in,
+    .ea-ring,
+    .ea-icon img,
+    .ea-horizon {
+      animation: ea-fade 300ms ease both;
+    }
+    .ea-panel[data-state="done"] .ea-done {
+      animation: ea-fade 300ms ease 100ms both;
+    }
+    .ea-panel[data-state="done"] .ea-check path {
+      animation: none;
+      stroke-dashoffset: 0;
+    }
+    .ea-submit:active:not([aria-disabled="true"]),
+    .ea-cta:active {
+      transform: none;
+    }
+  }
+</style>
+
+<script>
+  import { EMAIL } from "../lib/waitlist";
+
+  const SPARK_COLORS = ["#2b6cc4", "#6ea8ff", "#9cc3ff"];
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function must<T extends Element>(selector: string): T {
+    const el = document.querySelector<T>(selector);
+    if (!el) throw new Error(`early access page is missing ${selector}`);
+    return el;
+  }
+
+  // Short streaks fly out of the check mark once, when the email is saved.
+  function burst(origin: HTMLElement) {
+    const count = 14;
+    for (let i = 0; i < count; i++) {
+      const spark = document.createElement("span");
+      const angle = (360 / count) * i + (Math.random() * 16 - 8);
+      const from = 20 + Math.random() * 4;
+      const to = from + 22 + Math.random() * 18;
+      const length = 8 + Math.round(Math.random() * 4);
+      spark.style.cssText = `position:absolute;left:50%;top:50%;width:2px;height:${length}px;margin:-${length / 2}px 0 0 -1px;border-radius:2px;pointer-events:none;background:${SPARK_COLORS[i % SPARK_COLORS.length]}`;
+      origin.append(spark);
+      spark
+        .animate(
+          [
+            { transform: `rotate(${angle}deg) translateY(-${from}px) scaleY(0.3)`, opacity: 0 },
+            { transform: `rotate(${angle}deg) translateY(-${from + 10}px) scaleY(1)`, opacity: 1, offset: 0.25 },
+            { transform: `rotate(${angle}deg) translateY(-${to}px) scaleY(0.4)`, opacity: 0 },
+          ],
+          { duration: 720 + Math.random() * 160, delay: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" }
+        )
+        .finished.then(() => spark.remove());
+    }
+  }
+
+  const panel = must<HTMLElement>(".ea-panel");
+  const form = must<HTMLFormElement>(".ea-form");
+  const field = must<HTMLElement>(".ea-field");
+  const email = must<HTMLInputElement>("#ea-email");
+  const emailError = must<HTMLElement>("#ea-email-error");
+  const saveError = must<HTMLElement>("[data-save-error]");
+  const submit = must<HTMLButtonElement>(".ea-submit");
+  const done = must<HTMLElement>(".ea-done");
+  const doneTitle = must<HTMLElement>(".ea-done-title");
+  const doneEmail = must<HTMLElement>("[data-done-email]");
+  const check = must<HTMLElement>(".ea-check");
+  let sending = false;
+
+  const setInvalid = (invalid: boolean) => {
+    email.setAttribute("aria-invalid", String(invalid));
+    emailError.hidden = !invalid;
+  };
+
+  const setSending = (on: boolean) => {
+    sending = on;
+    submit.setAttribute("aria-disabled", String(on));
+    email.readOnly = on;
+  };
+
+  const reject = () => {
+    setInvalid(true);
+    email.focus();
+    if (reduced()) return;
+    field.animate(
+      [
+        { transform: "translateX(0)", easing: "ease-in-out" },
+        { transform: "translateX(-6px)", easing: "ease-in-out" },
+        { transform: "translateX(5px)", easing: "ease-in-out" },
+        { transform: "translateX(-3px)", easing: "ease-in-out" },
+        { transform: "translateX(2px)", easing: "ease-in-out" },
+        { transform: "translateX(0)" },
+      ],
+      { duration: 300 }
+    );
+  };
+
+  const showDone = (address: string) => {
+    doneEmail.textContent = address;
+    form.inert = true;
+    done.inert = false;
+    panel.dataset.state = "done";
+    doneTitle.focus({ preventScroll: true });
+    if (!reduced()) burst(check);
+  };
+
+  // iOS Safari applies :active on touch only when a touch listener exists.
+  document.body.addEventListener("touchstart", () => {}, { passive: true });
+
+  email.addEventListener("input", () => {
+    if (email.getAttribute("aria-invalid") === "true") setInvalid(false);
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (sending) return;
+    saveError.hidden = true;
+
+    const address = email.value.trim();
+    if (!EMAIL.test(address)) {
+      reject();
+      return;
+    }
+
+    setSending(true);
+    try {
+      const response = await fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: address }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (response.status === 400) {
+        setSending(false);
+        reject();
+        return;
+      }
+      if (!response.ok) throw new Error(`waitlist save failed: ${response.status}`);
+      showDone(address);
+    } catch {
+      setSending(false);
+      saveError.hidden = false;
+    }
+  });
+</script>
