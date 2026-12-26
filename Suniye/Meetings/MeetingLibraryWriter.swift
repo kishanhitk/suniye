@@ -261,10 +261,7 @@ actor MeetingLibraryWriter {
             AppLogger.shared.log(.error, "meeting library ask reads no transcript: \(error.localizedDescription)")
             throw MeetingAnswerError.searchFailed
         }
-        var input = MeetingAskInput(segments: segments, record: record, notes: notes)
-        if !namesAttendees {
-            input.facts.invited = []
-        }
+        let input = MeetingAskInput(segments: segments, record: record, notes: notes).shown(namesAttendees: namesAttendees)
         guard await selected([meeting.id]) else { throw CancellationError() }
         let result = try await MeetingAnswerWriter(model: model).answer(question, from: input)
         AppLogger.shared.log(.info, "meeting library ask answered as on the page lines=\(input.lines.count) kept=\(result.answer.sentences.count)")

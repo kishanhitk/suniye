@@ -86,6 +86,14 @@ extension MeetingAskInput {
             speakerLabels: labels
         )
     }
+
+    /// The input that a model gets: a hosted model gets no attendee names.
+    func shown(namesAttendees: Bool) -> MeetingAskInput {
+        guard !namesAttendees else { return self }
+        var input = self
+        input.facts.invited = []
+        return input
+    }
 }
 
 enum MeetingAskRequest: Codable, Equatable, Sendable {
