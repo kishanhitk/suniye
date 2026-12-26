@@ -655,19 +655,20 @@ Ask your meetings, v0.0.106, on A-45 and B-45 with two short meetings, one this 
 - The check on the Mac keeps such a sentence, because it shares the words of its line.
 - Hosted models are not measured.
 
-Ask your meetings, 22 Dec 2026, on 8 calls of one team over 9 days, with their saved summaries: 13 broad questions, 21 fact questions and 8 questions that the calls do not answer. `MeetingLibraryCallsEvalTests` asked them through the app's writer and check. A blind judge (Codex, gpt-6.3-astra) graded the answers of this version and the earlier one together, against the transcripts. A good answer is right and gives the main points; a false claim is a sentence that the calls do not support.
+Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their saved summaries: 13 broad questions, 21 fact questions and 8 questions that the calls do not answer. Each version asked them with its own Ask code: the local model on Linux, Apple Intelligence on a Mac. A blind judge (Claude Opus 5.6) graded the answers of v0.0.107 and this version together, against the transcripts, in 2 passes. A good answer is right and gives the main points; a false claim is a sentence that the calls do not support. Where a cell has two numbers, the two passes differ.
 
 | Model | Version | Good broad answers | Good fact answers | Right answers when the calls do not say | Answers with a false claim | "Your meetings do not say" when they do |
 |---|---|---|---|---|---|---|
-| The local model | Earlier | 3 of 13 | 16 of 21 | 5 of 8 | 9 of 42 | 7 of 34 |
-| The local model | This | 5 of 13 | 18 of 21 | 8 of 8 | 11 of 42 | 0 of 34 |
-| Apple Intelligence | Earlier | 2 of 13 | 13 of 21 | 5 of 8 | 11 of 42 | 11 of 34 |
-| Apple Intelligence | This | 4 of 13 | 12 of 21 | 7 of 8 | 18 of 42 | 2 of 34 |
+| The local model | v0.0.107 | 0 of 13 | 16 of 21 | 5 of 8 | 7 of 42 | 6 of 34 |
+| The local model | This | 7 of 13 | 16 of 21 | 6 of 8 | 11 of 42 | 0 of 34 |
+| Apple Intelligence | v0.0.107 | 1 of 13 | 14 or 13 of 21 | 4 of 8 | 12 or 13 of 42 | 11 of 34 |
+| Apple Intelligence | This | 3 or 2 of 13 | 17 of 21 | 6 of 8 | 20 of 42 | 0 of 34 |
 
-- The judge moves a count by up to 3 between runs.
-- Apple gives 7 more answers with a false claim than before, and 9 fewer wrong "Your meetings do not say.".
-- A line can hold a relative date. In one answer, both models wrote "yesterday" from a line of 19 Dec as if it meant today.
-- A sentence in English that cites a summary in Hindi shares no word with it, so the check drops it.
+- The ticket's rule "no more false claims than the released code" fails with both models: the local model gives 11 answers with a false claim against 7, Apple 20 against 12 or 13.
+- Most of the new false claims are one wrong detail in a longer answer that is right in its other parts: 7 of 8 with the local model, 11 of 13 or 10 of 12 with Apple. The most frequent wrong detail gives a task or a sentence of one person to another.
+- Of the answers with a new false claim, v0.0.107 said "Your meetings do not say." to 3 of 8 with the local model and to 7 of 13 or 7 of 12 with Apple.
+- A line can hold a relative date. The local model in both versions and Apple in this version answered "When did the sync hotfix ship?" with "yesterday" from a line of 19 Dec.
+- A sentence in English that cites a summary in Hindi shares no word with it, so the check drops it. The local model lost the date of the QA interviews this way.
 
 ### Not in this version
 
