@@ -1212,6 +1212,7 @@ final class MeetingFlowTests: XCTestCase {
             - The Android release ships on Thursday [3-00:15].
             - The standup set the Android release date for Thursday [3 00:16].
             - The Android release ships on Thursday [-9223372036854775808 00:15].
+            - The standup put the Android release on Thursday [3 00:15-00:20].
             """,
         ])
         let coordinator = makeCoordinator()
@@ -1224,8 +1225,8 @@ final class MeetingFlowTests: XCTestCase {
         let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
         XCTAssertEqual(answer.read, [older.id, standup.id, release.id], "a meeting with no found line is read for its summary, and a meeting of last week is not read")
         guard case let .answer(text) = answer.content else { return XCTFail("an answer") }
-        XCTAssertEqual(text.sentences.map(\.summaryOf), [release.id, older.id, nil, nil, nil, nil, nil], "the summaries come first, newest first")
-        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, nil, standup.id, nil, nil, nil, nil], "a meeting with lines only is numbered after the summaries; a bad mark or a time with no line gives no link")
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [release.id, older.id, nil, nil, nil, nil, nil, nil], "the summaries come first, newest first")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, nil, standup.id, nil, nil, nil, nil, standup.id], "a meeting with lines only is numbered after the summaries; a bad mark or a time with no line gives no link; a range links its start")
         XCTAssertEqual(text.plainText.components(separatedBy: "\n").prefix(3), [
             "- You agreed to ship the Android release on Thursday (Summary).",
             "- You planned the hiring budget for January (Summary).",

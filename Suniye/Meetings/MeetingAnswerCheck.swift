@@ -132,27 +132,33 @@ struct MeetingReply {
 
     /// The marks of a bracket of a numbered prompt, part by part, with the
     /// fields split at spaces: "2" is a summary, "2 00:47" a line, and
-    /// "00:47" a line of the meeting before it. Any other part, such as
+    /// "00:47" a line of the meeting before it. A range such as
+    /// "2 00:47-00:52" is the line at its start. Any other part, such as
     /// "2 04:99", "3-00:15" or "8 8 18:33", is no mark.
     private static func numberedMarks(in bracket: Substring) -> [Mark] {
         var meeting: Int?
         var marks: [Mark] = []
         for part in bracket.split(separator: ",") {
-            let fields = part.split(whereSeparator: \.isWhitespace).map(String.init)
+            let fields = part.replacing(/\s*[-–]\s*/, with: "-").split(whereSeparator: \.isWhitespace).map(String.init)
             switch (fields.count, fields.first.flatMap(Self.meetingNumber)) {
             case let (1, number?):
                 meeting = number
                 marks.append(.summary(meeting: number))
             case let (2, number?):
                 meeting = number
-                marks += seconds(fields[1]).map { [.time(Time(meeting: number, seconds: $0))] } ?? []
+                marks += start(of: fields[1]).map { [.time(Time(meeting: number, seconds: $0))] } ?? []
             case (1, nil) where meeting != nil:
-                marks += seconds(fields[0]).map { [.time(Time(meeting: meeting, seconds: $0))] } ?? []
+                marks += start(of: fields[0]).map { [.time(Time(meeting: meeting, seconds: $0))] } ?? []
             default:
                 continue
             }
         }
         return marks
+    }
+
+    /// The seconds of "00:47", or of the start of "00:47-00:52".
+    private static func start(of field: String) -> Int? {
+        field.split(separator: "-", omittingEmptySubsequences: false).first.flatMap { seconds(String($0)) }
     }
 
     /// The number of "2" or "12"; nil for "0", "-1", "+2" or a number too
