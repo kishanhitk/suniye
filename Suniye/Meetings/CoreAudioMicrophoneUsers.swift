@@ -124,6 +124,7 @@ final class CoreAudioMicrophoneUsers: MicrophoneUserReading {
     // MARK: - Listeners
 
     private func devicesChanged() {
+        guard inputDevices() != watchedDevices else { return }
         unwatchDevices()
         watchDevices()
         onInputActivityChanged?()
