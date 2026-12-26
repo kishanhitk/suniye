@@ -116,30 +116,43 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
         return terms
     }
 
-    /// The lowercased function words and auxiliary verbs of `text` that are
-    /// no name: each one with no capital letter or at the start of the text.
-    /// "Will" in "What did Will say?" can be a name; "will" in "Who will
-    /// send it?" is not.
+    /// The lowercased words of `text` that are no name: the function words
+    /// and auxiliary verbs with no capital letter or at the start of the
+    /// text, and the words with no capital letter that the tagger takes for
+    /// a verb, an adjective or an adverb, or that follow a determiner, an
+    /// adjective, a noun or "which". "Will" in "What did Will say?" can be a
+    /// name; "will" in "Who will send it?", "mark" in "Which bugs did we
+    /// mark?" and "bill" in "Did we pay the bill?" are not.
     static func plainWords(in text: String, tagger: NLTagger) -> Set<String> {
         tagger.string = text
         var plain = Set<String>()
         var named = Set<String>()
         var starts = true
+        var previous: (tag: NLTag?, word: String)?
         tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitPunctuation, .omitWhitespace]) { tag, wordRange in
             let word = text[wordRange]
             let lemma = tagger.tag(at: wordRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? String(word)
+            let isLowercase = word.first?.isUppercase != true
             if tag.map(functionWords.contains) == true || (tag == .verb && auxiliaryVerbs.contains(lemma.lowercased())) {
-                if starts || word.first?.isUppercase != true {
+                if starts || isLowercase {
                     plain.insert(word.lowercased())
                 } else {
                     named.insert(word.lowercased())
                 }
+            } else if isLowercase, tag.map(plainClasses.contains) == true || previous.map({ $0.tag.map(phraseClasses.contains) == true || $0.word == "which" }) == true {
+                plain.insert(word.lowercased())
             }
             starts = false
+            previous = (tag, word.lowercased())
             return true
         }
         return plain.subtracting(named)
     }
+
+    private static let plainClasses: Set<NLTag> = [.verb, .adjective, .adverb]
+    /// A lowercase word after one of them is part of a phrase, not a name:
+    /// "the bill", "landing page".
+    private static let phraseClasses: Set<NLTag> = [.determiner, .adjective, .noun]
 
     private static let functionWords: Set<NLTag> = [.pronoun, .determiner, .preposition, .conjunction, .particle, .interjection, .classifier]
     /// The tagger has no word class for them: "will" in "Marta will send" is

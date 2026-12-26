@@ -1559,6 +1559,26 @@ final class MeetingFlowTests: XCTestCase {
         ], "the user does not see the numbers of the prompt")
     }
 
+    func testAskYourMeetingsTakesACommonWordOfTheQuestionForNoName() async throws {
+        let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
+        _ = try await linkedMeeting(daysAgo: 1, [(.them, "The office move is in March.")], attendees: [
+            me, MeetingAttendee(name: "Bill Chen", email: "bill@northwind.dev", isMe: false),
+        ])
+        let hosting = try await transcribedMeeting([(.them, "We pay the hosting bill on Friday.")])
+        await summaryModel.answerQuestions(with: ["You pay the hosting bill on Friday [1 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When do we pay the bill for the hosting?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+        XCTAssertTrue(answer.read.contains(hosting.id), "\"bill\" after \"the\" is no name, so the scope keeps every meeting")
+        guard case let .answer(text) = answer.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [hosting.id])
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])
