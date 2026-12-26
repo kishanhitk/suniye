@@ -153,6 +153,8 @@ enum MeetingPronouns {
             let after = tokens.first { $0.range.lowerBound >= match.range.upperBound && !pairWords.contains($0.word.lowercased()) }
             guard after?.word != "to" else { continue }
             let ends = next.map { [",", ";", ".", ")", "?", "!"].contains($0.word) || ["by", "before"].contains($0.word.lowercased()) } ?? true
+            let clause = tokens.drop { $0.range.lowerBound < match.range.upperBound }.prefix { ![",", ";", ".", "?", "!"].contains($0.word) }
+            let verbLater = clause.contains { ($0.tag == .verb && $0.isFinite) || modals.contains($0.word.lowercased()) }
             var isObject = ends
             if let before, !modals.contains(before.word.lowercased()), !["do", "does", "did"].contains(before.word.lowercased()) {
                 // "Email You and Them the notes": the tagger takes a verb at the start of a line for a noun.
@@ -163,7 +165,7 @@ enum MeetingPronouns {
                 isObject = isObject || verb && (causative || objectAfter)
             }
             var pair: String
-            if isObject {
+            if isObject && !verbLater {
                 pair = words.map { users.contains($0) ? "you" : others.contains($0) ? "them" : $0 }.joined(separator: " ")
                 if before == nil || before?.tag == .sentenceTerminator { pair = pair.prefix(1).uppercased() + pair.dropFirst() }
             } else {
