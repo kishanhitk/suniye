@@ -80,8 +80,9 @@ struct MeetingLibraryCheck {
         let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
         let marks = Self.listMarks(of: reply.sentences)
         let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], replyLanguage: language) })
-        // A model writes the phrase first, then facts beside the question.
-        if let first = reply.sentences.first, first.text.lowercased().contains(Self.notSaid) {
+        // A model writes the phrase before or after facts beside the
+        // question.
+        if reply.sentences.contains(where: { Self.isNotSaid($0.text) }) {
             let answers = zip(reply.sentences, outcomes).contains { sentence, outcome in
                 guard let outcome, outcome != .noLine else { return false }
                 return !Self.terms(in: sentence.text, tagger: tagger).isDisjoint(with: asked)
@@ -134,7 +135,7 @@ struct MeetingLibraryCheck {
     /// Nil for a sentence that the answer leaves out.
     private func outcome(of sentence: MeetingReply.Sentence, marks: [MeetingReply.Mark], replyLanguage: NLLanguage?) -> MeetingAnswerResult.Outcome? {
         let text = sentence.text.trimmingCharacters(in: CharacterSet(charactersIn: " -*•."))
-        guard !text.isEmpty, text.uppercased() != "NOTHING", !sentence.text.lowercased().contains("do not say") else { return nil }
+        guard !text.isEmpty, !Self.isNotSaid(sentence.text) else { return nil }
         let terms = Self.terms(in: sentence.text, tagger: tagger)
         let added = terms.subtracting(asked)
         // "You are not shipping dark mode this quarter." adds no word to "Do
@@ -230,7 +231,13 @@ struct MeetingLibraryCheck {
         return terms
     }
 
-    private static let notSaid = MeetingLibraryPrompt.notSaid.dropLast().lowercased()
+    /// The phrase of the prompt, also as a model varies it. It must be the
+    /// whole sentence: "The notes do not say the date, but Priya sends it
+    /// on Friday." holds a fact.
+    private static func isNotSaid(_ sentence: String) -> Bool {
+        [MeetingLibraryPrompt.notSaid, "The meetings do not say.", MeetingAnswerPrompt.notSaid, "The meeting does not say.", "The transcript does not say."]
+            .contains { MeetingReply.says($0, sentence) }
+    }
 
     /// Words that hold no fact, as the measured check had them.
     private static let plainWords: Set<String> = [

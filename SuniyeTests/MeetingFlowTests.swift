@@ -1510,6 +1510,36 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map(\.text), [], "the summary line that holds the sentence is not about the lease")
     }
 
+    func testAskYourMeetingsKeepsAFactInASentenceThatSaysWhatTheMeetingsDoNotSay() async throws {
+        let vendor = try await transcribedMeeting(daysAgo: 1, [(.them, "The vendor contract ends on Friday.")])
+        _ = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])
+        await summaryModel.answerQuestions(with: ["The notes do not say the hour, but the vendor contract ends on Friday [1 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When does the vendor contract end?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [vendor.id], "only the phrase as a whole sentence is a refusal")
+    }
+
+    func testAskYourMeetingsKeepsNoFactBeforeATrailingNotSaid() async throws {
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office lease is still open."), (.them, "The move is in March.")])
+        _ = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["The move is in March [1 00:30]. Your meetings do not say."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who signs the office lease?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), [], "a linked fact that shares no word with the question does not answer it")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])
