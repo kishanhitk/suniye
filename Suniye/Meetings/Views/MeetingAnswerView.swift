@@ -376,13 +376,13 @@ struct MeetingAnswerText: NSViewRepresentable {
         let text = NSMutableAttributedString()
         var citeIndex = 0
         for (index, sentence) in sentences.enumerated() {
-            text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: "•\u{2002}"), attributes: plain))
+            text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: bullet), attributes: plain))
             guard let cite = sentence.cite else {
                 text.append(NSAttributedString(string: sentence.text, attributes: plain))
                 continue
             }
             let (words, end) = sentence.parts
-            text.append(NSAttributedString(string: words + " ", attributes: plain))
+            text.append(NSAttributedString(string: words + "\u{00A0}", attributes: plain))
             var time: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: font.pointSize - 1, weight: .medium),
                 .foregroundColor: NSColor.secondaryLabelColor,
@@ -396,7 +396,22 @@ struct MeetingAnswerText: NSViewRepresentable {
             text.append(NSAttributedString(string: end, attributes: plain))
             citeIndex += 1
         }
+        hangItems(in: text, font: font)
         return text
+    }
+
+    private static let bullet = "•\u{2002}"
+
+    /// The next rows of an item start under its text, not under its bullet.
+    private static func hangItems(in text: NSMutableAttributedString, font: NSFont) {
+        let item = NSMutableParagraphStyle()
+        item.headIndent = (bullet as NSString).size(withAttributes: [.font: font]).width
+        let string = text.string as NSString
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byParagraphs, .substringNotRequired]) { _, range, enclosing, _ in
+            if string.range(of: bullet, options: .anchored, range: range).location != NSNotFound {
+                text.addAttribute(.paragraphStyle, value: item, range: enclosing)
+            }
+        }
     }
 
     @MainActor

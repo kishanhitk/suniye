@@ -161,6 +161,7 @@ struct MeetingsPage: View {
                     people: meetings.people.mostMet(2),
                     newFolder: { actions.namingFolder = .new(adding: nil) }
                 )
+                .layoutPriority(1)
                 if meetings.listScope == .trash {
                     Text("Meetings in the trash are deleted after 30 days.")
                         .font(AppTypography.body)
@@ -177,6 +178,7 @@ struct MeetingsPage: View {
                         placeholder: searchPlaceholder,
                         resultCount: resultCount
                     )
+                    .frame(minWidth: 200)
                 }
                 if let folder = shownFolder {
                     if !showsSearch {

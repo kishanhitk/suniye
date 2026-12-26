@@ -21,6 +21,7 @@ struct MeetingAskComposer: View {
                 .accessibilityHidden(true)
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
+                .truncationMode(.tail)
                 .focused(focus)
                 .disabled(!hasModel || !canAsk)
                 .onSubmit {

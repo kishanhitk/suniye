@@ -415,6 +415,7 @@ struct MeetingPage: View {
                         id: id,
                         segments: segments,
                         lines: MeetingTranscriptLine.lines(of: segments, in: record),
+                        hasSpeakers: record.speakerLabels != nil,
                         timeline: MeetingTimeline(pauses: record.pauses),
                         hasAudio: meetings.hasPlayableAudio(record),
                         reveal: reveal,

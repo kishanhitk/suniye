@@ -29,7 +29,7 @@ struct MeetingSummaryTab: View {
                         actions.regenerateSummary(record.id, meetings: meetings)
                     } : nil)
                 }
-                MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, marks: marks(summary), edited: edited)
+                MarkdownTextEditor(markdown: summary, documentID: record.id.uuidString, isEditable: isEditable, checksSpelling: false, marks: marks(summary), edited: edited)
             }
         } else {
             ScrollView(.vertical) {
