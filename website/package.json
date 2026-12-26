@@ -1,0 +1,30 @@
+{
+  "name": "suniye-website",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "deploy": "astro build && wrangler deploy --config ./dist/server/wrangler.json",
+    "test": "bun test"
+  },
+  "overrides": {
+    "vite": "^7"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^13.5.1",
+    "astro": "^6.3.3"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@tailwindcss/typography": "^0.5.16",
+    "@tailwindcss/vite": "^4.2.2",
+    "satori": "^0.26.0",
+    "sharp": "^0.34.5",
+    "tailwindcss": "^4.2.2",
+    "wrangler": "^4.98.0"
+  }
+}

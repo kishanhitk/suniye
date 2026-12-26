@@ -1,0 +1,546 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* ── Fonts ─────────────────────────────────── */
+
+@font-face {
+  font-family: "Fragment Mono";
+  src: url("/fonts/FragmentMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fragment Mono";
+  src: url("/fonts/FragmentMono-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Google Sans";
+  src: url("/fonts/GoogleSans-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── Theme tokens ──────────────────────────── */
+/* Change --color-accent to retheme the entire site */
+
+@theme {
+  --color-bg: #f4f8fc;
+  --color-ink: #102844;
+  --color-muted: #5a708c;
+  --color-accent: #2b6cc4;
+  --color-accent-hover: #22589f;
+  --color-surface: #ffffff;
+  --color-border: #d7e4f1;
+
+  /* The green a latency readout gives a fast request, for the speed figure
+     only. The darker shade is for small text, which needs the contrast. */
+  --color-fast: #16a34a;
+  --color-fast-strong: #15803d;
+  /* The valley floor. Reserved for the local/on-device signal. */
+  --color-meadow: #4a7c3f;
+
+  /* Display is a system serif — it ships on every Mac, costs no download, and
+     carries the calm the hero painting sets up. Mono is kept for commands only. */
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-body: "Google Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Fragment Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ── Base ───────────────────────────────────── */
+
+html {
+  background-color: var(--color-bg);
+}
+
+/* The page below the hero is not flat paper — it keeps a trace of the painting's
+   sky. A fixed wash means the tint stays put while content scrolls over it, so
+   long sections never read as an empty white field.
+
+   The colour underneath is never seen — the wash's bottom layer is opaque — but
+   iOS Safari paints its status-bar band and over-scroll with the document's
+   background *colour* (images excluded), so a page can hand it a different one
+   through --canvas-color without changing a pixel of the page itself. */
+body {
+  background-color: var(--canvas-color, var(--color-bg));
+  background-image:
+    radial-gradient(90% 55% at 50% 0%, rgba(43, 108, 196, 0.20), transparent 62%),
+    radial-gradient(70% 40% at 88% 78%, rgba(43, 108, 196, 0.12), transparent 65%),
+    linear-gradient(180deg, #e4eef9 0%, #eef4fb 34%, #e9f2fb 72%, #e2ecf8 100%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background-color: var(--color-accent);
+  color: #fff;
+}
+
+/* ── Motion tokens ─────────────────────────── */
+/* One source of truth for the site's motion. Strong custom curves — the
+   built-in CSS easings are too weak to read as intentional. */
+
+:root {
+  --curve-out: cubic-bezier(0.22, 1, 0.36, 1);       /* strong ease-out — enters, exits, presses */
+  --curve-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* subtle overshoot — earned delight only */
+
+  /* Soft, warm-tinted elevation — ink at low alpha, not neutral black. */
+  --shadow-card-hover: 0 2px 4px rgba(18, 35, 61, 0.04), 0 18px 40px -16px rgba(18, 35, 61, 0.14);
+  --shadow-float: 0 40px 90px -28px rgba(18, 35, 61, 0.28);
+}
+
+/* ── Pressable feedback ────────────────────── */
+/* Any button-like surface dips on press so the UI feels like it heard the
+   click. Colour and transform ride one cohesive transition. */
+
+.btn-press {
+  transition-property: transform, color, background-color, border-color, box-shadow, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--curve-out);
+}
+
+.btn-press:active {
+  transform: scale(0.97);
+}
+
+/* Keyboard focus is a first-class state, not an afterthought. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ── Cards ─────────────────────────────────── */
+/* Border + radius only — each card sets its own background so it reads on both
+   the paper and the surface-tinted sections. */
+
+.card {
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+}
+
+/* Warm accent wash for on-device / highlighted surfaces. */
+.card-accent {
+  border-color: color-mix(in oklab, var(--color-accent) 28%, var(--color-border));
+  background: color-mix(in oklab, var(--color-accent) 4%, var(--color-bg));
+}
+
+/* Lift on hover — real pointers only, movement dropped under reduced motion. */
+.card-hover {
+  transition: transform 0.2s var(--curve-out),
+              box-shadow 0.2s var(--curve-out),
+              border-color 0.2s var(--curve-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+    border-color: color-mix(in oklab, var(--color-accent) 32%, var(--color-border));
+  }
+}
+
+/* ── Scroll-triggered reveal ───────────────── */
+
+/* Opacity only, and short. A 24px rise on every block meant the whole page was
+   in motion as you scrolled, which reads as busy on a layout this calm — and
+   the movement carried no meaning, since nothing was arriving from anywhere.
+
+   Content is visible by default and only hidden once the inline script has
+   proven JS is running. Hiding first and revealing later makes every section
+   below the hero depend on a script and an observer both succeeding — and when
+   either fails the page is simply blank, which is a far worse outcome than
+   losing a fade. */
+.reveal {
+  transition: opacity 0.35s var(--curve-out);
+}
+
+.js-reveal .reveal {
+  opacity: 0;
+}
+
+.js-reveal .reveal.visible {
+  opacity: 1;
+}
+
+/* ── Subtle fade-in for lighter elements ───── */
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Lands just after the headline settles — the primary install command is the
+   point of the page and can't stay hidden for two seconds. */
+.fade-in {
+  opacity: 0;
+  animation: fade-in 0.5s var(--curve-out) 0.45s forwards;
+}
+
+/* ── Respect reduced-motion across the site ── */
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .reveal {
+    opacity: 1;
+    transition: none;
+  }
+
+  /* Micro-interactions keep their opacity crossfade but drop every movement. */
+  .btn-press:active {
+    transform: none;
+  }
+
+  .card-hover:hover {
+    transform: none;
+  }
+}
+
+/* ── Liquid glass ──────────────────────────── */
+/* The site's signature material. Two layers do the work: the backdrop is bent
+   at the rim by an SVG displacement map (see #liquid-lens in Layout), and a
+   specular edge plus an inner bloom sell it as a solid piece of glass rather
+   than a translucent rectangle.
+   The fill sits at .52 — light enough to read as glass, opaque enough that the
+   dark label holds its contrast over any part of the painting. */
+
+.glass {
+  position: relative;
+  isolation: isolate;
+  color: var(--color-ink);
+  background: rgba(255, 255, 255, 0.52);
+  border: 0;
+  border-radius: 9999px;
+  backdrop-filter: url(#liquid-lens) blur(1px) saturate(170%) brightness(1.06);
+  /* Safari has no url() support in backdrop-filter — it gets plain frost. */
+  -webkit-backdrop-filter: blur(8px) saturate(170%) brightness(1.06);
+  box-shadow:
+    0 10px 30px -12px rgba(15, 40, 95, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.42);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition:
+    background 160ms var(--curve-out),
+    box-shadow 200ms var(--curve-out),
+    transform 160ms var(--curve-out);
+}
+
+/* Light catches the top-left edge and falls away — a ring, not a wash, so the
+   fill underneath stays clear. */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1.2px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.06) 42%, transparent 62%),
+    linear-gradient(315deg, rgba(255, 255, 255, 0.28), transparent 38%);
+  mask: linear-gradient(#000, #000) content-box, linear-gradient(#000, #000);
+  mask-composite: exclude;
+  -webkit-mask-composite: xor;
+}
+
+/* Light pooling inside the body of the glass. */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(120% 160% at 30% 0%, rgba(255, 255, 255, 0.22), transparent 60%);
+}
+
+.glass:hover {
+  background: rgba(255, 255, 255, 0.66);
+  box-shadow:
+    0 14px 34px -12px rgba(15, 40, 95, 0.6),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+.glass:active {
+  transform: scale(0.97);
+}
+
+/* The Mac app cannot run on a phone or iPad, so touch screens lead with the
+   iPhone early access button and mouse screens lead with the download. */
+.cta-mouse {
+  display: flex;
+}
+.cta-touch {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .cta-mouse {
+    display: none;
+  }
+  .cta-touch {
+    display: flex;
+  }
+}
+
+.cta-link {
+  padding: 4px 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(16, 40, 68, 0.4);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 160ms var(--curve-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cta-link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Squared-off glass for panels rather than pills. */
+.glass-panel {
+  border-radius: 1.25rem;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+/* Transparency off: a near-solid surface, no blur, same ink. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    text-shadow: none;
+  }
+  .glass::before,
+  .glass::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass {
+    transition: background 160ms ease, box-shadow 160ms ease;
+  }
+  .glass:active {
+    transform: none;
+  }
+}
+
+/* ── Hero ──────────────────────────────────── */
+
+/* The blurred placeholder sits on the section itself, so it is painted with the
+   first frame of HTML rather than waiting on any network request. */
+.hero-ground {
+  background-image: url("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAGKADAAQAAAABAAAADQAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/8AAEQgADQAYAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/bAEMACQkJCQkJEAkJEBYQEBAWHhYWFhYeJh4eHh4eJi4mJiYmJiYuLi4uLi4uLjc3Nzc3N0BAQEBASEhISEhISEhISP/bAEMBCwwMEhESHxERH0szKjNLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS//dAAQAAv/aAAwDAQACEQMRAD8A6e50SQHpWTLpuw4YgfjXIReINTmjHmys2eME8VLJdu6GYjp2ruWYuGkzzpYeL+E6EWCH+IfnS/2cnqP++hXDTXYZS5Q/TdVH7Z/sfqa1WZX6Gf1Zdz//2Q==");
+  background-size: cover;
+  background-position: center bottom;
+}
+
+.hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  object-fit: cover;
+  opacity: 1;
+  transition: opacity 500ms var(--curve-out);
+  /* Anchor low: the sky is the text's ground, so any crop must eat sky from the
+     top and keep the mountains and meadow in frame. */
+  object-position: center bottom;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-art.is-loading {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-art {
+    transition: opacity 200ms ease;
+  }
+}
+
+/* On the painting, ink is white and needs the same soft lift the prototype used
+   so it stays legible where the sky brightens. */
+.on-art {
+  color: #fff;
+  text-shadow:
+    0 2px 24px rgba(20, 50, 110, 0.35),
+    0 1px 2px rgba(20, 50, 110, 0.25);
+}
+
+.on-art-muted {
+  color: rgba(255, 255, 255, 0.92);
+  /* Two shadows: a tight one to hold the letterforms against snow, and a wide
+     one to lift the whole line off bright ground. */
+  text-shadow:
+    0 1px 3px rgba(15, 40, 95, 0.55),
+    0 1px 16px rgba(15, 40, 95, 0.4);
+}
+
+/* Fine print on the painting: the install command and the requirements. The sky
+   behind them is a mid-tone. At 11–12px neither white nor dark letters read on a
+   mid-tone, so the ground is lifted instead of the letters outlined: navy ink on
+   a soft pool of light. The pool is faint on purpose: more light reads better
+   but shows as a white patch. The Download button stacks above the pool, so the
+   light gathers behind its glass. */
+.hero-fine {
+  isolation: isolate;
+  position: relative;
+  color: var(--color-ink);
+}
+
+.hero-fine::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: 720px;
+  height: 190px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.41),
+    rgba(255, 255, 255, 0.25) 50%,
+    rgba(255, 255, 255, 0)
+  );
+  filter: blur(10px);
+}
+
+
+/* ── Section atmosphere ────────────────────── */
+/* A wide, soft bloom sitting behind a section's heading — the light from the
+   hero painting bleeding down the page. Purely decorative and clipped by the
+   section's own overflow. */
+
+.bloom {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.62;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--color-accent) 34%, transparent),
+    transparent
+  );
+}
+
+.card {
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 40, 68, 0.04);
+}
+
+
+/* ── Hero install line ─────────────────────── */
+/* The command doubles as its own button. The trailing word is the only chrome,
+   and it only appears on hover — so at rest the hero shows a command, not a
+   control competing with the CTA. */
+.brew-line {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Parked outside the line so the command itself stays optically centred under
+   the CTA — in flow, even an invisible word pushes the text off-axis. It is a
+   hover affordance, so it is hidden entirely on touch widths, where it would
+   otherwise hang past the right edge of a 390px viewport. */
+.brew-line .brew-state {
+  display: none;
+  position: absolute;
+  left: 100%;
+  margin-left: 0.6rem;
+  white-space: nowrap;
+  opacity: 0;
+  color: rgba(16, 40, 68, 0.55);
+  transition: opacity 150ms var(--curve-out);
+}
+
+@media (min-width: 640px) {
+  .brew-line .brew-state {
+    display: block;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .brew-line:hover .brew-state {
+    opacity: 1;
+  }
+}
+
+.brew-line:focus-visible .brew-state {
+  opacity: 1;
+}
+
+.brew-line.copied .brew-state {
+  opacity: 1;
+  color: inherit;
+}
+
+/* The word is swapped whole — appending a suffix to "copy" spells "copyed". */
+.brew-line .brew-state::before {
+  content: "copy";
+}
+
+.brew-line.copied .brew-state::before {
+  content: "copied";
+}
+
+/* ── Article prose ─────────────────────────── */
+/* @tailwindcss/typography ships a generic gray theme; this maps it onto the
+   site's own tokens and fonts instead of adding a second, unrelated palette. */
+
+.article-prose {
+  --tw-prose-body: var(--color-muted);
+  --tw-prose-headings: var(--color-ink);
+  --tw-prose-links: var(--color-accent);
+  --tw-prose-bold: var(--color-ink);
+  --tw-prose-counters: var(--color-muted);
+  --tw-prose-bullets: var(--color-border);
+  --tw-prose-hr: var(--color-border);
+  --tw-prose-quotes: var(--color-ink);
+  --tw-prose-quote-borders: var(--color-accent);
+  --tw-prose-captions: var(--color-muted);
+  --tw-prose-code: var(--color-ink);
+  --tw-prose-pre-code: var(--color-bg);
+  --tw-prose-pre-bg: var(--color-ink);
+  --tw-prose-th-borders: var(--color-border);
+  --tw-prose-td-borders: var(--color-border);
+  font-family: var(--font-body);
+  max-width: 68ch;
+}
+
+.article-prose :where(h1, h2, h3):not(:where([class~="not-prose"] *)) {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.article-prose a {
+  text-decoration-color: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  text-underline-offset: 2px;
+}
+
+.article-prose code {
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+
+.article-prose table {
+  font-size: 0.9em;
+}

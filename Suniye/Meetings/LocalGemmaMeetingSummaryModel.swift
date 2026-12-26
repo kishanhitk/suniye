@@ -1,0 +1,82 @@
+import Foundation
+import NaturalLanguage
+
+/// The local model as a summary model. It takes the client that Magic Format
+/// uses, so both run on one llama-server.
+struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
+    /// A summary request can take minutes on a slow Mac: a long prefill, then
+    /// up to `MeetingSummaryWriter.summaryOutputTokens` of output.
+    static let generationFloorSeconds = 120.0
+
+    let client: LocalGemmaLlamaCppClient
+
+    var readsWholeTranscript: Bool { false }
+    var addsToAnswers: Bool { false }
+    var namesUser: Bool { true }
+
+    func contextTokens() async -> Int {
+        LocalGemmaDefaults.contextSize
+    }
+
+    /// Nil when the server cannot count; the writer then estimates.
+    func tokenCount(_ text: String) async -> Int? {
+        try? await client.tokenCount(
+            text,
+            startupTimeoutSeconds: LocalGemmaDefaults.startupTimeoutSeconds,
+            idleTimeoutSeconds: LocalGemmaDefaults.idleTimeoutSeconds
+        )
+    }
+
+    func generate(_ request: MeetingSummaryRequest) async throws -> String {
+        let result = try await client.generate(
+            instructions: request.instructions,
+            prompt: request.input,
+            maxTokens: request.maxOutputTokens,
+            sampling: Self.sampling(of: request.kind),
+            startupTimeoutSeconds: LocalGemmaDefaults.startupTimeoutSeconds,
+            idleTimeoutSeconds: LocalGemmaDefaults.idleTimeoutSeconds,
+            timeoutSeconds: MagicFormatGenerationBudget.timeoutSeconds(
+                floor: Self.generationFloorSeconds,
+                inputCharacterCount: request.text.count
+            )
+        )
+        let reply = switch request.kind {
+        // Search words that the output limit cut are still search words.
+        case .searchWords: result.text
+        case .answer: try result.wholeSentences
+        default: try result.untruncatedText
+        }
+        let text = LocalGemmaPostProcessor.sanitize(reply)
+        guard !text.isEmpty else {
+            throw LLMPostProcessorError.emptyOutput
+        }
+        return text
+    }
+
+    /// The repeat penalty also counts the prompt's tokens, so a reply that
+    /// copies text from the prompt loses the spaces between words.
+    private static func sampling(of kind: MeetingSummaryRequest.Kind) -> LocalGemmaSampling {
+        switch kind {
+        case .answer, .searchWords, .followUpEmail:
+            return .greedy
+        case .summary, .part, .join, .userNotes, .overview:
+            return .greedyWithoutRepeats
+        }
+    }
+}
+
+private extension ChatCompletionResult {
+    /// `text` without the sentence that the output limit cut. Throws when
+    /// the text has no other sentence.
+    var wholeSentences: String {
+        get throws {
+            guard finishReason == Self.lengthStop else { return text }
+            let tokenizer = NLTokenizer(unit: .sentence)
+            tokenizer.string = text
+            guard let last = tokenizer.tokens(for: text.startIndex ..< text.endIndex).last, last.lowerBound > text.startIndex else {
+                return try untruncatedText
+            }
+            return String(text[..<last.lowerBound])
+        }
+    }
+}
