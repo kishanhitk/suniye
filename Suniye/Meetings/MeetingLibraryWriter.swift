@@ -254,19 +254,24 @@ actor MeetingLibraryWriter {
             AppLogger.shared.log(.error, "meeting library ask reads no notes: \(error.localizedDescription)")
             notes = ""
         }
-        let indexed = try await index.lines(of: meeting.id)
-        let lines = MeetingLibraryPrompt.Group(meeting: meeting, summary: nil, lines: indexed).askLines
-        var input = MeetingAskInput(lines: lines, record: record, notes: notes)
+        let segments: [MeetingSegment]
+        do {
+            segments = MeetingTranscript.final(try await store.savedSegments(of: meeting.id), of: record)
+        } catch {
+            AppLogger.shared.log(.error, "meeting library ask reads no transcript: \(error.localizedDescription)")
+            throw MeetingAnswerError.searchFailed
+        }
+        var input = MeetingAskInput(segments: segments, record: record, notes: notes)
         if !namesAttendees {
             input.facts.invited = []
         }
         guard await selected([meeting.id]) else { throw CancellationError() }
         let result = try await MeetingAnswerWriter(model: model).answer(question, from: input)
-        AppLogger.shared.log(.info, "meeting library ask answered as on the page lines=\(lines.count) kept=\(result.answer.sentences.count)")
+        AppLogger.shared.log(.info, "meeting library ask answered as on the page lines=\(input.lines.count) kept=\(result.answer.sentences.count)")
         return MeetingLibraryResult(
             result: result,
             numbered: [meeting.id],
-            lines: Dictionary(lines.map { ($0.id, $0.spoken) }, uniquingKeysWith: { first, _ in first })
+            lines: Dictionary(input.lines.map { ($0.id, $0.spoken) }, uniquingKeysWith: { first, _ in first })
         )
     }
 
