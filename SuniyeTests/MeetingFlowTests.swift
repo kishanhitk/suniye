@@ -1579,6 +1579,24 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [hosting.id])
     }
 
+    func testAskYourMeetingsLinksNoSentenceToALineByItsSpeakerAlone() async throws {
+        let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
+        _ = try await linkedMeeting(daysAgo: 1, [(.them, "Let me check the contract."), (.you, "OK.")], attendees: [
+            me, MeetingAttendee(name: "Priya Shah", email: "priya.shah@northwind.dev", isMe: false),
+        ])
+        _ = try await transcribedMeeting()
+        await summaryModel.answerQuestions(with: ["Priya will send the contract on Friday [1 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What are the next steps for the contract?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), [], "the line \"Priya: Let me check the contract.\" says nothing about Friday")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])

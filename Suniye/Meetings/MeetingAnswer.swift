@@ -547,12 +547,16 @@ struct MeetingAnswerPrompt {
     /// "User: text" for a line of a call, "Priya Shah: text" for an imported
     /// transcript, and the text alone for a meeting with no labels.
     static func spoken(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
-        let speaker = switch speakerLabels {
-        case nil: ""
-        case .named: (line.speaker ?? MeetingSpeakerLabels.unknownSpeaker) + ": "
-        case .call: (line.track == .you ? user?.name ?? Self.userLabel : others(speakerLabels)) + ": "
+        speaker(of: line, speakerLabels: speakerLabels, user: user).map { "\($0): " + line.text } ?? line.text
+    }
+
+    /// The label before the line's text; nil for a meeting with no labels.
+    static func speaker(of line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String? {
+        switch speakerLabels {
+        case nil: nil
+        case .named: line.speaker ?? MeetingSpeakerLabels.unknownSpeaker
+        case .call: line.track == .you ? user?.name ?? Self.userLabel : others(speakerLabels)
         }
-        return speaker + line.text
     }
 
     /// The labels of a call in the prompt. With the page's "You" and "Them",

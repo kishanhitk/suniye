@@ -19,6 +19,7 @@ struct MeetingLibraryCheck {
         let position: Int
         /// As the prompt shows it, after its time.
         let spoken: String
+        /// Of the text, without the speaker.
         let terms: Set<String>
         /// The line's speaker shows as "Others".
         let isOthers: Bool
@@ -30,6 +31,7 @@ struct MeetingLibraryCheck {
         /// heading above it.
         let summary: [Set<String>]?
         let lines: [Line]
+        /// Of the header, the lines with their speakers, and the summary.
         let terms: Set<String>
         /// Of the lines that the prompt shows.
         let language: NLLanguage?
@@ -62,8 +64,13 @@ struct MeetingLibraryCheck {
             }
             let lines = zip(group.lines, zip(group.askLines, group.spokenLines)).map { indexed, line in
                 let (ask, spoken) = line
-                return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: spoken, tagger: tagger), isOthers: others && ask.track == .them)
+                return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: ask.text, tagger: tagger), isOthers: others && ask.track == .them)
             }
+            // A speaker is no source of a line, but of the meeting, as an
+            // attendee of the header is: "Priya owns the contract." with no
+            // mark, of a transcript whose lines Priya speaks.
+            let speakers = Set(group.askLines.compactMap { MeetingAnswerPrompt.speaker(of: $0, speakerLabels: group.meeting.speakerLabels, user: nil) })
+                .reduce(into: Set<String>()) { $0.formUnion(Self.terms(in: $1, tagger: tagger)) }
             let summary = group.summary.map { Self.lineTerms(of: $0, tagger: tagger) }
             // "The meeting was on Tue 16 Dec 2025." has its source in the
             // header of the meeting.
@@ -72,7 +79,7 @@ struct MeetingLibraryCheck {
                 id: group.meeting.id,
                 summary: summary,
                 lines: lines,
-                terms: (lines.map(\.terms) + (summary ?? [])).reduce(header) { $0.union($1) },
+                terms: (lines.map(\.terms) + (summary ?? [])).reduce(header.union(speakers)) { $0.union($1) },
                 language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n"))
             )
         }
