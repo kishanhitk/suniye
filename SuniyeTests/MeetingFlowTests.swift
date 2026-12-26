@@ -1815,6 +1815,27 @@ final class MeetingFlowTests: XCTestCase {
         )
     }
 
+    func testASentenceThatQuotesALineCitesItAlsoWhenTheModelWritesTheTimeOfTheReply() async throws {
+        let meeting = try await transcribedMeeting([
+            (.them, "Forty percent of new users drop in the onboarding, mostly on the permissions step."),
+            (.you, "I think we should show a short video next to the permission, and ask for the accessibility permission later, after the first dictation."),
+            (.them, "I like that. If we ask for the permission later, then the first dictation has to copy the text to the clipboard."),
+            (.you, "Okay, let us try it next week."),
+        ])
+        await summaryModel.answerQuestions(with: ["We show a short video next to the permission and ask for the accessibility permission later, after the first dictation [00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide about the permission?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let sentence = try XCTUnwrap(coordinator.asks.answers[meeting.id]?.answer.sentences.first)
+        let segments = try await coordinator.transcript(of: meeting.id)
+        XCTAssertEqual(sentence.cite?.seconds, 30)
+        XCTAssertEqual(sentence.cite?.segment(in: segments)?.text, "I think we should show a short video next to the permission, and ask for the accessibility permission later, after the first dictation.", "the line at 00:45 holds only some of the sentence's words")
+    }
+
     func testAFactAboutTheMeetingItselfShowsWithNoTime() async throws {
         let meeting = try await transcribedMeeting()
         await summaryModel.answerQuestions(with: ["This was Release sync, and it took 30 minutes [00:15]. Release sync goes on in seven days [01:30]."])

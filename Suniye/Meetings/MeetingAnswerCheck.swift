@@ -190,7 +190,8 @@ struct MeetingAnswerResult: Sendable {
         /// is not that time.
         case cited(MeetingAnswer.Cite, moved: Bool)
         /// The words found the line: no time of the reply led to one that
-        /// shares them.
+        /// shares them, or a line holds far more of them than the line at
+        /// the time.
         case placedByWords(MeetingAnswer.Cite)
         /// Or from `MeetingAskFacts`.
         case fromNotes
@@ -277,6 +278,12 @@ struct MeetingAnswerCheck {
     private let facts: MeetingTerms
     private let relevance: MeetingAnswerRelevance
     private let tagger = MeetingTerms.tagger()
+
+    /// A read line that holds this share of a sentence's words is its line,
+    /// also when the model wrote the time of a line that holds `quoteLead`
+    /// less, such as the reply after it.
+    private static let quoteShare = 0.8
+    private static let quoteLead = 0.3
 
     /// `searchWords`: "" when the Ask did not need them.
     init(_ input: MeetingAskInput, question: String, searchWords: String) {
@@ -367,7 +374,8 @@ struct MeetingAnswerCheck {
     private func source(of sentence: MeetingReply.Sentence, read: [Int], replyLanguage: NLLanguage?) -> Source {
         let terms = MeetingTerms.terms(in: sentence.text, tagger: tagger)
         let named = sentence.times.map { time in read.filter { lines[$0].seconds == time.seconds } }
-        let timed = named.compactMap { transcript.best(for: terms, in: $0)?.index }
+        let timedMatches = named.compactMap { transcript.best(for: terms, in: $0) }
+        let timed = timedMatches.map(\.index)
         // Without the auxiliary verbs: "Where is the release?" is not the
         // line of "The release is planned for Tuesday."
         let content = MeetingTerms.terms(in: sentence.text, tagger: tagger, keepsAuxiliaries: false)
@@ -380,8 +388,11 @@ struct MeetingAnswerCheck {
             Source(terms: terms, outcome: outcome, isSupported: isSupported, isAnswer: isAnswer)
         }
 
-        if let line = timed.first {
-            return source(.cited(MeetingAnswer.Cite(lines[line]), moved: false))
+        if let timedLine = timedMatches.first {
+            if let line, line.share >= Self.quoteShare, line.share >= timedLine.share + Self.quoteLead {
+                return source(.placedByWords(MeetingAnswer.Cite(lines[line.index])))
+            }
+            return source(.cited(MeetingAnswer.Cite(lines[timedLine.index]), moved: false))
         }
         // "You have to do the following:" holds no fact.
         guard !sentence.text.hasSuffix(":") else { return source(.noLine, isSupported: false) }
