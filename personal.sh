@@ -85,7 +85,7 @@ calendar() {
   ./ui press "$(app)" "Connect Calendar" 5 || note "!! no Connect Calendar button"
   question 20 && { shot calendar-question; allow "Allow Full Access" Allow OK; }
   from=$(date +%s)
-  if ./ui wait "$(app)" "Weekly product sync" 45; then
+  if shows "Weekly product sync" 45; then
     note "the events show $(($(date +%s) - from)) s after the answer"
   else
     note "!! the events do not show in 45 s"; shot calendar-no-events; settings_page calendar-no-events-settings
@@ -143,11 +143,11 @@ calendar_denied() {
   from=$(app); allow_in_settings Suniye calendar-privacy; killall "System Settings"
   [ "$(app)" = "$from" ] || note "macOS ended the app; it runs as: $(app)"
   to_list; from=$(date +%s)
-  if ./ui wait "$(app)" "COMING UP" 45; then
+  if shows "Weekly product sync, now" 45; then
     note "the events show $(($(date +%s) - from)) s after the switch in System Settings"
   else
     note "!! the events do not show 45 s after the switch in System Settings"; shot calendar-switched
-    quit_app; start_app; to_list; ./ui wait "$(app)" "COMING UP" 10 && note "the events show after a new start of the app"
+    quit_app; start_app; to_list; shows "Weekly product sync, now" 10 && note "the events show after a new start of the app"
   fi
   shot calendar-after-switch
 }
@@ -170,17 +170,17 @@ reminders() {
   to_list; open_meeting "$MEETING"; ./ui press "$(app)" Summary 3; sleep 2; shot reminders-summary
   # As a user does it: the pointer on the line, then a click on the button that shows there.
   ./ui over "$(app)" "$one" 3; sleep 1; shot reminders-pointer
-  if ! ./ui click "$(app)" "Add to Reminders" 2; then
-    note "!! no button on the line; its menu is next"
-    ./ui right "$(app)" "$one" 3; sleep 1; shot reminders-menu; ./ui press "$(app)" "Add to Reminders" 3
+  if ! ./ui accessory "$(app)" "$one" 2 || ! question 15; then
+    note "!! a click on the button of the line does nothing; its menu is next"
+    ./ui right "$(app)" "$one" 3; sleep 1; shot reminders-menu; ./ui press "$(app)" "Add to Reminders" 3; question 15
   fi
-  question 15 && { shot reminders-question; allow "Allow Full Access" Allow OK; }
+  [ -z "$(questions)" ] || { shot reminders-question; allow "Allow Full Access" Allow OK; }
   sleep 1; shot reminders-added
   ./ui press "$(app)" Open 0 && opened=yes
   note "Reminders holds: $(held)"
   if ! held | grep -qF "$one"; then
     # A second try shows if only the first one after the answer fails.
-    ./ui press "$(app)" OK 1; sleep 1; ./ui over "$(app)" "$one" 3; sleep 1; ./ui click "$(app)" "Add to Reminders" 2; sleep 2; shot reminders-second-try
+    ./ui press "$(app)" OK 1; sleep 1; ./ui accessory "$(app)" "$one" 3; sleep 2; shot reminders-second-try
     note "Reminders holds after a second try: $(held)"
   fi
   [ -n "$opened" ] || { note "!! no Open on the toast"; open -a Reminders; }

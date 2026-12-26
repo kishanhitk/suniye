@@ -216,7 +216,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right|accessory <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -275,6 +275,16 @@ case "over", "left", "right":
         mouse(isLeft ? .leftMouseUp : .rightMouseUp, place, button: isLeft ? .left : .right)
     }
     print("\(argument(0)): \(argument(2)) at \(Int(place.x)), \(Int(place.y))")
+case "accessory":
+    // The text view draws this button at the right end of the line under the pointer. It is no element of its own.
+    let line = place(of: argument(2), in: pid(), wait: seconds(3))
+    guard let area = elements(pid()).first(where: { role($0) == "AXTextArea" }), let edge = frame(area)?.maxX else { fail("no text area") }
+    let button = CGPoint(x: edge - 90, y: line.y)
+    point(at: line)
+    for x in stride(from: line.x, to: button.x, by: 20) { mouse(.mouseMoved, CGPoint(x: x, y: line.y), pause: 10_000) }
+    mouse(.mouseMoved, button, pause: 300_000)
+    for type in [CGEventType.leftMouseDown, .leftMouseUp] { mouse(type, button) }
+    print("clicked the button of the line at \(Int(button.x)), \(Int(button.y))")
 case "area":
     guard let area = elements(pid()).first(where: { role($0) == "AXTextArea" }), let frame = frame(area) else { fail("no text area") }
     let place = CGPoint(x: frame.minX + min(60, frame.width / 2), y: frame.minY + min(14, frame.height / 2))

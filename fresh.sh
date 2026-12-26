@@ -1,8 +1,8 @@
 #!/bin/bash
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: first offline model granted devices pause quit denied unanswered late long browsers
-# calendar reminders files stores disk hour.
+# macOS. The steps, in this order: first offline model granted devices pause hold quit denied unanswered late long
+# browsers calendar reminders files stores disk hour.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -18,6 +18,11 @@ MEETING=
 
 note() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$OUT/log.txt"; }
 app() { pgrep -x Suniye | head -1; }
+# Waits for a text of the app. macOS can end the app and open it again, so each try takes the process of that moment.
+shows() { # <text> <seconds>
+  local end=$(($(date +%s) + $2))
+  until ./ui has "$(app)" "$1"; do [ "$(date +%s)" -lt $end ] || return 1; sleep 0.5; done
+}
 
 # The questions of macOS come from these processes.
 questions() {
@@ -160,7 +165,7 @@ onboarding() {
 }
 
 # A change of the audio devices during a call.
-change() { # rate <hertz> | restart | ask | pause | resume
+change() { # rate <hertz> | restart | ask | pause | resume | hold <milliseconds>
   if [ "$1" = ask ]; then
     ask live-answer "Ask about this meeting so far" "What did I miss?"
   elif [ "$1" = pause ] || [ "$1" = resume ]; then
@@ -168,6 +173,10 @@ change() { # rate <hertz> | restart | ask | pause | resume
     note "$(($(date +%s) - started)) s after the start of the call: $1"; sleep 1; shot "$1"
   elif [ "$1" = rate ]; then
     note "$(($(date +%s) - recorded)) s after Record: the rate of the microphone changes. $(./device "$2")"
+  elif [ "$1" = hold ]; then
+    # The call app gives its sound late, as on a busy Mac.
+    ./hiccup "$2" $player || note "!! the call app was not held"
+    note "$(($(date +%s) - started)) s after the start of the call, $(($(date +%s) - recorded)) s after Record: the call app stood still for $2 ms"
   else
     sudo killall coreaudiod; note "$(($(date +%s) - recorded)) s after Record: the audio service restarts"
     # The player from before gives no sound any more. A new one needs the devices.
@@ -182,11 +191,11 @@ change() { # rate <hertz> | restart | ask | pause | resume
 
 # One recording of a call that plays completely, with the texts and a picture of the screen every second or two.
 call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the question, or none> <seconds before the answer> <second in which the page opens> [<seconds after Record>:<change>]...
-  local name=$1 how=$2 times=$3 button=$4 delay=$5 page=$6 player started recorded asked before at files next end _
+  local name=$1 how=$2 times=$3 button=$4 delay=$5 page=$6 player started recorded asked before at files next end asking seen _
   shift 6
   MEETING=
   note "=== $name: started $how, the call plays $times times, answer $button after $delay s"
-  mkdir -p "$OUT/$name"; files=$(for _ in $(seq "$times"); do printf 'call.wav '; done); before=$(meetings)
+  mkdir -p "$OUT/$name"; files=${CALL_FILES:-$(for _ in $(seq "$times"); do printf 'call.wav '; done)}; before=$(meetings)
   open /Applications/Suniye.app; sleep 1
   ./ui press "$(app)" main-window-section-meetings 5; sleep 1; shot "$name-list"
   if [ "$how" = call ]; then
@@ -214,7 +223,7 @@ call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the
     note "$(($(date +%s) - started)) s after the start of the call; macOS has: $(permissions)"
   fi
   note "the app $(./ui ping "$(app)")"
-  end=$((started + times * CALL_SECONDS + 120))
+  end=$((started + times * CALL_SECONDS + 120)); asking=$(questions)
   # A recording from the card of a call or from the menu bar does not open its page.
   while kill -0 $player 2>/dev/null; do
     [ "$(date +%s)" -lt $end ] || { note "!! the player did not end"; kill $player; break; }
@@ -230,6 +239,9 @@ call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the
       shift; change ${next#*:}
     fi
     ./ui text "$(app)" > "$OUT/$name/live-$(printf '%03d' $at).txt"; screencapture -x -t jpg "$OUT/$name/live-$(printf '%03d' $at).jpg"
+    echo "$at s: $(./ui ping "$(app)")" >> "$OUT/$name/answers.txt"
+    seen=$(questions)
+    [ "$seen" = "$asking" ] || { note "$at s after the start of the call the question of macOS changed: $(echo "$seen" | tr '\n' '|')"; asking=$seen; }
     sleep 1
   done
   sleep 6; shot "$name-end-of-call"
@@ -237,12 +249,23 @@ call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the
   [ -n "$MEETING" ] || { note "!! no new meeting"; return 1; }
   MEETING=$SUPPORT/meetings/$MEETING
   # The app deletes the audio when the transcript is written.
-  python3 -I levels.py "$MEETING" > "$OUT/$name/levels.txt" 2>&1; note "$(tail -2 "$OUT/$name/levels.txt" | tr '\n' ';')"
+  python3 -I levels.py "$MEETING" > "$OUT/$name/levels.txt" 2>&1; note "$(tail -4 "$OUT/$name/levels.txt" | tr '\n' ';')"
   stop_recording
   sleep 3; shot "$name-stopped"
   keep "$name" "$MEETING"
   sleep 2; shot "$name-page"
   ./ui press "$(app)" Transcript 3; sleep 1; shot "$name-transcript"
+}
+
+# The call app gives its sound late for a moment: two times while people talk, two times in a minute of silence, and once in
+# the talk after it.
+hold() {
+  python3 -I -c 'import wave
+with wave.open("quiet.wav", "wb") as quiet:
+    quiet.setparams((1, 2, 48000, 0, "NONE", "")); quiet.writeframes(bytes(2 * 48000 * 60))'
+  CALL_FILES="call.wav quiet.wav call.wav" call hold call 3 Allow 0 0 "30:hold 100" "60:hold 100" \
+    "$((CALL_SECONDS + 10)):hold 100" "$((CALL_SECONDS + 48)):hold 100" "$((CALL_SECONDS + 100)):hold 400"
+  note "the log of the app: $(grep -E 'system audio tap' "$SUPPORT/logs/app.log" | tail -3 | tr '\n' '|')"
 }
 
 # The Ask field of a Mac with no model is dimmed. Which of these opens the panel about the model?
@@ -354,7 +377,7 @@ hour() {
     sleep 2
   done
   sleep 10; shot hour-end; sample_hour $minute "$p" $recorded
-  python3 -I levels.py "$MEETING" > "$OUT/hour/levels.txt" 2>&1; note "$(tail -2 "$OUT/hour/levels.txt" | tr '\n' ';')"
+  python3 -I levels.py "$MEETING" > "$OUT/hour/levels.txt" 2>&1; note "$(tail -4 "$OUT/hour/levels.txt" | tr '\n' ';')"
   stop_recording; started=$(date +%s)
   # Up to 20 minutes for the lines that are left and the last pass.
   while grep -qE '"status" *: *"(recording|finishing)"' "$MEETING/meeting.json" && [ $(($(date +%s) - started)) -lt 1200 ]; do sleep 1; done
@@ -398,6 +421,7 @@ step model && model
 step granted && call granted call 1 Allow 0 0
 step devices && call devices "by hand" 2 Allow 0 0 "25:rate 24000" "50:rate 48000" "75:restart"
 step pause && call pause menu 1 Allow 0 0 "25:pause" "40:resume" "60:pause" "70:resume"
+step hold && hold
 step quit && { forget_answer; quit_while_macos_asks; }
 # The app warns after 2 minutes with no sound: first with a toast, then on the page.
 step denied && { forget_answer; call denied call 2 "Don’t Allow" 3 180; }

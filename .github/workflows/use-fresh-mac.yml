@@ -53,6 +53,7 @@ jobs:
           # The name of this program makes it a Zoom call for Suniye.
           swiftc -O zoom.swift -o us.zoom.xos
           swiftc -O answer.swift -o answer
+          clang -O2 hiccup.c -o hiccup
           python3 call.py call
           case "$STEPS" in *hour*) python3 call.py hour ;; esac
 

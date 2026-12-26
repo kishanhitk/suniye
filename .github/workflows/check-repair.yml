@@ -1,0 +1,99 @@
+name: Check the call track and the open fixes
+
+on:
+  push:
+    branches: [check-repair]
+
+permissions:
+  contents: read
+
+jobs:
+  # The app from the branch check-next2 (main and the repair of the call track): the Xcode of the releases, an ad hoc signature.
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the app
+        uses: actions/checkout@v5
+        with:
+          ref: check-next2
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6'
+
+      - name: Take the model server of the last release
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/Suniye.dmg" https://github.com/kishanhitk/suniye/releases/download/v0.0.107/Suniye.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/Suniye.dmg" > /dev/null
+          ditto "$RUNNER_TEMP/dmg/Suniye.app/Contents/Helpers/llama-server" "$RUNNER_TEMP/llama-server"
+          hdiutil detach "$RUNNER_TEMP/dmg" > /dev/null
+          ls -l "$RUNNER_TEMP/llama-server"
+
+      - name: Build Suniye
+        env:
+          SUNIYE_LLAMA_SERVER_PATH: ${{ runner.temp }}/llama-server
+        run: |
+          set -o pipefail
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+          xcodebuild -project Suniye.xcodeproj -scheme Suniye -configuration Release -derivedDataPath .derivedData \
+            -destination 'platform=macOS,arch=arm64' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
+            SUNIYE_UPDATES_ENABLED=NO SUNIYE_STABLE_APPCAST_URL= build 2>&1 | tee build.log | tail -n 5
+          codesign --verify --strict .derivedData/Build/Products/Release/Suniye.app
+          # An artifact keeps no permissions of files, a zip of ditto does.
+          ditto -c -k --keepParent .derivedData/Build/Products/Release/Suniye.app Suniye.zip
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v6
+        with:
+          name: app
+          path: Suniye.zip
+          retention-days: 7
+
+      - name: Upload the log of the build
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 3
+
+
+  # The released version loses the call app on macOS 26: the proof that the step can fail.
+  released:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: 0.0.107
+      steps: hold
+      machines: '["macos-26"]'
+      name: -hold
+
+  repair-26:
+    needs: build
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: pause hold denied calendar reminders
+      machines: '["macos-26"]'
+      name: -repair
+
+  repair-others:
+    needs: build
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: pause hold calendar reminders
+      machines: '["macos-15", "xcode-27"]'
+      name: -repair
+
+  offline:
+    needs: build
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: first offline model
+      machines: '["macos-15", "xcode-27"]'
+      name: -offline

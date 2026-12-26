@@ -26,7 +26,8 @@ allow_in_settings() { # <name of the app> <picture>
   sleep 8; s=$(pgrep -x "System Settings" | head -1); look "$2-before" "System Settings"
   ./ui press "$s" "$1_Toggle" 5 || note "!! no switch for $1"
   sleep 3; look "$2-switched" "System Settings"
-  for b in "Full Access" "Full Calendar Access" "Quit & Reopen" Done OK; do ./ui press "$s" "$b" 0 && note "pressed $b in System Settings" && sleep 2; done
+  # macOS 27 asks for the new start of the app after Done, the others before it.
+  for b in "Full Access" "Full Calendar Access" "Quit & Reopen" Done OK "Quit & Reopen"; do ./ui press "$s" "$b" 0 && note "pressed $b in System Settings" && sleep 2; done
   look "$2-after" "System Settings"
 }
 
