@@ -2513,6 +2513,118 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(kinds, [], "a model can make up an answer from an empty transcript")
     }
 
+    func testWhileRecordingAQuestionAboutThisMomentReadsTheLastLinesAndWhatDidIMissReadsAllLines() async throws {
+        let release = "The Android release ships on Thursday."
+        useWords([0.3: "We ship the Android release on Thursday.", 0.5: "Can you send the report tonight?", 0.7: "Let me look at my calendar.", 0.9: "Tonight works."])
+        await summaryModel.answerQuestions(with: [
+            "They asked you to send the report tonight [00:45].",
+            "They asked you to send the report tonight [00:45].",
+            "This meeting does not say.",
+            "The Android release ships on Thursday [00:00].",
+            "The Android release ships on Thursday [00:00].",
+            "The Android release ships on Thursday [00:00]."
+        ])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        record(you: tone(2.5, level: 0.3) + silence(42.5), them: silence(45))
+        record(you: silence(40), them: tone(2.5, level: 0.5) + silence(37.5))
+        record(you: tone(2.5, level: 0.7) + silence(12.5) + tone(2.5, level: 0.9) + silence(4), them: silence(21.5))
+        let shown = await waitUntil { session.transcript.lines.count == 4 }
+
+        var answers: [String: [String]] = [:]
+        for question in ["what did they just say", "My audio cut out for a few seconds, what did I miss?", "What are we talking about?", "What did I miss?", "Do my notes match what they just said?"] {
+            XCTAssertTrue(coordinator.askLive(.question(question), notes: "Order the cake."))
+            _ = await waitUntil { coordinator.asks.answers[session.id]?.request == .question(question) }
+            answers[question] = coordinator.asks.answers[session.id]?.answer.sentences.map(\.text)
+        }
+        let inputs = await summaryModel.inputs
+
+        XCTAssertTrue(shown)
+        XCTAssertEqual(answers, [
+            "what did they just say": ["They asked you to send the report tonight."],
+            "My audio cut out for a few seconds, what did I miss?": ["They asked you to send the report tonight."],
+            "What are we talking about?": [release],
+            "What did I miss?": [release],
+            "Do my notes match what they just said?": [release]
+        ])
+        func count(of line: String) -> [Int] {
+            inputs.map { $0.components(separatedBy: line).count - 1 }
+        }
+        XCTAssertEqual(count(of: "We ship the Android release"), [0, 0, 0, 1, 1, 1], "after a refusal, the Ask reads the whole transcript")
+        XCTAssertEqual(count(of: "Order the cake"), [0, 0, 0, 1, 1, 1], "nobody just said the notes")
+        XCTAssertEqual(count(of: "look at my calendar"), [1, 1, 1, 2, 1, 2], "a small model does not find what was said last in the whole transcript, so it stands next to the question too")
+        XCTAssertEqual(count(of: "send the report tonight"), [1, 1, 1, 2, 1, 2], "the last line of the others counts, also before a long turn of the user")
+        XCTAssertEqual(
+            inputs.map(askedQuestion),
+            ["what did they just say", "My audio cut out for a few seconds, what did I miss?", "What are we talking about?", "What are we talking about?", "What are the main points so far?", "Do my notes match what they just said?"],
+            "a small model answers \"What did I miss?\" with the tasks of the user"
+        )
+    }
+
+    func testInALongCallAnAskReadsTheFoundLinesAndWhatWasSaidLast() async throws {
+        let numbers = "Then we looked at the numbers" + String(repeating: " and so on", count: 90) + "."
+        let last = "Can you send the report tonight" + String(repeating: " and so on", count: 210) + "?"
+        useWords([0.3: "We ship the Android release on Thursday.", 0.5: last, 0.7: numbers])
+        await summaryModel.answerQuestions(with: [
+            "The Android release ships on Thursday [00:00].",
+            "The Android release ships on Thursday [00:00]. They want the report tonight [02:37].",
+        ])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        record(you: tone(2.5, level: 0.3) + silence(6.5), them: silence(9))
+        for _ in 0 ..< 10 {
+            record(you: tone(2.5, level: 0.7) + silence(6.5), them: silence(9))
+        }
+        let allFit = await waitUntil { session.transcript.lines.count == 11 }
+        XCTAssertTrue(coordinator.askLive(.question("When does the release ship?"), notes: ""))
+        let answeredFromAll = await waitUntil { coordinator.asks.answers[session.id] != nil }
+        let all = await summaryModel.inputs.last ?? ""
+        for _ in 0 ..< 2 {
+            record(you: tone(2.5, level: 0.7) + silence(6.5), them: silence(9))
+        }
+        record(you: silence(49), them: silence(40) + tone(2.5, level: 0.5) + silence(6.5))
+        let shown = await waitUntil { session.transcript.lines.count == 14 }
+
+        XCTAssertTrue(coordinator.askLive(.question("What ships on Thursday?"), notes: ""))
+        let answered = await waitUntil { coordinator.asks.answers[session.id]?.request == .question("What ships on Thursday?") }
+
+        XCTAssertTrue(allFit)
+        XCTAssertTrue(answeredFromAll)
+        XCTAssertEqual(all.components(separatedBy: "looked at the numbers").count - 1, 10, "all lines count more than the last ones twice")
+        XCTAssertTrue(shown)
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[session.id]?.answer.sentences.map(\.cite?.seconds), [0, 157])
+        XCTAssertEqual(coordinator.asks.answers[session.id]?.answer.isFromPart, true)
+        let input = await summaryModel.inputs.last ?? ""
+        XCTAssertEqual(input.components(separatedBy: "send the report tonight").count - 1, 1)
+        XCTAssertEqual(input.components(separatedBy: "looked at the numbers").count - 1, 5, "the lines around the release, not all twelve: a long last line takes no room from them")
+    }
+
+    func testAfterACallWhatDidIMissAsksOnlyAModelOnTheMacForTheMainPoints() async throws {
+        let meeting = try await transcribedMeeting()
+        let answer = "The Android release ships on Thursday."
+        await summaryModel.answerQuestions(with: [answer, answer, answer])
+        await hostedSummaryModel.answerQuestions(with: [answer])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, model) in [("What did I miss?", MeetingSummaryModelChoice.automatic), ("Who offered to catch me up?", .automatic), ("What did they just say?", .automatic), ("Catch me up", .apiEndpoint)] {
+            coordinator.updateSettings { $0.summaryModel = model }
+            try await ask(question, about: meeting.id, in: coordinator)
+            let answered = await waitUntil { coordinator.asks.answers[meeting.id]?.request == .question(question) }
+            XCTAssertTrue(answered)
+        }
+
+        let onTheMac = await summaryModel.inputs
+        let hosted = await hostedSummaryModel.inputs
+        XCTAssertEqual(onTheMac.map(askedQuestion), ["What are the main points?", "Who offered to catch Alex up?", "What did they just say?"])
+        XCTAssertEqual(hosted.map(askedQuestion), ["Catch me up"])
+    }
+
     func testOnlyAModelOnTheMacReadsWhomTheEventInvites() async throws {
         let meeting = try await transcribedMeeting()
         let release = calendarEvent("Release sync", in: -3_600, people: ["Priya Shah", "Arjun Rao"])
@@ -8685,6 +8797,11 @@ final class MeetingFlowTests: XCTestCase {
             segments: try await coordinator.transcript(of: id),
             notes: try await coordinator.notes(of: id)
         )
+    }
+
+    /// The question in the request of an Ask.
+    private func askedQuestion(_ input: String) -> String {
+        String(input.components(separatedBy: "Question: ").last?.prefix { $0 != "\n" } ?? "")
     }
 
     /// The meeting_started and meeting_ended events in order, with the

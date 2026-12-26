@@ -87,6 +87,18 @@ extension MeetingAskInput {
         )
     }
 
+    /// The lines that start at most this much before the last line are what
+    /// somebody "just said".
+    private static let justNowSeconds = 30
+
+    /// What was said just now, in a meeting that still records: the last
+    /// lines, with the last line of the others.
+    var justNow: [Int] {
+        guard facts.length == nil, let last = lines.last?.seconds else { return [] }
+        let lastOfOthers = lines.lastIndex { $0.track == .them }
+        return lines.indices.filter { lines[$0].seconds >= last - Self.justNowSeconds || $0 == lastOfOthers }
+    }
+
     /// The input that a model gets: a hosted model gets no attendee names.
     func shown(namesAttendees: Bool) -> MeetingAskInput {
         guard !namesAttendees else { return self }
@@ -249,17 +261,53 @@ actor MeetingAnswerWriter {
         guard !input.lines.isEmpty || !input.notes.isEmpty else {
             return MeetingAnswerResult(sentences: [], unreadableTimes: 0)
         }
+        guard !model.readsWholeTranscript else {
+            return try await answerFromMeeting(question, input: input)
+        }
+        let moment = MeetingAskMoment(question)
+        if moment == .soFar {
+            let soFar = input.facts.length == nil ? " so far" : ""
+            return try await answerFromMeeting("What are the main points\(soFar)?", input: input)
+        }
+        let justNow = input.justNow
+        if moment == .now, let result = try await answer(question, fromJustNow: justNow, of: input) {
+            return result
+        }
+        return try await answerFromMeeting(question, input: input, justNow: justNow)
+    }
+
+    /// Nil when what was said just now does not answer the question.
+    private func answer(_ question: String, fromJustNow justNow: [Int], of input: MeetingAskInput) async throws -> MeetingAnswerResult? {
+        let prompt = MeetingAnswerPrompt(question: question, input: input, user: nil, addsToAnswers: model.addsToAnswers).withoutNotes
+        let part = MeetingAnswerPrompt.Part.end(justNow)
+        guard !justNow.isEmpty, try await model.tokens(in: prompt.answer(from: part).text) <= budget() else { return nil }
+        let result = try await checkedReply(to: prompt, part: part, check: MeetingAnswerCheck(prompt.input, question: question, searchWords: ""))
+        return MeetingAnswerCheck.isRefusal(result) ? nil : result
+    }
+
+    private func answerFromMeeting(_ question: String, input: MeetingAskInput, justNow: [Int] = []) async throws -> MeetingAnswerResult {
         let user = model.namesUser ? MeetingAskUser(question: question, input: input) : nil
-        let prompt = MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: model.addsToAnswers)
-        let budget = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: Self.answerOutputTokens)
+        let prompt = MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: model.addsToAnswers, justNow: justNow)
+        let budget = await budget()
         let selection = try await select(prompt, budget: budget)
         let check = MeetingAnswerCheck(input, question: question, searchWords: selection.searchWords)
-        let reply = try await model.reply(to: prompt.answer(from: selection.part))
-        let first = try check.result(of: prompt.shown(reply), read: prompt.lines(of: selection.part))
-        log(first, lines: prompt.lines(of: selection.part).count, of: input.lines.count)
+        let first = try await checkedReply(to: prompt, part: selection.part, check: check)
         // A refusal of a large model is right too often for one more request.
         guard MeetingAnswerCheck.isRefusal(first), !model.readsWholeTranscript, check.asksAgain(about: selection.part) else { return first }
         return try await answerAfterRefusal(selection, prompt: prompt, check: check, budget: budget) ?? first
+    }
+
+    /// The tokens that a request may have.
+    private func budget() async -> Int {
+        MeetingSummaryWriter.budget(context: await model.contextTokens(), output: Self.answerOutputTokens)
+    }
+
+    private func checkedReply(to prompt: MeetingAnswerPrompt, part: MeetingAnswerPrompt.Part, check: MeetingAnswerCheck) async throws -> MeetingAnswerResult {
+        let lines = prompt.lines(of: part)
+        let reply = try await model.reply(to: prompt.answer(from: part))
+        let result = try check.result(of: prompt.shown(reply), read: lines)
+        log(result, lines: lines.count, of: prompt.lines.count)
+        return result
     }
 
     /// Reads the same lines once more, then the found lines that did not fit.
@@ -286,18 +334,26 @@ actor MeetingAnswerWriter {
     /// The whole transcript when the model reads it well, else a part of it.
     private func select(_ prompt: MeetingAnswerPrompt, budget: Int) async throws -> Selection {
         let transcriptTokens = try await model.tokens(in: prompt.transcript)
-        if model.readsWholeTranscript || transcriptTokens <= Self.maximumWholeTokens,
-           try await model.tokens(in: prompt.answer(from: .whole).text) <= budget {
-            return Selection(part: .whole)
+        if model.readsWholeTranscript || transcriptTokens <= Self.maximumWholeTokens {
+            // Near the budget, the whole transcript is worth more than a
+            // repeat of its last lines.
+            for repeatsJustNow in prompt.justNow.isEmpty ? [false] : [true, false] {
+                let part = MeetingAnswerPrompt.Part.whole(repeatsJustNow: repeatsJustNow)
+                if try await model.tokens(in: prompt.answer(from: part).text) <= budget {
+                    return Selection(part: part)
+                }
+            }
         }
         guard try await model.tokens(in: prompt.withoutNotes.answer(from: .found([])).text) + Self.minimumFoundTokens <= budget else {
             throw MeetingAnswerError.questionTooLong
         }
-        let room = min(Self.maximumFoundTokens, budget - (try await model.tokens(in: prompt.answer(from: .found([])).text)))
         let tokensPerCharacter = Double(transcriptTokens) / Double(max(1, prompt.transcript.count))
-        return try await selectPart(of: prompt, room: room, budget: budget) { line in
+        let cost = { (line: Int) in
             Int((Double(prompt.lines[line].count + 1) * tokensPerCharacter).rounded(.up))
         }
+        let maximumTokens = Self.maximumFoundTokens + prompt.justNow.map(cost).reduce(0, +)
+        let room = min(maximumTokens, budget - (try await model.tokens(in: prompt.answer(from: .found([])).text)))
+        return try await selectPart(of: prompt, room: room, budget: budget, cost: cost)
     }
 
     /// The lines that share words with the question, or the end of the
@@ -324,7 +380,7 @@ actor MeetingAnswerWriter {
     }
 
     /// The windows of lines that share words with the question or with the
-    /// model's search words, best first.
+    /// model's search words, best first, after what was said just now.
     private static func windows(for prompt: MeetingAnswerPrompt, searchWords: String) -> [[Int]] {
         let tagger = MeetingTerms.tagger()
         let transcript = MeetingTerms(lines: prompt.input.lines.map(\.text))
@@ -333,7 +389,8 @@ actor MeetingAnswerWriter {
             searchWords: MeetingTerms.terms(in: searchWords, tagger: tagger),
             in: transcript
         )
-        return MeetingLineSearch.windows(for: wanted, in: transcript).map { Array($0.lines) }
+        let found = MeetingLineSearch.windows(for: wanted, in: transcript).map { Array($0.lines) }
+        return found.isEmpty || prompt.justNow.isEmpty ? found : [prompt.justNow] + found
     }
 
     /// As many of the last lines as `room` holds.
@@ -387,7 +444,9 @@ actor MeetingAnswerWriter {
 struct MeetingAnswerPrompt {
     /// What a request holds of the transcript.
     enum Part {
-        case whole
+        /// `repeatsJustNow`: what was said just now stands next to the
+        /// question too, because a small model does not find it.
+        case whole(repeatsJustNow: Bool)
         /// Lines that share words with the question.
         case found([Int])
         /// The last lines.
@@ -401,21 +460,24 @@ struct MeetingAnswerPrompt {
     let user: MeetingAskUser?
     /// Of the model that answers.
     let addsToAnswers: Bool
+    /// The lines that were said just now.
+    let justNow: [Int]
     /// Each line as the model reads it.
     let lines: [String]
 
-    init(question: String, input: MeetingAskInput, user: MeetingAskUser?, addsToAnswers: Bool) {
+    init(question: String, input: MeetingAskInput, user: MeetingAskUser?, addsToAnswers: Bool, justNow: [Int] = []) {
         self.question = question
         self.input = input
         self.user = user
         self.addsToAnswers = addsToAnswers
+        self.justNow = justNow
         lines = input.lines.map { Self.line($0, speakerLabels: input.speakerLabels, user: user) }
     }
 
     var withoutNotes: MeetingAnswerPrompt {
         var input = input
         input.notes = []
-        return MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: addsToAnswers)
+        return MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: addsToAnswers, justNow: justNow)
     }
 
     var transcript: String {
@@ -475,8 +537,9 @@ struct MeetingAnswerPrompt {
         switch part {
         case .whole:
             return "<transcript>\n\(transcript)\n</transcript>"
-        case .found:
-            what = "These are the parts of the transcript that share words with the question."
+        case let .found(kept):
+            let hasLastLines = !justNow.isEmpty && kept.last == lines.indices.last
+            what = "These are the parts of the transcript that share words with the question\(hasLastLines ? ", and the last lines" : "")."
         case .end:
             what = "This is the end of the transcript."
         }
@@ -493,6 +556,9 @@ struct MeetingAnswerPrompt {
     private func request(_ part: Part, lastRules: String) -> MeetingSummaryRequest {
         let hasNotes = !input.notes.isEmpty
         let notes = hasNotes ? "\n\n<notes>\n\(input.notes.joined(separator: "\n"))\n</notes>" : ""
+        let repeatsJustNow = if case .whole(repeatsJustNow: true) = part { true } else { false }
+        let lastLines = repeatsJustNow ? "\n\nThe meeting is still going on. This was said just now:\n<just_now>\n\(justNow.map { lines[$0] }.joined(separator: "\n"))\n</just_now>" : ""
+        let liveRule = repeatsJustNow ? "\n- When the question is about what was just said, asks to repeat something, or asks what the talk is about now, answer only from <just_now>. When the user missed a part of the meeting and wants to catch up, give the main points of the whole transcript." : ""
         let length = addsToAnswers
             ? "A question about one fact needs one sentence. Other questions need at most 5 short sentences."
             : "Write at most 5 short sentences."
@@ -505,7 +571,7 @@ struct MeetingAnswerPrompt {
             \(input.facts.text)
             </meeting>
 
-            \(text(of: part))\(notes)
+            \(text(of: part))\(notes)\(lastLines)
 
             Question: \(user?.question ?? question)
 
@@ -514,7 +580,7 @@ struct MeetingAnswerPrompt {
             - Answer the question directly and stop. \(length) Use a list when the answer has more than 2 items.
             - When the question asks for advice, your view or a text such as an email, write it from what was said in the meeting.
             - After each fact, write the time of its transcript line in square brackets, as the line shows it: [mm:ss]. A fact from <meeting>\(hasNotes ? " or the notes" : "") gets no brackets.
-            \(speakerRules)
+            \(speakerRules)\(liveRule)
             - Write the answer in the language of the question.
             \(lastRules)
             """

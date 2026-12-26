@@ -551,6 +551,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The model also gets the title, the date and the length of the meeting. A model on the Mac also gets the names of the people whom the calendar event invites, up to 20. A hosted model does not get this list.
 - In a call whose other people have no name in the transcript, the local model gets a first name for you for two kinds of questions: a general question about your tasks and words or about theirs, such as "What do I have to do?", and a question about who does something, such as "Who sends the deck?". The meeting does not hold this name, for example "Alex". The model reads "What does Alex have to do?", and your lines have the name too. So it keeps your tasks apart from the tasks of the others. In the answer, Suniye changes the name back to "you", and the label "Others" to "they" or "them". For every other question, such as "When do I send the deck?", your lines have the label "User".
 - A model on the Mac reads the whole transcript of about 25 minutes of talk. Apple Intelligence on macOS 26 has a smaller context and reads about 10 minutes. Of a longer one it reads the lines that share words with the question, or with search words that it writes for the question, up to about 7 minutes of talk. When no line does, it reads the end of the transcript. So an answer about a long meeting can leave something out. A hosted model reads the whole transcript when it fits the model's context.
+- With a model on the Mac, "What did I miss?" and "Catch me up" ask for the main points of the meeting.
 - When a model on the Mac says that the meeting does not answer the question, Suniye asks it once more with the same lines, and the model first copies the line that comes closest to an answer. When that gives no answer about a long meeting, Suniye asks with other lines that share words with the question. A request that does not fit the model's context does not run. Suniye shows such an answer only when a transcript line or a note behind it shares a word with the question or with the search words, and holds a word that the answer adds to the question. The name of the line's speaker counts as a word of the line. Else the first answer stays. For a question that names no subject, such as "What did we decide?", the line or note needs no word of the question. When the model reads only a part of a long meeting, such a question gets no second request. A hosted model gets one request for the answer.
 - When the model writes the same sentence again directly after it, the answer shows the sentence one time.
 - A sentence of the answer has the time of its transcript line. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
@@ -590,7 +591,11 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - While a meeting records, **Ask about this meeting so far** is under the notes and the live transcript. ⌘J puts the cursor in it.
 - An Ask reads the lines that the live transcript shows when you ask, and your notes. Its times are the times of the live transcript.
-- Before the first line of the transcript, the answer is "Nothing is transcribed yet. Ask again in a moment."
+- Before the first line of the transcript, and with no notes, the answer is "Nothing is transcribed yet. Ask again in a moment."
+- With a model on the Mac, "What did I miss?" and "Catch me up" ask for the main points so far.
+- With a model on the Mac, a question about this moment, such as "What did they just say?", "What did I just miss?" or "What are we talking about?", reads only the last lines, without your notes: the last line, the lines that start at most 30 seconds before it, and the last line of the others. Suniye knows such a question by its words, in English only.
+- For each other question, and when the last lines do not answer it, a model on the Mac reads the transcript so far, and the last lines a second time, next to the question, when both fit its context. Of a long meeting it reads the last lines with the lines that share words with the question.
+- A hosted model gets each question as you wrote it, and no line a second time.
 - Click a time to show its line on the Transcript tab. No audio plays while the meeting records. New lines do not scroll the tab until you scroll to its end.
 - During the countdown after a call ends, an Ask reads only the lines that end by the call's end.
 - A call that goes silent ends where its sound stopped. When the stop cuts the recording there, an Ask that read a later line stops, and its answer goes.
@@ -673,7 +678,6 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 
 ### Not in this version
 
-- "What did I miss?" while recording (KIS-412). In the evaluation, Apple added small talk as open questions in each run. The local model did not find the planted fact in any run.
 - Recipes and "Shorter summary" (KIS-413). With the transcript read in parts, three recipes (action items, decisions, their questions) found 11 of 16 planted facts on Apple and 7 of 16 on the local model. They also gave 86 (Apple) and 55 (local) items that are not planted facts. Apple put 28 typed note tasks in the wrong recipe.
 
 ## Follow-up email
