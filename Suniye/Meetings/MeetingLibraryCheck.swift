@@ -75,7 +75,7 @@ struct MeetingLibraryCheck {
     func result(of reply: String) throws -> MeetingAnswerResult {
         let reply = try MeetingReply(reply, numbered: true)
         let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
-        let outcomes = reply.sentences.map { outcome(of: $0, replyLanguage: language) }
+        let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.map { outcome(of: $0, replyLanguage: language) })
         // A model writes the phrase first, then facts beside the question.
         if let first = reply.sentences.first, first.text.lowercased().contains(Self.notSaid) {
             let answers = zip(reply.sentences, outcomes).contains { sentence, outcome in
@@ -87,6 +87,17 @@ struct MeetingLibraryCheck {
             }
         }
         return MeetingAnswerResult(reply) { index, _ in outcomes[index] }
+    }
+
+    /// A heading, such as "Action items included:", stays when a sentence
+    /// after it stays, up to the next heading or plain line; else it goes.
+    private static func headings(of sentences: [MeetingReply.Sentence], outcomes: [MeetingAnswerResult.Outcome?]) -> [MeetingAnswerResult.Outcome?] {
+        var outcomes = outcomes
+        for (index, sentence) in sentences.enumerated() where sentence.text.hasSuffix(":") {
+            let items = sentences.indices.dropFirst(index + 1).prefix { sentences[$0].start != .line && !sentences[$0].text.hasSuffix(":") }
+            outcomes[index] = items.contains { outcomes[$0] != nil } ? .noLine : nil
+        }
+        return outcomes
     }
 
     /// Nil for a sentence that the answer leaves out.
