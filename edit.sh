@@ -179,7 +179,7 @@ edits_trash() {
   page "$a" Summary
   ./ui left "$(app)" " · " 3 > /dev/null; note "643: before ⌘⌫: $(./ui focus "$(app)")"
   ./ui key 51 command; sleep 2; shot command-delete-page
-  verdict "643: ⌘⌫ on the page moves the meeting to the Trash" in_trash "$a"
+  verdict "643: ⌘⌫ on the page leaves the meeting in place (no shortcut)" eval '! in_trash "$a"'
   in_trash "$a" && restore "$a"
   to_list; ./ui right "$(app)" "$(title_of "$a")" 3 > /dev/null; sleep 1; ./ui press "$(app)" "Move to Trash" 3 > /dev/null; sleep 2
   verdict "643: Move to Trash in the context menu of a row" in_trash "$a"
@@ -187,9 +187,9 @@ edits_trash() {
   # After the ··· menu was open one time, ⌘⌫ in a notes line must delete the line, not move the meeting to the Trash.
   page "$a" Summary; ./ui click "$(app)" More 3 > /dev/null; sleep 1; shot menu-open-once; ./ui key 53; sleep 1
   ./ui press "$(app)" Notes 3 > /dev/null; sleep 1; ./ui clickarea "$(app)" "Keys check" > /dev/null; ./ui key 125 command
-  ./ui key 36; ./ui type "line to delete"; sleep 0.3; typed=$(./ui text "$(app)"); note "643: before ⌘⌫ in the notes: $(./ui focus "$(app)")"
+  ./ui key 36; ./ui type "line to delete"; sleep 0.3; typed=$(./ui text "$(app)"); held=$(trashed_count); note "643: before ⌘⌫ in the notes: $(./ui focus "$(app)")"
   ./ui key 51 command; sleep 2; out=$(./ui text "$(app)"); shot command-delete-after-menu
-  verdict "643: after the ··· menu was open, ⌘⌫ in the notes deletes the line and the meeting stays" eval 'grep -q "line to delete" <<< "$typed" && ! in_trash "$a" && ! grep -q "line to delete" <<< "$out"'
+  verdict "643: after the ··· menu was open, ⌘⌫ in the notes deletes the line, the meeting stays and nothing new is in the Trash" eval 'grep -q "line to delete" <<< "$typed" && ! in_trash "$a" && [ "$(trashed_count)" = "$held" ] && ! grep -q "line to delete" <<< "$out"'
   in_trash "$a" && restore "$a"
   page "$a" Notes
   ./ui type " cmd line"; ./ui key 51 command; sleep 2; shot command-delete-notes
