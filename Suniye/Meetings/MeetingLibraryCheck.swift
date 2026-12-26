@@ -58,7 +58,7 @@ struct MeetingLibraryCheck {
         titles = groups.map(\.meeting.title)
         meetings = groups.map { group in
             let others: Bool = if case .call = group.meeting.speakerLabels {
-                MeetingAnswerPrompt.others(group.meeting.speakerLabels) == "Others"
+                MeetingAnswerPrompt.otherPerson(group.meeting.speakerLabels) == nil
             } else {
                 false
             }

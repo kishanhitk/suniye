@@ -564,7 +564,13 @@ struct MeetingAnswerPrompt {
     /// "Them will".
     private static let userLabel = "User"
     static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
-        guard let them = speakerLabels?.them, them != MeetingTrack.them.speakerLabel else { return "Others" }
+        otherPerson(speakerLabels) ?? "Others"
+    }
+
+    /// The name of the one other person of a call; nil when the call's
+    /// track shows as "Others".
+    static func otherPerson(_ speakerLabels: MeetingSpeakerLabels?) -> String? {
+        guard let them = speakerLabels?.them, them != MeetingTrack.them.speakerLabel else { return nil }
         return them
     }
 
@@ -580,9 +586,8 @@ struct MeetingAnswerPrompt {
             """
         }
         let others = Self.others(input.speakerLabels)
-        let (other, naming) = others == "Others"
-            ? ("another person", "\"they\" or the name for another person. Never write \"the user\", \"User\" or \"Others\".")
-            : (others, "\"\(others)\" for the other person. Never write \"the user\" or \"User\".")
+        let (other, naming) = Self.otherPerson(input.speakerLabels).map { ($0, "\"\($0)\" for the other person. Never write \"the user\" or \"User\".") }
+            ?? ("another person", "\"they\" or the name for another person. Never write \"the user\", \"User\" or \"Others\".")
         return """
         - "\(Self.userLabel)" asks the question. In a line of "\(Self.userLabel)", "I" is the user and "you" is \(other). In a line of "\(others)", "I" is \(other).
         - When the user asks for their own tasks, as in "What do I have to do?", give only what the user said that they will do and what \(other) asked the user to do. When there is no such task, say so. When the user asks for all tasks, give each task with the person who does it.
