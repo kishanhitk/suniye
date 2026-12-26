@@ -1244,9 +1244,16 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAskYourMeetingsSaysWhenNoMeetingIsFromTheTimeOfTheQuestion() async throws {
         _ = try await transcribedMeeting()
+        summaryAvailability = .unavailable
         let coordinator = makeCoordinator()
         await coordinator.start()
 
+        XCTAssertTrue(coordinator.askLibrary(.question("What did we decide last week?"), in: .all), "no model is ready, and none is needed")
+
+        guard case let .noMeetingsFrom(week) = coordinator.asks.libraryAnswer?.content else { return XCTFail("\"You have no meetings from last week.\"") }
+        XCTAssertEqual(MeetingLibraryPrompt.noMeetings(from: week), "You have no meetings from last week.")
+
+        summaryAvailability = .ready(.localModel)
         XCTAssertTrue(coordinator.askLibrary(.question("What did we decide last month?"), in: .all))
 
         guard case let .noMeetingsFrom(time) = coordinator.asks.libraryAnswer?.content else { return XCTFail("\"You have no meetings from last month.\"") }

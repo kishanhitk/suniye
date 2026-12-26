@@ -182,6 +182,12 @@ final class MeetingAsks {
             answerLibrary(request, in: scope, meetings: [], with: .noMeetings)
             return true
         }
+        let asked = now()
+        if case let .question(question) = request, let dates = MeetingDateWords(in: question, now: asked, calendar: .current),
+           MeetingQuestionScope.limits(question, to: dates, tagger: MeetingTerms.tagger()), !meetings.contains(where: { dates.holds($0.startedAt) }) {
+            answerLibrary(request, in: scope, meetings: Set(meetings.map(\.id)), with: .noMeetingsFrom(dates.phrase))
+            return true
+        }
         let chosen: MeetingSummaryEngine
         if let engine {
             chosen = engine
@@ -189,12 +195,6 @@ final class MeetingAsks {
             chosen = engine
         } else {
             return false
-        }
-        let asked = now()
-        if case let .question(question) = request, let dates = MeetingDateWords(in: question, now: asked, calendar: .current),
-           MeetingQuestionScope.limits(question, to: dates, tagger: MeetingTerms.tagger()), !meetings.contains(where: { dates.holds($0.startedAt) }) {
-            answerLibrary(request, in: scope, meetings: Set(meetings.map(\.id)), with: .noMeetingsFrom(dates.phrase))
-            return true
         }
         submitLibrary(MeetingLibrarySubmission(
             request: request,
