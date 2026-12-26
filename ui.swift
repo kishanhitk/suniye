@@ -162,6 +162,23 @@ func window(of pid: pid_t) -> AXUIElement {
     return window
 }
 
+/// The enabled item of an open menu with this name. Open menus are children of the app besides its windows.
+func menuItem(_ pid: pid_t, _ name: String, wait seconds: Double) -> AXUIElement? {
+    let end = Date().addingTimeInterval(seconds), app = application(pid)
+    repeat {
+        let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        var stack = children(app).filter { kid in role(kid) != "AXMenuBar" && !windows.contains { CFEqual($0, kid) } }
+        while let element = stack.popLast() {
+            if role(element) == "AXMenuItem", attribute(element, kAXEnabledAttribute) as? Bool != false, names(element).contains(where: { fits($0, name) }) { return element }
+            stack += children(element)
+        }
+        // A menu that is not a child of the app is in a window.
+        if let item = elements(pid).first(where: { role($0) == "AXMenuItem" && attribute($0, kAXEnabledAttribute) as? Bool != false && names($0).contains { fits($0, name) } }) { return item }
+        usleep(20_000)
+    } while Date() < end
+    return nil
+}
+
 /// The action of a view that VoiceOver lists by this name, for example Stop of the recording pill.
 func perform(_ pid: pid_t, _ name: String) {
     for element in elements(pid) {
@@ -308,26 +325,54 @@ case "key":
 case "type":
     type(argument(1))
 case "typepress":
-    // Types into the field with the focus, then presses the control at once: a save that the press starts, not the save after the pause.
-    // With a menu item, the control is the menu button: a real click opens the menu, and the item is pressed when it shows.
-    let inMenu = arguments.count > 4
-    guard let found = control(pid(), argument(2), forClick: inMenu, wait: 3) else { fail("no control \(argument(2))") }
+    // Types into the field with the focus, then presses the control at once: a save that the press starts, not the save after
+    // the pause. With a menu item, the control is the menu button: a real click opens the menu, and the item is pressed when it
+    // shows. KILL_AFTER_MS stops the app that long after the press; KILL_WHEN_FILE and KILL_WHEN_TEXT stop it as soon as the
+    // file holds the text. The kill comes from here, so no shell start adds time.
+    let inMenu = arguments.count > 4, target = pid(), environment = ProcessInfo.processInfo.environment
+    guard let found = control(target, argument(2), forClick: inMenu, wait: 3) else { fail("no control \(argument(2))") }
     type(argument(3))
     let typed = Date()
-    // The keys and the press come on different paths: the press waits until the field shows the last keys.
-    let tail = String(argument(3).suffix(8)), shown = Date().addingTimeInterval(0.5)
-    while !(attribute(application(pid()), kAXFocusedUIElementAttribute).map { string($0 as! AXUIElement, kAXValueAttribute)?.contains(tail) == true } ?? false) {
-        if Date() >= shown { print("!! the field did not show the typed text in 0.5 s"); break }
+    func since() -> Int { Int(Date().timeIntervalSince(typed) * 1_000) }
+    // The keys and the press come on different paths: the press waits a little for the field to show the last keys.
+    let tail = String(argument(3).suffix(8)), shown = Date().addingTimeInterval(0.15)
+    while !(attribute(application(target), kAXFocusedUIElementAttribute).map { string($0 as! AXUIElement, kAXValueAttribute)?.contains(tail) == true } ?? false) {
+        if Date() >= shown { print("the field with the focus did not show the typed text in 0.15 s"); break }
         usleep(20_000)
     }
     if inMenu {
         click(found, argument(2), at: 0.5)
-        guard let item = control(pid(), argument(4), forClick: false, wait: 3, every: 30_000) else { fail("no control \(argument(4))") }
+        guard let item = menuItem(target, argument(4), wait: 3) else { key(53, []); fail("no menu item \(argument(4))") }
         press(item, argument(4))
     } else {
         press(found, argument(2))
     }
-    print("the press came \(Int(Date().timeIntervalSince(typed) * 1_000)) ms after the last key; last key at \(Int(typed.timeIntervalSince1970 * 1_000))")
+    print("the press came \(since()) ms after the last key")
+    if let file = environment["KILL_WHEN_FILE"], let text = environment["KILL_WHEN_TEXT"] {
+        let end = Date().addingTimeInterval(3)
+        while (try? String(contentsOfFile: file, encoding: .utf8))?.contains(text) != true, Date() < end { usleep(10_000) }
+        print("the file \((try? String(contentsOfFile: file, encoding: .utf8))?.contains(text) == true ? "holds" : "does not hold") the text \(since()) ms after the last key")
+    } else if let wait = environment["KILL_AFTER_MS"].flatMap(Double.init) {
+        usleep(useconds_t(wait * 1_000))
+    }
+    if environment["KILL_WHEN_FILE"] != nil || environment["KILL_AFTER_MS"] != nil {
+        kill(target, SIGKILL)
+        print("killed \(since()) ms after the last key")
+    }
+case "typequit":
+    // Types into the field with the focus, then ⌘Q, and reports when the app ends. Text on the disk after an end within the save
+    // pause (0.75 s) was saved by the quit.
+    let target = pid()
+    type(argument(2))
+    let typed = Date()
+    key(12, .maskCommand)
+    let end = typed.addingTimeInterval(10)
+    while kill(target, 0) == 0, Date() < end { usleep(10_000) }
+    let took = Int(Date().timeIntervalSince(typed) * 1_000)
+    print(kill(target, 0) == 0 ? "still runs \(took) ms after the last key" : "ended \(took) ms after the last key")
+case "focus":
+    let focused = attribute(application(pid()), kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
+    print(focused.map { "focus: \(role($0)) \(names($0).first.map { String($0.prefix(60)) } ?? "")" } ?? "focus: none")
 case "fn":
     fnKey(down: true)
     usleep(UInt32(seconds(1) * 1_000_000))

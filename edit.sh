@@ -51,27 +51,43 @@ crash_restart() {
   sleep 2; start_app
 }
 now_ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
-# Stops the app after the action of typepress, as in a crash: 0.3 s after a tab change or a page close, or at once when
-# meeting.json of the given folder has trashedAt (Move to Trash writes it only after it saved the text). True only when the
-# kill came less than 700 ms after the last key, before the save after the pause, and the press saw the typed text.
-crash_after() { # <output of ui typepress> [meeting folder of a Move to Trash]
-  local key gap end; key=$(sed -n 's/.*last key at \([0-9]*\).*/\1/p' <<< "$1" | tail -1)
-  if [ -n "${2:-}" ]; then
-    end=$(($(date +%s) + 3)); until grep -q '"trashedAt"' "$2/meeting.json" 2>/dev/null || [ "$(date +%s)" -ge $end ]; do sleep 0.02; done
-  else
-    sleep 0.3
-  fi
-  [ -n "$(app)" ] && kill -9 "$(app)"; gap=$(($(now_ms) - ${key:-0}))
-  note "$(grep -E '^!!|ms after' <<< "$1" | tr '\n' ' '); the kill came $gap ms after the last key"
+# ui typepress stops the app after its action (KILL_AFTER_MS, or KILL_WHEN_FILE with KILL_WHEN_TEXT). True only when the kill
+# came less than 700 ms after the last key, before the save after the pause; for a file, only when the file held the text.
+crash_after() { # <output of ui typepress>
+  local gap; gap=$(sed -n 's/^killed \([0-9]*\) ms after the last key$/\1/p' <<< "$1")
+  note "$(tr '\n' ' ' <<< "$1")"
   sleep 2; start_app
-  [ -n "$key" ] && [ $gap -lt 700 ] && ! grep -q '^!!' <<< "$1"
+  [ -n "$gap" ] && [ "$gap" -lt 700 ] && ! grep -q 'does not hold' <<< "$1"
 }
-timed_verdict() { # <row text> <output of ui typepress> <file> <text> [meeting folder of a Move to Trash]
-  if crash_after "$2" "${5:-}"; then verdict "$1" has_text "$3" "$4"; else note "!! not valid: $1: the kill did not come before the save after the pause"; fi
+# Text typed just before ⌘Q. The check counts only when the app ended before the save pause; an app that runs on is shown in a
+# picture and then stopped, and its app.log lines go to the log.
+quit_check() { # <part> <text> <file>
+  local out p; p=$(app)
+  out=$(./ui typequit "$p" "$2"); note "⌘Q with typed $1: $out"
+  if grep -q '^still runs' <<< "$out"; then
+    shot "quit-stays-$1"; note "app.log at the ⌘Q: $(tail -8 "$SUPPORT/logs/app.log" | cut -c1-140 | tr '\n' '|')"; kill -9 "$p"
+  fi
+  start_app
+  local took; took=$(sed -n 's/^ended \([0-9]*\) ms after the last key$/\1/p' <<< "$out")
+  if [ -n "$took" ] && [ "$took" -lt 700 ]; then
+    verdict "639: $1 typed just before ⌘Q is there after a new start (the app ended $took ms after the last key)" has_text "$3" "${2# }"
+  else
+    note "!! not valid: 639 ⌘Q with $1: the app did not end before the save pause ($out); text there: $(has_text "$3" "${2# }" && echo yes || echo no)"
+  fi
+}
+
+timed_verdict() { # <row text> <output of ui typepress> <file> <text>
+  if crash_after "$2"; then verdict "$1" has_text "$3" "$4"; else note "!! not valid: $1: the kill did not come before the save after the pause"; fi
 }
 trashed_count() { local m; for m in $(meetings); do in_trash "$SUPPORT/meetings/$m" && echo x; done | wc -l | tr -d ' '; }
 
-page() { to_list; open_meeting "$1"; ./ui press "$(app)" "$2" 3 > /dev/null || note "!! no tab $2"; sleep 1; }
+# The page of a meeting on a tab. The page can open on that tab already, so another tab comes first: the tab opens as a user
+# opens it.
+page() { # <meeting folder> <tab>
+  to_list; open_meeting "$1"
+  ./ui press "$(app)" "$([ "$2" = Transcript ] && echo Summary || echo Transcript)" 3 > /dev/null; sleep 0.5
+  ./ui press "$(app)" "$2" 3 > /dev/null || note "!! no tab $2"; sleep 1
+}
 menu_trash() { ./ui click "$(app)" More 3 > /dev/null; sleep 1; ./ui press "$(app)" "Move to Trash" 3; }
 in_trash() { [ -n "$(trashed_at "$1")" ]; }
 to_trash_list() { to_list; scope "All meetings" Trash; }
@@ -113,32 +129,26 @@ edits_trash() {
   ./ui type "Keys check"; sleep 0.3; out=$(./ui text "$(app)")
   verdict "633: the Notes tab took the keys with no click in the notes" eval 'grep -q "Keys check" <<< "$out"'
   page "$a" Notes
-  ./ui type "Quit note alpha"; ./ui key 12 command; s=$(date +%s)
-  p=$(app); for t in $(seq 20); do kill -0 "$p" 2>/dev/null || break; sleep 0.5; done
-  note "the app quit after $(($(date +%s) - s)) s: $(kill -0 "$p" 2>/dev/null && echo no || echo yes)"
-  kill -0 "$p" 2>/dev/null && { shot quit-stays; kill -9 "$p"; }
-  start_app
-  verdict "639: notes typed just before ⌘Q are there after a new start (notes: $(tr '\n' ' ' < "$a/notes.txt" 2>/dev/null))" has_text "$a/notes.txt" "Quit note alpha"
+  quit_check notes "Quit note alpha" "$a/notes.txt"
 
   page "$a" Notes
-  out=$(./ui typepress "$(app)" Summary " tab note beta")
+  out=$(KILL_AFTER_MS=300 ./ui typepress "$(app)" Summary " tab note beta")
   timed_verdict "639: notes typed just before a tab change are on the disk 0.3 s after it" "$out" "$a/notes.txt" "tab note beta"
 
   page "$a" Notes
-  out=$(./ui typepress "$(app)" "Back to Meetings" " leave note gamma")
+  out=$(KILL_AFTER_MS=300 ./ui typepress "$(app)" "Back to Meetings" " leave note gamma")
   timed_verdict "639: notes typed just before leaving the page are on the disk 0.3 s after it" "$out" "$a/notes.txt" "leave note gamma"
 
   page "$a" Summary
   ./ui left "$(app)" "Overview" 3 > /dev/null || note "!! no Overview in the summary"
-  ./ui key 124 command; ./ui type " sumquit"; ./ui key 12 command; sleep 5; [ -n "$(app)" ] && kill -9 "$(app)"
-  start_app
-  verdict "639: summary text typed just before ⌘Q is there after a new start" has_text "$a/summary.md" "sumquit"
+  ./ui key 124 command
+  quit_check summary " sumquit" "$a/summary.md"
   cp "$a/notes.txt" "$a/summary.md" "$ROWS/" 2>/dev/null
 
   # Row 639 and rows 643, 644, 650: Move to Trash saves the typed text first; the toast; Undo; trashedAt.
   page "$a" Notes
-  out=$(./ui typepress "$(app)" More " trash note delta" "Move to Trash")
-  timed_verdict "644: Move to Trash saved the notes typed just before it (the kill when trashedAt shows)" "$out" "$a/notes.txt" "trash note delta" "$a"
+  out=$(KILL_WHEN_FILE="$a/meeting.json" KILL_WHEN_TEXT='"trashedAt"' ./ui typepress "$(app)" More " trash note delta" "Move to Trash")
+  timed_verdict "644: Move to Trash saved the notes typed just before it (the kill when trashedAt shows)" "$out" "$a/notes.txt" "trash note delta"
   restore "$a"; page "$a" Notes; menu_trash > /dev/null; sleep 1
   out=$(./ui text "$(app)"); shot trash-toast
   verdict "643: the toast says “Moved to Trash” with Undo" eval 'grep -q "Moved to Trash" <<< "$out" && grep -q "Undo" <<< "$out"'
@@ -147,6 +157,7 @@ edits_trash() {
   verdict "643: Undo on the toast brings the meeting back" eval '! in_trash "$a"'
 
   page "$a" Summary
+  ./ui left "$(app)" "Today ·" 3 > /dev/null; note "643: before ⌘⌫: $(./ui focus "$(app)")"
   ./ui key 51 command; sleep 2; shot command-delete-page
   verdict "643: ⌘⌫ on the page moves the meeting to the Trash" in_trash "$a"
   in_trash "$a" && restore "$a"
@@ -160,8 +171,8 @@ edits_trash() {
 
   # Row 639: the text of a move to the Trash is there after a new start.
   page "$a" Notes
-  out=$(./ui typepress "$(app)" More " trash note epsilon" "Move to Trash")
-  if crash_after "$out" "$a"; then
+  out=$(KILL_WHEN_FILE="$a/meeting.json" KILL_WHEN_TEXT='"trashedAt"' ./ui typepress "$(app)" More " trash note epsilon" "Move to Trash")
+  if crash_after "$out"; then
     restore "$a"; page "$a" Notes
     verdict "639: notes typed just before Move to Trash are on the page after a new start and a Restore" eval './ui text "$(app)" | grep -q "trash note epsilon"'
   else
@@ -181,7 +192,7 @@ edits_trash() {
     menu_trash > /dev/null; sleep 3; out=$(./ui text "$(app)"); shot "trash-fails-$part"
     note "644 $part: $(grep -E "Couldn’t" <<< "$out" | sort -u | tr '\n' '|')"
     case $part in notes) alert="Couldn’t save your notes" ;; summary) alert="Couldn’t save your summary" ;; title) alert="Couldn’t save the title" ;; transcript) alert="Couldn’t save the transcript" ;; esac
-    verdict "644: a $part save that fails: the alert “$alert” and the meeting stays" eval 'grep -qF "$alert" <<< "$out" && ! in_trash "$a"'
+    verdict "644: a $part save that fails: the alert “${alert}” and the meeting stays" eval 'grep -qF "$alert" <<< "$out" && ! in_trash "$a"'
     ./ui press "$(app)" OK 3 > /dev/null; chmod 755 "$a"; sleep 1
     menu_trash > /dev/null; sleep 3
     verdict "644: after the folder is writable again, Move to Trash saves the $part and moves the meeting ($(grep -rlF "$t" "$a" | xargs -n1 basename | tr '\n' ' '))" eval 'in_trash "$a" && grep -rqF "$t" "$a"'

@@ -12,6 +12,6 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: tip
-      steps: edits-trash
+      steps: edits-trash edits-text
       machines: '["xcode-27"]'
-      name: -edits-trash
+      name: -edits-2
