@@ -1,0 +1,16 @@
+name: Check the free disk space
+on:
+  push:
+    branches: [check-space]
+jobs:
+  space:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: swiftc -O space.swift -o space
+      - run: ./space.sh
