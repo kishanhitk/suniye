@@ -300,12 +300,12 @@ actor MeetingLibraryWriter {
 
     private func search(_ meetings: [MeetingLibraryMeeting], asking: Asking) async throws -> [MeetingIndexLine] {
         let places = Dictionary(uniqueKeysWithValues: meetings.enumerated().map { ($0.element.id, $0.offset) })
-        let candidates = try await index.candidates(
+        let found = try await index.candidates(
             question: MeetingTerms.terms(in: asking.question, tagger: asking.tagger),
             searchWords: MeetingTerms.terms(in: asking.searchWords, tagger: asking.tagger),
             in: places
         )
-        return Self.rank(candidates.found, places: places)
+        return Self.rank(found, places: places)
     }
 
     private func answer(from groups: [MeetingLibraryPrompt.Group], asking: Asking) async throws -> MeetingLibraryResult {
@@ -344,7 +344,7 @@ actor MeetingLibraryWriter {
     /// The found lines that score at least `MeetingLineSearch.cutoff` of the
     /// best one, best first: by score, then the meeting's place in the
     /// scope, then the earlier line.
-    private static func rank(_ found: [MeetingIndex.Candidates.Found], places: [UUID: Int]) -> [MeetingIndexLine] {
+    private static func rank(_ found: [MeetingIndex.Found], places: [UUID: Int]) -> [MeetingIndexLine] {
         let best = found.map(\.score).max() ?? 0
         return found
             .filter { $0.score >= MeetingLineSearch.cutoff * best }

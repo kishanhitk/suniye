@@ -3665,7 +3665,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         let words: Set<String> = ["android", "release"]
         func indexed(_ id: UUID) async -> Bool {
-            (try? await coordinator.index.candidates(question: words, searchWords: [], in: [id: 0]).found.isEmpty == false) ?? false
+            (try? await coordinator.index.candidates(question: words, searchWords: [], in: [id: 0]).isEmpty == false) ?? false
         }
         let indexedAtLaunch = await waitUntil { await indexed(trashed.id) }
 
@@ -5585,7 +5585,7 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         /// Nil when the search fails.
         func finds(_ word: String) async -> Bool? {
-            try? await coordinator.index.candidates(question: [word], searchWords: [], in: [meeting.id: 0]).found.isEmpty == false
+            try? await coordinator.index.candidates(question: [word], searchWords: [], in: [meeting.id: 0]).isEmpty == false
         }
         let indexed = await waitUntil { await finds(Self.indexMarker) == true }
         let heldBefore = indexFileHolds(Self.indexMarker)
