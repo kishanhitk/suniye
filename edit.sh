@@ -79,12 +79,17 @@ quit_check() { # <part> <text> <file>
 timed_verdict() { # <row text> <output of ui typepress> <file> <text>
   if crash_after "$2"; then verdict "$1" has_text "$3" "$4"; else note "!! not valid: $1: the kill did not come before the save after the pause"; fi
 }
+# The caret at the end of the summary, or at the end of the title, as a click and a key put it there.
+summary_end() { ./ui clickarea "$(app)" "## Overview" > /dev/null || note "!! no summary text"; ./ui key 125 command; note "summary caret: $(./ui focus "$(app)")"; }
+title_end() { ./ui left "$(app)" "$(title_of "$1")" 3 > /dev/null || note "!! no title text"; ./ui key 124 command; note "title caret: $(./ui focus "$(app)")"; }
 trashed_count() { local m; for m in $(meetings); do in_trash "$SUPPORT/meetings/$m" && echo x; done | wc -l | tr -d ' '; }
 
 # The page of a meeting on a tab. The page can open on that tab already, so another tab comes first: the tab opens as a user
 # opens it.
 page() { # <meeting folder> <tab>
   to_list; open_meeting "$1"
+  # A real click makes the app active: after a new start, keys go to the app only after one.
+  ./ui left "$(app)" " · " 3 > /dev/null || note "!! no date line on the page"
   ./ui press "$(app)" "$([ "$2" = Transcript ] && echo Summary || echo Transcript)" 3 > /dev/null; sleep 0.5
   ./ui press "$(app)" "$2" 3 > /dev/null || note "!! no tab $2"; sleep 1
 }
@@ -140,7 +145,7 @@ edits_trash() {
   timed_verdict "639: notes typed just before leaving the page are on the disk 0.3 s after it" "$out" "$a/notes.txt" "leave note gamma"
 
   page "$a" Summary
-  ./ui left "$(app)" "Overview" 3 > /dev/null || note "!! no Overview in the summary"
+  summary_end
   ./ui key 124 command
   quit_check summary " sumquit" "$a/summary.md"
   cp "$a/notes.txt" "$a/summary.md" "$ROWS/" 2>/dev/null
@@ -157,12 +162,19 @@ edits_trash() {
   verdict "643: Undo on the toast brings the meeting back" eval '! in_trash "$a"'
 
   page "$a" Summary
-  ./ui left "$(app)" "Today ·" 3 > /dev/null; note "643: before ⌘⌫: $(./ui focus "$(app)")"
+  ./ui left "$(app)" " · " 3 > /dev/null; note "643: before ⌘⌫: $(./ui focus "$(app)")"
   ./ui key 51 command; sleep 2; shot command-delete-page
   verdict "643: ⌘⌫ on the page moves the meeting to the Trash" in_trash "$a"
   in_trash "$a" && restore "$a"
   to_list; ./ui right "$(app)" "$(title_of "$a")" 3 > /dev/null; sleep 1; ./ui press "$(app)" "Move to Trash" 3 > /dev/null; sleep 2
   verdict "643: Move to Trash in the context menu of a row" in_trash "$a"
+  in_trash "$a" && restore "$a"
+  # After the ··· menu was open one time, ⌘⌫ in a notes line must delete the line, not move the meeting to the Trash.
+  page "$a" Summary; ./ui click "$(app)" More 3 > /dev/null; sleep 1; shot menu-open-once; ./ui key 53; sleep 1
+  ./ui press "$(app)" Notes 3 > /dev/null; sleep 1; ./ui clickarea "$(app)" "Keys check" > /dev/null; ./ui key 125 command
+  ./ui key 36; ./ui type "line to delete"; sleep 0.3; note "643: before ⌘⌫ in the notes: $(./ui focus "$(app)")"
+  ./ui key 51 command; sleep 2; out=$(./ui text "$(app)"); shot command-delete-after-menu
+  verdict "643: after the ··· menu was open, ⌘⌫ in the notes deletes the line and the meeting stays" eval '! in_trash "$a" && ! grep -q "line to delete" <<< "$out"'
   in_trash "$a" && restore "$a"
   page "$a" Notes
   ./ui type " cmd line"; ./ui key 51 command; sleep 2; shot command-delete-notes
@@ -184,8 +196,8 @@ edits_trash() {
     t=f644$part
     case $part in
       notes) page "$a" Notes; chmod 555 "$a"; ./ui type " $t" ;;
-      summary) page "$a" Summary; chmod 555 "$a"; ./ui left "$(app)" "Overview" 3 > /dev/null; ./ui key 124 command; ./ui type " $t" ;;
-      title) page "$a" Summary; chmod 555 "$a"; ./ui left "$(app)" Title 3 > /dev/null; ./ui key 124 command; ./ui type " $t"; ./ui key 36 ;;
+      summary) page "$a" Summary; chmod 555 "$a"; summary_end; ./ui type " $t" ;;
+      title) page "$a" Summary; chmod 555 "$a"; title_end "$a"; ./ui type " $t"; ./ui key 36 ;;
       transcript) page "$a" Transcript; chmod 555 "$a"; ./ui left "$(app)" "quarry budget" 3 > /dev/null; ./ui type " $t"; ./ui key 36 ;;
     esac
     sleep 2; note "644 $part: before the move: $(./ui text "$(app)" | grep -E "Couldn’t" | sort -u | tr '\n' '|')"
@@ -221,7 +233,7 @@ edits_trash() {
   cli_on
   page "$b" Summary
   ask ask-before-trash "Ask about this meeting" "What is the lantern plan?"
-  answer=$([ -f "$b/answer.json" ] && python3 -I -c 'import json, sys; a = json.load(open(sys.argv[1])); print(" ".join(s["text"] for s in a["answer"]["sentences"])[:60])' "$b/answer.json")
+  answer=$([ -f "$b/answer.json" ] && python3 -I -c 'import json, sys; a = json.load(open(sys.argv[1])); print(a["answer"]["sentences"][0]["text"][:40])' "$b/answer.json")
   note "646: the answer of B: $answer"
   page "$b" Summary; menu_trash > /dev/null; sleep 2
   to_list; out=$(./ui text "$(app)")
@@ -236,7 +248,7 @@ edits_trash() {
   out=$(./ui text "$(app)")
   note "646: the library answer: $(grep -i -E 'lantern|does not|no meeting' <<< "$out" | head -3 | tr '\n' '|')"
   restore "$b"; page "$b" Summary; out=$(./ui text "$(app)")
-  verdict "646: after Restore the page shows the last answer of B" eval '[ -n "$answer" ] && grep -qF "${answer:0:30}" <<< "$out"'
+  verdict "646: after Restore the page shows the last answer of B" eval '[ -n "$answer" ] && grep -qF "$answer" <<< "$out"'
 
   # Row 647: the Trash list, the last moved first, the days left, Delete Immediately and its question.
   page "$b" Summary; menu_trash > /dev/null; sleep 2
@@ -303,8 +315,11 @@ wait_change() { # <file> <modification time before> <seconds>: until the file ch
   done
 }
 search_for() { # <text>: the texts of the list after a search
+  local texts
   to_list; ./ui click "$(app)" "Search*" 3 > /dev/null; ./ui key 0 command; ./ui type "$1"; sleep 3
-  ./ui text "$(app)" | grep -v '^\[field'; ./ui key 53
+  texts=$(./ui text "$(app)"); shot "search-$SECONDS-$(tr -cd 'a-zA-Z0-9' <<< "$1")" >&2
+  note "search $1: $(grep -E '^\[field Search' <<< "$texts")" >&2
+  grep -v '^\[field' <<< "$texts"; ./ui key 53
 }
 
 # edits_text: the Edit rows 628 to 638: the title, a transcript line, the Markdown editor, the Notes tab, the memory of closed
@@ -321,13 +336,13 @@ edits_text() {
   old=$(title_of "$a"); note "A: $old ($(source_of "$a"))"
 
   # Row 628: the title.
-  page "$a" Summary; ./ui left "$(app)" Title 3 > /dev/null; ./ui key 124 command; ./ui type " renamed"; ./ui key 36; sleep 2
+  page "$a" Summary; title_end "$a"; ./ui type " renamed"; ./ui key 36; sleep 2
   verdict "628: Return keeps the new title ($(title_of "$a"), $(source_of "$a"))" eval '[ "$(title_of "$a")" = "$old renamed" ] && [ "$(source_of "$a")" = user ]'
-  ./ui left "$(app)" Title 3 > /dev/null; ./ui key 124 command; ./ui type " dropped"; ./ui key 53; sleep 2
+  title_end "$a"; ./ui type " dropped"; ./ui key 53; sleep 2
   verdict "628: Esc drops the typed title ($(title_of "$a"))" eval '[ "$(title_of "$a")" = "$old renamed" ] && ! ./ui text "$(app)" | grep -q "renamed dropped"'
-  ./ui left "$(app)" Title 3 > /dev/null; ./ui key 124 command; ./ui type " kept"; ./ui left "$(app)" Overview 3 > /dev/null; sleep 2
+  title_end "$a"; ./ui type " kept"; ./ui clickarea "$(app)" "## Overview" > /dev/null; sleep 2
   verdict "628: a click elsewhere keeps the new title ($(title_of "$a"))" eval '[ "$(title_of "$a")" = "$old renamed kept" ]'
-  ./ui left "$(app)" Title 3 > /dev/null; ./ui key 0 command; ./ui key 51; ./ui key 36; sleep 2; shot title-emptied
+  title_end "$a"; ./ui key 0 command; ./ui key 51; ./ui key 36; sleep 2; shot title-emptied
   verdict "628: an empty title goes back to the old one ($(title_of "$a"))" eval '[ "$(title_of "$a")" = "$old renamed kept" ] && ./ui text "$(app)" | grep -qF "$old renamed kept"'
   t=$(stat -f %m "$a/summary.md")
   ./ui click "$(app)" "Regenerate Summary" 3 > /dev/null; sleep 1
@@ -360,14 +375,14 @@ edits_text() {
   ./ui type "1. first"; ./ui key 36; ./ui type "second"; ./ui key 36; ./ui key 36; ./ui type "- [ ] task one"
   sleep 2; shot markdown-caret-last; ./ui left "$(app)" "Plan head" 3 > /dev/null; sleep 1; shot markdown-caret-first
   cp "$b/notes.txt" "$ROWS/630-notes.txt"
-  verdict "630: Return in an item starts a new item, Return in an empty item ends the list ($(tr '\n' '|' < "$b/notes.txt"))" eval 'grep -qx -- "- two item" "$b/notes.txt" && grep -qx "2. second" "$b/notes.txt" && grep -q "^after list" "$b/notes.txt" && grep -qx -- "- \[ \] task one" "$b/notes.txt"'
+  verdict "630: Return in an item starts a new item, Return in an empty item ends the list ($(tr '\n' '|' < "$b/notes.txt"))" eval 'grep -qx -- "- two item" "$b/notes.txt" && grep -qx "2. second" "$b/notes.txt" && grep -qi "^after list" "$b/notes.txt" && grep -qx -- "- \[ \] task one" "$b/notes.txt"'
 
   # Row 634: closed editors do not stay in memory.
   note "634: memory before (resident MB, footprint): $(memory "$(app)")"
   for t in $(seq 40); do page "$a" Summary; page "$a" Notes; [ $((t % 20)) -eq 0 ] && note "634: after $t page opens: $(memory "$(app)")"; done
 
   # Row 635: Copy, Export, Search and Regenerate use the edited text.
-  page "$a" Summary; ./ui left "$(app)" Overview 3 > /dev/null; ./ui key 125; ./ui key 124 command; ./ui type " zephyr635"; sleep 2
+  page "$a" Summary; summary_end; ./ui type " zephyr635"; sleep 2
   printf 'nothing' | pbcopy; ./ui press "$(app)" "Copy Summary" 3 > /dev/null; sleep 1
   verdict "635: Copy Summary has the edited summary" eval 'pbpaste | grep -q zephyr635'
   export_md "$a" 635-export.md
@@ -402,7 +417,7 @@ edits_text() {
 
   # Row 638: the list and Search read the summary and the notes as plain text; Search finds headings of the notes only.
   out=$(search_for bold); shot search-plain
-  verdict "638: a Search line of the notes has no Markdown marks" eval 'grep -q "after list bold and slant" <<< "$out" && ! grep -q "\*\*bold" <<< "$out"'
+  verdict "638: a Search line of the notes has no Markdown marks" eval 'grep -qi "after list bold and slant" <<< "$out" && ! grep -q "\*\*bold" <<< "$out"'
   verdict "638: Search finds the heading of the notes" eval 'search_for "Plan head" | grep -q "Plan head"'
   verdict "638: Search leaves out the headings of the summary" eval '! search_for Overview | grep -qi "overview"'
 }

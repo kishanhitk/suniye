@@ -370,6 +370,13 @@ case "typequit":
     while kill(target, 0) == 0, Date() < end { usleep(10_000) }
     let took = Int(Date().timeIntervalSince(typed) * 1_000)
     print(kill(target, 0) == 0 ? "still runs \(took) ms after the last key" : "ended \(took) ms after the last key")
+case "clickarea":
+    // A real click near the top left of the text area whose text holds these words: the first line of a long text.
+    guard let area = elements(pid()).first(where: { role($0) == "AXTextArea" && string($0, kAXValueAttribute)?.contains(argument(2)) == true }), let box = frame(area) else { fail("no text area with \(argument(2))") }
+    let place = CGPoint(x: box.minX + min(30, box.width / 2), y: box.minY + min(8, box.height / 2))
+    point(at: place)
+    for type in [CGEventType.leftMouseDown, .leftMouseUp] { mouse(type, place) }
+    print("clicked the text area at \(Int(place.x)), \(Int(place.y))")
 case "focus":
     let focused = attribute(application(pid()), kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
     print(focused.map { "focus: \(role($0)) \(names($0).first.map { String($0.prefix(60)) } ?? "")" } ?? "focus: none")
