@@ -1621,6 +1621,23 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertLessThan(today, titled, "\"today\" names the time of the question, not the title \"Today review\"")
     }
 
+    func testAskYourMeetingsKeepsARepeatedSentenceFromTheSummaryOfAnotherMeeting() async throws {
+        let first = try await transcribedMeeting(daysAgo: 1, [(.them, "Nothing to add.")])
+        try await store.saveSummary("## Decisions\n- The vendor shortlist is final.", for: first.id)
+        let second = try await transcribedMeeting([(.them, "Nothing to add.")])
+        try await store.saveSummary("## Decisions\n- The vendor shortlist is final.", for: second.id)
+        await summaryModel.answerQuestions(with: ["The vendor shortlist is final [1]. The vendor shortlist is final [2]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Is the vendor shortlist final?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(Set(text.sentences.compactMap(\.summaryOf)), [first.id, second.id], "each meeting's summary keeps its link")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])

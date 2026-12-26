@@ -329,7 +329,7 @@ extension MeetingAnswerResult {
             }
             guard let outcome = outcome(index, sentence) else { continue }
             let next = Sentence(text: sentence.text, outcome: outcome, start: start)
-            if let last = sentences.last, last.text == next.text, last.cite?.meetingID == next.cite?.meetingID { continue }
+            if let last = sentences.last, last.text == next.text, last.cite?.meetingID == next.cite?.meetingID, last.summaryOf == next.summaryOf { continue }
             sentences.append(next)
             start = .sameLine
         }
