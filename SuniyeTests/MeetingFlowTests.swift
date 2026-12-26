@@ -1710,12 +1710,19 @@ final class MeetingFlowTests: XCTestCase {
         ], "a copied header shows its title once")
         XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, vendor.id, vendor.id, pricing.id, vendor.id], "a copied header is the source of its own facts, but of no other fact")
 
-        await summaryModel.answerQuestions(with: ["Dana approved the discount on \(vendorDay) [1]. The Vendor sync was not on \(vendorDay) [1]. The Vendor sync on \(vendorDay) was without Dana Lee [1]."])
+        await summaryModel.answerQuestions(with: ["Dana approved the discount on \(vendorDay) [1]. On \(vendorDay) [1]."])
         XCTAssertTrue(coordinator.askLibrary(.question("When did Dana approve the discount?"), in: .all))
         let approval = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("When did Dana approve the discount?") }
         XCTAssertTrue(approval)
         guard case let .answer(other) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
-        XCTAssertEqual(other.sentences.compactMap(\.summaryOf), [], "the day of a meeting is no source of a fact that the question names, or of its negation")
+        XCTAssertEqual(other.sentences.compactMap(\.summaryOf), [], "the header is no source of an answer to a question about another fact")
+
+        await summaryModel.answerQuestions(with: ["The Vendor sync was not on \(vendorDay) [1]. The Vendor sync on \(vendorDay) was without Dana Lee [1]. The Vendor sync was before \(vendorDay) [1]."])
+        XCTAssertTrue(coordinator.askLibrary(.question("When did I last see Dana?"), in: .all))
+        let denied = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("When did I last see Dana?") }
+        XCTAssertTrue(denied)
+        guard case let .answer(denial) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(denial.sentences.compactMap(\.summaryOf), [], "a copy of the header that denies or moves it has no source")
     }
 
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
