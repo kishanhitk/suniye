@@ -1710,12 +1710,12 @@ final class MeetingFlowTests: XCTestCase {
         ], "a copied header shows its title once")
         XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, vendor.id, vendor.id, pricing.id, nil], "a copied header is the source of its own facts, but of no other fact")
 
-        await summaryModel.answerQuestions(with: ["Dana approved the discount on \(vendorDay) [1]."])
+        await summaryModel.answerQuestions(with: ["Dana approved the discount on \(vendorDay) [1]. The Vendor sync was not on \(vendorDay) [1]."])
         XCTAssertTrue(coordinator.askLibrary(.question("When did Dana approve the discount?"), in: .all))
         let approval = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("When did Dana approve the discount?") }
         XCTAssertTrue(approval)
         guard case let .answer(other) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
-        XCTAssertEqual(other.sentences.compactMap(\.summaryOf), [], "the day of a meeting is no source of a fact that the question names")
+        XCTAssertEqual(other.sentences.compactMap(\.summaryOf), [], "the day of a meeting is no source of a fact that the question names, or of its negation")
     }
 
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
