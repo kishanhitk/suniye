@@ -79,7 +79,7 @@ enum MeetingPronouns {
                 text = text.replacingOccurrences(of: #"\(\#(label)(?=\)|,| and | or )"#, with: "(\(pronoun)", options: .regularExpression)
                 text = text.replacingOccurrences(of: #"\b(and|or) \#(label)(?=\s*(?:[.;,)]|$))"#, with: "$1 \(pronoun)", options: .regularExpression)
                 // "Owner: Them" and "Send the deck - Them by Friday": an owner with no verb after it.
-                text = text.replacingOccurrences(of: #"(?<=: |, | - | — | – )\#(label)(?=\s*(?:[,;.)]|$| by | due | before | on ))"#, with: pronoun, options: .regularExpression)
+                text = text.replacingOccurrences(of: #"(?<=: |, | - | — | – )\#(label)(?=\s*(?:[,;.)]|$| by | due | before ))"#, with: pronoun, options: .regularExpression)
             }
         }
         // "Send the deck to You and Them by Friday": both are objects.
