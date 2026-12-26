@@ -249,8 +249,10 @@ struct MeetingLibraryCheck {
         return (meeting.summary ?? []) + (isAboutMeeting && !copied.isEmpty && copied.isSubset(of: meeting.header) ? [meeting.header] : [])
     }
 
-    /// The words of a question about when the user met a person.
-    private static let meetingWords: Set<String> = ["last", "first", "latest", "meet", "see", "speak"]
+    /// The words of a question about a meeting itself: when the user met a
+    /// person, or who attended. "Join" is none: "When did Dana join?" asks
+    /// about another fact.
+    private static let meetingWords: Set<String> = ["last", "first", "latest", "meet", "meeting", "see", "speak", "attend", "attendee"]
 
     /// The terms of a header or of its copy, with the words that deny or
     /// move it, which the tagger drops: "The Corvel review was without

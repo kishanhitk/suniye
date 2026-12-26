@@ -1723,6 +1723,13 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(denied)
         guard case let .answer(denial) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(denial.sentences.compactMap(\.summaryOf), [], "a copy of the header that denies or moves it has no source")
+
+        await summaryModel.answerQuestions(with: ["Dana Lee [1]."])
+        XCTAssertTrue(coordinator.askLibrary(.question("Who attended the Vendor sync?"), in: .all))
+        let attended = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("Who attended the Vendor sync?") }
+        XCTAssertTrue(attended)
+        guard case let .answer(attendees) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(attendees.sentences.map(\.summaryOf), [vendor.id], "the header answers who attended the meeting")
     }
 
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
