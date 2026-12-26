@@ -3,6 +3,7 @@ name: Check after call
 on:
   push:
     branches: [check-after-call]
+  workflow_dispatch:
 
 permissions:
   contents: read
