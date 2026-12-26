@@ -6855,6 +6855,56 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(summary, "## Overview\nShip on Friday.\n\n## Decisions\n- No decision on the dates", "a numbered item and a task line of empty words go too")
     }
 
+    func testTheSpeakerLabelsOfACallBecomeYouAndThemInTheSummary() async throws {
+        await summaryModel.answerItems(part: """
+        Decisions: Them's draft is the base; User: no specific decisions were made in this segment
+        Action items: Them: send the deck by Friday; You to review the copy; Book the room for You and Them; Them will let You and Them make a call; Let Them know about the change; They will send the deck by Friday
+        Dates and numbers: User research on Monday
+        Open questions: none
+        """, notes: "Action items: Call Them on Monday")
+        await summaryModel.answerOverview(with: "Title: Deck review with Them\nThem agreed to ship on Friday after You asked.")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        push(you: tone(2.5, level: 0.3) + silence(3.5), them: silence(3) + tone(2.5, level: 0.5) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "Call Them on Monday", base: "", ended: true)
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        // The page shows the summary draft, and Copy Summary copies it.
+        coordinator.summaryDrafts.open(id)
+        let read = await waitUntil { coordinator.summaryDrafts.text(id) != nil }
+        let groups = await coordinator.actionItemGroups(of: coordinator.recordedMeetings)
+        let deck = try XCTUnwrap(groups.first?.items.first { $0.text.contains("deck") })
+        let added = await coordinator.reminderSync.add(id, key: deck.key)
+
+        XCTAssertTrue(finished)
+        XCTAssertTrue(read)
+        XCTAssertEqual(coordinator.record(id)?.title, "Deck review with them")
+        XCTAssertEqual(coordinator.summaryDrafts.text(id), """
+        ## Overview
+        They agreed to ship on Friday after you asked.
+
+        ## Decisions
+        - Their draft is the base
+
+        ## Action items
+        - [ ] Call Them on Monday
+        - [ ] They will send the deck by Friday
+        - [ ] You will review the copy
+        - [ ] Book the room for you and them
+        - [ ] They will let you and them make a call
+        - [ ] Let them know about the change
+
+        ## Dates and numbers
+        - User research on Monday
+        """, "a typed line keeps its words, and the two deck tasks are one")
+        guard case .added = added else { return XCTFail("not added: \(added)") }
+        XCTAssertEqual(reminders.reminders.values.map(\.title), ["They will send the deck by Friday"])
+    }
+
     func testAnOpenQuestionCanGoOnIntoTheNextSegmentOfItsTurn() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,

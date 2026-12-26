@@ -33,6 +33,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
             prompt: request.input,
             maxTokens: request.maxOutputTokens,
             sampling: Self.sampling(of: request.kind),
+            stop: Self.stop(of: request.kind),
             startupTimeoutSeconds: LocalGemmaDefaults.startupTimeoutSeconds,
             idleTimeoutSeconds: LocalGemmaDefaults.idleTimeoutSeconds,
             timeoutSeconds: MagicFormatGenerationBudget.timeoutSeconds(
@@ -51,6 +52,17 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
             throw LLMPostProcessorError.emptyOutput
         }
         return text
+    }
+
+    /// After its notes, the model can write the rules of the request again
+    /// until the output limit, and that fails the summary.
+    private static func stop(of kind: MeetingSummaryRequest.Kind) -> [String]? {
+        switch kind {
+        case .part, .join, .userNotes:
+            return ["\n" + MeetingSummaryPrompt.rulesStart]
+        case .summary, .overview, .answer, .searchWords, .followUpEmail:
+            return nil
+        }
     }
 
     /// The repeat penalty also counts the prompt's tokens, so a reply that

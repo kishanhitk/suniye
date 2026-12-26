@@ -35,6 +35,7 @@ final class LocalGemmaLlamaCppClient {
         prompt: String,
         maxTokens: Int?,
         sampling: LocalGemmaSampling,
+        stop: [String]? = nil,
         startupTimeoutSeconds: Double,
         idleTimeoutSeconds: Double,
         timeoutSeconds: Double
@@ -47,6 +48,7 @@ final class LocalGemmaLlamaCppClient {
                     prompt: prompt,
                     maxTokens: maxTokens,
                     sampling: sampling,
+                    stop: stop,
                     modelName: runtime.model.displayName
                 ),
                 launch: runtime.launch,
@@ -119,7 +121,7 @@ final class LocalGemmaLlamaCppClient {
 }
 
 enum LocalGemmaCompletionRequestFactory {
-    static func makePayload(instructions: String, prompt: String, maxTokens: Int?, sampling: LocalGemmaSampling, modelName: String) -> ChatCompletionPayload {
+    static func makePayload(instructions: String, prompt: String, maxTokens: Int?, sampling: LocalGemmaSampling, stop: [String]?, modelName: String) -> ChatCompletionPayload {
         let userContent = """
         \(instructions)
 
@@ -135,7 +137,8 @@ enum LocalGemmaCompletionRequestFactory {
             maxTokens: maxTokens,
             stream: false,
             dryMultiplier: sampling == .greedyWithoutRepeats ? 0.8 : nil,
-            dryPenaltyLastN: sampling == .greedyWithoutRepeats ? 256 : nil
+            dryPenaltyLastN: sampling == .greedyWithoutRepeats ? 256 : nil,
+            stop: stop
         )
     }
 }
