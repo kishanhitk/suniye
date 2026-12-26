@@ -53,15 +53,16 @@ func fits(_ text: String, _ name: String) -> Bool {
     return name.hasPrefix("*") ? text.contains(name.dropFirst().dropLast()) : text.hasPrefix(name.dropLast())
 }
 
-/// The first enabled control with this name. A click also goes to a text field, and to a dimmed one, as a user can click it.
-func control(_ pid: pid_t, _ name: String, forClick: Bool, wait seconds: Double) -> AXUIElement? {
+/// The nth enabled control with this name, in reading order. A click also goes to a text field, and to a dimmed one, as a user can click it.
+func control(_ pid: pid_t, _ name: String, forClick: Bool, wait seconds: Double, nth: Int = 1) -> AXUIElement? {
     let end = Date().addingTimeInterval(seconds)
     repeat {
-        let found = elements(pid).first {
+        let matches = elements(pid).filter {
             let isField = forClick && role($0) == "AXTextField"
             guard isField || pressable.contains(role($0)) && attribute($0, kAXEnabledAttribute) as? Bool != false else { return false }
             return names($0).contains { fits($0, name) }
         }
+        let found = matches.count >= nth ? matches[nth - 1] : nil
         if found != nil || Date() >= end { return found }
         usleep(250_000)
     } while true
@@ -214,7 +215,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -248,7 +249,8 @@ case "has", "wait":
     }
 case "press", "click":
     let clicks = argument(0) == "click"
-    guard let found = control(pid(), argument(2), forClick: clicks, wait: seconds(3)) else { fail("no control \(argument(2))") }
+    let nth = !clicks && arguments.count > 4 ? max(1, Int(argument(4)) ?? 1) : 1
+    guard let found = control(pid(), argument(2), forClick: clicks, wait: seconds(3), nth: nth) else { fail("no control \(argument(2))") }
     if clicks { click(found, argument(2), at: arguments.count > 4 ? seconds(4) : 0.5) } else { press(found, argument(2)) }
 case "close":
     let window = elements(pid()).first { string($0, kAXSubroleAttribute) == kAXCloseButtonSubrole }
