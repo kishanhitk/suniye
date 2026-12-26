@@ -7345,6 +7345,26 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(finished)
         XCTAssertEqual(startsAfterStop, 4, "Stop ends the switch that waits, and opens no microphone")
     }
+
+    func testASwitchGoesOnWhenAnotherDeviceConnects() async throws {
+        let hardware = meetingMicrophones(firstFrameDeadline: .seconds(5))
+        let (coordinator, _) = try await recordZoomCall(startChoice: "yeti")
+        microphone.inputDevices = [zoom.bundleID: [FakeMicrophoneHardware.microphoneID]]
+
+        them.push(tone(1, level: 0.3).repeated(240))
+        let pending = await waitUntil { hardware.startedMicrophones.count == 2 }
+        hardware.microphones.append(FakeMicrophoneHardware.Microphone(id: "display", name: "Studio Display Microphone", objectID: 76, transport: .usb))
+        hardware.notify(.devices)
+        hardware.silentMicrophones = []
+        let switched = await waitUntil { coordinator.callCard != nil }
+
+        XCTAssertTrue(pending)
+        XCTAssertTrue(switched)
+        XCTAssertEqual(coordinator.callCard, .microphoneSwitched(zoom, from: "Yeti", to: "MacBook Pro Microphone", endsAt: clock + 20))
+        XCTAssertEqual(hardware.startedMicrophones, ["yeti", FakeMicrophoneHardware.microphoneID])
+        await coordinator.stop()
+    }
+
     func testASwitchThatGetsNoFirstFrameKeepsRecordingTheOldMicrophone() async throws {
         var notices: [MeetingNotice] = []
         let hardware = meetingMicrophones(firstFrameDeadline: .milliseconds(100))
