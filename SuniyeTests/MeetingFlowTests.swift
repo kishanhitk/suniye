@@ -1638,6 +1638,25 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(Set(text.sentences.compactMap(\.summaryOf)), [first.id, second.id], "each meeting's summary keeps its link")
     }
 
+    func testAskYourMeetingsReadsAMarkThatNamesTheMeetingAsItsHeaderDoes() async throws {
+        let release = try await transcribedMeeting(daysAgo: 1, [(.them, "We ship the Android release on Thursday.")])
+        _ = try await store.update(release.id) { $0.title = "Release plan" }
+        try await store.saveSummary("## Decisions\n- The team set the Android release for Thursday.", for: release.id)
+        _ = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])
+        await summaryModel.answerQuestions(with: ["- The team set the Android release for Thursday [Meeting 1].\n- You ship the Android release on Thursday [Meeting 1 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When is the Android release?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["The team set the Android release for Thursday.", "You ship the Android release on Thursday."], "the mark shows neither as a bracket nor as the title")
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [release.id, nil])
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, release.id])
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])

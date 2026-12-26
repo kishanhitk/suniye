@@ -135,15 +135,16 @@ struct MeetingReply {
     }
 
     /// The marks of a bracket of a numbered prompt, part by part, with the
-    /// fields split at spaces: "2" is a summary, "2 00:47" a line, and
-    /// "00:47" a line of the meeting before it. A range such as
-    /// "2 00:47-00:52" is the line at its start. Any other part, such as
-    /// "2 04:99", "3-00:15" or "8 8 18:33", is no mark.
+    /// fields split at spaces and a leading "Meeting" dropped: "2" or
+    /// "Meeting 2" is a summary, "2 00:47" a line, and "00:47" a line of the
+    /// meeting before it. A range such as "2 00:47-00:52" is the line at its
+    /// start. Any other part, such as "2 04:99", "3-00:15" or "8 8 18:33", is
+    /// no mark.
     private static func numberedMarks(in bracket: Substring) -> [Mark] {
         var meeting: Int?
         var marks: [Mark] = []
         for part in bracket.split(separator: ",") {
-            let fields = part.replacing(/\s*[-–]\s*/, with: "-").split(whereSeparator: \.isWhitespace).map(String.init)
+            let fields = part.replacing(/^\s*(?i:meeting)\s+/, with: "").replacing(/\s*[-–]\s*/, with: "-").split(whereSeparator: \.isWhitespace).map(String.init)
             switch (fields.count, fields.first.flatMap(Self.meetingNumber)) {
             case let (1, number?):
                 meeting = number
@@ -195,10 +196,11 @@ struct MeetingReply {
     /// bracket that does not close, only the times. Also a time that no clock
     /// shows, such as "14:201": it never shows as text.
     private static let marker = /[\s,]*\[([^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*))\]*/
-    /// Also a closed bracket of meeting numbers alone, "[2]" or "[2, 3]",
-    /// and one that starts with a meeting number and holds no time, such as
-    /// "[1 1013]" or "[1 Dates and numbers]": no mark, and no text.
-    private static let numberedMarker = /[\s,]*\[(\s*\d+(?:\s*,\s*\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*\d+\s+[^\[\]]+(?=\]))\]*/
+    /// Also a closed bracket of meeting numbers alone, "[2]", "[2, 3]" or
+    /// "[Meeting 2]" as the prompt's header names it, and one that starts
+    /// with a meeting number and holds no time, such as "[1 1013]" or
+    /// "[1 Dates and numbers]": no mark, and no text.
+    private static let numberedMarker = /[\s,]*\[(\s*(?:(?i:meeting)\s+)?\d+(?:\s*,\s*(?:(?i:meeting)\s+)?\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*(?:(?i:meeting)\s+)?\d+\s+[^\[\]]+(?=\]))\]*/
     /// Words of the prompt that a model writes as the source of a sentence. The
     /// "[Meeting]" of an email is a placeholder, and it stays.
     private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/
