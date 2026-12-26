@@ -1,0 +1,36 @@
+name: Check the answer card
+on:
+  push:
+    branches: [check-card]
+jobs:
+  card:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          swift --version
+          for v in main fix; do mkdir -p b/$v; cp card-$v.swift b/$v/main.swift; swiftc -Onone -swift-version 5 -enable-bare-slash-regex b/$v/main.swift -o probe-$v; done
+      - name: Run
+        run: |
+          mkdir -p out
+          for v in main fix; do
+            for h in 680 480; do
+              SHOW=1 HEIGHT=$h PICTURE=$PWD/out/$v-$h.png ./probe-$v > out/$v-$h.txt 2>&1 &
+              p=$!
+              sleep 5; screencapture -x out/$v-$h-screen.png || true
+              wait $p || true
+              echo "== $v $h"; cat out/$v-$h.txt
+            done
+          done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: card-${{ matrix.machine }}
+          path: out
+          retention-days: 7
