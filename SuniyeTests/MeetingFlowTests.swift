@@ -1532,6 +1532,21 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [vendor.id], "only the phrase as a whole sentence is a refusal, and a sentence that starts with it needs a link")
     }
 
+    func testAskYourMeetingsShowsNoHeadingThatSaysWhatTheMeetingsDoNotSay() async throws {
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The vendor contract ends on Friday, and legal signs it.")])
+        _ = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])
+        await summaryModel.answerQuestions(with: ["Your meetings do not say who owns these:\n- The vendor contract ends on Friday [1 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When does the vendor contract end?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["The vendor contract ends on Friday."], "a heading with no link that starts with the phrase goes, also when its item stays")
+    }
+
     func testAskYourMeetingsKeepsNoFactBeforeATrailingNotSaid() async throws {
         _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office lease is still open."), (.them, "The move is in March.")])
         _ = try await transcribedMeeting()

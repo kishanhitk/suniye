@@ -148,9 +148,10 @@ struct MeetingLibraryCheck {
 
     /// A heading, such as "Action items included:", stays when a sentence
     /// after it stays, up to the next heading or plain line; else it goes.
+    /// "Your meetings do not say who owns these:" with no link goes.
     private static func headings(of sentences: [MeetingReply.Sentence], outcomes: [MeetingAnswerResult.Outcome?]) -> [MeetingAnswerResult.Outcome?] {
         var outcomes = outcomes
-        for (index, sentence) in sentences.enumerated() where sentence.text.hasSuffix(":") {
+        for (index, sentence) in sentences.enumerated() where sentence.text.hasSuffix(":") && !startsNotSaid(sentence.text) {
             let items = sentences.indices.dropFirst(index + 1).prefix { sentences[$0].start != .line && !sentences[$0].text.hasSuffix(":") }
             outcomes[index] = items.contains { outcomes[$0] != nil } ? outcomes[index] ?? .noLine : nil
         }
@@ -268,7 +269,7 @@ struct MeetingLibraryCheck {
     /// "Your meetings do not say anything about other features.": with no
     /// source, a claim about meetings that the model read only a part of.
     private static func startsNotSaid(_ sentence: String) -> Bool {
-        let text = sentence.trimmingCharacters(in: .whitespaces).lowercased()
+        let text = sentence.trimmingCharacters(in: .whitespaces.union(.punctuationCharacters)).lowercased()
         return notSaid.contains { text.hasPrefix($0.dropLast().lowercased()) }
     }
 
