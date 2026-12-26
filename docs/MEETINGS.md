@@ -568,7 +568,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - The answer stays on the Meetings page until the close button, a new Ask or a quit.
 - **Ask All Meetings** under "This meeting does not say." asks the same question here. It shows when a model can answer Ask your meetings.
 - With no finished meeting, the page says "No meetings to ask yet." and no model runs. When no summary and no line is found, or the answer keeps no sentence, the page says "No answer found in your meetings. Try other words." When Suniye cannot read its search index, the model reads the summaries only. With no summary, the Ask fails with "Couldn’t search your meetings." and **Try Again**.
-- The answer goes when the transcript or speaker names of a meeting that it read change. An Ask that reads such a meeting stops and gives the question back to the field.
+- The answer goes when the transcript or speaker names of a meeting that it read change. An Ask that reads such a meeting stops and gives the question back to the field. A change of the notes or of a summary does not remove the answer: it tells what the meetings said when you asked.
 - The answer and the Ask also go when the finished meetings change: a meeting finishes its transcript, goes to the Trash or comes back from it. The question goes back to the field.
 - The field keeps its text when you leave the page. A question that comes back while the field has text waits until the field is empty. A new Ask in the field takes the place of the question that came back.
 
