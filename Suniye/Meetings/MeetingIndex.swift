@@ -398,7 +398,7 @@ actor MeetingIndex {
             try execute("UPDATE index_state SET cleaned = 1, pending = 0")
         } catch {
             let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }
-            let free = (try? fileURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage).flatMap { $0 }
+            let free = FreeDiskSpace.bytes(at: fileURL)
             AppLogger.shared.log(.error, "meeting index not cleaned error=\(error) index_bytes=\(size.map(String.init) ?? "unknown") free_bytes=\(free.map(String.init) ?? "unknown")")
         }
     }

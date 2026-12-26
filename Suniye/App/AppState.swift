@@ -1212,11 +1212,7 @@ final class AppState {
             guard let modelsRootDirectory else {
                 return nil
             }
-            return await Task.detached(priority: .utility) {
-                try? modelsRootDirectory.resourceValues(
-                    forKeys: [.volumeAvailableCapacityForImportantUsageKey]
-                ).volumeAvailableCapacityForImportantUsage
-            }.value
+            return await Task.detached(priority: .utility) { FreeDiskSpace.bytes(at: modelsRootDirectory) }.value
         }
         self.runtimeServicesEnabled = startServices
         self.floatingIndicatorEnabled = startServices && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
