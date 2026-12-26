@@ -664,7 +664,7 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 | Apple Intelligence | v0.0.107 | 1 of 13 | 14 or 13 of 21 | 4 of 8 | 12 or 13 of 42 | 11 of 34 |
 | Apple Intelligence | This | 3 or 2 of 13 | 17 of 21 | 6 of 8 | 20 of 42 | 0 of 34 |
 
-- The ticket's rule "no more false claims than the released code" fails with both models: the local model gives 11 answers with a false claim against 7, Apple 20 against 12 or 13.
+- This version gives more answers with a false claim than v0.0.107: the local model 11 against 7, Apple 20 against 12 or 13.
 - Most of the new false claims are one wrong detail in a longer answer that is right in its other parts: 7 of 8 with the local model, 11 of 13 or 10 of 12 with Apple. The most frequent wrong detail gives a task or a sentence of one person to another.
 - Of the answers with a new false claim, v0.0.107 said "Your meetings do not say." to 3 of 8 with the local model and to 7 of 13 or 7 of 12 with Apple.
 - A line can hold a relative date. The local model in both versions and Apple in this version answered "When did the sync hotfix ship?" with "yesterday" from a line of 19 Dec.
