@@ -447,7 +447,6 @@ struct MeetingMenuItems: View {
         if !isLive {
             Divider()
             Button("Move to Trash") { actions.moveToTrash(record, meetings: meetings) }
-                .keyboardShortcut(.delete, modifiers: .command)
                 .disabled(!meetings.canMoveToTrash(record))
         }
     }

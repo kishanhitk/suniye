@@ -760,7 +760,7 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 
 ## Trash
 
-- **Move to Trash** (⌘⌫) is in the ··· menu, the context menu of a row, the "Too little speech to summarize" state, the banner of a recording that a quit stopped and the "Only a few words were recorded" card. It asks no question. A toast says "Moved to Trash" with **Undo**.
+- **Move to Trash** is in the ··· menu, the context menu of a row, the "Too little speech to summarize" state, the banner of a recording that a quit stopped and the "Only a few words were recorded" card. It asks no question. A toast says "Moved to Trash" with **Undo**.
 - Move to Trash first saves the text that you typed. When a save fails, the meeting stays and an alert names the text: "Couldn’t save your notes", "Couldn’t save your summary", "Couldn’t save the transcript" or "Couldn’t save the title".
 - A summary that a model writes when you move the meeting ends first. Move to Trash is off while the meeting records, a transcript is written, or Regenerate starts.
 - A meeting in the Trash is in no list, search, Ask, "Earlier in This Series" and `suniye` output. **Restore** brings it back with its last answer.
