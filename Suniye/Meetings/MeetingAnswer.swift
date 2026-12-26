@@ -86,6 +86,14 @@ extension MeetingAskInput {
             speakerLabels: labels
         )
     }
+
+    /// The input that a model gets: a hosted model gets no attendee names.
+    func shown(namesAttendees: Bool) -> MeetingAskInput {
+        guard !namesAttendees else { return self }
+        var input = self
+        input.facts.invited = []
+        return input
+    }
 }
 
 enum MeetingAskRequest: Codable, Equatable, Sendable {
@@ -137,12 +145,48 @@ struct MeetingAnswer: Codable, Equatable, Sendable {
             case item
         }
 
+        /// What a link of a sentence opens.
+        enum Target: Equatable {
+            case line(Cite)
+            /// The Summary tab of the meeting.
+            case summary(UUID)
+
+            var meetingID: UUID {
+                switch self {
+                case let .line(cite): cite.meetingID
+                case let .summary(meeting): meeting
+                }
+            }
+
+            /// "00:47", or "Summary".
+            var label: String {
+                switch self {
+                case let .line(cite): cite.time
+                case .summary: "Summary"
+                }
+            }
+        }
+
         /// The model's words, without its time.
         let text: String
         /// Nil when no transcript line is behind the sentence, such as a fact
         /// from the notes.
         let cite: Cite?
+        /// Of Ask your meetings: the meeting whose summary holds the fact.
+        /// Nil when `cite` is set.
+        let summaryOf: UUID?
         let start: Start
+
+        init(text: String, cite: Cite?, summaryOf: UUID? = nil, start: Start) {
+            self.text = text
+            self.cite = cite
+            self.summaryOf = summaryOf
+            self.start = start
+        }
+
+        var target: Target? {
+            cite.map(Target.line) ?? summaryOf.map(Target.summary)
+        }
     }
 
     /// Empty when the model found no answer.
@@ -316,8 +360,12 @@ actor MeetingAnswerWriter {
         return reply
             .components(separatedBy: CharacterSet(charactersIn: ",\n"))
             .map { $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-*•.\"'"))) }
-            .filter { !$0.isEmpty && !MeetingLibraryCheck.isRefusal($0) }
+            .filter { !$0.isEmpty && !$0.lowercased().contains(refusal) }
     }
+
+    /// A model that finds no search words can write "The transcript does not
+    /// say who owns it." in their place.
+    private static let refusal = /\b(?:(?:transcript|meetings?|notes|conversation|text|it|they)\s+(?:does|do|did)(?: not|n't)(?: \w+ly)? (?:say|mention|contain|include|specify|state|have|tell|answer|indicate|provide)|i (?:cannot|can't|could not|couldn't|do not|don't) (?:find|answer|tell|determine|have|see|know)|no (?:information|mention|details?)|(?:is|are|was|were)(?: not|n't)(?: \w+ly)? (?:mentioned|discussed|stated|specified|said|given))\b/
 
     /// Kinds and counts only: app.log goes into diagnostic reports.
     private func log(_ result: MeetingAnswerResult, lines: Int, of total: Int) {
@@ -493,20 +541,36 @@ struct MeetingAnswerPrompt {
     /// "[04:05] User: text", and "[63:14]" after one hour: a small model
     /// copies "1:03:14" as "103:14".
     private static func line(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
-        let speaker = switch speakerLabels {
-        case nil: ""
-        case .named: (line.speaker ?? MeetingSpeakerLabels.unknownSpeaker) + ": "
-        case .call: (line.track == .you ? user?.name ?? Self.userLabel : others(speakerLabels)) + ": "
+        String(format: "[%02d:%02d] ", line.seconds / 60, line.seconds % 60) + spoken(line, speakerLabels: speakerLabels, user: user)
+    }
+
+    /// "User: text" for a line of a call, "Priya Shah: text" for an imported
+    /// transcript, and the text alone for a meeting with no labels.
+    static func spoken(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
+        speaker(of: line, speakerLabels: speakerLabels, user: user).map { "\($0): " + line.text } ?? line.text
+    }
+
+    /// The label before the line's text; nil for a meeting with no labels.
+    static func speaker(of line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String? {
+        switch speakerLabels {
+        case nil: nil
+        case .named: line.speaker ?? MeetingSpeakerLabels.unknownSpeaker
+        case .call: line.track == .you ? user?.name ?? Self.userLabel : others(speakerLabels)
         }
-        return String(format: "[%02d:%02d] ", line.seconds / 60, line.seconds % 60) + speaker + line.text
     }
 
     /// The labels of a call in the prompt. With the page's "You" and "Them",
     /// a small model gives the user's tasks to the wrong person and writes
     /// "Them will".
     private static let userLabel = "User"
-    private static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
-        guard let them = speakerLabels?.them, them != MeetingTrack.them.speakerLabel else { return "Others" }
+    static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
+        otherPerson(speakerLabels) ?? "Others"
+    }
+
+    /// The name of the one other person of a call; nil when the call's
+    /// track shows as "Others".
+    static func otherPerson(_ speakerLabels: MeetingSpeakerLabels?) -> String? {
+        guard let them = speakerLabels?.them, them != MeetingTrack.them.speakerLabel else { return nil }
         return them
     }
 
@@ -522,9 +586,8 @@ struct MeetingAnswerPrompt {
             """
         }
         let others = Self.others(input.speakerLabels)
-        let (other, naming) = others == "Others"
-            ? ("another person", "\"they\" or the name for another person. Never write \"the user\", \"User\" or \"Others\".")
-            : (others, "\"\(others)\" for the other person. Never write \"the user\" or \"User\".")
+        let (other, naming) = Self.otherPerson(input.speakerLabels).map { ($0, "\"\($0)\" for the other person. Never write \"the user\" or \"User\".") }
+            ?? ("another person", "\"they\" or the name for another person. Never write \"the user\", \"User\" or \"Others\".")
         return """
         - "\(Self.userLabel)" asks the question. In a line of "\(Self.userLabel)", "I" is the user and "you" is \(other). In a line of "\(others)", "I" is \(other).
         - When the user asks for their own tasks, as in "What do I have to do?", give only what the user said that they will do and what \(other) asked the user to do. When there is no such task, say so. When the user asks for all tasks, give each task with the person who does it.

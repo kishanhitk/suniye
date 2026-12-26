@@ -1,0 +1,102 @@
+{
+  "name": "F1",
+  "title": "Meeting",
+  "segments": [
+    {
+      "track": "you",
+      "audioStart": 0,
+      "audioEnd": 49600,
+      "text": "Hi Krea, I have the numbers."
+    },
+    {
+      "track": "you",
+      "audioStart": 51200,
+      "audioEnd": 131200,
+      "text": "S group. Good, please start with the numbers, then we talk about the date."
+    },
+    {
+      "track": "them",
+      "audioStart": 150400,
+      "audioEnd": 222400,
+      "text": "People used the app for one week, 38 of them made a booking without help."
+    },
+    {
+      "track": "them",
+      "audioStart": 227200,
+      "audioEnd": 321600,
+      "text": "That is better than I expected what went wrong for the other four? They did not find the payment button."
+    },
+    {
+      "track": "them",
+      "audioStart": 321600,
+      "audioEnd": 419200,
+      "text": "Because it is below the fold on small phones. So we move the payment button to the top of the page."
+    },
+    {
+      "track": "them",
+      "audioStart": 419200,
+      "audioEnd": 555200,
+      "text": "Can you do that this week? Yes, I will move the payment button by Thursday. Thank you. The second topic is the price."
+    },
+    {
+      "track": "them",
+      "audioStart": 555200,
+      "audioEnd": 651200,
+      "text": "We talked about 9 euros and about 12 euros. The test group was fine with 9 euros."
+    },
+    {
+      "track": "them",
+      "audioStart": 651200,
+      "audioEnd": 752000,
+      "text": "Nobody wanted to pay 12. Then we decide on 9 euros a month, and the first month is free."
+    },
+    {
+      "track": "them",
+      "audioStart": 756800,
+      "audioEnd": 889600,
+      "text": "Agreed, I will update the price page tomorrow. The third topic is the launch date. Marketing needs two weeks after the payment fix."
+    },
+    {
+      "track": "them",
+      "audioStart": 897600,
+      "audioEnd": 1038400,
+      "text": "Then the 14th of March is the first possible day. Let us take the 17 March, because that is a Tuesday and the support team is complete."
+    },
+    {
+      "track": "them",
+      "audioStart": 1044800,
+      "audioEnd": 1153600,
+      "text": "The 17th of March works for me. One risk is left the translation for Portugal is not ready."
+    },
+    {
+      "track": "them",
+      "audioStart": 1158400,
+      "audioEnd": 1283200,
+      "text": "We can launch in Germany and Spain first, and add Portugal in April. Good idea. We launch in Germany and Spain first."
+    },
+    {
+      "track": "them",
+      "audioStart": 1284800,
+      "audioEnd": 1387200,
+      "text": "I will tell the team in Lisbon today. Do we need a new help page for the free month? Yes."
+    },
+    {
+      "track": "them",
+      "audioStart": 1387200,
+      "audioEnd": 1484800,
+      "text": "Maria writes the help page, and she sends it to us on Monday. Then I have everything I need."
+    },
+    {
+      "track": "them",
+      "audioStart": 1489600,
+      "audioEnd": 1582400,
+      "text": "Great, the next call is on Friday at 10. Thank you, Daniel. Thank you."
+    },
+    {
+      "track": "them",
+      "audioStart": 1582400,
+      "audioEnd": 1678400,
+      "text": "Talk to you on Friday."
+    }
+  ]
+}

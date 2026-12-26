@@ -166,22 +166,26 @@ final class MeetingAsks {
 
     /// Asks across `meetings`, the finished meetings of `scope`, once index
     /// write `indexWrite` has ended; on `engine`, else on the model of the
-    /// setting. With no meeting, the page says so and no model runs; else
-    /// false when no model can answer.
+    /// setting. `me`: the user's email addresses. With no meeting, or none
+    /// in the time that limits a question with no subject, the page says so
+    /// and no model runs; else false when no model can answer.
     func askLibrary(
         _ request: MeetingAskRequest,
         in scope: MeetingLibraryScope,
         meetings: [MeetingRecord],
+        me: Set<String>,
         index: MeetingIndex,
         after indexWrite: Int,
         on engine: MeetingSummaryEngine? = nil
     ) -> Bool {
         guard !meetings.isEmpty else {
-            if working != nil || libraryWorking != nil {
-                modelWork.cancelAsk()
-            }
-            replaceLibraryAsk(in: scope)
-            libraryAnswer = MeetingLibraryAnswer(request: request, scope: scope, meetings: [], content: .noMeetings, read: [])
+            answerLibrary(request, in: scope, meetings: [], with: .noMeetings)
+            return true
+        }
+        let asked = now()
+        if case let .question(question) = request, let dates = MeetingDateWords(in: question, now: asked, calendar: .current),
+           MeetingQuestionScope.limits(question, to: dates, tagger: MeetingTerms.tagger()), !meetings.contains(where: { dates.holds($0.startedAt) }) {
+            answerLibrary(request, in: scope, meetings: Set(meetings.map(\.id)), with: .noMeetingsFrom(dates.phrase))
             return true
         }
         let chosen: MeetingSummaryEngine
@@ -195,13 +199,23 @@ final class MeetingAsks {
         submitLibrary(MeetingLibrarySubmission(
             request: request,
             scope: scope,
-            meetings: meetings.map(MeetingLibraryMeeting.init),
+            meetings: meetings.map { MeetingLibraryMeeting($0, me: me) },
             engine: chosen,
             index: index,
+            store: store,
             indexWrite: indexWrite,
-            now: now()
+            now: asked
         ))
         return true
+    }
+
+    /// Stops any Ask and shows `content`, which no model wrote.
+    private func answerLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with content: MeetingLibraryAnswer.Content) {
+        if working != nil || libraryWorking != nil {
+            modelWork.cancelAsk()
+        }
+        replaceLibraryAsk(in: scope)
+        libraryAnswer = MeetingLibraryAnswer(request: request, scope: scope, meetings: meetings, content: content, read: [])
     }
 
     /// A model can answer Ask your meetings.

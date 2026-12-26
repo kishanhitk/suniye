@@ -87,7 +87,7 @@ struct ChatGPTSummarySheet: View {
                 }
             }
 
-            Text("Suniye sends your meeting transcripts, notes, titles and dates, and your questions to OpenAI to write summaries and to answer your questions, also during a recording. Audio never leaves this Mac.")
+            Text("Suniye sends your meeting transcripts, notes, summaries, titles and dates, and your questions to OpenAI to write summaries and to answer your questions, also during a recording. Audio never leaves this Mac.")
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 4) {
@@ -212,7 +212,7 @@ struct APIEndpointSummarySheet: View {
             Text("API endpoint")
                 .font(AppTypography.cardTitle)
 
-            Text("Suniye sends your meeting transcripts, notes, titles and dates, and your questions to this service to write summaries and to answer your questions, also during a recording. Audio never leaves this Mac.")
+            Text("Suniye sends your meeting transcripts, notes, summaries, titles and dates, and your questions to this service to write summaries and to answer your questions, also during a recording. Audio never leaves this Mac.")
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 6) {

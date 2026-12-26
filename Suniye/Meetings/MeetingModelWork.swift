@@ -248,15 +248,11 @@ final class MeetingModelWork {
         case let .meeting(ask):
             switch ask.request {
             case let .question(question):
-                var input = ask.input
-                if !ask.engine.isOnDevice {
-                    input.facts.invited = []
-                }
-                return .answer(try await MeetingAnswerWriter(model: model).answer(question, from: input))
+                return .answer(try await MeetingAnswerWriter(model: model).answer(question, from: ask.input.shown(namesAttendees: ask.engine.isOnDevice)))
             }
         case let .library(submission):
-            let writer = MeetingLibraryWriter(model: model, index: submission.index)
-            return .library(try await writer.answer(submission.request, meetings: submission.meetings, indexWrite: submission.indexWrite, now: submission.now) { read in
+            let writer = MeetingLibraryWriter(model: model, index: submission.index, store: submission.store)
+            return .library(try await writer.answer(submission.request, meetings: submission.meetings, indexWrite: submission.indexWrite, now: submission.now, namesAttendees: submission.engine.isOnDevice) { read in
                 await selected(submission, read)
             })
         }
