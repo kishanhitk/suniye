@@ -1024,6 +1024,7 @@ enum MeetingSummaryItems {
 
     private static func clean(_ item: String, section: String) -> String? {
         let text = item.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ";,")))
+            .replacing(/^(?:[-*•]\ +)+/, with: "")
         return MeetingSummaryText.saysNothing(text, about: section) ? nil : text
     }
 }
@@ -1177,8 +1178,8 @@ enum MeetingSummaryText {
         var line = line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
         if line.hasPrefix("#") {
             line = "## " + line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
-        } else if line.hasPrefix("* ") || line.hasPrefix("• ") {
-            line = "- " + line.dropFirst(2)
+        } else {
+            line = line.replacing(/^(?:[-*•]\ +)+/, with: "- ")
         }
         return line
     }

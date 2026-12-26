@@ -5571,6 +5571,60 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(source.written, ["Ship on Friday."])
     }
 
+    func testAListLineWithTwoMarksGetsOneAndKeepsItsTaskAndTheTypedLine() async throws {
+        await summaryModel.answerItems(part: "Decisions: - - Ship on Friday\n- * Book the room", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        you.push(tone(2.5, level: 0.3) + silence(0.5))
+        _ = await coordinator.notesDrafts.open(id)
+        coordinator.notesDrafts.edit(id, markdown: "\\- - call Lena", base: "", ended: true)
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let general = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(general, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Decisions
+        - Ship on Friday
+        - Book the room
+
+        ## Notes
+        - - - call Lena
+        """, "an item gets one mark; the typed line \"- - call Lena\" stays word for word after its mark")
+
+        let paragraph = MeetingTemplate(id: "paragraph", name: "Paragraph", sections: "## Summary\nWrite one paragraph about the meeting.")
+        let opened = await coordinator.templates.templates()
+        try await coordinator.saveTemplates(opened + [paragraph], since: opened)
+        await summaryModel.answerSummary(with: """
+        Title: Sync fix review
+        ## Summary
+        - - Lena sends the two job numbers today.
+        - * Arjun reads the logs.
+        - - [ ] Lena asks IT about single sign on
+        - - - call Lena
+        """)
+
+        await coordinator.regenerate(id, templateID: paragraph.id)
+        let rewritten = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+        let groups = await coordinator.actionItemGroups(of: coordinator.recordedMeetings)
+
+        XCTAssertTrue(rewritten)
+        XCTAssertEqual(summary, """
+        ## Summary
+        - Lena sends the two job numbers today.
+        - Arjun reads the logs.
+        - [ ] Lena asks IT about single sign on
+        - - - call Lena
+        """, "a list line of the reply gets one mark")
+        XCTAssertEqual(groups.first?.items.map(\.text), ["Lena asks IT about single sign on"])
+    }
+
     func testActionItemsGetCheckboxesAndRegenerateKeepsTheChecks() async throws {
         await hostedSummaryModel.answerSummary(with: """
         Release plan
