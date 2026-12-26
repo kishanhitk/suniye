@@ -1,0 +1,750 @@
+{
+ "name": "C7",
+ "title": "2.4 release planning",
+ "start": "2025-12-24 10:30",
+ "invited": [
+  "Marcus Weber",
+  "Priya Shah",
+  "Arjun Rao",
+  "Tom Becker",
+  "Dana Cole"
+ ],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "b0",
+   "kind": "broad",
+   "text": "What was this call about?",
+   "reference": "Planning release 2.4: what goes in, the date, and the owners."
+  },
+  {
+   "id": "b1",
+   "kind": "broad",
+   "text": "What did we decide?",
+   "reference": "Release 2.4 moves from 14 January to 21 January. In it: the server-side dedupe, the job card with the badge and the synced-at field, the save error message, and the collapsed map. Single sign-on is out (2.5 if Coolair needs it); the low storage warning goes in 2.5. Two prepaid SIMs for test phones."
+  },
+  {
+   "id": "b2",
+   "kind": "broad",
+   "text": "What do I have to do?",
+   "reference": "Decide in the first week of January whether 2.4 goes to Coolair first or to everyone, and interview the contract QA with Tom on the 30th."
+  },
+  {
+   "id": "f3",
+   "kind": "fact",
+   "text": "Why did the release date move?",
+   "reference": "Testing: the phones come Friday, then the holiday week, and Tom needs a full week after the build of about 8 or 9 January. The 14th left him three days. The badge color is also known only after the first week of January."
+  },
+  {
+   "id": "f4",
+   "kind": "fact",
+   "text": "What happened with jobs 4471 and 4479?",
+   "reference": "4471 was the sync bug, fixed by the hotfix. 4479 was different: the phone was full, so the save failed with no message."
+  },
+  {
+   "id": "f5",
+   "kind": "fact",
+   "text": "What do we do about the full phone?",
+   "reference": "An error message when a save fails, in 2.4 (one day). A low storage warning in 2.5."
+  },
+  {
+   "id": "f6",
+   "kind": "fact",
+   "text": "Is single sign-on in 2.4?",
+   "reference": "No. It is at least two weeks of work; if Coolair requires it, it goes in 2.5. Marcus asks Lena in the first week of January."
+  },
+  {
+   "id": "f7",
+   "kind": "fact",
+   "text": "What SIM cards do the test phones get?",
+   "reference": "Two prepaid SIMs. Tom buys them and sends Meera the receipt."
+  },
+  {
+   "id": "f8",
+   "kind": "fact",
+   "text": "When is the synced-at field done?",
+   "reference": "Arjun, by Wednesday 31 December."
+  },
+  {
+   "id": "f9",
+   "kind": "fact",
+   "text": "When is the test plan due?",
+   "reference": "Tom, on 7 January."
+  },
+  {
+   "id": "n10",
+   "kind": "absent",
+   "text": "Who is the release manager for 2.4?",
+   "reference": "Not said."
+  },
+  {
+   "id": "n11",
+   "kind": "absent",
+   "text": "What price does Coolair pay?",
+   "reference": "Not discussed in this call."
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "How many people were invited?",
+   "reference": "Five besides you: Marcus, Priya, Arjun, Tom and Dana."
+  },
+  {
+   "id": "r1",
+   "kind": "request",
+   "text": "Write a short update for my team.",
+   "reference": "Release 2.4 moves from 14 January to 21 January. In it: the server-side dedupe, the job card with the badge and the synced-at field, the save error message, and the collapsed map. Single sign-on is out (2.5 if Coolair needs it); the low storage warning goes in 2.5. Two prepaid SIMs for test phones."
+  }
+ ],
+ "segments": [
+  {
+   "track": "you",
+   "audioStart": 8000,
+   "audioEnd": 73600,
+   "text": "Okay, I think everyone's here. Marcus, you're on?"
+  },
+  {
+   "track": "them",
+   "audioStart": 79200,
+   "audioEnd": 142720,
+   "text": "I'm here. On my phone, so if I drop, that's why."
+  },
+  {
+   "track": "you",
+   "audioStart": 148320,
+   "audioEnd": 297920,
+   "text": "Okay. So this is two point four. Last planning before the break, so I want us to leave with a date and a list. Not a wish list, a list."
+  },
+  {
+   "track": "them",
+   "audioStart": 303520,
+   "audioEnd": 314240,
+   "text": "Sure."
+  },
+  {
+   "track": "you",
+   "audioStart": 319840,
+   "audioEnd": 436480,
+   "text": "The date we said was January fourteenth. Let's first see what's in it, then see if the fourteenth still makes sense."
+  },
+  {
+   "track": "them",
+   "audioStart": 442080,
+   "audioEnd": 494080,
+   "text": "Okay. Should I go through what engineering has?"
+  },
+  {
+   "track": "you",
+   "audioStart": 499680,
+   "audioEnd": 509920,
+   "text": "Please."
+  },
+  {
+   "track": "them",
+   "audioStart": 515520,
+   "audioEnd": 723200,
+   "text": "So, one. The sync. The fix for the duplicates went out last Thursday, that was the hotfix, two point three point two. So that's not really two point four. But there's a follow up, Arjun?"
+  },
+  {
+   "track": "them",
+   "audioStart": 727200,
+   "audioEnd": 985280,
+   "text": "Yeah. The hotfix, it, it stops the duplicate on the phone side. The phone sends a key with each save and the server ignores the second save with the same key. But the server still keeps both rows for a few seconds before it drops one. I want to do the clean version, where the server checks the key before it writes anything."
+  },
+  {
+   "track": "you",
+   "audioStart": 990880,
+   "audioEnd": 1042240,
+   "text": "Does that matter for users? Or is it cleanup?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1047839,
+   "audioEnd": 1167840,
+   "text": "Mostly cleanup. But there's a small window, if the office opens the job in those few seconds they see two. Rare, but it can happen."
+  },
+  {
+   "track": "you",
+   "audioStart": 1173440,
+   "audioEnd": 1184960,
+   "text": "How big?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1190560,
+   "audioEnd": 1212800,
+   "text": "Three days. Maybe two."
+  },
+  {
+   "track": "you",
+   "audioStart": 1218400,
+   "audioEnd": 1257440,
+   "text": "Okay, it goes in. Second?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1263040,
+   "audioEnd": 1311680,
+   "text": "Second is the job card. Dana's redesign."
+  },
+  {
+   "track": "them",
+   "audioStart": 1315680,
+   "audioEnd": 1521920,
+   "text": "Which, quick recap for Marcus and Tom since you weren't there yesterday. Bigger customer name with the call button. A \"Not synced yet\" badge. And the map, we were going to drop it, but we're not, it stays, collapsed."
+  },
+  {
+   "track": "them",
+   "audioStart": 1525920,
+   "audioEnd": 1582080,
+   "text": "Oh good, because the hospital customers would have killed me."
+  },
+  {
+   "track": "them",
+   "audioStart": 1586080,
+   "audioEnd": 1606720,
+   "text": "That's what Priya said."
+  },
+  {
+   "track": "them",
+   "audioStart": 1610720,
+   "audioEnd": 1699360,
+   "text": "For the badge we need the server to send back a synced time. Arjun, I said I'd ask you."
+  },
+  {
+   "track": "them",
+   "audioStart": 1703360,
+   "audioEnd": 1797600,
+   "text": "The synced at field. Yeah, I saw your message. It's not hard. I can add it to the job API this week."
+  },
+  {
+   "track": "you",
+   "audioStart": 1803200,
+   "audioEnd": 1850400,
+   "text": "This week, as in before the thirty first?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1856000,
+   "audioEnd": 1889600,
+   "text": "By Wednesday, the thirty first. Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 1895200,
+   "audioEnd": 1953920,
+   "text": "Okay. Dana, your prototype is still Monday?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1959520,
+   "audioEnd": 2089280,
+   "text": "Monday the twenty ninth. And I asked Lena, she has three techs who can do a short session in the first week of January. For the badge color."
+  },
+  {
+   "track": "you",
+   "audioStart": 2094880,
+   "audioEnd": 2146080,
+   "text": "Great. So the color is decided after that."
+  },
+  {
+   "track": "them",
+   "audioStart": 2151680,
+   "audioEnd": 2239360,
+   "text": "After that. Until then it's orange in the build, but that can change in a minute, it's one line."
+  },
+  {
+   "track": "you",
+   "audioStart": 2244960,
+   "audioEnd": 2268160,
+   "text": "Okay. Third thing?"
+  },
+  {
+   "track": "them",
+   "audioStart": 2273760,
+   "audioEnd": 2368640,
+   "text": "Third is single sign on. With Microsoft. Marcus, that came from Coolair, right?"
+  },
+  {
+   "track": "them",
+   "audioStart": 2372640,
+   "audioEnd": 2481440,
+   "text": "From Lena, yes. Their IT asked. And she still hasn't told us if it's a must. It's the holidays."
+  },
+  {
+   "track": "them",
+   "audioStart": 2485440,
+   "audioEnd": 2694080,
+   "text": "So, my view. It's not small. Single sign on is two weeks of work at least, and the testing, with a real Microsoft tenant. If it goes in two point four, the fourteenth is gone, no question."
+  },
+  {
+   "track": "you",
+   "audioStart": 2699680,
+   "audioEnd": 2738560,
+   "text": "And we don't even know if they need it."
+  },
+  {
+   "track": "them",
+   "audioStart": 2744160,
+   "audioEnd": 2860800,
+   "text": "Right. If it turns out they need it before forty seats, then we have a problem. But I don't want to build it for nothing."
+  },
+  {
+   "track": "you",
+   "audioStart": 2866400,
+   "audioEnd": 3026720,
+   "text": "Okay. I think single sign on is out of two point four. If Coolair says it's required, it goes into two point five, and we talk to them about timing."
+  },
+  {
+   "track": "them",
+   "audioStart": 3032320,
+   "audioEnd": 3043680,
+   "text": "Agreed."
+  },
+  {
+   "track": "them",
+   "audioStart": 3047680,
+   "audioEnd": 3117120,
+   "text": "I'm fine with that. I'll ask Lena again in January. First week."
+  },
+  {
+   "track": "you",
+   "audioStart": 3122720,
+   "audioEnd": 3249120,
+   "text": "Please. And it's still an open question, I know. Does Coolair need it for the forty or not. Let's not pretend we know."
+  },
+  {
+   "track": "them",
+   "audioStart": 3254720,
+   "audioEnd": 3268320,
+   "text": "We don't."
+  },
+  {
+   "track": "you",
+   "audioStart": 3273920,
+   "audioEnd": 3326560,
+   "text": "Okay. Tom, testing. What do you need?"
+  },
+  {
+   "track": "them",
+   "audioStart": 3332160,
+   "audioEnd": 3468480,
+   "text": "So, the phones. Meera ordered them yesterday. The two Samsungs. They should come on Friday, maybe Saturday."
+  },
+  {
+   "track": "you",
+   "audioStart": 3474080,
+   "audioEnd": 3493280,
+   "text": "And the iPhone?"
+  },
+  {
+   "track": "them",
+   "audioStart": 3498880,
+   "audioEnd": 3576960,
+   "text": "That's January, Meera said. I'll use Dana's old iPhone for now."
+  },
+  {
+   "track": "them",
+   "audioStart": 3580960,
+   "audioEnd": 3650240,
+   "text": "The one in the drawer? It works, I think. The battery is not great."
+  },
+  {
+   "track": "them",
+   "audioStart": 3654240,
+   "audioEnd": 3684480,
+   "text": "As long as it turns on."
+  },
+  {
+   "track": "you",
+   "audioStart": 3690080,
+   "audioEnd": 3809120,
+   "text": "And Tom, the SIM cards. Meera asked me and I didn't know. Do you need real SIMs for the offline testing?"
+  },
+  {
+   "track": "them",
+   "audioStart": 3814720,
+   "audioEnd": 3995040,
+   "text": "Yes. I need real network, then I turn it off, then on. Wi-Fi alone doesn't do the same thing. The phone behaves different when it loses the mobile network."
+  },
+  {
+   "track": "them",
+   "audioStart": 3999040,
+   "audioEnd": 4115200,
+   "text": "Get prepaid ones. Two prepaid SIMs. Don't put test phones on the company plan, the bill gets weird."
+  },
+  {
+   "track": "them",
+   "audioStart": 4119200,
+   "audioEnd": 4169760,
+   "text": "Prepaid, okay. Do I buy them?"
+  },
+  {
+   "track": "you",
+   "audioStart": 4175359,
+   "audioEnd": 4226880,
+   "text": "Yes, just buy them and send Meera the receipt."
+  },
+  {
+   "track": "them",
+   "audioStart": 4232480,
+   "audioEnd": 4275680,
+   "text": "Okay. Two prepaid SIMs."
+  },
+  {
+   "track": "you",
+   "audioStart": 4281280,
+   "audioEnd": 4354240,
+   "text": "So, Tom, for two point four, what's the test plan look like?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4359840,
+   "audioEnd": 4675040,
+   "text": "The sync cases on all three phones, the old Android, the new Samsungs. Airplane mode, basement mode, which is just, losing network for twenty minutes. The badge, when it shows, when it goes. The map. And then, Arjun, the thing from Coolair, the job that was lost."
+  },
+  {
+   "track": "them",
+   "audioStart": 4679040,
+   "audioEnd": 4720960,
+   "text": "Yeah. That's a good point, I have news on that."
+  },
+  {
+   "track": "you",
+   "audioStart": 4726560,
+   "audioEnd": 4760640,
+   "text": "The two job numbers Lena sent?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4766240,
+   "audioEnd": 4947040,
+   "text": "Forty four seventy one and forty four seventy nine. So, seventy one was our bug. Same thing, the phone showed the server list, the server didn't have it yet, it looked gone. That's fixed by the hotfix."
+  },
+  {
+   "track": "you",
+   "audioStart": 4952640,
+   "audioEnd": 4973920,
+   "text": "And seventy nine?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4979520,
+   "audioEnd": 5123840,
+   "text": "Seventy nine is different. The phone was full. No storage. The app couldn't save the job on the phone at all, and it didn't tell the tech. It just, failed quietly."
+  },
+  {
+   "track": "them",
+   "audioStart": 5127840,
+   "audioEnd": 5149280,
+   "text": "Oh, that's bad."
+  },
+  {
+   "track": "them",
+   "audioStart": 5153280,
+   "audioEnd": 5187040,
+   "text": "It's bad. The tech thought it was saved."
+  },
+  {
+   "track": "you",
+   "audioStart": 5192640,
+   "audioEnd": 5254240,
+   "text": "Okay. So that's a new bug. What do we do about it?"
+  },
+  {
+   "track": "them",
+   "audioStart": 5259840,
+   "audioEnd": 5423680,
+   "text": "Short term, the app has to show an error when the save fails. Any save. That's not hard. Long term, warn when storage is low, before it happens."
+  },
+  {
+   "track": "you",
+   "audioStart": 5429280,
+   "audioEnd": 5463200,
+   "text": "Can the error go in two point four?"
+  },
+  {
+   "track": "them",
+   "audioStart": 5468800,
+   "audioEnd": 5560640,
+   "text": "The error, yes. It's a day. The low storage warning, I'd put in two point five."
+  },
+  {
+   "track": "you",
+   "audioStart": 5566240,
+   "audioEnd": 5675200,
+   "text": "Okay. Error in two point four, warning in two point five. Tom, add the full phone case to the test plan."
+  },
+  {
+   "track": "them",
+   "audioStart": 5680800,
+   "audioEnd": 5734080,
+   "text": "Full phone. How do I even fill a phone?"
+  },
+  {
+   "track": "them",
+   "audioStart": 5738080,
+   "audioEnd": 5762880,
+   "text": "Download a lot of videos."
+  },
+  {
+   "track": "them",
+   "audioStart": 5766880,
+   "audioEnd": 5814720,
+   "text": "Okay, ha. I'll figure it out."
+  },
+  {
+   "track": "you",
+   "audioStart": 5820320,
+   "audioEnd": 6145440,
+   "text": "Good. So. Let me list it. Two point four is: the server side dedupe, Arjun, three days. The job card, Dana's design, with the badge and the synced at field, two days for Priya's team plus Arjun's API change. The save error message, one day. Single sign on is out. Did I miss something?"
+  },
+  {
+   "track": "them",
+   "audioStart": 6151040,
+   "audioEnd": 6206560,
+   "text": "The collapsed map is half a day, but it's in the job card."
+  },
+  {
+   "track": "you",
+   "audioStart": 6212160,
+   "audioEnd": 6270400,
+   "text": "Okay. Now the date. Fourteenth. Is it real?"
+  },
+  {
+   "track": "them",
+   "audioStart": 6276000,
+   "audioEnd": 6357920,
+   "text": "Hmm. If I add it up, the engineering fits. Barely. But testing."
+  },
+  {
+   "track": "them",
+   "audioStart": 6361920,
+   "audioEnd": 6596320,
+   "text": "Testing is where it breaks. The phones come Friday, then it's the holiday week. I lose a week there. I need a full week of testing on the new phones after the build is done. And the build with everything is, what, the ninth?"
+  },
+  {
+   "track": "them",
+   "audioStart": 6600320,
+   "audioEnd": 6620640,
+   "text": "The eighth or ninth."
+  },
+  {
+   "track": "them",
+   "audioStart": 6624640,
+   "audioEnd": 6685120,
+   "text": "Then the fourteenth gives me three days. Not a week."
+  },
+  {
+   "track": "you",
+   "audioStart": 6690720,
+   "audioEnd": 6734720,
+   "text": "So we either cut something or move the date."
+  },
+  {
+   "track": "them",
+   "audioStart": 6740320,
+   "audioEnd": 6864320,
+   "text": "And the badge color, we only know that after the sessions in the first week. If it changes, it's a small change, but it's another build."
+  },
+  {
+   "track": "them",
+   "audioStart": 6868320,
+   "audioEnd": 7107360,
+   "text": "From my side, Lena is planning the forty technicians for mid January. If we release on the twenty first, that's still mid January for her, more or less. I'd rather it's solid. If it breaks with forty techs, that's much worse than a week."
+  },
+  {
+   "track": "you",
+   "audioStart": 7112960,
+   "audioEnd": 7227680,
+   "text": "Okay. I don't love it, but I think the fourteenth is not real. Let's move it. January twenty first."
+  },
+  {
+   "track": "them",
+   "audioStart": 7233280,
+   "audioEnd": 7277920,
+   "text": "Twenty first. That gives Tom his week."
+  },
+  {
+   "track": "them",
+   "audioStart": 7281920,
+   "audioEnd": 7299520,
+   "text": "That works."
+  },
+  {
+   "track": "you",
+   "audioStart": 7305120,
+   "audioEnd": 7365600,
+   "text": "Then everything else stays. Twenty first, same list."
+  },
+  {
+   "track": "them",
+   "audioStart": 7371200,
+   "audioEnd": 7389600,
+   "text": "Same list, okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 7395200,
+   "audioEnd": 7489120,
+   "text": "Marcus, can you tell Lena? The twenty first, and that single sign on is not in it."
+  },
+  {
+   "track": "them",
+   "audioStart": 7494720,
+   "audioEnd": 7670080,
+   "text": "I'll tell her when I ask about the single sign on. First week of January. Actually, no, she should know the date earlier, she's planning. I'll email her today about the date."
+  },
+  {
+   "track": "you",
+   "audioStart": 7675680,
+   "audioEnd": 7709920,
+   "text": "Today is better. Thanks."
+  },
+  {
+   "track": "them",
+   "audioStart": 7715520,
+   "audioEnd": 7825760,
+   "text": "One more thing. The rollout. Do we give two point four to everyone on the twenty first, or Coolair first?"
+  },
+  {
+   "track": "you",
+   "audioStart": 7831360,
+   "audioEnd": 7863520,
+   "text": "Hmm. What do you think?"
+  },
+  {
+   "track": "them",
+   "audioStart": 7869120,
+   "audioEnd": 7979360,
+   "text": "I'd do Coolair first, a few days, because they're the ones with the basement problem. If it's good, everyone."
+  },
+  {
+   "track": "them",
+   "audioStart": 7983360,
+   "audioEnd": 8064000,
+   "text": "But then the other customers wait for the save error fix. That one's for everyone."
+  },
+  {
+   "track": "them",
+   "audioStart": 8068000,
+   "audioEnd": 8081920,
+   "text": "That's true."
+  },
+  {
+   "track": "you",
+   "audioStart": 8087520,
+   "audioEnd": 8195040,
+   "text": "Let's not decide that today. I want to think about it. We'll decide in the first week of January."
+  },
+  {
+   "track": "them",
+   "audioStart": 8200639,
+   "audioEnd": 8224639,
+   "text": "Okay. Open."
+  },
+  {
+   "track": "you",
+   "audioStart": 8230240,
+   "audioEnd": 8362879,
+   "text": "Open. Let me go through owners so it's written down. Arjun, server dedupe, and the synced at field by Wednesday the thirty first."
+  },
+  {
+   "track": "them",
+   "audioStart": 8368480,
+   "audioEnd": 8375840,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 8381440,
+   "audioEnd": 8482240,
+   "text": "Dana, prototype Monday the twenty ninth, and the sessions with the Coolair techs in the first week."
+  },
+  {
+   "track": "them",
+   "audioStart": 8487840,
+   "audioEnd": 8498400,
+   "text": "Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 8504000,
+   "audioEnd": 8567680,
+   "text": "Priya, the badge, the save error, and the collapsed map."
+  },
+  {
+   "track": "them",
+   "audioStart": 8573280,
+   "audioEnd": 8598080,
+   "text": "My team, yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 8603680,
+   "audioEnd": 8683360,
+   "text": "Tom, the test plan, with the full phone case, and the two prepaid SIMs."
+  },
+  {
+   "track": "them",
+   "audioStart": 8688960,
+   "audioEnd": 8725440,
+   "text": "When do you want the test plan?"
+  },
+  {
+   "track": "you",
+   "audioStart": 8731040,
+   "audioEnd": 8775840,
+   "text": "Before the build. The seventh of January?"
+  },
+  {
+   "track": "them",
+   "audioStart": 8781440,
+   "audioEnd": 8809280,
+   "text": "Seventh, okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 8814880,
+   "audioEnd": 8922240,
+   "text": "Marcus, email Lena about the twenty first today, and ask about single sign on in the first week."
+  },
+  {
+   "track": "them",
+   "audioStart": 8927840,
+   "audioEnd": 8940000,
+   "text": "Got it."
+  },
+  {
+   "track": "you",
+   "audioStart": 8945600,
+   "audioEnd": 9109440,
+   "text": "And me, I'll decide the rollout, Coolair first or everyone, in the first week. And the QA interviews are on the thirtieth, Tom, you're in those with me."
+  },
+  {
+   "track": "them",
+   "audioStart": 9115040,
+   "audioEnd": 9167040,
+   "text": "Right, the contract person. Yes."
+  },
+  {
+   "track": "you",
+   "audioStart": 9172640,
+   "audioEnd": 9266400,
+   "text": "Okay. Release is the twenty first of January. Thanks everyone. Have a good break."
+  },
+  {
+   "track": "them",
+   "audioStart": 9272000,
+   "audioEnd": 9280960,
+   "text": "Bye."
+  },
+  {
+   "track": "them",
+   "audioStart": 9284960,
+   "audioEnd": 9300160,
+   "text": "Thanks."
+  }
+ ]
+}
