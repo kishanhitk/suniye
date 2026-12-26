@@ -213,7 +213,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
         case .whenACallStarts:
             return "\(AppIdentity.current.displayName) notices when a call app starts a call."
         case .transcriptModel:
-            return "Writes the transcript after the recording stops. Dictation keeps its own model."
+            return "Writes the transcript while a meeting records. Dictation keeps its own model."
         case .summaryModel:
             return "Writes the summary after the transcript. ChatGPT and API endpoint send the transcript and your notes to that service."
         case .keepMeetingAudio:
