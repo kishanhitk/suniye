@@ -72,7 +72,7 @@ struct MeetingReply {
             unreadable += marked.isEmpty ? 1 : 0
             rest = rest[match.range.upperBound...]
             if plain.isEmpty {
-                rest = rest.trimmingPrefix(leadingTimeSeparator)
+                rest = rest.trimmingPrefix(leadingTimeColon)
             } else if let next = rest.first, next.isLetter || next.isNumber {
                 plain += " "
             }
@@ -134,8 +134,8 @@ struct MeetingReply {
     /// lower case.
     private static let lowercaseStart = /(^\s*|[.!?]\s+)(you|they|this)\b/
     private static let listMark = /(?:[-*•]|\d+[.)])\s+/
-    /// The colon or dash after a time that starts a line: "[00:10]: Thursday."
-    private static let leadingTimeSeparator = /\s*(?:[:–—]|-(?!\w))\s*/
+    /// The colon after a time that starts a line: "[00:10]: Thursday."
+    private static let leadingTimeColon = /\s*:\s*/
 }
 
 /// Which text a question is about: it shares a term with the question or its
