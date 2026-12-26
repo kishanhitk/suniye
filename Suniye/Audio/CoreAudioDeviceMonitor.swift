@@ -266,6 +266,14 @@ enum CoreAudioDeviceCatalog {
         ownProcessObject().flatMap { uint32Property($0, selector: kAudioProcessPropertyIsRunningInput) }.map { $0 != 0 }
     }
 
+    /// Whether an app other than Suniye plays, also when it plays silence.
+    static func anotherProcessIsRunningOutput() -> Bool {
+        let own = ownProcessObject()
+        return systemObjects(kAudioHardwarePropertyProcessObjectList).contains { process in
+            process != own && uint32Property(process, selector: kAudioProcessPropertyIsRunningOutput) == 1
+        }
+    }
+
     /// The object of Suniye in the process list of Core Audio.
     static func ownProcessObject() -> AudioObjectID? {
         var address = AudioObjectPropertyAddress(
