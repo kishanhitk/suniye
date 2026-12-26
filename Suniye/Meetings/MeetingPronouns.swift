@@ -159,8 +159,12 @@ enum MeetingPronouns {
         return output + text[cursor...]
     }
 
-    /// The tagger misses some verbs, such as "sign" and "review", so a pair at
-    /// the start of a clause is a subject when a word follows it.
+    /// A pair is an object before a determiner, a pronoun or a number, and
+    /// at the end of its clause. With a verb in the clause, it is a subject,
+    /// except before a base verb after a verb of `causatives`, such as "let".
+    /// With no verb, it is an object after a word or before "by" or
+    /// "before"; else a subject, because the tagger misses verbs such as
+    /// "sign" and "review".
     private static func isObject(after before: Token?, clause: ArraySlice<Token>, in text: String) -> Bool {
         guard let next = clause.first, ![.determiner, .pronoun, .number].contains(next.tag) else { return true }
         if let verb = clause.first(where: { $0.tag == .verb || modals.contains($0.word.lowercased()) }) {
@@ -294,9 +298,10 @@ enum MeetingPronouns {
         var words: [String] = []
         /// Nil at the start of a sentence.
         var last: (word: String, tag: NLTag)?
-        /// The classes that a verb has here, after the name or "Others" and
-        /// adverbs; none after another word. The tagger takes some verbs, such
-        /// as "submits", for nouns. In "Send Alex notes", "notes" is a noun.
+        /// The classes that a verb has here, after a word of `user` or
+        /// `others` that is not an object and after adverbs that follow it;
+        /// none after another word. The tagger takes some verbs, such as
+        /// "submits", for nouns. In "Send Alex notes", "notes" is a noun.
         var verbs: Set<NLTag> = []
         tagger.enumerateTags(in: reply.startIndex ..< reply.endIndex, unit: .word, scheme: .lexicalClass) { tag, range in
             let word = String(reply[range])
