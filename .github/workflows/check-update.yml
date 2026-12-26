@@ -1,0 +1,25 @@
+name: Update a released version with its own updater
+
+on:
+  push:
+    branches: [check-update]
+
+permissions:
+  contents: read
+
+jobs:
+  # The released version has no local model on macOS 15.
+  model:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: 0.0.107
+      steps: first model channel update
+      machines: '["macos-26", "xcode-27"]'
+      name: -update
+  no-model:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: 0.0.107
+      steps: first channel update
+      machines: '["macos-15"]'
+      name: -update

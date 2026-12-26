@@ -2,7 +2,7 @@
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
 # macOS. The steps, in this order: first offline model granted devices pause hold quit denied unanswered late long
-# browsers calendar later reminders files stores disk hour.
+# browsers calendar later reminders files stores disk hour channel update.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -167,8 +167,10 @@ onboarding() {
 }
 
 # A change of the audio devices during a call.
-change() { # rate <hertz> | restart | ask | pause | resume | hold <milliseconds>
-  if [ "$1" = ask ]; then
+change() { # rate <hertz> | restart | ask | pause | resume | hold <milliseconds> | update
+  if [ "$1" = update ]; then
+    restart_while_recording
+  elif [ "$1" = ask ]; then
     ask live-answer "Ask about this meeting so far" "What did I miss?"
   elif [ "$1" = pause ] || [ "$1" = resume ]; then
     ./ui menu "$(app)" "$([ "$1" = pause ] && echo Pause || echo Resume) Recording" || note "!! no menu item for $1"
@@ -405,6 +407,7 @@ forget_answer() { # the next recording asks again
 . ./disk.sh
 . ./silence.sh
 . ./offline.sh
+. ./update.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -441,4 +444,6 @@ step files && files
 step stores && stores
 step disk && disk
 step hour && hour
+step channel && tip_channel
+step update && update
 note "=== done"
