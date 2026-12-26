@@ -123,7 +123,7 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
     /// adjective, a noun or "which". "Will" in "What did Will say?" can be a
     /// name; "will" in "Who will send it?", "mark" in "Which bugs did we
     /// mark?" and "bill" in "Did we pay the bill?" are not.
-    static func plainWords(in text: String, tagger: NLTagger) -> Set<String> {
+    static func nonNameWords(in text: String, tagger: NLTagger) -> Set<String> {
         tagger.string = text
         var plain = Set<String>()
         var named = Set<String>()
