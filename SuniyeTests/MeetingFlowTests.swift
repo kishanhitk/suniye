@@ -1592,7 +1592,7 @@ final class MeetingFlowTests: XCTestCase {
         _ = try await linkedMeeting(daysAgo: 1, [(.them, "Let me check the contract."), (.you, "OK.")], attendees: [
             me, MeetingAttendee(name: "Priya Shah", email: "priya.shah@northwind.dev", isMe: false),
         ])
-        _ = try await transcribedMeeting()
+        _ = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])
         await summaryModel.answerQuestions(with: ["Priya will send the contract on Friday [1 00:15]."])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -1612,7 +1612,7 @@ final class MeetingFlowTests: XCTestCase {
         try await store.saveSummary("## Overview\nThe vendor contract moved to Corvel.", for: review.id)
         let release = try await transcribedMeeting()
         try await store.saveSummary("## Overview\nThe vendor shortlist is final.", for: release.id)
-        await summaryModel.answerQuestions(with: ["Your meetings do not say."])
+        await summaryModel.answerQuestions(with: ["Your meetings do not say.", "Your meetings do not say."])
         let coordinator = makeCoordinator()
         await coordinator.start()
 
