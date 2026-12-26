@@ -264,7 +264,8 @@ struct MeetingAnswerResult: Sendable {
         case placedByWords(MeetingAnswer.Cite)
         /// Or from `MeetingAskFacts`.
         case fromNotes
-        /// The saved summary of this meeting holds the fact.
+        /// The saved summary of this meeting holds the fact, or for Ask your
+        /// meetings the header that the prompt shows above that summary.
         case summary(UUID)
         case noLine
 
