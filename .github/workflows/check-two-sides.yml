@@ -15,7 +15,9 @@ jobs:
       matrix:
         include:
           - machine: xcode-27
-            steps: c1 model long-trial
+            steps: c1 model long
+          - machine: macos-15
+            steps: c1 model long
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 359
     steps:
