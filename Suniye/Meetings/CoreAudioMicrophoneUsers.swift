@@ -62,7 +62,7 @@ final class CoreAudioMicrophoneUsers: MicrophoneUserReading {
     }
 
     func read() -> [MicrophoneUser] {
-        let processes = objectList(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
+        let processes = CoreAudioDeviceCatalog.systemObjects(kAudioHardwarePropertyProcessObjectList)
         let current = Set(processes)
         ownersByProcess = ownersByProcess.filter { current.contains($0.key) }
         var apps: [String: MeetingCallApp] = [:]
@@ -84,7 +84,7 @@ final class CoreAudioMicrophoneUsers: MicrophoneUserReading {
     }
 
     func inputDevices(of app: MeetingCallApp) -> [String]? {
-        let processes = objectList(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
+        let processes = CoreAudioDeviceCatalog.systemObjects(kAudioHardwarePropertyProcessObjectList)
         var devices: [String] = []
         for process in processes {
             let runsInput = uint32(process, kAudioProcessPropertyIsRunningInput)
@@ -231,15 +231,6 @@ final class CoreAudioMicrophoneUsers: MicrophoneUserReading {
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr,
               let uid = value?.takeRetainedValue() as String?, !uid.isEmpty else { return nil }
         return uid
-    }
-
-    private func objectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
-        var address = Self.address(selector)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &objects) == noErr else { return [] }
-        return objects
     }
 
     private func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {

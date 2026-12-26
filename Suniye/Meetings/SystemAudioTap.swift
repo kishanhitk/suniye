@@ -96,7 +96,7 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     // MARK: - Build and tear down (on `queue`)
 
     private func build() throws {
-        let ownProcess = Self.processObject(for: ProcessInfo.processInfo.processIdentifier)
+        let ownProcess = CoreAudioDeviceCatalog.ownProcessObject()
         let description = CATapDescription(monoGlobalTapButExcludeProcesses: ownProcess.map { [$0] } ?? [])
         description.uuid = UUID()
         description.name = "Suniye meeting"
@@ -241,25 +241,5 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
 
     private func check(_ status: OSStatus, _ step: String) throws {
         guard status == noErr else { throw TapError.coreAudio(step, status) }
-    }
-
-    static func processObject(for pid: pid_t) -> AudioObjectID? {
-        var pid = pid
-        var object = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address,
-            UInt32(MemoryLayout<pid_t>.size),
-            &pid,
-            &size,
-            &object
-        )
-        return status == noErr && object != kAudioObjectUnknown ? object : nil
     }
 }
