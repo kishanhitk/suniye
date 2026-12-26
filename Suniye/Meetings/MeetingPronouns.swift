@@ -34,10 +34,12 @@ enum MeetingPronouns {
                     options: .regularExpression
                 )
             }
-            text = labelForms(text, you: you, others: others)
-            // "Pricing agreed, Them to send the contract": no subject can go before "to".
+            guard let paired = pairs(text, you: you, others: others) else { return line }
+            text = labelForms(paired, you: you, others: others)
+            // "Pricing agreed, Them to send the contract": no subject can go before "to". "ask Them to send" has an object.
             let owners = labels.joined(separator: "|")
-            let subjectBeforeTo = #"\b(?:\#(owners))(?: and (?:\#(owners)))?(?: \([^)]*\))? to \p{Ll}"#
+            let askers = "ask|asks|asked|tell|tells|told|remind|reminds|reminded|want|wants|wanted|need|needs|needed|get|gets|got|allow|allows|allowed|expect|expects|expected"
+            let subjectBeforeTo = #"(?<!\b(?i:\#(askers)) )\b(?:\#(owners))(?: and (?:\#(owners)))?(?: \([^)]*\))? to \p{Ll}"#
             guard text.range(of: subjectBeforeTo, options: .regularExpression) == nil else { return line }
             return replacing(text, user: [you], others: others)
         }
@@ -77,6 +79,8 @@ enum MeetingPronouns {
             for label in labels {
                 text = text.replacingOccurrences(of: #"\(\#(label)(?=\)|,| and | or )"#, with: "(\(pronoun)", options: .regularExpression)
                 text = text.replacingOccurrences(of: #"\b(and|or) \#(label)(?=\s*(?:[.;,)]|$))"#, with: "$1 \(pronoun)", options: .regularExpression)
+                // "Owner: Them" and "Send the deck - Them by Friday": an owner with no verb after it.
+                text = text.replacingOccurrences(of: #"(?<=: |, | - | — | – )\#(label)(?=\s*(?:[,;.)]|$| by | due | before | on ))"#, with: pronoun, options: .regularExpression)
             }
         }
         // "Send the deck to You and Them by Friday": both are objects.
@@ -122,21 +126,58 @@ enum MeetingPronouns {
     /// "send You details" and "confirmed Them will": the tagger cannot tell
     /// an object before a noun from a subject before a verb.
     private static func hasLabelBetweenVerbs(_ text: String, labels: Set<String>) -> Bool {
-        let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
-        tagger.string = text
-        tagger.setLanguage(.english, range: text.startIndex ..< text.endIndex)
-        var tokens: [(word: String, tag: NLTag?, lemma: String?)] = []
-        tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace]) { tag, range in
-            tokens.append((String(text[range]), tag, tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue.lowercased()))
-            return true
-        }
+        let tokens = tokens(of: text)
         guard tokens.count >= 3 else { return false }
         return (1 ..< tokens.count - 1).contains { i in
             guard labels.contains(tokens[i].word), tokens[i - 1].tag == .verb, tokens[i + 1].tag == .verb else { return false }
             let next = tokens[i + 1]
-            let finite = next.lemma != next.word.lowercased()
-            return tokens[i].word == "You" ? finite && next.word.hasSuffix("s") : finite || modals.contains(next.word.lowercased())
+            return tokens[i].word == "You" ? next.isFinite && next.word.hasSuffix("s") : next.isFinite || modals.contains(next.word.lowercased())
         }
+    }
+
+    /// "You and Them" as one subject or one object: "You and they will
+    /// meet", "let you and them make a call" and "Owner: you and them". In a
+    /// pair with "Them" or "Others", "User" is the user. Nil when a verb
+    /// comes before and after the pair: "Agreed You and Them will".
+    private static func pairs(_ text: String, you: String, others: Set<String>) -> String? {
+        let users = [you, "User"]
+        let names = (users + others).joined(separator: "|")
+        let tokens = tokens(of: text)
+        var output = "", cursor = text.startIndex
+        for match in text.matches(of: try! Regex(#"\b(\#(names)) (and|or) (\#(names))(?![\p{L}'’])"#)) {
+            let words = text[match.range].split(separator: " ").map(String.init)
+            guard users.contains(words[0]) != users.contains(words[2]) else { continue }
+            let before = tokens.last { $0.range.upperBound <= match.range.lowerBound }
+            let after = tokens.first { $0.range.lowerBound >= match.range.upperBound }
+            guard after?.word != "to" else { continue }
+            let governed = before.map { [.verb, .preposition].contains($0.tag) && !conjunctions.contains($0.word.lowercased()) } ?? false
+            let verbAfter = after.map { $0.tag == .verb || modals.contains($0.word.lowercased()) } ?? false
+            if governed, verbAfter, after.map({ $0.isFinite || modals.contains($0.word.lowercased()) }) == true { return nil }
+            // At the start of a line a word goes after a subject: the tagger takes "sync" in "You and Them sync" for a noun.
+            let startsLine = before == nil && after.map { $0.word.first?.isLetter == true && $0.tag != .preposition } == true
+            let isSubject = !governed && (verbAfter || startsLine)
+            let pronoun = { (label: String) in users.contains(label) ? "you" : isSubject ? "they" : "them" }
+            var pair = "\(pronoun(words[0])) \(words[1]) \(pronoun(words[2]))"
+            if match.range.lowerBound == text.startIndex { pair = pair.prefix(1).uppercased() + pair.dropFirst() }
+            output += text[cursor ..< match.range.lowerBound] + pair
+            cursor = match.range.upperBound
+        }
+        return output + text[cursor...]
+    }
+
+    /// The words of `text` with their class and lemma. The tagger gives no
+    /// lemma for a word that it does not know.
+    private static func tokens(of text: String) -> [(word: String, range: Range<String.Index>, tag: NLTag?, isFinite: Bool, lemma: String?)] {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
+        tagger.string = text
+        tagger.setLanguage(.english, range: text.startIndex ..< text.endIndex)
+        var tokens: [(word: String, range: Range<String.Index>, tag: NLTag?, isFinite: Bool, lemma: String?)] = []
+        tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace]) { tag, range in
+            let lemma = tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue.lowercased()
+            tokens.append((String(text[range]), range, tag, lemma != text[range].lowercased(), lemma))
+            return true
+        }
+        return tokens
     }
 
     private static let modals: Set<String> = ["will", "would", "can", "could", "should", "must", "may", "might", "shall"]
@@ -203,21 +244,22 @@ enum MeetingPronouns {
 
     /// The count of "them" before a verb and of "they" after a preposition:
     /// "Agreed them will own the rollout" and "Send it to they". A rewrite
-    /// that adds one read a label in the wrong case.
+    /// that adds one read a label in the wrong case. "let them know" and
+    /// "help you and them finish" are right.
     private static func caseFaults(in text: String) -> Int {
-        let tagger = NLTagger(tagSchemes: [.lexicalClass])
-        tagger.string = text
-        tagger.setLanguage(.english, range: text.startIndex ..< text.endIndex)
-        var words: [(word: Substring, tag: NLTag?)] = []
-        tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace]) { tag, range in
-            words.append((text[range], tag))
-            return true
-        }
-        return zip(words, words.dropFirst()).count { first, second in
-            (first.word == "them" && (second.tag == .verb || modals.contains(second.word.lowercased())))
-                || (first.tag == .preposition && second.word == "they")
+        let words = tokens(of: text)
+        return words.indices.dropLast().count { i in
+            let (word, next) = (words[i], words[i + 1])
+            if word.word == "them", next.tag == .verb || modals.contains(next.word.lowercased()) {
+                guard !next.isFinite, !modals.contains(next.word.lowercased()) else { return true }
+                let verb = words[..<i].last { !["and", "or", "you", "them"].contains($0.word.lowercased()) }
+                return !causatives.contains(verb?.lemma ?? "")
+            }
+            return word.tag == .preposition && next.word == "they"
         }
     }
+
+    private static let causatives: Set<String> = ["let", "help", "make", "have", "see", "watch", "hear"]
 
     /// `reply` with each word of `user` as "you" and each word of `others` as
     /// "they" or "them", and the verbs after them in the form of "you" and
