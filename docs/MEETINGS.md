@@ -436,7 +436,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - "Before" is `0a13235a`: the overview request held the whole template, and the local model failed with "The model stopped before it finished." on 4 conversations of 20 to 96 minutes.
 
-26 Dec 2026, the same 21 conversations as calls, General template. Claude Opus 5.6 compares each summary with a list of the tasks, two times. "Before" is `da69520f`, before the summary said "you" and "they" in place of the speaker labels.
+26 Dec 2026, the same 21 conversations as calls, General template. A second model compares each summary with a list of the tasks, two times. "Before" is `da69520f`, before the summary said "you" and "they" in place of the speaker labels.
 
 | Model | Lines with a speaker label (before / after) | Tasks with the right owner (before / after) | Tasks with a wrong owner (before / after) |
 |---|---|---|---|
