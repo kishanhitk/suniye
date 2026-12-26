@@ -64,6 +64,8 @@ fi
 
 /usr/bin/codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
 
+MINIMUM_SYSTEM_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "${APP_PATH}/Contents/Info.plist")"
+
 # Notarization rejects any Mach-O that lacks the Developer ID signature, the
 # hardened runtime, or a secure timestamp, so check every one of them here
 # instead of waiting for Apple's verdict.
@@ -86,6 +88,14 @@ while IFS= read -r -d '' file_path; do
   fi
   if /usr/bin/codesign -d --entitlements - --xml "${file_path}" 2>/dev/null | grep -q 'com.apple.security.get-task-allow'; then
     fail "Nested code must not include com.apple.security.get-task-allow: ${file_path}"
+  fi
+
+  NEEDED_SYSTEM_VERSION="$({
+    echo "${MINIMUM_SYSTEM_VERSION}"
+    /usr/bin/xcrun vtool -show-build "${file_path}" | awk '$1 == "minos" { print $2 }'
+  } | sort -V | tail -n 1)"
+  if [[ "${NEEDED_SYSTEM_VERSION}" != "${MINIMUM_SYSTEM_VERSION}" ]]; then
+    fail "Nested code needs macOS ${NEEDED_SYSTEM_VERSION}, but the app runs on macOS ${MINIMUM_SYSTEM_VERSION}: ${file_path}"
   fi
 done < <(find "${APP_PATH}/Contents" -type f -print0)
 

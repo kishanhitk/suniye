@@ -16,15 +16,20 @@ struct MeetingFollowUpEmailSheet: View {
             Text("Follow-up email")
                 .font(AppTypography.cardTitle)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow(alignment: .firstTextBaseline) {
+                // A scroll view gives the row no text baseline.
+                GridRow(alignment: .top) {
                     label("To")
+                        .padding(.top, Self.fieldVerticalInset + RecipientChip.verticalPadding)
                     recipientsField
                 }
                 GridRow(alignment: .firstTextBaseline) {
                     label("Subject")
                     TextField("Subject", text: $editor.subject)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
                         .labelsHidden()
+                        .padding(.horizontal, Self.fieldInset)
+                        .padding(.vertical, Self.fieldVerticalInset)
+                        .fieldBox()
                 }
                 GridRow {
                     Color.clear
@@ -73,6 +78,13 @@ struct MeetingFollowUpEmailSheet: View {
         }
     }
 
+    private static let bodyInset: CGFloat = 8
+    /// Where the text of To and Subject starts: under the first letter of
+    /// the body, which the text view insets by its 5 pt line fragment
+    /// padding.
+    private static let fieldInset: CGFloat = bodyInset + 5
+    private static let fieldVerticalInset: CGFloat = 5
+
     private func label(_ text: String) -> some View {
         Text(text)
             .foregroundStyle(MainWindowPalette.secondaryText)
@@ -82,9 +94,13 @@ struct MeetingFollowUpEmailSheet: View {
     private var recipientsField: some View {
         ScrollView {
             recipientChips
+                .padding(.horizontal, Self.fieldInset)
+                .padding(.vertical, Self.fieldVerticalInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: 96)
         .fixedSize(horizontal: false, vertical: true)
+        .fieldBox()
     }
 
     private var recipientChips: some View {
@@ -96,6 +112,7 @@ struct MeetingFollowUpEmailSheet: View {
                 .focused($typesAddress)
                 .textFieldStyle(.plain)
                 .foregroundStyle(editor.showsInvalidAddress ? MainWindowPalette.errorText : Color.primary)
+                .padding(.vertical, RecipientChip.verticalPadding)
                 .frame(minWidth: 160)
                 .onSubmit { editor.commitAddresses() }
                 .onChange(of: editor.addressText) { old, new in
@@ -110,7 +127,7 @@ struct MeetingFollowUpEmailSheet: View {
         ZStack {
             TextEditor(text: $editor.text)
                 .scrollContentBackground(.hidden)
-                .padding(8)
+                .padding(Self.bodyInset)
                 .disabled(editor.isWriting)
                 .opacity(editor.isWriting ? 0 : 1)
             if editor.isWriting {
@@ -123,18 +140,27 @@ struct MeetingFollowUpEmailSheet: View {
             }
         }
         .frame(height: 300)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color(nsColor: .textBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor))
-        )
+        .fieldBox()
+    }
+}
+
+private extension View {
+    func fieldBox() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color(nsColor: .textBackgroundColor))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color(nsColor: .separatorColor))
+            )
     }
 }
 
 private struct RecipientChip: View {
+    static let verticalPadding: CGFloat = 3
+
     let recipient: MeetingMailRecipient
     let remove: () -> Void
     @State private var isHovered = false
@@ -152,7 +178,7 @@ private struct RecipientChip: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 3)
+        .padding(.vertical, Self.verticalPadding)
         .background(Capsule().fill(MainWindowPalette.selectedFill))
         .help(recipient.address)
         .onHover { isHovered = $0 }

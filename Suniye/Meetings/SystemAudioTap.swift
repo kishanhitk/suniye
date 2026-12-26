@@ -17,6 +17,11 @@ import Foundation
 ///   without sound.
 /// - A tap gives samples also while no app plays. After a restart of the audio
 ///   service it gives none, with no notice: after `stallLimit` it fails.
+/// - On macOS 26, an app whose audio is late once is silent in the tap until it
+///   starts its output again, with no notice. A new device on the same tap hears
+///   it, but only when the old device is gone. Real silence looks the same, so
+///   while the tap gives only zeros and another app plays, the device is
+///   renewed, after longer and longer waits.
 @available(macOS 14.4, *)
 final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     enum TapError: LocalizedError {
@@ -38,6 +43,9 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
 
     static let aggregateUIDs = ["dev.suniye.meeting.system-audio", "dev.suniye.meeting.system-audio.2"]
     static let stallLimit: TimeInterval = 2
+    private static let firstRenewalWait: TimeInterval = 1
+    private static let longestRenewalWait: TimeInterval = 10
+    private static let losesLateApps = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26
 
     @Locked var onSamples: (([Float]) -> Void)?
     @Locked var onEvent: ((MeetingAudioSourceEvent) -> Void)?
@@ -48,6 +56,7 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     private let mixScratch: UnsafeMutablePointer<Float>
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
+    private var tapUID = ""
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
     private var ringDrain: AudioRingDrain?
@@ -57,6 +66,10 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     private var interleaved = true
     /// The last read of the ring, or the end of the start.
     private var lastFrameAt: TimeInterval = 0
+    /// The wait before the next renewal, and when it ends.
+    private var renewalWait: TimeInterval = 0
+    private var renewalDue: TimeInterval = 0
+    private var renewals = 0
 
     init() {
         mixScratch = .allocate(capacity: mixScratchCapacity)
@@ -96,7 +109,7 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     // MARK: - Build and tear down (on `queue`)
 
     private func build() throws {
-        let ownProcess = Self.processObject(for: ProcessInfo.processInfo.processIdentifier)
+        let ownProcess = CoreAudioDeviceCatalog.ownProcessObject()
         let description = CATapDescription(monoGlobalTapButExcludeProcesses: ownProcess.map { [$0] } ?? [])
         description.uuid = UUID()
         description.name = "Suniye meeting"
@@ -107,7 +120,16 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
         try check(AudioHardwareCreateProcessTap(description, &newTap), "create tap")
         guard newTap != kAudioObjectUnknown else { throw TapError.noTap }
         tapID = newTap
+        tapUID = description.uuid.uuidString
 
+        try openDevice()
+        planRenewal(after: Self.firstRenewalWait)
+        AppLogger.shared.log(.info, "meeting system audio tap started rate=\(resampler?.inputSampleRate ?? 0) channels=\(channelCount) excludedSelf=\(ownProcess != nil)")
+    }
+
+    /// Makes the device that reads the tap, and starts it. Reads the format
+    /// again: the tap can have another sample rate than at its start.
+    private func openDevice() throws {
         var format = AudioStreamBasicDescription()
         var formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         var formatAddress = AudioObjectPropertyAddress(
@@ -120,7 +142,7 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
         interleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
         resampler = try MeetingResampler(inputSampleRate: Int(format.mSampleRate))
 
-        aggregateID = try createAggregate(tapUID: description.uuid.uuidString)
+        aggregateID = try createAggregate()
 
         let ringDrain = try AudioRingDrain(queue: queue)
         self.ringDrain = ringDrain
@@ -136,11 +158,11 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
         ringDrain.startTimer { [weak self] in
             self?.drainRing()
             self?.failIfStalled()
+            self?.renewIfSilent()
         }
-        AppLogger.shared.log(.info, "meeting system audio tap started rate=\(Int(format.mSampleRate)) channels=\(channelCount) excludedSelf=\(ownProcess != nil)")
     }
 
-    private func createAggregate(tapUID: String) throws -> AudioObjectID {
+    private func createAggregate() throws -> AudioObjectID {
         var lastStatus: OSStatus = noErr
         for uid in Self.aggregateUIDs {
             let description: [String: Any] = [
@@ -165,6 +187,18 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
     }
 
     private func tearDown() {
+        closeDevice()
+        if tapID != kAudioObjectUnknown {
+            AudioHardwareDestroyProcessTap(tapID)
+        }
+        tapID = AudioObjectID(kAudioObjectUnknown)
+        if renewals > 0 {
+            AppLogger.shared.log(.info, "meeting system audio tap ended renewals=\(renewals)")
+        }
+        renewals = 0
+    }
+
+    private func closeDevice() {
         ringDrain?.stopTimer()
         if aggregateID != kAudioObjectUnknown {
             if let ioProcID {
@@ -175,10 +209,6 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
         }
         ioProcID = nil
         aggregateID = AudioObjectID(kAudioObjectUnknown)
-        if tapID != kAudioObjectUnknown {
-            AudioHardwareDestroyProcessTap(tapID)
-        }
-        tapID = AudioObjectID(kAudioObjectUnknown)
         ringDrain = nil
         resampler = nil
     }
@@ -223,6 +253,9 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
         var drained: [Float] = []
         ringDrain.read { samples in
             lastFrameAt = ProcessInfo.processInfo.systemUptime
+            if samples.contains(where: { $0 != 0 }) {
+                planRenewal(after: Self.firstRenewalWait)
+            }
             drained += resample.samples { try resampler.process(samples) }
             return true
         }
@@ -233,33 +266,38 @@ final class SystemAudioTap: MeetingAudioSource, @unchecked Sendable {
 
     private func failIfStalled() {
         guard ProcessInfo.processInfo.systemUptime - lastFrameAt >= Self.stallLimit else { return }
+        fail(TapError.noAudio)
+    }
+
+    private func fail(_ error: Error) {
         tearDown()
-        onEvent?(.failed(TapError.noAudio.localizedDescription))
+        onEvent?(.failed(error.localizedDescription))
+    }
+
+    private func planRenewal(after wait: TimeInterval) {
+        renewalWait = wait
+        renewalDue = ProcessInfo.processInfo.systemUptime + wait
+    }
+
+    private func renewIfSilent() {
+        guard Self.losesLateApps, ringDrain != nil, ProcessInfo.processInfo.systemUptime >= renewalDue else { return }
+        guard CoreAudioDeviceCatalog.anotherProcessIsRunningOutput() else {
+            planRenewal(after: Self.firstRenewalWait)
+            return
+        }
+        planRenewal(after: min(renewalWait * 2, Self.longestRenewalWait))
+        closeDevice()
+        do {
+            try openDevice()
+            renewals += 1
+        } catch {
+            fail(error)
+        }
     }
 
     // MARK: - Helpers
 
     private func check(_ status: OSStatus, _ step: String) throws {
         guard status == noErr else { throw TapError.coreAudio(step, status) }
-    }
-
-    static func processObject(for pid: pid_t) -> AudioObjectID? {
-        var pid = pid
-        var object = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address,
-            UInt32(MemoryLayout<pid_t>.size),
-            &pid,
-            &size,
-            &object
-        )
-        return status == noErr && object != kAudioObjectUnknown ? object : nil
     }
 }

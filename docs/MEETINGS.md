@@ -1,6 +1,6 @@
 # Meetings
 
-Suniye records a call or a meeting in the room. After the recording stops, it writes the transcript and then the summary. Capture and transcription run on the Mac. The summary runs on the Mac unless you choose a hosted summary model.
+Suniye records a call or a meeting in the room. It writes the transcript while the meeting records, and the summary after the recording stops. Capture and transcription run on the Mac. The summary runs on the Mac unless you choose a hosted summary model.
 
 ## Privacy
 
@@ -25,6 +25,7 @@ Suniye records a call or a meeting in the room. After the recording stops, it wr
 - Other sounds that play on the Mac go into "Them" too: music, videos, notification sounds.
 - At the first recording, "You" records while macOS asks for System Audio Recording access. "Them" starts when you allow it, and has silence up to then.
 - A track that stops giving audio starts again by itself, for example after another app changes the sample rate of the microphone, or when macOS restarts its audio service. The gap is silence. While a track cannot start, for example with no microphone connected, and for about a second after the call track stopped giving audio, the meeting page shows a warning triangle at "You" or "Them", and Suniye tries again a second after each failed start. When the meeting page is not on screen in Suniye, a toast says "The microphone stopped" or "Call audio stopped" once.
+- On macOS 26, an app whose sound is late once, for example on a busy Mac, can be silent in "Them" until it starts its sound again. So while "Them" is fully silent and another app plays, Suniye opens its recording device again: 1 s after the last sound, and then after 2, 4, 8 and at most 10 s more. What the app played up to then is not in the recording. While another app still has sound in "Them", Suniye cannot see that one app went silent.
 - The mute button of the call app does not mute Suniye. When you mute yourself in the call, Suniye still records your microphone.
 - **Mute Microphone** (the microphone button on the pill, between Pause and Stop, and on the meeting page) makes the "You" track record silence. "Them" keeps recording. It does not mute the call app: the call still hears you.
   - The pill shows a crossed microphone in place of the meter, the meeting page shows "You muted", and the transcript shows the line "Microphone muted" at that time.

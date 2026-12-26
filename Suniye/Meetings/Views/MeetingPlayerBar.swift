@@ -8,6 +8,7 @@ struct MeetingTranscriptPane: View {
     let id: UUID
     let segments: [MeetingSegment]
     let lines: [MeetingTranscriptLine]
+    let hasSpeakers: Bool
     let timeline: MeetingTimeline
     let hasAudio: Bool
     var reveal: MeetingTranscriptReveal?
@@ -21,6 +22,7 @@ struct MeetingTranscriptPane: View {
             }
             MeetingTranscriptView(
                 lines: lines,
+                hasSpeakers: hasSpeakers,
                 isEditable: isEditable,
                 marked: marked,
                 follow: MeetingTranscriptFollow(moves: moves, reveals: reveal?.count ?? 0),

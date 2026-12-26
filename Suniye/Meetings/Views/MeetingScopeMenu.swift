@@ -12,7 +12,17 @@ struct MeetingScopeMenu: View {
     let people: [MeetingPerson]
     let newFolder: () -> Void
 
+    /// The whole title when it fits; else the menu takes the width it gets,
+    /// and its title ends with "…".
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            menu
+                .fixedSize()
+            menu
+        }
+    }
+
+    private var menu: some View {
         Menu {
             choice(.all)
             choice(.openActionItems)
@@ -38,7 +48,6 @@ struct MeetingScopeMenu: View {
         } label: {
             Text(title(of: scope))
         }
-        .fixedSize()
     }
 
     private func title(of scope: MeetingListScope) -> String {

@@ -263,20 +263,36 @@ enum CoreAudioDeviceCatalog {
     }
 
     static func processIsRunningInput() -> Bool? {
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        var pid = ProcessInfo.processInfo.processIdentifier
-        var processObject = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        ownProcessObject().flatMap { uint32Property($0, selector: kAudioProcessPropertyIsRunningInput) }.map { $0 != 0 }
+    }
+
+    /// Whether an app other than Suniye plays, also when it plays silence.
+    static func anotherProcessIsRunningOutput() -> Bool {
+        let own = ownProcessObject()
+        return systemObjects(kAudioHardwarePropertyProcessObjectList).contains { process in
+            process != own && uint32Property(process, selector: kAudioProcessPropertyIsRunningOutput) == 1
+        }
+    }
+
+    /// The object of Suniye in the process list of Core Audio.
+    static func ownProcessObject() -> AudioObjectID? {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
-        guard AudioObjectGetPropertyData(system, &address, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &processObject) == noErr,
-              processObject != kAudioObjectUnknown else {
-            return nil
-        }
-        return uint32Property(processObject, selector: kAudioProcessPropertyIsRunningInput).map { $0 != 0 }
+        var pid = ProcessInfo.processInfo.processIdentifier
+        var object = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            UInt32(MemoryLayout<pid_t>.size),
+            &pid,
+            &size,
+            &object
+        )
+        return status == noErr && object != kAudioObjectUnknown ? object : nil
     }
 
     static func processInputIsMuted() -> Bool? {
@@ -312,9 +328,17 @@ enum CoreAudioDeviceCatalog {
     /// meeting. A read of its channels waits as long as macOS asks the user
     /// about system audio.
     static func allDeviceIDs() -> [AudioObjectID] {
+        let values = systemObjects(kAudioHardwarePropertyDevices)
+        guard #available(macOS 14.4, *) else { return values }
+        let own = SystemAudioTap.aggregateUIDs.compactMap(deviceID(forUID:))
+        return values.filter { !own.contains($0) }
+    }
+
+    /// The objects that a property of the audio system lists.
+    static func systemObjects(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
         let system = AudioObjectID(kAudioObjectSystemObject)
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDevices,
+            mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
@@ -326,9 +350,7 @@ enum CoreAudioDeviceCatalog {
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &dataSize, &values) == noErr else {
             return []
         }
-        guard #available(macOS 14.4, *) else { return values }
-        let own = SystemAudioTap.aggregateUIDs.compactMap(deviceID(forUID:))
-        return values.filter { !own.contains($0) }
+        return values
     }
 
     static func inputChannelCount(for deviceID: AudioObjectID) -> Int {
