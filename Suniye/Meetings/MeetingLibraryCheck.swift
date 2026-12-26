@@ -28,9 +28,12 @@ struct MeetingLibraryCheck {
         let summary: Set<String>?
         let lines: [Line]
         let terms: Set<String>
+        /// Of the lines that the prompt shows.
+        let language: NLLanguage?
     }
 
     private let meetings: [Meeting]
+    private let question: String
     private let asked: Set<String>
     /// The first names of the attendees of the prompt's meetings, as
     /// `MeetingLibraryMeeting.words` gives them.
@@ -42,7 +45,8 @@ struct MeetingLibraryCheck {
     init(groups: [MeetingLibraryPrompt.Group], prompt: MeetingLibraryPrompt, relevance: MeetingAnswerRelevance?, tagger: NLTagger) {
         self.tagger = tagger
         self.relevance = relevance
-        asked = Self.terms(in: prompt.searchText, tagger: tagger)
+        question = prompt.searchText
+        asked = Self.terms(in: question, tagger: tagger)
         names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.words(in: $0).first })
         meetings = groups.map { group in
             let others: Bool = if case .call = group.meeting.speakerLabels {
@@ -58,13 +62,20 @@ struct MeetingLibraryCheck {
             // "The meeting was on Tue 16 Dec 2025." has its source in the
             // header of the meeting.
             let header = Self.terms(in: prompt.facts(group), tagger: tagger)
-            return Meeting(id: group.meeting.id, summary: summary, lines: lines, terms: lines.map(\.terms).reduce(header.union(summary ?? [])) { $0.union($1) })
+            return Meeting(
+                id: group.meeting.id,
+                summary: summary,
+                lines: lines,
+                terms: lines.map(\.terms).reduce(header.union(summary ?? [])) { $0.union($1) },
+                language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n"))
+            )
         }
     }
 
     func result(of reply: String) throws -> MeetingAnswerResult {
         let reply = try MeetingReply(reply, numbered: true)
-        let outcomes = reply.sentences.map(outcome)
+        let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
+        let outcomes = reply.sentences.map { outcome(of: $0, replyLanguage: language) }
         // A model writes the phrase first, then facts beside the question.
         if let first = reply.sentences.first, first.text.lowercased().contains(Self.notSaid) {
             let answers = zip(reply.sentences, outcomes).contains { sentence, outcome in
@@ -79,7 +90,7 @@ struct MeetingLibraryCheck {
     }
 
     /// Nil for a sentence that the answer leaves out.
-    private func outcome(of sentence: MeetingReply.Sentence) -> MeetingAnswerResult.Outcome? {
+    private func outcome(of sentence: MeetingReply.Sentence, replyLanguage: NLLanguage?) -> MeetingAnswerResult.Outcome? {
         let text = sentence.text.trimmingCharacters(in: CharacterSet(charactersIn: " -*•."))
         guard !text.isEmpty, text.uppercased() != "NOTHING", !sentence.text.lowercased().contains("do not say") else { return nil }
         let terms = Self.terms(in: sentence.text, tagger: tagger)
@@ -102,7 +113,7 @@ struct MeetingLibraryCheck {
                 if let numbered, seconds / 3600 == numbered + 1, !meetings[numbered].lines.contains(where: { $0.ask.seconds == seconds }) {
                     seconds %= 3600
                 }
-                if let numbered, let source = source(at: seconds, in: numbered, wanted: wanted, named: named) {
+                if let numbered, let source = source(at: seconds, in: numbered, wanted: wanted, named: named, replyLanguage: replyLanguage) {
                     return .cited(MeetingAnswer.Cite(meetings[numbered].lines[source.index].ask), moved: false)
                 }
                 // A model can write the number of the rule's example. Then
@@ -112,7 +123,7 @@ struct MeetingLibraryCheck {
                 let least = min(2, wanted.count)
                 var best: [(meeting: Int, index: Int, shared: Int)] = []
                 for meeting in meetings.indices where meeting != numbered {
-                    guard let source = source(at: seconds, in: meeting, wanted: wanted, named: named), source.shared >= least else { continue }
+                    guard let source = source(at: seconds, in: meeting, wanted: wanted, named: named, replyLanguage: replyLanguage), source.shared >= least else { continue }
                     if best.isEmpty || source.shared > best[0].shared {
                         best = [(meeting, source.index, source.shared)]
                     } else if source.shared == best[0].shared {
@@ -136,17 +147,27 @@ struct MeetingLibraryCheck {
     }
 
     /// The line at `seconds` of `meetings[meeting]`, and how many terms of
-    /// `wanted` it shares with the lines near it; nil when it shares none.
-    /// An "Others" line is no source of what a named person said unless it
-    /// names that person.
-    private func source(at seconds: Int, in meeting: Int, wanted: Set<String>, named: Set<String>) -> (index: Int, shared: Int)? {
+    /// `wanted` it shares with the lines near it; nil when it shares none,
+    /// unless the line is in another language than the reply: an English
+    /// sentence shares no words with its Hindi line. An "Others" line is no
+    /// source of what a named person said unless it names that person.
+    private func source(at seconds: Int, in meeting: Int, wanted: Set<String>, named: Set<String>, replyLanguage: NLLanguage?) -> (index: Int, shared: Int)? {
         let lines = meetings[meeting].lines
         guard let index = lines.firstIndex(where: { $0.ask.seconds == seconds }) else { return nil }
         if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.words(in: lines[index].spoken)) {
             return nil
         }
         let shared = Self.near(index, in: lines).intersection(wanted).count
-        return shared > 0 ? (index, shared) : nil
+        guard shared == 0 else { return (index, shared) }
+        return replyLanguage != nil && language(of: lines[index], in: meetings[meeting]) != replyLanguage ? (index, 0) : nil
+    }
+
+    /// Of the line, or of the meeting's lines when the line is too short to
+    /// tell it.
+    private func language(of line: Line, in meeting: Meeting) -> NLLanguage? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(line.ask.text)
+        return recognizer.languageHypotheses(withMaximum: 1).first { $0.value >= 0.9 }?.key ?? meeting.language
     }
 
     /// The terms of the line and of the lines near it that the prompt shows
