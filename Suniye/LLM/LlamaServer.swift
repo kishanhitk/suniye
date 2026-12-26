@@ -258,6 +258,9 @@ actor LlamaServer {
             if startup?.id == startupID {
                 startup = nil
             }
+            if let error = error as? LlamaServerError, error != .startupCanceled {
+                AppLogger.shared.log(.error, "llama server start failed reason=\(error.logValue)")
+            }
             throw error
         }
     }
