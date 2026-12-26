@@ -108,11 +108,12 @@ struct MeetingLibraryCheck {
         )
     }
 
-    /// "Meeting 3: Corvel and Ostra." with the title of meeting 3 of the
-    /// prompt, whose numbers the user does not see. "The meeting 2 days ago"
-    /// stays.
+    /// "Meeting 3: Corvel and Ostra." and "Action items from Meeting 3 are:"
+    /// with the title of meeting 3 of the prompt, whose numbers the user does
+    /// not see: the model copies the header's capital M. "The meeting 2 days
+    /// ago" and "Meeting 3:00" stay.
     private func titled(_ text: String) -> String {
-        text.replacing(/(?i)\bmeeting\s+(\d+)(?=\s*[:(,]|\s*$)/) { match in
+        text.replacing(/\bMeeting (\d+)(?!\d|:\d)/) { match in
             guard let number = Int(match.output.1), titles.indices.contains(number - 1) else { return String(match.output.0) }
             return titles[number - 1]
         }

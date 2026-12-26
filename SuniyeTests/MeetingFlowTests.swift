@@ -1544,7 +1544,7 @@ final class MeetingFlowTests: XCTestCase {
         let office = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])
         _ = try await store.update(office.id) { $0.title = "Office plan" }
         _ = try await transcribedMeeting()
-        await summaryModel.answerQuestions(with: ["Meeting 1: The office move is in March [1 00:15]. The move in March came up in the meeting 1 day ago [1 00:15]."])
+        await summaryModel.answerQuestions(with: ["Meeting 1: The office move is in March [1 00:15]. Next steps from Meeting 1 include the move in March [1 00:15]. The move in March came up in the meeting 1 day ago [1 00:15]."])
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -1555,6 +1555,7 @@ final class MeetingFlowTests: XCTestCase {
         guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(text.sentences.map(\.text), [
             "Office plan: The office move is in March.",
+            "Next steps from Office plan include the move in March.",
             "The move in March came up in the meeting 1 day ago.",
         ], "the user does not see the numbers of the prompt")
     }
