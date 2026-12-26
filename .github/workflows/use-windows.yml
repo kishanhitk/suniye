@@ -11,13 +11,21 @@ on:
         description: The tests of windows.sh
         type: string
         required: true
+      run:
+        description: The run that holds the artifact "app"
+        type: string
+        required: true
+      machines:
+        description: The machines, as JSON
+        type: string
+        required: true
 
 jobs:
   windows:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-15, xcode-27]
+        machine: ${{ fromJSON(inputs.machines) }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 90
     steps:
@@ -29,6 +37,8 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: app
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
 
       - name: Build the tools
         run: |

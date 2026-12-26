@@ -91,7 +91,7 @@ to_meetings_list() {
     exists --role AXButton --text "Back to " || break
     ax press --role AXButton --text "Back to " --nth 0; pause 1
   done
-  exists --role AXMenuButton
+  [ -n "$(scope_label)" ]
 }
 
 show_meetings_page() {
@@ -104,15 +104,16 @@ show_meetings_page() {
 ax() { need_idle; "$E" ax "$LANE" "$@" >>"$STEPS" 2>&1; }
 ax_get() { "$E" ax "$LANE" get "$@" 2>&1; }
 
-# The title of the scope menu left of the search field: the menu button with a
-# title and no help text (the ··· buttons have help: "More", "Folder").
-scope_label() {
-  "$E" ax "$LANE" find --role AXMenuButton 2>/dev/null | /usr/bin/python3 -I -c 'import re,sys
+# The scope menu left of the search field: "<role>|<text>". It is the menu button with a title and no
+# help text (the ··· buttons have help: "More", "Folder"); on macOS 15 it is a pop-up button with a value.
+scope_menu() {
+  { "$E" ax "$LANE" find --role AXMenuButton; "$E" ax "$LANE" find --role AXPopUpButton; } 2>/dev/null | /usr/bin/python3 -I -c 'import re,sys
 for line in sys.stdin:
-    t = re.search(r"title=\"(.*?)\"", line)
+    t = re.search(r"(AXMenuButton|AXPopUpButton).*? (?:title|value)=\"(.+?)\"", line)
     if t and "help=" not in line:
-        print(t.group(1)); break'
+        print(t.group(1) + "|" + t.group(2)); break'
 }
+scope_label() { scope_menu | cut -d "|" -f 2-; }
 
 # A menu that AXPress opened closes with AXCancel on one of its items.
 close_menu() { "$E" ax "$LANE" action AXCancel --role AXMenuItem --nth 0 >>"$STEPS" 2>&1; pause 1; }
@@ -142,7 +143,7 @@ SCOPE="All meetings"
 choose_scope() {
   SCOPE="$(scope_label)"
   [ "$SCOPE" = "$1" ] && return 0
-  ax press --role AXMenuButton --exact "$SCOPE" || return 1
+  ax press --role "$(scope_menu | cut -d "|" -f 1)" --exact "$SCOPE" || return 1
   pause 0.5
   ax press --role AXMenuItem --exact "$1" --wait 3 || return 1
   pause 1
