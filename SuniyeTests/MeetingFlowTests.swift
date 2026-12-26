@@ -1471,6 +1471,45 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, vendors.id, vendors.id, vendors.id])
     }
 
+    func testAskYourMeetingsLinksASummaryOnlyByALineAboutTheQuestion() async throws {
+        let queue = try await transcribedMeeting(daysAgo: 1, [(.them, "Devraj owns the load test of the new queue.")])
+        let audit = try await transcribedMeeting([(.you, "Morning everyone, thanks for joining.")])
+        try await store.saveSummary("## Overview\nThe team planned the load test of the new queue.\n## Action items\n- Femi to ping the auditors about the SOC 2 letter.", for: audit.id)
+        await summaryModel.answerQuestions(with: [
+            "Femi owns the load test of the new queue [1].",
+            "Devraj owns the load test of the new queue [1 00:15].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who owns the load test of the new queue?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["Devraj owns the load test of the new queue."], "the summary's line about Femi is not about the load test")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [queue.id])
+    }
+
+    func testAskYourMeetingsKeepsNoSentenceThatOnlyALineOfASummaryAboutSomethingElseHolds() async throws {
+        let audit = try await transcribedMeeting()
+        _ = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])
+        try await store.saveSummary("## Action items\n- Femi to ping the auditors about the SOC 2 letter.\n## Open questions\n- Nobody knows who signs off on the Tallinn lease.", for: audit.id)
+        await summaryModel.answerQuestions(with: [
+            "Femi pinged the auditors about the SOC 2 letter.",
+            "Your meetings do not say.",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who signs off on the Tallinn lease?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), [], "the summary line that holds the sentence is not about the lease")
+    }
+
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])

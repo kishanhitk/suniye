@@ -4,10 +4,11 @@ import NaturalLanguage
 /// Keeps the sentences of an Ask your meetings reply that the prompt
 /// supports. A sentence links the first of its marks whose source shares a
 /// word with it that the question does not hold: a line with the lines near
-/// it, or a summary. A sentence with no such mark stays with no link when it
-/// shares two such words with one meeting of the prompt, and it, or a line
-/// of that meeting that shares two of them, with the lines near it, or the
-/// meeting's summary, is about the question (`MeetingAnswerRelevance`);
+/// it, or a line of a summary, with its heading, that is about the question
+/// (`MeetingAnswerRelevance`). A sentence with no such mark stays with no
+/// link when it shares two such words with one meeting of the prompt, and
+/// it, or a line of that meeting that shares two of them, with the lines
+/// near it, or such a line of the meeting's summary, is about the question;
 /// else it goes. Each fact is about a question with no subject.
 struct MeetingLibraryCheck {
     /// The lines on each side of a cited line that also support it.
@@ -25,7 +26,9 @@ struct MeetingLibraryCheck {
 
     private struct Meeting {
         let id: UUID
-        let summary: Set<String>?
+        /// The terms of each line of the saved summary, with those of the
+        /// heading above it.
+        let summary: [Set<String>]?
         let lines: [Line]
         let terms: Set<String>
         /// Of the lines that the prompt shows.
@@ -58,7 +61,7 @@ struct MeetingLibraryCheck {
                 let spoken = MeetingAnswerPrompt.spoken(ask, speakerLabels: group.meeting.speakerLabels, user: nil)
                 return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: spoken, tagger: tagger), isOthers: others && ask.track == .them)
             }
-            let summary = group.summary.map { Self.terms(in: $0, tagger: tagger) }
+            let summary = group.summary.map { Self.lineTerms(of: $0, tagger: tagger) }
             // "The meeting was on Tue 16 Dec 2025." has its source in the
             // header of the meeting.
             let header = Self.terms(in: prompt.facts(group), tagger: tagger)
@@ -66,7 +69,7 @@ struct MeetingLibraryCheck {
                 id: group.meeting.id,
                 summary: summary,
                 lines: lines,
-                terms: lines.map(\.terms).reduce(header.union(summary ?? [])) { $0.union($1) },
+                terms: (lines.map(\.terms) + (summary ?? [])).reduce(header) { $0.union($1) },
                 language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n"))
             )
         }
@@ -142,7 +145,8 @@ struct MeetingLibraryCheck {
         for mark in marks {
             switch mark {
             case let .summary(number):
-                guard meetings.indices.contains(number - 1), let summary = meetings[number - 1].summary, !summary.isDisjoint(with: wanted) else { continue }
+                guard meetings.indices.contains(number - 1), let summary = meetings[number - 1].summary,
+                      summary.contains(where: { !$0.isDisjoint(with: wanted) && relevance?.isShared(by: $0) != false }) else { continue }
                 return .summary(meetings[number - 1].id)
             case let .time(time):
                 let numbered = time.meeting.map { $0 - 1 }.flatMap { meetings.indices.contains($0) ? $0 : nil }
@@ -179,7 +183,7 @@ struct MeetingLibraryCheck {
         let supported = meetings.contains { meeting in
             guard meeting.terms.intersection(wanted).count >= 2 else { return false }
             guard let relevance, !isAbout else { return true }
-            if let summary = meeting.summary, summary.intersection(wanted).count >= 2, relevance.isShared(by: summary) { return true }
+            if let summary = meeting.summary, summary.contains(where: { $0.intersection(wanted).count >= 2 && relevance.isShared(by: $0) }) { return true }
             return meeting.lines.indices.contains { meeting.lines[$0].terms.intersection(wanted).count >= 2 && relevance.isShared(by: Self.near($0, in: meeting.lines)) }
         }
         return supported ? .noLine : nil
@@ -233,6 +237,23 @@ struct MeetingLibraryCheck {
         "yes", "no", "not", "so", "then", "there", "here", "more", "most", "only", "own", "same", "too", "very", "just", "also",
         "again", "ever", "still", "yet", "let", "get", "give", "tell", "say", "talk", "discuss", "decide", "happen", "one", "two",
     ]
+
+    /// The terms of each line of a summary, with those of the heading above
+    /// it. "Femi owns the load test." has no source in a summary whose line
+    /// about Femi is about the auditors.
+    private static func lineTerms(of summary: String, tagger: NLTagger) -> [Set<String>] {
+        var heading: Set<String> = []
+        var lines: [Set<String>] = []
+        for line in summary.components(separatedBy: .newlines) {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.hasPrefix("#") {
+                heading = terms(in: text, tagger: tagger)
+            } else if !text.isEmpty {
+                lines.append(terms(in: text, tagger: tagger).union(heading))
+            }
+        }
+        return lines
+    }
 
     private static func terms(in text: String, tagger: NLTagger) -> Set<String> {
         MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false).subtracting(plainWords)
