@@ -235,7 +235,7 @@ struct MeetingAnswerRelevance {
         asked = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false)
         let own = asked.subtracting(frame)
         wanted = own.union(MeetingTerms.terms(in: searchWords, tagger: tagger, keepsAuxiliaries: false).subtracting(frame))
-        isBroad = own.isSubset(of: Self.meetingWords)
+        isBroad = MeetingQuestionScope.namesNoSubject(question, tagger: tagger)
     }
 
     /// A fact of the meeting with these terms is about the question.

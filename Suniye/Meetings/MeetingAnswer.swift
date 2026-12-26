@@ -221,6 +221,8 @@ enum MeetingAnswerError: Error, Equatable {
 /// Answers a question about one meeting. The model alone decides if the
 /// meeting answers it. A small model misses facts in a long text, so of a
 /// long transcript it reads the lines that share words with the question.
+/// A question that names no subject, such as "What did we decide?", is about
+/// the whole meeting: it reads the whole transcript when it fits.
 actor MeetingAnswerWriter {
     static let answerOutputTokens = 400
     static let searchWordsOutputTokens = 60
@@ -331,10 +333,12 @@ actor MeetingAnswerWriter {
         return nil
     }
 
-    /// The whole transcript when the model reads it well, else a part of it.
+    /// The whole transcript when it fits and the model reads it well or the
+    /// question names no subject, else a part of it.
     private func select(_ prompt: MeetingAnswerPrompt, budget: Int) async throws -> Selection {
         let transcriptTokens = try await model.tokens(in: prompt.transcript)
-        if model.readsWholeTranscript || transcriptTokens <= Self.maximumWholeTokens {
+        if model.readsWholeTranscript || transcriptTokens <= Self.maximumWholeTokens
+            || MeetingQuestionScope.namesNoSubject(prompt.question, tagger: MeetingTerms.tagger()) {
             // Near the budget, the whole transcript is worth more than a
             // repeat of its last lines.
             for repeatsJustNow in prompt.justNow.isEmpty ? [false] : [true, false] {
