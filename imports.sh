@@ -33,7 +33,8 @@ panel_open() { # <file name in $WAIT>
   to_list; ./ui press "$(app)" "Import…" 3 || { note "!! no Import button"; return 1; }
   sleep 3; ./ui left "$(app)" Desktop 5 > /dev/null || { note "!! no Desktop in the panel"; shot "panel-no-desktop"; panel_cancel; return 1; }
   sleep 2; ./ui click "$(app)" "${1%%.*}*" 5 || { note "!! no $1 in the panel"; shot "panel-no-$1"; panel_cancel; return 1; }
-  sleep 1; ./ui click "$(app)" Open 3 || { note "!! no Open button for $1"; shot "panel-no-open-$1"; panel_cancel; return 1; }
+  sleep 1; shot "panel-$1"
+  ./ui click "$(app)" Open 3 || { note "!! no Open button for $1"; shot "panel-no-open-$1"; panel_cancel; return 1; }
 }
 
 # An open panel blocks every later step, so a failed step closes it.
@@ -169,7 +170,7 @@ audio_file() { # <name> <seconds of the creation date in the past>: a file in $W
 heard() { # <meeting folder>: how many of the said words the transcript holds
   python3 -I -c 'import json, re, sys
 said = re.findall(r"[a-z]+", sys.argv[2].lower())
-heard = set(re.findall(r"[a-z]+", " ".join(json.loads(l)["text"] for l in open(sys.argv[1] + "/segments.jsonl") if l.strip()).lower()))
+heard = set(re.findall(r"[a-z]+", " ".join(seg["text"] for r in map(json.loads, filter(str.strip, open(sys.argv[1] + "/segments.jsonl", encoding="utf-8"))) for seg in (r if isinstance(r, list) else [r])).lower()))
 print("%d of %d said words in the transcript" % (sum(w in heard for w in said), len(said)))' "$1" "$MEMO"
 }
 
@@ -189,11 +190,7 @@ imports_audio() {
   audio_file r52-memo.m4a $((2 * day)); audio_file r56-old.m4a $((30 * day))
   audio_file r51-mp3.mp3 3600; audio_file r51-aiff.aiff 3600; audio_file r51-low.wav 3600
   # Silence of 4 hours and 1 minute at 8 kHz: refused before it is read.
-  python3 -I -c 'import wave, sys
-w = wave.open(sys.argv[1], "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
-block = b"\0\0" * 8000 * 60
-for _ in range(241): w.writeframes(block)
-w.close()' "$WAIT/r51-long.wav" && note "r51-long.wav: $(afinfo "$WAIT/r51-long.wav" | grep 'estimated duration' | tr -s ' ')"
+  silence "$WAIT/r51-long.wav" 241 && note "r51-long.wav: $(afinfo "$WAIT/r51-long.wav" | grep 'estimated duration' | tr -s ' ')"
 
   # Row 52: the source file, the one track, and no copy of the source.
   sum_before=$(shasum -a 256 "$WAIT/r52-memo.m4a" | cut -c1-64)
@@ -246,17 +243,44 @@ sys.exit(abs(started - os.stat(sys.argv[2]).st_birthtime) > 2)' "$m" "$DESK/r52-
     verdict "56: the meeting of 2 days ago keeps its audio" [ -f "$m/you.wav" ]
   fi
 
-  # Row 51: MP3 and AIFF become meetings; under 8 kHz and over 4 hours are refused.
+  wait_summary "$old"
+  audio_row51
+  cp -R "$SUPPORT/meetings" "$ROWS/meetings-audio" 2>/dev/null
+}
+
+wait_summary() { # <meeting folder>: up to 10 min, until its summary ends, so that no model runs during the next panel clicks
+  local end=$(($(date +%s) + 600))
+  [ -d "$1" ] && [ -z "${NO_SUMMARY_MODEL:-}" ] || return 0
+  until case $(status_of "$1") in done | summaryFailed | noSpeech) true ;; *) false ;; esac; do
+    [ "$(date +%s)" -lt $end ] && [ $SECONDS -lt $LIMIT ] || { note "!! the summary of $(basename "$1") did not end in 10 min: $(status_of "$1")"; return 1; }
+    sleep 5
+  done
+}
+
+# imports_audio51: row 51 alone, with no summary model on the Mac, so that no model runs during the panel clicks.
+imports_audio51() {
+  note "=== imports: row 51 alone"
+  case " $STEPS " in *" imports-audio "* | *" imports-mdcopy "*) note "!! an earlier step of this run downloads the summary model, so a summary can run during row 51" ;; esac
+  mkdir -p "$ROWS/made" "$DESK" "$WAIT"; : > "$ROWS/results.tsv"
+  brew install lame > /dev/null 2>&1 || note "!! no lame"
+  audio_file r51-mp3.mp3 3600; audio_file r51-aiff.aiff 3600; audio_file r51-low.wav 3600
+  silence "$WAIT/r51-long.wav" 241 && note "r51-long.wav: $(afinfo "$WAIT/r51-long.wav" | grep 'estimated duration' | tr -s ' ')"
+  NO_SUMMARY_MODEL=1 audio_row51
+}
+
+# Row 51: MP3 and AIFF become meetings; under 8 kHz and over 4 hours are refused.
+audio_row51() {
+  local file m
   for file in r51-mp3.mp3 r51-aiff.aiff; do
     import_row $file panel 300; m=$(folder_of $file)
     verdict "51: $file is a meeting with a transcript" eval '[ -d "$m" ] && [ -s "$m/segments.jsonl" ]'
     [ -d "$m" ] && note "51 $file: $(lines_of "$m"); $(heard "$m")"
+    wait_summary "$m"
   done
   import_row r51-low.wav panel
   verdict "51: the 6000 Hz file is refused as unreadable" toast_says "Suniye can’t read audio from this file." r51-low.wav
   import_row r51-long.wav panel
   verdict "51: the file of 4 h 1 min is refused as too long" toast_says "The file is longer than 4 hours." r51-long.wav
-  cp -R "$SUPPORT/meetings" "$ROWS/meetings-audio" 2>/dev/null
 }
 
 # imports_card: rows 53, 54 and 58. The card texts at each step, Cancel at each step, and the toasts of the files that fail.
@@ -300,11 +324,11 @@ imports_card() {
   note "=== imports: cards, Cancel and toasts"
   mkdir -p "$ROWS/made" "$DESK" "$WAIT"; : > "$ROWS/results.tsv"; rm -f "$ROWS/stop-cards"
   say -o "$ROWS/made/memo.aiff" "$MEMO" && afconvert -f WAVE -d LEI16@16000 -c 1 "$ROWS/made/memo.aiff" "$ROWS/made/memo.wav" || { note "!! no memo"; return 1; }
-  # About 30 minutes of speech: the transcript takes minutes, so a second import waits behind it.
+  # About 3 hours of speech: its transcript takes more than 10 minutes on a GitHub machine, so a second import waits behind it.
   python3 -I -c 'import wave, sys
 r = wave.open(sys.argv[1]); frames = r.readframes(r.getnframes())
 w = wave.open(sys.argv[2], "wb"); w.setparams(r.getparams())
-for _ in range(int(1800 / (r.getnframes() / r.getframerate())) + 1): w.writeframes(frames)
+for _ in range(int(10800 / (r.getnframes() / r.getframerate())) + 1): w.writeframes(frames)
 w.close()' "$ROWS/made/memo.wav" "$WAIT/long.wav" && afconvert -f m4af -d aac "$WAIT/long.wav" "$WAIT/r53-long.m4a" && rm "$WAIT/long.wav"
   afconvert -f m4af -d aac "$ROWS/made/memo.wav" "$WAIT/r53-second.m4a"
   silence "$WAIT/r54-prep.wav" 230
@@ -323,12 +347,11 @@ w.close()' "$ROWS/made/memo.wav" "$WAIT/long.wav" && afconvert -f m4af -d aac "$
   # Rows 53, 54: transcribing with the minutes, a second import that waits, and a Cancel of each.
   before=$(meetings)
   panel_open r53-long.m4a || { stop_cards; return 1; }
-  verdict "53: the card says “Transcribing r53-long.m4a…”" wait_text "Transcribing r53-long.m4a" 120
-  verdict "53: the card shows minutes done that grow past 0 within 60 s" eval 'wait_text_re "[1-9][0-9]* of 3[01] min" 60'
-  shot r53-transcribing; note "53: minutes: $(./ui text "$(app)" | grep -oE '[0-9]+ of [0-9]+ min' | head -1)"
-  panel_open r53-second.m4a || { stop_cards; return 1; }
+  verdict "53: the card says “Transcribing r53-long.m4a…”" wait_text "Transcribing r53-long.m4a" 300
+  panel_open r53-second.m4a || { cancel_card r53-long.m4a "Transcribing r53-long.m4a" 1; stop_cards; return 1; }
   verdict "53: the second card says “r53-second.m4a: waiting for another transcript…”" wait_text "r53-second.m4a: waiting for another transcript" 30
-  shot r53-waiting
+  verdict "53: the card shows minutes done that grow past 0 within 60 s" eval 'wait_text_re "[1-9][0-9]* of 1[89][0-9] min" 60'
+  shot r53-waiting; note "53: minutes: $(./ui text "$(app)" | grep -oE '[0-9]+ of [0-9]+ min' | head -1)"
   verdict "54: no meeting joins the list while it transcribes" [ -z "$(new_meeting)" ]
   cancel_card r53-second.m4a "r53-second.m4a: waiting for another transcript" 2
   cancel_card r53-long.m4a "Transcribing r53-long.m4a" 1
@@ -355,7 +378,7 @@ w.close()' "$ROWS/made/memo.wav" "$WAIT/long.wav" && afconvert -f m4af -d aac "$
     hdiutil attach -quiet -nobrowse -mountpoint "$SUPPORT/meetings" "$WAIT/small.dmg" || { note "!! no small disk"; rmdir "$SUPPORT/meetings"; mv "$SUPPORT/meetings-before" "$SUPPORT/meetings"; start_app; return 1; }
   small=$(df -k "$SUPPORT/meetings" | awk 'END {print $4}')
   dd if=/dev/zero of="$SUPPORT/meetings/other.bin" bs=1024 count=$((small - 20000)) 2> /dev/null
-  note "58: the meetings disk has $(df -k "$SUPPORT/meetings" | awk 'END {print $4}') KB free; the 30 min track needs about 58000 KB; the home volume has $(df -k "$HOME" | awk 'END {print $4}') KB free"
+  note "58: the meetings disk has $(df -k "$SUPPORT/meetings" | awk 'END {print $4}') KB free; the 3 h track needs about 346000 KB; the home volume has $(df -k "$HOME" | awk 'END {print $4}') KB free"
   start_app
   mv "$WAIT/done/r53-long.m4a" "$WAIT/"; import_row r53-long.m4a panel 300
   verdict "58: the disk fills while it converts: “Your Mac doesn’t have enough free space.”" toast_says "Your Mac doesn’t have enough free space." r53-long.m4a
@@ -404,6 +427,6 @@ VTT
   verdict "75: a Markdown copy of the summarized meeting ($(status_of "$m"), ${copy:-no file})" eval '[ "$(status_of "$m")" = done ] && [ -n "$copy" ]'
   [ -n "$copy" ] || return 1
   cp "$copy" "$ROWS/mdcopy-r75.md"
-  verdict "75: the copy's second line is “suniye: $id”" eval '[ "$(sed -n 2p "$copy")" = "suniye: $id" ]'
+  verdict "75: the copy's second line is “suniye: ${id}”" eval '[ "$(sed -n 2p "$copy")" = "suniye: $id" ]'
   verdict "75: the copy's transcript shows Priya, Rohan, Marta and Speaker" eval 'sed -n "/^## Transcript/,\$p" "$copy" | grep -q "Priya: We start" && sed -n "/^## Transcript/,\$p" "$copy" | grep -q "Rohan: The budget" && sed -n "/^## Transcript/,\$p" "$copy" | grep -q "Marta: Ship it" && sed -n "/^## Transcript/,\$p" "$copy" | grep -q "Speaker: Nobody names"'
 }
