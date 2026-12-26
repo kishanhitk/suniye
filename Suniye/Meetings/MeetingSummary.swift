@@ -661,6 +661,10 @@ enum MeetingSummaryPrompt {
         )
     }
 
+    /// The start of the rules of a part, join and notes request. A small
+    /// model can write them again after its answer.
+    static let rulesStart = "Rules:\n" + noteItemRule
+
     static func part(transcript: String, number: Int, of count: Int, speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .part(number: number, count: count),
@@ -673,8 +677,7 @@ enum MeetingSummaryPrompt {
             Fill in these four lines from this part of the meeting:
             \(noteLines)
 
-            Rules:
-            \(noteItemRule)
+            \(rulesStart)
             - Write each item in your own short words. Do not copy lines of the transcript.
             - Keep names, numbers and dates as the transcript says them.
             - For a task, say who does it and by when.
@@ -695,8 +698,7 @@ enum MeetingSummaryPrompt {
             Join these notes into the same four lines:
             \(noteLines)
 
-            Rules:
-            \(noteItemRule)
+            \(rulesStart)
             - Keep every decision, every task with who does it, every date and number, and every open question.
             - Remove repeats.
             - Write in the language of the notes.
@@ -711,7 +713,7 @@ enum MeetingSummaryPrompt {
 
     /// The items of one part under the template's list sections.
     static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
-        let rules = [noteItemRule, labelRule, onlyLinesRule, itemLimitRule]
+        let rules = [labelRule, onlyLinesRule, itemLimitRule]
             + sections.compactMap { sectionRules[$0] }
             + [
                 "- Write each item in your own short words. Do not copy lines of the transcript.",
@@ -731,7 +733,7 @@ enum MeetingSummaryPrompt {
             \(templateGuide(template))Fill in these lines from this part of the meeting:
             \(labels(sections))
 
-            Rules:
+            \(rulesStart)
             \(rules.joined(separator: "\n"))
             """
         )
@@ -748,8 +750,7 @@ enum MeetingSummaryPrompt {
             \(templateGuide(template))Fill in these lines from the notes:
             \(labels(sections))
 
-            Rules:
-            \(noteItemRule)
+            \(rulesStart)
             \(labelRule)
             \(onlyLinesRule)
             - Keep the user's words.

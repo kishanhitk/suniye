@@ -68,6 +68,8 @@ struct ChatCompletionPayload: Encodable {
     /// llama-server's DRY sampler: a penalty on tokens that extend a repeat.
     let dryMultiplier: Double?
     let dryPenaltyLastN: Int?
+    /// Texts that end the reply. The reply does not hold them.
+    let stop: [String]?
 
     init(
         model: String,
@@ -78,7 +80,8 @@ struct ChatCompletionPayload: Encodable {
         maxTokens: Int? = nil,
         stream: Bool? = nil,
         dryMultiplier: Double? = nil,
-        dryPenaltyLastN: Int? = nil
+        dryPenaltyLastN: Int? = nil,
+        stop: [String]? = nil
     ) {
         self.model = model
         self.messages = messages
@@ -89,6 +92,7 @@ struct ChatCompletionPayload: Encodable {
         self.stream = stream
         self.dryMultiplier = dryMultiplier
         self.dryPenaltyLastN = dryPenaltyLastN
+        self.stop = stop
     }
 
     enum CodingKeys: String, CodingKey {
@@ -101,6 +105,7 @@ struct ChatCompletionPayload: Encodable {
         case stream
         case dryMultiplier = "dry_multiplier"
         case dryPenaltyLastN = "dry_penalty_last_n"
+        case stop
     }
 }
 
