@@ -1,0 +1,66 @@
+name: Check call audio
+
+on:
+  push:
+    branches: [check-call-audio-3]
+
+permissions:
+  contents: read
+
+jobs:
+  silent:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-26]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build the probe
+        run: |
+          swiftc -O -swift-version 5 -target arm64-apple-macos14.4 \
+            -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker probe/Info.plist \
+            probe/renewals/main.swift -o probe/renewals/probe-renewals
+          codesign --force --sign - probe/renewals/probe-renewals
+
+      - name: Install a virtual audio device
+        run: |
+          brew install --cask blackhole-2ch
+          brew install switchaudio-osx
+          sudo killall coreaudiod || true
+          sleep 5
+          SwitchAudioSource -t output -s "BlackHole 2ch"
+          SwitchAudioSource -t input -s "BlackHole 2ch"
+
+      - name: Let the machine record system audio
+        # Without this the tap delivers silence, and the probe says NO SOUND.
+        run: |
+          columns="client, client_type, auth_value, auth_reason, auth_version, csreq, policy_id, indirect_object_identifier_type, indirect_object_identifier, indirect_object_code_identity, flags, last_modified"
+          {
+            echo "$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+            echo "/Library/Application Support/com.apple.TCC/TCC.db"
+            # macOS 27 keeps the database of the user here.
+            sudo find /private/var/containers/Data/ProtectedSystem -maxdepth 6 -type f -path "*/com.apple.TCC/TCC.db" 2>/dev/null || true
+          } | while IFS= read -r db; do
+            sudo sqlite3 "$db" "INSERT OR REPLACE INTO access (service, $columns) SELECT 'kTCCServiceAudioCapture', $columns FROM access WHERE service = 'kTCCServiceMicrophone' AND auth_value = 2;" < /dev/null || true
+            sudo sqlite3 "$db" "SELECT client FROM access WHERE service = 'kTCCServiceAudioCapture';" < /dev/null || true
+          done
+          killall tccd || true
+          sudo killall tccd || true
+
+      - name: Open the device 600 times
+        timeout-minutes: 28
+        run: |
+          set -o pipefail
+          ./probe/renewals/probe-renewals 2>&1 | tee renewals.txt
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: renewals-${{ matrix.machine }}
+          path: renewals.txt
+          retention-days: 7

@@ -1,0 +1,483 @@
+{
+ "name": "C6",
+ "title": "Job card design review",
+ "start": "2025-12-23 15:00",
+ "invited": [
+  "Dana Cole",
+  "Priya Shah"
+ ],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "b0",
+   "kind": "broad",
+   "text": "What was this call about?",
+   "reference": "Dana's job card redesign: a bigger customer name with the call button, a \"Not synced yet\" badge, and the map."
+  },
+  {
+   "id": "b1",
+   "kind": "broad",
+   "text": "What did we decide?",
+   "reference": "Bigger name with the call button: yes. The badge: yes, with a synced time from the server (two days). The map stays, collapsed by default, with a Directions button. The badge color is open: test orange and grey with Coolair technicians. Dana's prototype is due Monday the 29th."
+  },
+  {
+   "id": "b2",
+   "kind": "broad",
+   "text": "What do I have to do?",
+   "reference": "Nothing is yours. Dana makes the prototype and asks Lena for technicians; Priya asks Arjun about the synced time."
+  },
+  {
+   "id": "f3",
+   "kind": "fact",
+   "text": "Why did the call button move?",
+   "reference": "When Dana sat with the Coolair technicians, the first thing they did every time was call the customer."
+  },
+  {
+   "id": "f4",
+   "kind": "fact",
+   "text": "When does the badge show?",
+   "reference": "When the phone has changes that the server does not have. It goes away when the job syncs; there is no \"Synced\" mark."
+  },
+  {
+   "id": "f5",
+   "kind": "fact",
+   "text": "What does the badge need from the server?",
+   "reference": "A synced-at time on the job, which Arjun adds to the API."
+  },
+  {
+   "id": "f6",
+   "kind": "fact",
+   "text": "How long is the badge work?",
+   "reference": "Two days with the server time; one day from the phone queue alone."
+  },
+  {
+   "id": "f7",
+   "kind": "fact",
+   "text": "What color is the badge?",
+   "reference": "Not decided: orange (Rohan) or grey (Dana); both get tested with Coolair technicians."
+  },
+  {
+   "id": "f8",
+   "kind": "fact",
+   "text": "Why did we keep the map?",
+   "reference": "About eleven support tickets this year from bigger customers, such as factories and hospitals, who use the pin for the right building, parking and the gate."
+  },
+  {
+   "id": "f9",
+   "kind": "fact",
+   "text": "When is the prototype ready, and who makes it?",
+   "reference": "Dana, Monday 29 December."
+  },
+  {
+   "id": "n10",
+   "kind": "absent",
+   "text": "What is the new font size of the notes?",
+   "reference": "Not said: only \"a bit bigger\"."
+  },
+  {
+   "id": "n11",
+   "kind": "absent",
+   "text": "When is release 2.4?",
+   "reference": "Not said in this call."
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "What is this meeting called?",
+   "reference": "Job card design review."
+  },
+  {
+   "id": "r1",
+   "kind": "request",
+   "text": "What did I miss?",
+   "reference": "Bigger name with the call button: yes. The badge: yes, with a synced time from the server (two days). The map stays, collapsed by default, with a Directions button. The badge color is open: test orange and grey with Coolair technicians. Dana's prototype is due Monday the 29th."
+  }
+ ],
+ "segments": [
+  {
+   "track": "them",
+   "audioStart": 8000,
+   "audioEnd": 63680,
+   "text": "Okay, can you see my screen? The Figma file."
+  },
+  {
+   "track": "you",
+   "audioStart": 69280,
+   "audioEnd": 106560,
+   "text": "Yes. The job card, right?"
+  },
+  {
+   "track": "them",
+   "audioStart": 112160,
+   "audioEnd": 294720,
+   "text": "The job card. So this is the one the technician sees when they open a job. I changed three things and I want to, um, I want to go through them one by one because the third one is the controversial one."
+  },
+  {
+   "track": "them",
+   "audioStart": 298720,
+   "audioEnd": 308960,
+   "text": "The map."
+  },
+  {
+   "track": "them",
+   "audioStart": 312960,
+   "audioEnd": 357920,
+   "text": "The map, yes. Let's leave that for last."
+  },
+  {
+   "track": "you",
+   "audioStart": 363520,
+   "audioEnd": 373760,
+   "text": "Okay."
+  },
+  {
+   "track": "them",
+   "audioStart": 379360,
+   "audioEnd": 637120,
+   "text": "So first. The customer name and the address used to be, like, small, at the top. Now the name is big and the call button is right next to it. When I sat with the Coolair techs last month, the first thing they do is call the customer. Every time. \"I'm ten minutes away.\""
+  },
+  {
+   "track": "you",
+   "audioStart": 642720,
+   "audioEnd": 690560,
+   "text": "That's good. That matches what Lena said too."
+  },
+  {
+   "track": "them",
+   "audioStart": 696160,
+   "audioEnd": 748800,
+   "text": "Is the call button the same as before? The phone link?"
+  },
+  {
+   "track": "them",
+   "audioStart": 752800,
+   "audioEnd": 801600,
+   "text": "Same link, just moved. Nothing new for you."
+  },
+  {
+   "track": "them",
+   "audioStart": 805600,
+   "audioEnd": 813440,
+   "text": "Good."
+  },
+  {
+   "track": "them",
+   "audioStart": 817440,
+   "audioEnd": 1029599,
+   "text": "Second thing, and this is the one I really care about. The sync. Right now when a job hasn't synced, there's nothing. The tech has no idea. So they mark it done in the basement, they come up, and they don't know if the office has it."
+  },
+  {
+   "track": "you",
+   "audioStart": 1035200,
+   "audioEnd": 1148000,
+   "text": "And that's the whole problem we had with the duplicates. Half of it was people tapping save again because they didn't know."
+  },
+  {
+   "track": "them",
+   "audioStart": 1153600,
+   "audioEnd": 1319040,
+   "text": "Exactly. So I added a badge. On the card, top right. It says \"Not synced yet\" when the phone has changes the server doesn't have. And when it syncs, it goes away."
+  },
+  {
+   "track": "you",
+   "audioStart": 1324640,
+   "audioEnd": 1368000,
+   "text": "Just goes away? No \"synced\" message?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1373600,
+   "audioEnd": 1538080,
+   "text": "I tried a \"Synced\" check mark, and it was noise. Every card had a check mark. So, no. The badge is only there when something is wrong. Or, not wrong, pending."
+  },
+  {
+   "track": "them",
+   "audioStart": 1542080,
+   "audioEnd": 1612960,
+   "text": "How does the card know? Like, from our side, what does it need?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1616960,
+   "audioEnd": 1653280,
+   "text": "That's a question for you, honestly."
+  },
+  {
+   "track": "them",
+   "audioStart": 1657280,
+   "audioEnd": 1887680,
+   "text": "Okay so, the phone knows if it has unsent changes, that part is easy. The queue is right there. But if you want it to be exact, like, the server confirmed it, then we need the server to send back a time. A synced at time."
+  },
+  {
+   "track": "you",
+   "audioStart": 1893280,
+   "audioEnd": 1912960,
+   "text": "Do we have that?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1918560,
+   "audioEnd": 2006720,
+   "text": "Not on the job. Arjun would have to add it to the API. It's small but it's a change."
+  },
+  {
+   "track": "you",
+   "audioStart": 2012320,
+   "audioEnd": 2052480,
+   "text": "How long, the badge, all of it?"
+  },
+  {
+   "track": "them",
+   "audioStart": 2058080,
+   "audioEnd": 2188320,
+   "text": "The badge from the queue alone, a day. With the server time, two days. I'd do the two days, because otherwise the badge can lie."
+  },
+  {
+   "track": "you",
+   "audioStart": 2193920,
+   "audioEnd": 2253280,
+   "text": "Yeah, let's not have a badge that lies. Two days."
+  },
+  {
+   "track": "them",
+   "audioStart": 2258880,
+   "audioEnd": 2338080,
+   "text": "What color, by the way? I have it in orange here. But I also did a grey one."
+  },
+  {
+   "track": "you",
+   "audioStart": 2343680,
+   "audioEnd": 2378720,
+   "text": "Orange. It should catch the eye."
+  },
+  {
+   "track": "them",
+   "audioStart": 2384320,
+   "audioEnd": 2506400,
+   "text": "I'm not sure. Orange next to the red \"overdue\" label, it's a lot. The card starts to look like a warning sign. Grey is calmer."
+  },
+  {
+   "track": "you",
+   "audioStart": 2512000,
+   "audioEnd": 2594240,
+   "text": "But if it's calm, they'll ignore it. That's the point, they ignored the problem."
+  },
+  {
+   "track": "them",
+   "audioStart": 2599840,
+   "audioEnd": 2639840,
+   "text": "I'd ask the techs. It's their screen."
+  },
+  {
+   "track": "them",
+   "audioStart": 2643840,
+   "audioEnd": 2732800,
+   "text": "Yeah, I don't want to decide this in a room. Let's put both in front of a few Coolair techs."
+  },
+  {
+   "track": "you",
+   "audioStart": 2738400,
+   "audioEnd": 2790720,
+   "text": "Okay, so color is open. We test both."
+  },
+  {
+   "track": "them",
+   "audioStart": 2796320,
+   "audioEnd": 2833120,
+   "text": "Okay. Third thing. The map."
+  },
+  {
+   "track": "them",
+   "audioStart": 2837120,
+   "audioEnd": 2852640,
+   "text": "Here we go."
+  },
+  {
+   "track": "them",
+   "audioStart": 2856640,
+   "audioEnd": 3105280,
+   "text": "So, the map takes up the whole top half of the card. And when I watched the techs, nobody used it. They use Google Maps for the driving. So my proposal is, drop the map from the card. Just the address, and a \"Directions\" button that opens their maps app."
+  },
+  {
+   "track": "you",
+   "audioStart": 3110880,
+   "audioEnd": 3211520,
+   "text": "Honestly, I like that. The card gets so much shorter. You see the notes without scrolling."
+  },
+  {
+   "track": "them",
+   "audioStart": 3217120,
+   "audioEnd": 3318080,
+   "text": "That's the idea. The notes are where the real stuff is, \"the dog is in the yard\", \"the boiler is behind the stairs\"."
+  },
+  {
+   "track": "you",
+   "audioStart": 3323680,
+   "audioEnd": 3372800,
+   "text": "Okay. I'm fine with dropping it. Priya?"
+  },
+  {
+   "track": "them",
+   "audioStart": 3378400,
+   "audioEnd": 3416160,
+   "text": "Hmm. Can I push back a bit?"
+  },
+  {
+   "track": "them",
+   "audioStart": 3420160,
+   "audioEnd": 3433920,
+   "text": "Of course."
+  },
+  {
+   "track": "them",
+   "audioStart": 3437920,
+   "audioEnd": 3729920,
+   "text": "Support tickets. I went through them last week for something else. We have, I think, eleven tickets this year that are about the map. And they're from the bigger customers. They use it for, it's not driving, it's for the site. Like, which building on a big site, where to park, the gate."
+  },
+  {
+   "track": "them",
+   "audioStart": 3733920,
+   "audioEnd": 3772800,
+   "text": "Oh. I didn't see that in the sessions."
+  },
+  {
+   "track": "them",
+   "audioStart": 3776800,
+   "audioEnd": 3943840,
+   "text": "Because you sat with Coolair, and Coolair is mostly houses. The ones with factories and hospitals, they live on that map. The pin is on the right building, not the street address."
+  },
+  {
+   "track": "you",
+   "audioStart": 3949440,
+   "audioEnd": 4046400,
+   "text": "That's a good point. If we drop it, we break it for exactly the customers who pay the most."
+  },
+  {
+   "track": "them",
+   "audioStart": 4052000,
+   "audioEnd": 4186880,
+   "text": "Okay. So, keep it, but not like this. What if it's collapsed. A small strip with the pin, and you tap it to open the big map."
+  },
+  {
+   "track": "them",
+   "audioStart": 4190880,
+   "audioEnd": 4241280,
+   "text": "That works for me. As long as the pin is still there."
+  },
+  {
+   "track": "you",
+   "audioStart": 4246880,
+   "audioEnd": 4333920,
+   "text": "Yeah. So we're not dropping the map. Collapsed by default, tap to open."
+  },
+  {
+   "track": "them",
+   "audioStart": 4339520,
+   "audioEnd": 4444160,
+   "text": "Okay, I'll change it. Collapsed by default. And the \"Directions\" button stays too, that part was good."
+  },
+  {
+   "track": "you",
+   "audioStart": 4449760,
+   "audioEnd": 4480160,
+   "text": "Yes, keep directions."
+  },
+  {
+   "track": "them",
+   "audioStart": 4485760,
+   "audioEnd": 4571040,
+   "text": "And for the collapsed map, nothing changes on our side, right? Same pin data?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4575040,
+   "audioEnd": 4609280,
+   "text": "Same data. It's just smaller."
+  },
+  {
+   "track": "them",
+   "audioStart": 4613280,
+   "audioEnd": 4664960,
+   "text": "Good. Then the only engineering work is the badge."
+  },
+  {
+   "track": "you",
+   "audioStart": 4670560,
+   "audioEnd": 4714080,
+   "text": "So what's next on this. Who does what?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4719680,
+   "audioEnd": 4839040,
+   "text": "I can make a clickable prototype with all three. The big name with the call button, the badge in both colors, and the collapsed map."
+  },
+  {
+   "track": "you",
+   "audioStart": 4844640,
+   "audioEnd": 4867360,
+   "text": "When could you have that?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4872960,
+   "audioEnd": 4929920,
+   "text": "With the holidays, um. Monday? The twenty ninth."
+  },
+  {
+   "track": "you",
+   "audioStart": 4935520,
+   "audioEnd": 5026400,
+   "text": "Monday the twenty ninth, okay. And then we take it to the Coolair techs for the color."
+  },
+  {
+   "track": "them",
+   "audioStart": 5032000,
+   "audioEnd": 5109120,
+   "text": "I'll ask Lena if two or three of her techs have twenty minutes in the first week of January."
+  },
+  {
+   "track": "you",
+   "audioStart": 5114720,
+   "audioEnd": 5188000,
+   "text": "Good. And Priya, the badge work, does it go into two point four?"
+  },
+  {
+   "track": "them",
+   "audioStart": 5193600,
+   "audioEnd": 5310720,
+   "text": "If Arjun can add the synced time this week, yes. I'll ask him. I'll bring it to the planning call tomorrow anyway."
+  },
+  {
+   "track": "you",
+   "audioStart": 5316320,
+   "audioEnd": 5372320,
+   "text": "Okay. Let's do that. Anything else on the card?"
+  },
+  {
+   "track": "them",
+   "audioStart": 5377920,
+   "audioEnd": 5445600,
+   "text": "The notes font is a bit bigger. That's it. Nobody will argue about that."
+  },
+  {
+   "track": "them",
+   "audioStart": 5449600,
+   "audioEnd": 5472160,
+   "text": "Don't be so sure."
+  },
+  {
+   "track": "you",
+   "audioStart": 5477760,
+   "audioEnd": 5662240,
+   "text": "Okay. Thanks both. So, name and call button, yes. Badge, yes, two days, color open. Map stays, collapsed. Dana's prototype Monday."
+  },
+  {
+   "track": "them",
+   "audioStart": 5667840,
+   "audioEnd": 5679840,
+   "text": "Perfect."
+  }
+ ]
+}
