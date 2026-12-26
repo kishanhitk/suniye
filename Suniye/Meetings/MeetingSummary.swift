@@ -334,12 +334,15 @@ actor MeetingSummaryWriter {
         guard Self.hasEnoughSpeech(input.segments, notes: input.notes) else {
             throw MeetingSummaryError.tooLittleSpeech
         }
+        let summary: MeetingSummary
         if !model.readsWholeTranscript,
            let layout = MeetingSummaryLayout(template: input.template),
-           let summary = try await writeBySection(input, layout: layout) {
-            return summary
+           let bySection = try await writeBySection(input, layout: layout) {
+            summary = bySection
+        } else {
+            summary = try await writeWhole(input)
         }
-        return try await writeWhole(input)
+        return MeetingPronouns.summary(summary, of: input)
     }
 
     // MARK: - By section

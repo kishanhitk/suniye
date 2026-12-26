@@ -4,6 +4,221 @@ import NaturalLanguage
 /// "You" and "they" in a model's text in place of the names and labels of
 /// the prompt.
 enum MeetingPronouns {
+    /// The summary with the labels of a call's transcript as the words that
+    /// the user reads: "Them will send" is "They will send", and "email it
+    /// to You" is "email it to you". A model copies the labels into its
+    /// answer. The lines of the user's notes, lines in another language and
+    /// the name of the other person of a 1:1 stay. An item that is the same
+    /// as an earlier item of its section after the change goes.
+    static func summary(_ summary: MeetingSummary, of input: MeetingSummaryInput) -> MeetingSummary {
+        guard case let .call(them) = input.speakerLabels else { return summary }
+        let you = MeetingTrack.you.speakerLabel
+        let others: Set<String> = them == MeetingTrack.them.speakerLabel ? [them, "Others"] : []
+        let notes = Set(input.noteLines)
+        let labels = [you, "User"] + others
+        func rewrite(_ line: String) -> String {
+            guard isEnglish(line, labels: labels) else { return line }
+            var text = line
+            // "Email Them the deck": the tagger takes a verb at the start of a line for a noun.
+            if let match = text.firstMatch(of: /^(\p{L}+) (\p{L}+)\b/), others.contains(String(match.output.2)),
+               !others.contains(String(match.output.1)), String(match.output.1) != you,
+               firstVerb(of: text.prefix(1).lowercased() + text.dropFirst(), afterTo: true) != nil {
+                text = match.output.1 + " them" + text[match.range.upperBound...]
+            }
+            guard !hasLabelBetweenVerbs(text, labels: Set([you] + others)) else { return line }
+            if !others.isEmpty {
+                // "send them to Them" is not "send them to them".
+                text = text.replacingOccurrences(
+                    of: #"(\bthem\b[^.;!?]*?\b(?:to|for|with|from|of|about|by)) \#(them)\b(?!['’]s)"#,
+                    with: "$1 the others",
+                    options: .regularExpression
+                )
+            }
+            text = labelForms(text, you: you, others: others)
+            // "Pricing agreed, Them to send the contract": no subject can go before "to".
+            let owners = labels.joined(separator: "|")
+            let subjectBeforeTo = #"\b(?:\#(owners))(?: and (?:\#(owners)))?(?: \([^)]*\))? to \p{Ll}"#
+            guard text.range(of: subjectBeforeTo, options: .regularExpression) == nil else { return line }
+            return replacing(text, user: [you], others: others)
+        }
+        func pronouns(_ line: String) -> String {
+            let text = rewrite(line)
+            return caseFaults(in: text) > caseFaults(in: line) ? line : text
+        }
+        var body: [String] = []
+        var seen: Set<[String]> = []
+        for line in summary.body.components(separatedBy: "\n") {
+            guard let text = MeetingSummarySource.line(line), line.hasSuffix(text) else {
+                if line.hasPrefix("#") {
+                    seen = []
+                }
+                body.append(line)
+                continue
+            }
+            let isNote = notes.contains(text)
+            let changed = isNote ? text : pronouns(text)
+            let isRepeat = MeetingActionItems.itemText(line) != nil && !seen.insert(MeetingTranscript.words(in: changed)).inserted
+            if isRepeat, !isNote {
+                continue
+            }
+            body.append(line.dropLast(text.count) + changed)
+        }
+        return MeetingSummary(title: summary.title.map(pronouns), body: body.joined(separator: "\n"), parts: summary.parts)
+    }
+
+    /// The forms of a label that `replacing` does not read as a person: an
+    /// owner in front of a task, "Them: send the deck" or "Them to send the
+    /// deck", an owner after it, "(Them)" or "for You and Them", and "User
+    /// will". "User" is a label only in these places and in "(User)": "User
+    /// research" and "Admin and User" stay.
+    private static func labelForms(_ text: String, you: String, others: Set<String>) -> String {
+        var text = text.replacingOccurrences(of: "(User)", with: "(you)")
+        for (labels, pronoun) in [([you], "you"), (Array(others), "them")] {
+            for label in labels {
+                text = text.replacingOccurrences(of: #"\(\#(label)(?=\)|,| and | or )"#, with: "(\(pronoun)", options: .regularExpression)
+                text = text.replacingOccurrences(of: #"\b(and|or) \#(label)(?=\s*(?:[.;,)]|$))"#, with: "$1 \(pronoun)", options: .regularExpression)
+            }
+        }
+        // "Send the deck to You and Them by Friday": both are objects.
+        let objects = ([you] + others).map { (label: $0, pronoun: $0 == you ? "you" : "them") }
+        for first in objects {
+            for second in objects where second.label != first.label {
+                text = text.replacingOccurrences(
+                    of: #"\b(to|with|for|from|by|of|about|between|among) \#(first.label) (and|or) \#(second.label)\b(?!['’]s)"#,
+                    with: "$1 \(first.pronoun) $2 \(second.pronoun)",
+                    options: .regularExpression
+                )
+            }
+        }
+        for label in others {
+            text = text.replacingOccurrences(
+                of: #"\b(to|with|for|from|by|of|about|between|among) (\p{Lu}\p{Ll}+) (and|or) \#(label)\b(?!['’]s)"#,
+                with: "$1 $2 $3 them",
+                options: .regularExpression
+            )
+        }
+        if text.hasPrefix("User will ") {
+            text = you + text.dropFirst("User".count)
+        }
+        guard let match = text.firstMatch(of: /^(?<label>\p{L}+)(?<mark>:| to) (?<rest>.+)/) else { return text }
+        let label = String(match.output.label)
+        let rest = String(match.output.rest)
+        guard label == you || label == "User" || others.contains(label) else { return text }
+        let owner = label == "User" ? you : label
+        // A label form that stays gets its pronoun here: `replacing` would read the word after the colon as a verb of it.
+        let subject = owner == you ? "You" : "They"
+        guard let verb = firstVerb(of: rest, afterTo: match.output.mark == " to") else {
+            return match.output.mark == ":" ? "\(subject): \(rest)" : text
+        }
+        let task = rest.prefix(1).lowercased() + rest.dropFirst()
+        if verb.isBase {
+            return modals.contains(verb.word) ? "\(owner) \(task)" : "\(owner) will \(task)"
+        }
+        // "Them: needs the numbers" is "Them needs the numbers", and `replacing` makes it "They need".
+        // "Them: asked to send" and "Them: sending the deck" have no form with a subject.
+        return verb.word.hasSuffix("s") ? "\(owner) \(task)" : "\(subject): \(rest)"
+    }
+
+    /// "send You details" and "confirmed Them will": the tagger cannot tell
+    /// an object before a noun from a subject before a verb.
+    private static func hasLabelBetweenVerbs(_ text: String, labels: Set<String>) -> Bool {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
+        tagger.string = text
+        tagger.setLanguage(.english, range: text.startIndex ..< text.endIndex)
+        var tokens: [(word: String, tag: NLTag?, lemma: String?)] = []
+        tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace]) { tag, range in
+            tokens.append((String(text[range]), tag, tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue.lowercased()))
+            return true
+        }
+        guard tokens.count >= 3 else { return false }
+        return (1 ..< tokens.count - 1).contains { i in
+            guard labels.contains(tokens[i].word), tokens[i - 1].tag == .verb, tokens[i + 1].tag == .verb else { return false }
+            let next = tokens[i + 1]
+            let finite = next.lemma != next.word.lowercased()
+            return tokens[i].word == "You" ? finite && next.word.hasSuffix("s") : finite || modals.contains(next.word.lowercased())
+        }
+    }
+
+    private static let modals: Set<String> = ["will", "would", "can", "could", "should", "must", "may", "might", "shall"]
+
+    /// The first word of `text` when it is a verb: "send the deck" and
+    /// "agreed to ship". The tagger takes "test" in "test two systems" for a
+    /// noun, so a word that is a verb after "to" counts when a determiner, a
+    /// number or a pronoun follows it, or when `afterTo`: the text of "Them
+    /// to conduct market research". "deck review on Friday" and "deadline
+    /// this Friday" have no verb.
+    private static func firstVerb(of text: String, afterTo: Bool) -> (word: String, isBase: Bool)? {
+        let word = text.prefix { $0.isLetter }.lowercased()
+        let time = #"^\p{L}+ (?:this|next|last|every|each) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|month|quarter|year|morning|afternoon|evening|sprint)\b"#
+        guard text.range(of: time, options: [.regularExpression, .caseInsensitive]) == nil else { return nil }
+        let infinitive = "to " + text
+        let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
+        tagger.string = infinitive
+        tagger.setLanguage(.english, range: infinitive.startIndex ..< infinitive.endIndex)
+        let start = infinitive.index(infinitive.startIndex, offsetBy: 3)
+        guard tagger.tag(at: start, unit: .word, scheme: .lexicalClass).0 == .verb else { return nil }
+        let alone = NLTagger(tagSchemes: [.lexicalClass])
+        alone.string = text
+        alone.setLanguage(.english, range: text.startIndex ..< text.endIndex)
+        if !afterTo, alone.tag(at: text.startIndex, unit: .word, scheme: .lexicalClass).0 != .verb {
+            let next = text.dropFirst(word.count).drop { !$0.isLetter && !$0.isNumber }
+            guard !next.isEmpty,
+                  let tag = alone.tag(at: next.startIndex, unit: .word, scheme: .lexicalClass).0,
+                  [.determiner, .number, .pronoun].contains(tag) else { return nil }
+        }
+        // The tagger gives no lemma for a word that it does not know, such as "prioritises".
+        guard let lemma = tagger.tag(at: start, unit: .word, scheme: .lemma).0?.rawValue.lowercased() else { return nil }
+        return (word, lemma == word)
+    }
+
+    /// English pronouns do not go into a line in another language. A
+    /// Hinglish line can score highest for English, at about 0.3 to 0.8, with
+    /// or without its labels. An English line scores 0.9 or more with them or
+    /// without them: the labels lower the score of "Them's draft is the
+    /// base", and the empty "()" lowers the score of "Update the page ()".
+    /// A Hinglish line with English words can also score 0.9, so a line with
+    /// two lowercase words that the English tagger does not know, such as
+    /// "tak" and "karenge", is not English.
+    private static func isEnglish(_ line: String, labels: [String]) -> Bool {
+        let withoutLabels = line.replacingOccurrences(of: #"\b(?:\#(labels.joined(separator: "|")))\b"#, with: "", options: .regularExpression)
+        let scores = [line, withoutLabels].contains { text in
+            let recognizer = NLLanguageRecognizer()
+            recognizer.processString(text)
+            return recognizer.languageHypotheses(withMaximum: 1)[.english] ?? 0 >= 0.9
+        }
+        guard scores else { return false }
+        let tagger = NLTagger(tagSchemes: [.lemma])
+        tagger.string = line
+        tagger.setLanguage(.english, range: line.startIndex ..< line.endIndex)
+        var unknown = 0
+        tagger.enumerateTags(in: line.startIndex ..< line.endIndex, unit: .word, scheme: .lemma, options: [.omitPunctuation, .omitWhitespace]) { tag, range in
+            let word = line[range]
+            if tag == nil, word.first?.isLowercase == true, word.allSatisfy(\.isLetter) {
+                unknown += 1
+            }
+            return unknown < 2
+        }
+        return unknown < 2
+    }
+
+    /// The count of "them" before a verb and of "they" after a preposition:
+    /// "Agreed them will own the rollout" and "Send it to they". A rewrite
+    /// that adds one read a label in the wrong case.
+    private static func caseFaults(in text: String) -> Int {
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = text
+        tagger.setLanguage(.english, range: text.startIndex ..< text.endIndex)
+        var words: [(word: Substring, tag: NLTag?)] = []
+        tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitWhitespace]) { tag, range in
+            words.append((text[range], tag))
+            return true
+        }
+        return zip(words, words.dropFirst()).count { first, second in
+            (first.word == "them" && (second.tag == .verb || modals.contains(second.word.lowercased())))
+                || (first.tag == .preposition && second.word == "they")
+        }
+    }
+
     /// `reply` with each word of `user` as "you" and each word of `others` as
     /// "they" or "them", and the verbs after them in the form of "you" and
     /// "they".

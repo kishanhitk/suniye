@@ -356,6 +356,7 @@ While the audio is on the Mac and covers the whole meeting, **Transcribe Againâ€
 
 - Suniye uses the local model when it is installed, and Apple Intelligence only when it is not. This is **Summary model: Automatic**.
 - The summary can miss facts. The transcript has all the words.
+- The summary of a call says "you" and "they" or "them", also when the model writes the speaker labels "You" and "Them" ("Them will send the deck" becomes "They will send the deck"). The first name of the other person of a 1:1 calendar meeting stays. The lines of your notes, and lines in a language other than English, keep their words.
 
 ### Summary model
 
@@ -434,6 +435,17 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 | Apple Intelligence | 21 / 21 | 46 / 145 |
 
 - "Before" is `0a13235a`: the overview request held the whole template, and the local model failed with "The model stopped before it finished." on 4 conversations of 20 to 96 minutes.
+
+26 Dec 2026, the same 21 conversations as calls, General template. Claude Opus 5.6 compares each summary with a list of the tasks, two times. "Before" is `da69520f`, before the summary said "you" and "they" in place of the speaker labels.
+
+| Model | Lines with a speaker label (before / after) | Tasks with the right owner (before / after) | Tasks with a wrong owner (before / after) |
+|---|---|---|---|
+| The local model | 31 / 0 | 28, 26 / 30, 28 | 28, 28 / 16, 15 |
+| Apple Intelligence | 38 / 3 | 27, 27 / 30, 30 | 16, 16 / 7, 7 |
+
+- The facts, the tasks and the claims with no support in the transcript are the same before and after: only the words for the speakers change.
+- The 3 lines that keep a label are in Hindi and Hinglish.
+- The 16 and 15 wrong owners of the local model are tasks that the model gives to the wrong person. The words cannot change them.
 
 18 Dec 2026, memory and time with a transcript, Asks and dictations at the same time, on an Apple M5 with 24 GB and macOS 27.2.1. Dictation model Parakeet TDT 0.6B v3; transcript model Cohere Transcribe 2 on the GPU; the local model on llama-server. A transcript pass over a 60-minute meeting stands in for the live transcript: it decodes the same pieces with the same engine, faster than real time. During the pass, 6 Asks on a 45-minute transcript ran, each with a 5.8 s dictation 2 s after it started. Samples every 250 ms; GB is 1024Â³ bytes.
 
