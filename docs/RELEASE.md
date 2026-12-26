@@ -15,7 +15,7 @@ Release packaging always uses the default Stable app identity: `Suniye.app`, bun
 1. PR description and commits reflect the release changes accurately.
 2. User-facing docs are updated for onboarding, settings, and supported model changes (`README.md`, `docs/*`).
 3. `./scripts/doctor.sh` passes.
-4. `./scripts/setup_llama_cpp.sh` has staged `Suniye/LocalLLM/llama-server` for Local Gemma and Qwen3-ASR.
+4. `./scripts/setup_llama_cpp.sh` ran for this version. It stages `Suniye/LocalLLM/llama-server` for Local Gemma and Qwen3-ASR, and `package_release.sh` does not build a staged helper again.
 5. `./scripts/e2e_preflight.sh` passes.
 6. `./scripts/e2e_smoke.sh` passes.
 7. `SUNIYE_CODESIGN_IDENTITY="Developer ID Application: <name> (<team-id>)" SUNIYE_NOTARY_KEYCHAIN_PROFILE=suniye-notary ./scripts/package_release.sh --version <version> --build-channel stable` runs locally.
@@ -83,7 +83,7 @@ Stable and Tip releases are signed with the Apple Developer ID Application ident
 
 `scripts/package_release.sh` runs these steps in this order:
 1. `scripts/build_app.sh --release-sign` builds the app, then `scripts/sign_release_app.sh` signs every nested binary and the app inside-out. The app gets only the entitlements in `Suniye/Suniye.entitlements` (`com.apple.security.device.audio-input`, which the hardened runtime needs for microphone capture).
-2. `scripts/verify_release_signing.sh` checks the Developer ID authority, the Team ID, the hardened runtime and the secure timestamp on every Mach-O, and the exact entitlements.
+2. `scripts/verify_release_signing.sh` checks the Developer ID authority, the Team ID, the hardened runtime and the secure timestamp on every Mach-O, the exact entitlements, and that no Mach-O needs a newer macOS than the app.
 3. `scripts/notarize_artifact.sh` notarizes a zip of the app, then `stapler` staples the ticket to the app.
 4. The script creates `Suniye.app.zip` from the stapled app, and `scripts/create_dmg.sh` creates `Suniye.dmg` from it (see [DMG window](#dmg-window)). The script signs the DMG, notarizes it, and staples it.
 5. Only then does it write `SHA256SUMS.txt` and the Sparkle appcast. Stapling changes the DMG, so the EdDSA signature must cover the stapled file. If it does not, every installed copy rejects the update.
