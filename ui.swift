@@ -285,6 +285,15 @@ case "accessory":
     mouse(.mouseMoved, button, pause: 300_000)
     for type in [CGEventType.leftMouseDown, .leftMouseUp] { mouse(type, button) }
     print("clicked the button of the line at \(Int(button.x)), \(Int(button.y))")
+case "card":
+    // The answer of an Ask: its text must stand between the close button of the card and Copy.
+    let all = elements(pid())
+    guard let index = all.lastIndex(where: { role($0) == "AXButton" && names($0).contains { $0.hasPrefix("Cop") } && !names($0).contains { $0.contains("doc.on.doc") } }),
+          let text = all[..<index].last(where: { role($0) == "AXTextArea" }).flatMap(frame),
+          let close = all[..<index].last(where: { names($0).contains("xmark") }).flatMap(frame),
+          let copy = frame(all[index]) else { print("no answer card"); break }
+    let right = text.minY >= close.minY && text.maxY <= copy.minY + 1
+    print("\(right ? "right" : "!! WRONG"): the text is \(Int(text.height)) high, starts \(Int(text.minY - close.maxY)) below the close button and ends \(Int(copy.minY - text.maxY)) above Copy")
 case "area":
     guard let area = elements(pid()).first(where: { role($0) == "AXTextArea" }), let frame = frame(area) else { fail("no text area") }
     let place = CGPoint(x: frame.minX + min(60, frame.width / 2), y: frame.minY + min(14, frame.height / 2))

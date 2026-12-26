@@ -242,6 +242,7 @@ call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the
     fi
     ./ui text "$(app)" > "$OUT/$name/live-$(printf '%03d' $at).txt"; screencapture -x -t jpg "$OUT/$name/live-$(printf '%03d' $at).jpg"
     echo "$at s: $(./ui ping "$(app)")" >> "$OUT/$name/answers.txt"
+    echo "$at s: $(./ui card "$(app)")" >> "$OUT/$name/card.txt"
     seen=$(questions)
     [ "$seen" = "$asking" ] || { note "$at s after the start of the call the question of macOS changed: $(echo "$seen" | tr '\n' '|')"; asking=$seen; }
     sleep 1
@@ -253,7 +254,7 @@ call() { # <name> <by hand|menu|call> <times that the call plays> <answer to the
   # The app deletes the audio when the transcript is written.
   python3 -I levels.py "$MEETING" > "$OUT/$name/levels.txt" 2>&1; note "$(tail -4 "$OUT/$name/levels.txt" | tr '\n' ';')"
   stop_recording
-  sleep 3; shot "$name-stopped"
+  sleep 3; shot "$name-stopped"; echo "stopped: $(./ui card "$(app)")" >> "$OUT/$name/card.txt"
   keep "$name" "$MEETING"
   sleep 2; shot "$name-page"
   ./ui press "$(app)" Transcript 3; sleep 1; shot "$name-transcript"
