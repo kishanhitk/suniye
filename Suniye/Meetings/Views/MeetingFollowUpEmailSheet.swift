@@ -33,7 +33,7 @@ struct MeetingFollowUpEmailSheet: View {
                 }
                 GridRow {
                     Color.clear
-                        .gridCellUnsizedAxes([.horizontal, .vertical])
+                        .frame(width: 0, height: 0)
                     emailBody
                 }
             }
