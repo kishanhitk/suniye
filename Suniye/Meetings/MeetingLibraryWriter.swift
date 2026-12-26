@@ -126,33 +126,39 @@ actor MeetingLibraryWriter {
         let dates = MeetingDateWords(in: prompt.searchText, now: now, calendar: calendar)
         let question = dates?.removed(from: prompt.searchText) ?? prompt.searchText
         let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: dates, tagger: tagger)
+        let first: MeetingLibraryResult?
         var asking: Asking?
-        func searching() async throws -> Asking {
-            if let asking { return asking }
-            let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
-            let searchWords = dates?.removed(from: modelWords) ?? modelWords
-            let relevance = MeetingQuestionScope.namesNoSubject(question, tagger: tagger) ? nil : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
-            let made = Asking(prompt: prompt, question: question, searchWords: searchWords, relevance: relevance, tagger: tagger, budget: budget, required: required)
+        var retry = scope.unnamed
+        if let meeting = scope.meetings.first, scope.meetings.count == 1 {
+            // The page of the meeting answers better than the parts of it
+            // that a library request has room for.
+            first = try await answerAsOnPage(meeting, question: prompt.searchText, namesAttendees: namesAttendees, selected: selected)
+        } else {
+            let made = try await self.asking(prompt, question: question, dates: dates, tagger: tagger, budget: budget, required: required)
             asking = made
-            return made
-        }
-
-        var first: MeetingLibraryResult?
-        var summariesBesideLines = false
-        for attempt in Self.attempts(for: scope) {
-            let result: MeetingLibraryResult?
-            switch attempt {
-            case let .page(meeting):
-                result = try await answerAsOnPage(meeting, question: prompt.searchText, namesAttendees: namesAttendees, selected: selected)
-            case let .summariesAndLines(scoped):
-                (result, summariesBesideLines) = try await answerFromSummariesAndLines(scoped, of: meetings.count, asking: try await searching(), selected: selected)
-            case let .lines(scoped, onlyAfterSummaries):
-                guard !onlyAfterSummaries || summariesBesideLines else { continue }
-                result = try await answerFromLines(scoped, asking: try await searching(), read: first?.read ?? [], selected: selected)
+            let found = try await answerFromSummariesAndLines(scope.meetings, of: meetings.count, asking: made, selected: selected)
+            first = found.result
+            // With summaries beside the lines, a small model can say that the
+            // meetings do not answer a fact that a line holds.
+            if retry == nil, found.summariesBesideLines {
+                retry = scope.meetings
             }
-            guard let result else { continue }
-            guard result.result.sentences.isEmpty else { return result }
-            first = first ?? result
+        }
+        if let first, !first.result.sentences.isEmpty {
+            return first
+        }
+        // A question about a person can have its answer in a meeting without
+        // that person.
+        if let retry {
+            let linesAsking: Asking
+            if let asking {
+                linesAsking = asking
+            } else {
+                linesAsking = try await self.asking(prompt, question: question, dates: dates, tagger: tagger, budget: budget, required: required)
+            }
+            if let again = try await answerFromLines(retry, asking: linesAsking, read: first?.read ?? [], selected: selected), first == nil || !again.result.sentences.isEmpty {
+                return again
+            }
         }
         if let first {
             return first
@@ -162,32 +168,19 @@ actor MeetingLibraryWriter {
         return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [])
     }
 
-    /// One request of an Ask, and its check.
-    private enum Attempt {
-        /// The request of the meeting's page.
-        case page(MeetingLibraryMeeting)
-        /// The saved summaries of the meetings beside their found lines.
-        case summariesAndLines([MeetingLibraryMeeting])
-        /// The found lines of the meetings alone. `onlyAfterSummaries`: only
-        /// when the request before held summaries beside found lines.
-        case lines([MeetingLibraryMeeting], onlyAfterSummaries: Bool)
-    }
-
-    /// In their order; the Ask shows the first answer that keeps a sentence,
-    /// else the first answer. The page of the meeting answers better than
-    /// the parts of it that a library request has room for. With summaries
-    /// beside the lines, a small model can say that the meetings do not
-    /// answer a fact that a line holds. A question about a person can have
-    /// its answer in a meeting without that person.
-    private static func attempts(for scope: MeetingQuestionScope) -> [Attempt] {
-        let first: Attempt = if let meeting = scope.meetings.first, scope.meetings.count == 1 { .page(meeting) } else { .summariesAndLines(scope.meetings) }
-        if let unnamed = scope.unnamed {
-            return [first, .lines(unnamed, onlyAfterSummaries: false)]
-        }
-        if case .summariesAndLines = first {
-            return [first, .lines(scope.meetings, onlyAfterSummaries: true)]
-        }
-        return [first]
+    /// Asks the model for the search words of the question.
+    private func asking(
+        _ prompt: MeetingLibraryPrompt,
+        question: String,
+        dates: MeetingDateWords?,
+        tagger: NLTagger,
+        budget: Int,
+        required: Int
+    ) async throws -> Asking {
+        let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
+        let searchWords = dates?.removed(from: modelWords) ?? modelWords
+        let relevance = MeetingQuestionScope.namesNoSubject(question, tagger: tagger) ? nil : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
+        return Asking(prompt: prompt, question: question, searchWords: searchWords, relevance: relevance, tagger: tagger, budget: budget, required: required)
     }
 
     /// The request of the saved summaries of `meetings` with their found
