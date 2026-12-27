@@ -577,8 +577,12 @@ transcript_checks() {
   esac
 
   note "$(./ui line "$p" 4)"; sleep 1; note "before the search: $(view); $(./ui selection "$p" | head -1); $(./ui focus "$p")"
-  ./ui key 3 command; sleep 1; ./ui type "release"; sleep 2
-  shot "$name-search"; ./ui key 53; sleep 1
+  ./ui key 3 command; sleep 1; ./ui type "Thursday"; sleep 2
+  shot "$name-search"
+  # The find bar shows the number of matches as the text after its cancel button.
+  local found; found=$(grep -A1 -x '\[Button cancel\]' "$OUT/$(printf '%02d' $N)-$name-search.txt" | tail -1)
+  if [ "${found:-0}" -gt 0 ] 2>/dev/null; then pass "search marks $found matches of Thursday"; else miss "search: ${found:-no count} matches of Thursday"; fi
+  ./ui key 53; sleep 1
 
   ./ui wheel "$p" -20 > /dev/null; sleep 1
   ./ui links "$p" > "$out/links-scroll.txt" 2>&1 && pass "after a scroll: $(head -1 "$out/links-scroll.txt")" || miss "after a scroll: $(head -3 "$out/links-scroll.txt" | tr '\n' ' ')"
