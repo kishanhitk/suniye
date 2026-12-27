@@ -7001,7 +7001,7 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAnItemThatSaysASectionHasNothingIsNoItem() async throws {
         await summaryModel.answerItems(part: """
-        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates; No explicit decisions were made in this part of the transcript.; No decision was made, but the team meets on Monday; There is no explicit decision made in this part.; No agreements were explicitly stated.; No agreement was reached on recording all meetings
+        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates; No explicit decisions were made in this part of the transcript.; No decision was made, but the team meets on Monday; There is no explicit decision made in this part.; No agreements were explicitly stated.; No agreement was reached on recording all meetings; No decisions other than moving the launch to May.; Beyond the launch date, the team agreed to hire two engineers.
         Action items: No tasks were assigned.; None: none; No action items were specified in this conversation.; No specific tasks were established in the discussion.; No specific action items were assigned in this part of the transcript, other than ongoing work.; No specific action items were assigned with deadlines in this section.
         Dates and numbers: no; No blockers or concerns were raised.; No dates/numbers were mentioned.
         """, notes: "")
@@ -7017,7 +7017,9 @@ final class MeetingFlowTests: XCTestCase {
         - No decision on the dates
         - No decision was made, but the team meets on Monday
         - No agreement was reached on recording all meetings
-        """, "an item of empty words goes with its section, also after \"There is\" and with an \"other than\" tail; an item with a fact stays")
+        - No decisions other than moving the launch to May.
+        - Beyond the launch date, the team agreed to hire two engineers.
+        """, "an item of empty words goes with its section, also after \"There is\" and with an \"other than\" tail after a part of the request; an item with a fact stays")
     }
 
     func testATaskThatAnEarlierTaskOfItsOwnerSaysShowsOnce() async throws {

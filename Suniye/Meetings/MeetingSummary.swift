@@ -1301,16 +1301,21 @@ enum MeetingSummaryText {
     /// is one of `emptyLeads`, and each other word is a word of the section's
     /// name or of `emptyWords`, also with one more "s". "No decision about
     /// the budget yet" and "Pricing: no decision yet" say something. So does
-    /// "No decision was made, but ...". An item that says nothing up to
+    /// "No decision was made, but ...". An item that says nothing about a
+    /// part of the request, such as "in this part of the transcript", up to
     /// "other than", "beyond", "except", "apart from" or "besides" says
-    /// nothing.
+    /// nothing. "No decisions other than moving the launch to May" says
+    /// something.
     static func saysNothing(_ item: String, about section: String) -> Bool {
         if let colon = item.firstIndex(of: ":"), checkWords(String(item[..<colon])).allSatisfy(speakerWords.contains),
            saysNothing(String(item[item.index(after: colon)...]), about: section) {
             return true
         }
-        if let tail = item.firstRange(of: exception), saysNothing(String(item[..<tail.lowerBound]), about: section) {
-            return true
+        if let tail = item.firstRange(of: exception) {
+            let head = String(item[..<tail.lowerBound])
+            if !requestWords.isDisjoint(with: checkWords(head)), saysNothing(head, about: section) {
+                return true
+            }
         }
         var words = checkWords(item)
         if words.count > 2, words[0] == "there", ["is", "are", "was", "were"].contains(words[1]) {
@@ -1335,6 +1340,7 @@ enum MeetingSummaryText {
 
     private static let emptyLeads: Set<String> = ["no", "none", "nothing", "not"]
     private static let exception = /(?i)\b(other than|beyond|except|apart from|besides)\b/
+    private static let requestWords: Set<String> = ["part", "transcript", "segment", "section", "conversation"]
     /// `emptyLeads`, the words of the built-in section names and the other
     /// words that models use for a section, verbs that report nothing, and
     /// words that add no fact.
