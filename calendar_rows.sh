@@ -298,11 +298,26 @@ wait_reminder() { # <seconds>
 }
 record_by_hand() { open /Applications/Suniye.app; sleep 1; ./ui press "$(app)" main-window-section-meetings 5 > /dev/null; ./ui press "$(app)" "Record Meeting" 5 > /dev/null || note "!! no Record Meeting button"; question 8 && allow Allow OK; ./ui close "$(app)" > /dev/null; }
 fewwords_card() { ./ui has "$(app)" "Only a few words were recorded" 0; }
+# For 6 s, with no accessibility read: the times when a menu window of the app (layer 101) is on the screen. LIFE has
+# the times, GAP is "yes" when the window went away after its first sample.
+menu_life() { # <label>
+  local start now seen= first= gap=
+  start=$(perl -MTime::HiRes=time -e 'printf "%.0f", time * 1000')
+  while :; do
+    now=$(perl -MTime::HiRes=time -e 'printf "%.0f", time * 1000'); [ $((now - start)) -ge 6000 ] && break
+    [ -z "$first" ] && first=$(./ui windows | tr '\n' '|')
+    if ./ui windows | grep -q '^Suniye, layer 101,'; then seen="$seen $((now - start))"; elif [ -n "$seen" ]; then gap=yes; fi
+    sleep 0.2
+  done
+  LIFE=$seen; GAP=$gap
+  note "$1: the menu window shows at ms:${seen:- never}${gap:+ (it went away between)}; all windows at the first look: $first"
+}
 # The ··· menu of the reminder card. MORE_TRIES says what opened it: a click, a second click, an accessibility press, or none.
-open_more() { # <picture name>
+open_more() { # <picture name> [watch: sample the menu window after each try]
   local out try
   for try in click click press; do
-    out=$(./ui "$try" "$(app)" More 3 2>&1)
+    [ -n "${2:-}" ] && note "$1 $try: all windows before: $(./ui windows | tr '\n' '|')"
+    out=$(./ui "$try" "$(app)" More 3 2>&1); [ -n "${2:-}" ] && menu_life "$1 $try" && [ -z "$MORE_TRIES" ] && FIRST_LIFE=$LIFE FIRST_GAP=$GAP
     if ./ui has "$(app)" "Don’t Remind for This Event" 3; then MORE_TRIES="${MORE_TRIES:+$MORE_TRIES, }$try opened it"; note "$1: the menu shows after: $MORE_TRIES"; return 0; fi
     MORE_TRIES="${MORE_TRIES:+$MORE_TRIES, }$try did not"; shot "$1-no-menu"; note "!! $1: $try on More shows no menu: $(tr '\n' '|' <<< "$out")"
   done
@@ -321,8 +336,9 @@ cal_reminders() {
 
   at $((4 * 60 - 20))
   wait_reminder 60 || { note "!! no reminder for Menu check"; shot rem-none-menu; }
-  shot rem-menu-card; MORE_TRIES=; open_more rem-menu; texts=$(./ui text "$(app)"); shot rem-menu
-  verdict "K19: a click on ··· of the reminder opens its menu" eval '[ "${MORE_TRIES%%,*}" = "click opened it" ]'
+  shot rem-menu-card; MORE_TRIES=; FIRST_LIFE=; FIRST_GAP=; open_more rem-menu watch; texts=$(./ui text "$(app)"); shot rem-menu
+  verdict "K19: a click on ··· of the reminder opens its menu" eval '[ -n "$FIRST_LIFE" ]'
+  verdict "K19: the menu stays open 5 s with no answer" eval '[ -n "$FIRST_LIFE" ] && [ -z "$FIRST_GAP" ] && [ "${FIRST_LIFE##* }" -ge 5000 ]'
   verdict "K19: the menu of the reminder has Record Without Joining, Join Without Recording, Don’t Remind for This Event and Meeting Settings…" eval 'grep -q "Record Without Joining" <<< "$texts" && grep -q "Join Without Recording" <<< "$texts" && grep -q "Don’t Remind for This Event" <<< "$texts" && grep -q "Meeting Settings…" <<< "$texts"'
   ./ui press "$(app)" "Don’t Remind for This Event" 3 > /dev/null; sleep 2
   quit_app; start_app; sleep 2; ./ui close "$(app)" > /dev/null
