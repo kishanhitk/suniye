@@ -2,9 +2,10 @@
 
 "Test Voice" (input) plays voice.f32 from the driver's resources: mono float32 at 48 kHz, mapped, so a voice of hours
 does not fill the memory of the audio service. It starts the file from its first sample at the first read after an
-unmute of its input, and gives silence while it is muted. It starts muted. The place in the file follows the clock of the
-driver, which counts on when an app starts its input again, so the voice stays in step with the call. "Test Headphones"
-(output) takes the sound and drops it, and says that it is a Bluetooth device, so an app counts it as headphones.
+unmute of its input, plays it again from the start at its end, and gives silence while it is muted. It starts muted.
+The place in the file follows the clock of the driver, which counts on when an app starts its input again, so the voice
+stays in step with the call. "Test Headphones" (output) takes the sound and drops it, and says that it is a Bluetooth
+device, so an app counts it as headphones.
 No process plays the voice, so a tap of the processes of the Mac does not hear it.
 """
 import sys
@@ -74,7 +75,7 @@ static void TestMic_Read(Float32* outBuffer, UInt32 inFrames, Float64 inSampleTi
     for (UInt32 frame = 0; frame < inFrames; frame++)
     {
         Float64 at = now - gVoiceOrigin + frame;
-        Float32 value = (at >= 0 && at < gVoiceFrames) ? gVoice[(UInt64)at] : 0;
+        Float32 value = at >= 0 ? gVoice[(UInt64)at % gVoiceFrames] : 0;
         for (UInt32 channel = 0; channel < kNumber_Of_Channels; channel++)
         {
             outBuffer[frame * kNumber_Of_Channels + channel] = value;
