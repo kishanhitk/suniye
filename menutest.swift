@@ -7,12 +7,20 @@
 //   activating  SwiftUI Menu in a borderless panel without .nonactivatingPanel
 //   regular     the swiftui variant in an app with the regular activation policy
 //   key         the swiftui variant in a panel that can become key
+//   swiftui-init the swiftui variant in a panel that gets its style mask at init, not after
+//   popup-init  the popup variant in a panel that gets its style mask at init
+//   nsmenu-down the nsmenu variant, with the menu opened at mouse down
 import AppKit
 import SwiftUI
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let variant = CommandLine.arguments.dropFirst().first ?? "swiftui"
 func log(_ text: String) { print(String(format: "%.0f ", Date().timeIntervalSince1970 * 1000) + text) }
+
+final class DownButton: NSButton {
+    var onDown: () -> Void = {}
+    override func mouseDown(with event: NSEvent) { onDown() }
+}
 
 final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -64,6 +72,16 @@ final class AppKitCard: NSView {
             button.insertItem(withTitle: "", at: 0)
             button.item(at: 0)?.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)
             control = button
+        } else if variant == "nsmenu-down" {
+            let button = DownButton(image: NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)!, target: nil, action: nil)
+            button.frame = NSRect(x: 310, y: 34, width: 32, height: 28)
+            button.isBordered = false
+            button.onDown = { [unowned button] in
+                log("mouse down action: popUp")
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
+                log("popUp returned")
+            }
+            control = button
         } else {
             let button = NSButton(image: NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: nil)!, target: target, action: #selector(Target.open(_:)))
             button.frame = NSRect(x: 310, y: 34, width: 32, height: 28)
@@ -93,8 +111,18 @@ app.setActivationPolicy(variant == "regular" ? .regular : .accessory)
 let panel: NSPanel
 let nonactivating = variant != "activating"
 let style: NSWindow.StyleMask = nonactivating ? [.borderless, .nonactivatingPanel] : [.borderless]
+let appKit = ["popup", "nsmenu", "popup-init", "nsmenu-down"].contains(variant)
 switch variant {
-case "popup", "nsmenu":
+case "swiftui-init", "popup-init":
+    panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 356, height: 72), styleMask: style, backing: .buffered, defer: false)
+    if variant == "popup-init" {
+        let controller = NSViewController()
+        controller.view = AppKitCard(popup: true)
+        panel.contentViewController = controller
+    } else {
+        panel.contentViewController = NSHostingController(rootView: Card())
+    }
+case "popup", "nsmenu", "nsmenu-down":
     let controller = NSViewController()
     controller.view = AppKitCard(popup: variant == "popup")
     panel = NSPanel(contentViewController: controller)
@@ -103,16 +131,16 @@ case "key":
 default:
     panel = NSPanel(contentViewController: NSHostingController(rootView: Card()))
 }
-panel.styleMask = style
+if !variant.hasSuffix("-init") { panel.styleMask = style }
 panel.isFloatingPanel = true
 panel.level = .statusBar
-panel.backgroundColor = variant == "popup" || variant == "nsmenu" ? .windowBackgroundColor : .clear
+panel.backgroundColor = appKit ? .windowBackgroundColor : .clear
 panel.isOpaque = false
 panel.hasShadow = true
 panel.hidesOnDeactivate = false
 panel.isReleasedWhenClosed = false
 panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-if variant != "popup", variant != "nsmenu", let hosting = panel.contentViewController?.view { panel.setContentSize(hosting.fittingSize) }
+if !appKit, let hosting = panel.contentViewController?.view { panel.setContentSize(hosting.fittingSize) }
 if let screen = NSScreen.main {
     panel.setFrameOrigin(NSPoint(x: screen.visibleFrame.maxX - panel.frame.width - 12, y: screen.visibleFrame.maxY - panel.frame.height - 12))
 }

@@ -27,7 +27,7 @@ jobs:
           swiftc -O menutest.swift -o menutest
 
       - name: Click the menu of each variant
-        run: ./menu_check.sh
+        run: ./menu_check.sh swiftui swiftui-init popup popup-init nsmenu nsmenu-down
 
       - name: Upload the result
         if: always()
