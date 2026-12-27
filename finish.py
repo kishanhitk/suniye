@@ -1,4 +1,5 @@
-"""finish.py <meeting folder>: gives a recorded meeting the summary that a model would write. The app must not run."""
+"""finish.py <meeting folder> [--people]: gives a recorded meeting the summary that a model would write. The app must not run.
+--people also links the meeting to a calendar event with two attendees, so the app has their person pages."""
 import json
 import sys
 from pathlib import Path
@@ -23,5 +24,18 @@ path = folder / "meeting.json"
 meeting = json.loads(path.read_text(encoding="utf-8"))
 meeting["status"] = "done"
 meeting.pop("summaryFailure", None)
+if "--people" in sys.argv[2:]:
+    meeting["event"] = {
+        "id": {"identifier": "lab-openwork", "start": meeting["startedAt"]},
+        "calendarID": "lab",
+        "title": meeting["title"],
+        "end": meeting["endedAt"],
+        "isAllDay": False,
+        "isDeclined": False,
+        "attendees": [
+            {"name": "Daniel Weber", "email": "daniel@northwind.dev", "isMe": False},
+            {"name": "Maria Lopez", "email": "maria@northwind.dev", "isMe": False},
+        ],
+    }
 path.write_text(json.dumps(meeting, ensure_ascii=False), encoding="utf-8")
 print("the meeting", meeting["title"], "has a summary")

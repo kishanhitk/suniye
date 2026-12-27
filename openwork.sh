@@ -29,13 +29,21 @@ list_ask() { # <picture>
   sleep 1; shot "$1"
 }
 
+# The frames of a row before and under the pointer, and a picture with the pointer on the row.
+row_hover() { # <item> <picture>
+  ./ui hover "$(app)" "$1*" 3 > "$OUT/openwork/$2.txt" || note "!! no row $1"
+  note "$2: $(tr '\n' ';' < "$OUT/openwork/$2.txt")"; shot "$2"
+}
+
 mouse_openwork() {
   local one two three title second item
   note "=== open work list"
   mkdir -p "$OUT/openwork"
   [ -f "$MEETING/segments.jsonl" ] || { note "!! no meeting: the step first must run before"; return 1; }
   openwork_model || return 1
-  close_others; quit_app; note "$(python3 -I finish.py "$MEETING")"; start_app
+  close_others; quit_app; note "$(python3 -I finish.py "$MEETING" --people)"; start_app
+  # The smallest window: the rows have the least width for their text.
+  note "$(./ui window "$(app)" 122 31 780 680)"
   one=$(open_item 1); two=$(open_item 2); three=$(open_item 3)
   title=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1] + "/meeting.json"))["title"])' "$MEETING")
   note "the meeting: $title; the items: $one | $two | $three"
@@ -45,6 +53,9 @@ mouse_openwork() {
   ./ui text "$(app)" > "$OUT/openwork/asked.txt" 2>&1
   for item in "$one" "$two" "$three"; do ./ui has "$(app)" "$item" || note "!! the list has no row $item"; done
 
+  # With the pointer off the rows, the buttons are hidden. VoiceOver reaches them if they stay in the accessibility tree.
+  note "hidden Add to Reminders in the accessibility tree: $(./ui text "$(app)" | grep -c 'Add to Reminders')"
+  row_hover "$one" openwork-hover
   # The box of the first row. Its name is the text of the item; the row's button comes after it.
   ./ui box "$(app)" "$one*" 3 > "$OUT/openwork/box.txt" || note "!! no box for $one"
   note "$(tr '\n' ';' < "$OUT/openwork/box.txt")"
@@ -72,5 +83,19 @@ mouse_openwork() {
   if ./ui has "$(app)" "$one"; then note "!! the checked item still shows: $one"; else note "the checked item does not show"; fi
   ./ui has "$(app)" "$two" && note "the row shows: $two" || note "!! no row $two"
   ./ui has "$(app)" "In Reminders" && note "a row shows In Reminders" || note "!! no row shows In Reminders"
+  ./ui press "$(app)" Close 2; sleep 1
+
+  # The same rows on the page of a person, and in the list of open action items.
+  scope "All meetings" "Daniel Weber"; sleep 1; shot openwork-person
+  ./ui has "$(app)" "$three" || note "!! the person page has no row $three"
+  row_hover "$three" openwork-person-hover
+  to_list; scope "All meetings" "Open action items"; sleep 1; shot openwork-items
+  ./ui has "$(app)" "$three" || note "!! the list of open action items has no row $three"
+  row_hover "$three" openwork-items-hover
+  # The press of VoiceOver: an accessibility press of the hidden button, with the pointer away from the rows.
+  ./ui pointer 200 600; sleep 1
+  ./ui press "$(app)" "Add to Reminders" 3 || note "!! no hidden Add to Reminders to press"
+  sleep 3; shot openwork-items-pressed
+  held | grep -qF "$three" && note "a press of the hidden button adds $three to Reminders" || note "!! a press of the hidden button adds nothing"
   cp "$MEETING/summary.md" "$MEETING/meeting.json" "$OUT/openwork/"
 }
