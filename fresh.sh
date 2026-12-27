@@ -425,9 +425,9 @@ step imports-mdcopy && imports_mdcopy
 step imports-audio51 && imports_audio51
 step edits-trash && edits_trash
 step edits-text && edits_text
+step zoom-check && zoom_check
 step cal-plans && cal_plans
 step cal-series && cal_series
 step cal-reminders && cal_reminders
 step ask-calls && ask_calls
-step zoom-check && zoom_check
 note "=== done"

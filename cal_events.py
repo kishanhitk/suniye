@@ -26,7 +26,8 @@ def event(uid, title, minutes_from_base, minutes, people=(), *more):
 rows = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Suniye check//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"]
 if scenario == "plans":
     rows += event("planreview", "Plan review", 3, 2, ("Priya Shah",))
-    rows += event("vendor", "Vendor call", 40, 30, ("Tom Okafor",))
+    # No organizer: an EventKit save did not move this event while another person was its organizer.
+    rows += event("vendor", "Vendor call", 40, 30)
     rows += event("retro", "Retro", 7, 2, ("Daniel Cole",))
     rows += event("partner", "Partner sync", 7, 2, ("Meera Nair",))
     rows += event("recordme", "Record me", 10, 10, ("Priya Shah",))
