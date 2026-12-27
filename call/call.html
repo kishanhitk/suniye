@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Jitsi Meet | test call</title>
+<p id="state">starting</p>
+<script>
+const want = new URLSearchParams(location.search).get("mic") || "";
+const state = document.getElementById("state");
+const show = text => { state.textContent = text; document.title = `Jitsi Meet | ${text}`; };
+(async () => {
+  try {
+    const first = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput");
+    first.getTracks().forEach(t => t.stop());
+    const device = inputs.find(d => d.label.includes(want));
+    if (!device) throw new Error(`no input "${want}" in: ${inputs.map(d => d.label).join(" | ")}`);
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: device.deviceId } } });
+    const context = new AudioContext();
+    context.createMediaStreamSource(stream).connect(context.createAnalyser());
+    const tone = context.createOscillator(), gain = context.createGain();
+    gain.gain.value = 1e-4;
+    tone.connect(gain).connect(context.destination);
+    tone.start();
+    await context.resume();
+    if (context.state !== "running") throw new Error(`audio output ${context.state}`);
+    window.keep = { stream, context, tone };
+    show(`in call on ${device.label}`);
+  } catch (error) {
+    show(`failed: ${error.message}`);
+  }
+})();
+</script>

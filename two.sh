@@ -11,6 +11,9 @@
 #                    summary and two questions: one about a decision of hour 1, one about a decision of hour 4
 #   stops            six recordings of 150 s, three with the 4-hour voice file and three with a 4-minute one, each
 #                    stopped with Stop while `sample` records the app
+#   w1               a browser call on BlackHole 2ch; noise with no speech on Test Voice for 3 min: "You" moves to
+#                    BlackHole 2ch, then Undo
+#   w2               the same with silence on Test Voice: the card "No sound from", then Switch; again, then Not Now
 # It answers the questions of macOS, changes the audio devices and restarts the audio service, so it runs only on a
 # GitHub machine.
 set -u -o pipefail
@@ -370,6 +373,76 @@ stops() { # three stops with the 4-hour voice file and three with a 4-minute one
   return $failed
 }
 
+# A browser call on one virtual microphone while "You" records another: rows W1 and W2 of the matrix of the call.
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+SERVER=
+browser_call() { # <part of the input name>: Chrome holds that input and plays a tone below the app's sound level
+  local p _
+  python3 -m http.server 8765 --bind 127.0.0.1 --directory call > /dev/null 2>&1 & SERVER=$!
+  sleep 1
+  "$CHROME" --user-data-dir="$PWD/chrome" --no-first-run --no-default-browser-check --use-fake-ui-for-media-stream \
+    --autoplay-policy=no-user-gesture-required "http://127.0.0.1:8765/call.html?mic=$1" > "$OUT/chrome.log" 2>&1 &
+  question 20 && { shot chrome-microphone-question; answer Allow; }
+  for _ in $(seq 60); do
+    p=$(pgrep -x "Google Chrome" | head -1)
+    [ -n "$p" ] && ./ui text "$p" 2>/dev/null | grep -q "in call on\|failed:" && break
+    sleep 0.5
+  done
+  note "browser call: $(./ui text "$p" 2>/dev/null | grep -m1 -E 'in call on|failed:')"
+  ./ui text "$p" 2>/dev/null | grep -q "in call on"
+}
+end_browser_call() {
+  pkill -x "Google Chrome"
+  [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null
+  SERVER=; sleep 2
+}
+
+follow() { # <name> <noise|silence> <button: Undo|Switch|Not Now>: 3 min with no speech on Test Voice during the call
+  local code player=
+  follow_run "$@"; code=$?
+  [ -z "$player" ] || { kill "$player" 2>/dev/null; wait "$player" 2>/dev/null; }
+  case $(status) in recording | paused | "") [ -z "$(app)" ] || ./ui menu "$(app)" "Stop Recording" > /dev/null 2>&1 ;; esac
+  end_browser_call
+  return $code
+}
+
+follow_run() {
+  local name=$1 out=$OUT/$1 card lines again=0 switches expected
+  note "=== $name: $2 on Test Voice, the browser call on BlackHole 2ch, then $3"
+  MEETING=; LAST=$name; mkdir -p "$out"
+  quit_app
+  python3 -I quiet.py "prep/$name" "$2" 2>&1 | tee -a "$OUT/log.txt" || return 1
+  # The voice goes in first: its install restarts the audio service, which would end the browser's capture.
+  testmic/build.sh "prep/$name/voice.f32" 2>&1 | tee -a "$OUT/log.txt" || return 1
+  SwitchAudioSource -t output -s "Test Headphones" > /dev/null || { note "!! no Test Headphones"; return 1; }
+  browser_call "BlackHole 2ch" || { note "!! no browser call"; return 1; }
+  lines=$(wc -l < "$SUPPORT/logs/app.log")
+  start_recording "$name" "Test Headphones" || return 1
+  ./mic go "prep/$name/call.wav" > "$out/go.txt" 2>&1 & player=$!
+  local _; for _ in $(seq 20); do new_meeting && break; sleep 0.5; done
+  [ -n "$MEETING" ] || { note "!! no new meeting"; return 1; }
+  card="Switched to BlackHole 2ch"; [ "$2" = silence ] && card="No sound from Test Voice"
+  if ./ui wait "$(app)" "$card" 260; then
+    note "$name: \"$card\" after $(($(date +%s) - PRESSED)) s"
+  else
+    note "!! $name: no \"$card\" card $(($(date +%s) - PRESSED)) s after Record Meeting"; shot "$name-no-card"
+    return 1
+  fi
+  shot "$name-card"
+  ./ui press "$(app)" "$3" 5 || note "!! no $3 button"
+  sleep 5; shot "$name-after"
+  if [ "$3" = "Not Now" ] && ./ui wait "$(app)" "$card" 240; then again=1; note "!! $name: the card came again after Not Now"; shot "$name-again"; fi
+  case $3 in Undo) expected=2 ;; Switch) expected=1 ;; *) expected=0 ;; esac
+  for _ in $(seq 15); do
+    switches=$(tail -n +$((lines + 1)) "$SUPPORT/logs/app.log" | grep -c 'meeting microphone switched')
+    [ "$switches" -lt "$expected" ] || break
+    sleep 1
+  done
+  note "$name: app log: $(tail -n +$((lines + 1)) "$SUPPORT/logs/app.log" | grep -E 'microphone|started|stopped|call' | cut -c21- | tr '\n' '|')"
+  note "$name: $switches switches of the microphone, $expected expected"
+  [ "$switches" = "$expected" ] && [ $again = 0 ]
+}
+
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 FAILED=0
@@ -384,5 +457,7 @@ step c2-speakers && { record c2-speakers c2-standup speakers || FAILED=1; }
 step long-trial && { long long-trial 900 c1-sync-check 100 c7-release-planning "When does the sync fix ship?" "When does release 2.4 ship?" calls || FAILED=1; }
 step long && { long long 14700 c8-outage-review 12600 c7-release-planning "When does the phone timeout go back to fifteen seconds?" "When does release 2.4 ship?" limit || FAILED=1; }
 step stops && { stops || FAILED=1; }
+step w1 && { follow w1-undo noise Undo || FAILED=1; }
+step w2 && { follow w2-switch silence Switch || FAILED=1; follow w2-not-now silence "Not Now" || FAILED=1; }
 note "=== done, failed: $FAILED, free disk $(df -h . | tail -1 | awk '{print $4}')"
 exit $FAILED

@@ -10,5 +10,7 @@ Records calls in the app with "You" on the microphone and the others in the call
 - `long_score.py`: the scores of `score.py` for each part, each hour and the whole long session, up to the end of the recording.
 - `monitor.py`: memory, CPU, folder size and how far the newest line is behind, during a long recording.
 - `ping.py`: the longest time that the main thread of the app gives no answer after a press of Stop.
+- `quiet.py`: a voice with no speech for the test microphone (noise or silence) and a silent call.
+- `call/call.html`: a browser call: the page holds one microphone and plays a tone below the sound level of the app.
 - `two.sh`: installs a release (or `tip`), goes through the onboarding and records the calls.
 - `calls/`: C1, C2, C5, C6, C7 and C8 of the test calls, each side as AAC.

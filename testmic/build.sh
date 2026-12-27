@@ -1,6 +1,7 @@
 #!/bin/bash
 # build.sh <voice.f32>: builds the test microphone from BlackHole (GPL-3.0) at a fixed commit, puts the voice into it,
-# installs it and restarts the audio service. It compiles once; a new voice only replaces the file. Only for a GitHub machine.
+# installs it and restarts the audio service. It compiles once; a new voice only replaces the file, and the voice that is
+# installed already changes nothing. Only for a GitHub machine.
 set -eu
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "only for a GitHub machine" >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -22,6 +23,11 @@ if [ ! -f "$BUNDLE/Contents/MacOS/TestMic" ]; then
     -framework CoreAudio -framework CoreFoundation -framework Accelerate "$WORK/src/BlackHole/BlackHole.c" 2> "$WORK/clang.log" \
     || { cat "$WORK/clang.log"; exit 1; }
   cp "$HERE/Info.plist" "$BUNDLE/Contents/Info.plist"
+fi
+INSTALLED=/Library/Audio/Plug-Ins/HAL/TestMic.driver/Contents/Resources/voice.f32
+if cmp -s "$1" "$INSTALLED"; then
+  echo "build.sh: this voice is installed already"
+  exit 0
 fi
 cp -c "$1" "$BUNDLE/Contents/Resources/voice.f32"
 codesign --force --sign - "$BUNDLE"
