@@ -336,7 +336,8 @@ struct MeetingAnswerText: NSViewRepresentable {
     let open: (MeetingAnswer.Sentence.Target) -> Void
 
     func makeNSView(context: Context) -> NSTextView {
-        let textView = NSTextView()
+        let textView = NSTextView(usingTextLayoutManager: false)
+        textView.textContainer?.replaceLayoutManager(MeetingAnswerLayoutManager())
         textView.isEditable = false
         textView.isSelectable = true
         // SwiftUI sets the frame. A resizable text view also changes its own
@@ -444,5 +445,23 @@ struct MeetingAnswerText: NSViewRepresentable {
             open(targets[index])
             return true
         }
+    }
+}
+
+/// Keeps the box of a link behind its words. A plain layout manager fills the
+/// rest of the row at which a link wraps, and the indent of the next row.
+private final class MeetingAnswerLayoutManager: NSLayoutManager {
+    override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange characters: NSRange, color: NSColor) {
+        // The selection also comes here, and keeps its full rows.
+        guard textStorage?.attribute(.backgroundColor, at: characters.location, effectiveRange: nil) as? NSColor == color else {
+            return super.fillBackgroundRectArray(rects, count: count, forCharacterRange: characters, color: color)
+        }
+        let origin = firstTextView?.textContainerOrigin ?? .zero
+        var boxes: [NSRect] = []
+        enumerateLineFragments(forGlyphRange: glyphRange(forCharacterRange: characters, actualCharacterRange: nil)) { _, used, _, _, _ in
+            let row = used.offsetBy(dx: origin.x, dy: origin.y)
+            boxes += UnsafeBufferPointer(start: rects, count: count).map { $0.intersection(row) }.filter { !$0.isEmpty }
+        }
+        super.fillBackgroundRectArray(boxes, count: boxes.count, forCharacterRange: characters, color: color)
     }
 }
