@@ -54,8 +54,9 @@ final class LearningToastPresenter: LearningToastPresenting {
             }
         ))
 
-        let panel = NSPanel(contentViewController: hosting)
-        panel.styleMask = [.borderless, .nonactivatingPanel]
+        // A .nonactivatingPanel set after init does not stop a click on the toast from activating the app.
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentViewController = hosting
         panel.isFloatingPanel = true
         panel.level = .statusBar
         panel.backgroundColor = .clear
