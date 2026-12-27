@@ -3,16 +3,16 @@
 # call) must. fresh.sh reads this file after card_menus.sh (front_app) and edit.sh, imports.sh, ask_calls.sh.
 
 # Calendar in front, then one real click on the button of the toast: a status bar window (layer 25) that is not the
-# 736 x 380 panel of the pill. TOAST_OUT, FRONT_BEFORE and FRONT_AFTER come back.
+# 736 x 380 panel of the pill. TOAST_BUTTON, TOAST_OUT, FRONT_BEFORE and FRONT_AFTER come back.
 toast_click() { # <label> <button>
   local _
   open -a Calendar
   for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(front_app)" = Calendar ] && break; sleep 0.2; done
   FRONT_BEFORE=$(front_app)
-  TOAST_OUT=$(./ui click "$(app)" "$2" 2 2>&1); sleep 1; FRONT_AFTER=$(front_app)
+  TOAST_BUTTON=$2; TOAST_OUT=$(./ui click "$(app)" "$2" 2 2>&1); sleep 1; FRONT_AFTER=$(front_app)
   shot "$1"
   note "$1: front app before the click $FRONT_BEFORE, after $FRONT_AFTER; the click: $(tr '\n' '|' <<< "$TOAST_OUT")"
-  verdict "$1: the click goes to $2 of Suniye while Calendar is in front" eval '[ "$FRONT_BEFORE" = Calendar ] && grep -q "the element there: Suniye" <<< "$TOAST_OUT" && grep -q "clicked $2" <<< "$TOAST_OUT" && grep -m1 "a window there" <<< "$TOAST_OUT" | grep -q "Suniye, layer 25," && ! grep -m1 "a window there" <<< "$TOAST_OUT" | grep -q "736 x 380"'
+  verdict "$1: the click goes to $2 of Suniye while Calendar is in front" eval '[ "$FRONT_BEFORE" = Calendar ] && grep -q "the element there: Suniye" <<< "$TOAST_OUT" && grep -q "clicked $TOAST_BUTTON" <<< "$TOAST_OUT" && grep -m1 "a window there" <<< "$TOAST_OUT" | grep -q "Suniye, layer 25," && ! grep -m1 "a window there" <<< "$TOAST_OUT" | grep -q "736 x 380"'
 }
 restarts() { grep -c 'meeting recorder restarts the call track' "$SUPPORT/logs/app.log"; }
 # A call of the fake Zoom with its output on for the whole file; Record Automatically records it. MEETING is its meeting.
