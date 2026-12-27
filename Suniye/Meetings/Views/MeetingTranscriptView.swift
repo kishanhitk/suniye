@@ -301,8 +301,9 @@ struct MeetingTranscriptView: NSViewRepresentable {
             let added = Array(lines.dropFirst(rendered.count))
             if hasSpeakers == self.hasSpeakers, lines.count > rendered.count, touched.isEmpty, lines.starts(with: rendered),
                Self.column(for: added, hasSpeakers: hasSpeakers) <= column {
+                let end = storage.length
                 storage.append(Self.text(for: added, column: column))
-                Self.setLinks(canSeek, in: storage)
+                Self.setLinks(canSeek, in: storage, from: canSeek == self.canSeek ? end : 0)
                 rendered = lines
             } else if lines != rendered || hasSpeakers != self.hasSpeakers {
                 self.hasSpeakers = hasSpeakers
@@ -572,12 +573,12 @@ struct MeetingTranscriptView: NSViewRepresentable {
             return ranges
         }
 
-        /// Makes the time of each line a link that plays from that line, or
-        /// plain text again.
-        private static func setLinks(_ on: Bool, in storage: NSTextStorage) {
+        /// Makes the time of each line from `location` on a link that plays
+        /// from that line, or plain text again.
+        private static func setLinks(_ on: Bool, in storage: NSTextStorage, from location: Int = 0) {
             let string = storage.string as NSString
             storage.beginEditing()
-            forEachLine(in: storage) { id, paragraph in
+            forEachLine(in: storage, from: location) { id, paragraph in
                 let tab = string.range(of: "\t", range: paragraph)
                 guard tab.location != NSNotFound else { return }
                 let time = NSRange(location: paragraph.location, length: tab.location - paragraph.location)
@@ -591,9 +592,9 @@ struct MeetingTranscriptView: NSViewRepresentable {
             storage.endEditing()
         }
 
-        private static func forEachLine(in storage: NSTextStorage, _ body: (UUID, NSRange) -> Void) {
+        private static func forEachLine(in storage: NSTextStorage, from start: Int = 0, _ body: (UUID, NSRange) -> Void) {
             let string = storage.string as NSString
-            var location = 0
+            var location = start
             while location < string.length {
                 let paragraph = string.paragraphRange(for: NSRange(location: location, length: 0))
                 if let id = storage.attribute(lineID, at: paragraph.location, effectiveRange: nil) as? UUID {
