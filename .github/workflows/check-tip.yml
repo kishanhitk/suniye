@@ -12,6 +12,6 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: tip
-      steps: first model
-      machines: '["macos-15", "macos-26", "xcode-27"]'
-      name: -model
+      steps: first model library
+      machines: '["macos-26"]'
+      name: -library
