@@ -112,6 +112,11 @@ protocol MeetingSummaryModel {
     /// the user with the other people of a call. Apple's model answers worse
     /// with it.
     var namesUser: Bool { get }
+    /// For an English part, the model gets the items as one fact on each
+    /// line, at most 10 lines in all. A small model then keeps more facts of
+    /// a long meeting. Apple's model repeats items and gives more tasks to
+    /// the wrong person with it.
+    var listsFactsByLine: Bool { get }
     /// Tokens that one request holds: the prompt and the answer together.
     func contextTokens() async -> Int
     /// Tokens in `text` by the model's own tokenizer, or nil when the model
@@ -376,7 +381,8 @@ actor MeetingSummaryWriter {
     /// writes the summary from the transcript.
     private func writeBySection(_ input: MeetingSummaryInput, layout: MeetingSummaryLayout) async throws -> MeetingSummary? {
         let context = await model.contextTokens()
-        let empty = MeetingSummaryPrompt.items(transcript: "", number: 1, of: 1, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
+        // The request with fact lines is the longer one, so its room fits both.
+        let empty = MeetingSummaryPrompt.items(transcript: "", number: 1, of: 1, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels, factLines: model.listsFactsByLine)
         let room = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (try await tokens(in: empty.text))
         guard room >= Self.minimumPartTokens else { return nil }
         let parts = try await split(input, room: room)
@@ -404,7 +410,7 @@ actor MeetingSummaryWriter {
         var found = [notes]
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
-            let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
+            let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels, factLines: model.listsFactsByLine && Self.isEnglish(part))
             let reply = try await answer(to: request)
             var items = MeetingSummaryItems.parse(reply.text, sections: layout.lists)
                 .mapValues { items in items.filter { !partLabels.contains($0) } }
@@ -630,6 +636,12 @@ actor MeetingSummaryWriter {
         return groups
     }
 
+    /// With fact lines, the local model writes the facts of a part in
+    /// another language in English.
+    private static func isEnglish(_ segments: [MeetingSegment]) -> Bool {
+        NLLanguageRecognizer.dominantLanguage(for: segments.map(\.text).joined(separator: "\n")) == .english
+    }
+
     // MARK: - Requests
 
     /// Fails with `.truncated` when the output limit cut the reply.
@@ -708,6 +720,9 @@ enum MeetingSummaryPrompt {
     /// model can write them again after its answer.
     static let rulesStart = "Rules:\n" + noteItemRule
 
+    /// The start of the rules of a part request with one fact on each line.
+    static let factRulesStart = "Rules:\n" + factLineRule
+
     static func part(transcript: String, number: Int, of count: Int, speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .part(number: number, count: count),
@@ -754,17 +769,21 @@ enum MeetingSummaryPrompt {
         "\(number) of \(count)"
     }
 
-    /// The items of one part under the template's list sections.
-    static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
-        let rules = [labelRule, onlyLinesRule, itemLimitRule]
+    /// The items of one part under the template's list sections. With
+    /// `factLines`, each item is a line of its own after its label.
+    static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?, factLines: Bool) -> MeetingSummaryRequest {
+        let form = factLines ? [factLineRule, labelRule, onlyLinesRule, factLimitRule] : [noteItemRule, labelRule, onlyLinesRule, itemLimitRule]
+        let rules = form
             + sections.compactMap { sectionRules[$0] }
             + [
                 "- Write each item in your own short words. Do not copy lines of the transcript.",
                 "- Keep names, numbers and dates as the transcript says them.",
                 "- Leave out talk with no result, such as an update with no change, \"we will see\" or \"no news yet\".",
                 speakerRule(speakerLabels),
-                "- Write in the language of the transcript.",
             ]
+            + (factLines ? [ownerRule] : [])
+            + ["- Write in the language of the transcript."]
+        let task = factLines ? "Write the facts of this part of the meeting, each on its own line after one of these labels:" : "Fill in these lines from this part of the meeting:"
         return MeetingSummaryRequest(
             kind: .part(number: number, count: count),
             instructions: "You take notes on one part of a meeting.",
@@ -773,10 +792,10 @@ enum MeetingSummaryPrompt {
             \(transcript)
             </transcript>
 
-            \(templateGuide(template))Fill in these lines from this part of the meeting:
+            \(templateGuide(template))\(task)
             \(labels(sections))
 
-            \(rulesStart)
+            Rules:
             \(rules.joined(separator: "\n"))
             """
         )
@@ -892,6 +911,9 @@ enum MeetingSummaryPrompt {
     private static let labelRule = "- Copy each label exactly as it is written above, also when you write the items in another language."
     private static let onlyLinesRule = "- Write only these lines: no other section, no heading and no text before or after them."
     private static let itemLimitRule = "- Write at most 3 items after each label: the ones that matter most."
+    private static let factLineRule = "- Write each fact as one line that starts with its label, then the fact. A label can start many lines."
+    private static let factLimitRule = "- Write at most 10 lines, the facts that matter most first."
+    private static let ownerRule = "- Give a task to the person who said they will do it, or who agreed to do it when asked. A person who asks for the work, or who gives it to someone, does not own it."
 
     static func speakerRule(_ speakerLabels: MeetingSpeakerLabels?) -> String {
         switch speakerLabels {

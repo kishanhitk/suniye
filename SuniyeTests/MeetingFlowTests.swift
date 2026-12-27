@@ -7146,6 +7146,28 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.record(empty.id)?.summaryFailure, .truncated, "the cut line goes, and a cut reply with no item left after the question check fails, also when other parts gave items")
     }
 
+    func testAPartInAnotherLanguageGetsItemsOnOneLineAlsoInAnEnglishCall() async throws {
+        summaryModel = GatedSummaryModel(listsFactsByLine: true)
+        let english = (1 ... 220).map { number in
+            (MeetingTrack.them, "Point \(number). We checked the release plan with the support team and agreed to send the notes on Friday.")
+        }
+        let spanish = (1 ... 180).map { number in
+            (MeetingTrack.them, "Punto \(number). Revisamos el presupuesto del proyecto y acordamos los próximos pasos con el equipo de ventas.")
+        }
+        let meeting = try await transcribedMeeting(english + spanish)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await coordinator.regenerate(meeting.id)
+        let summarized = await waitUntil { coordinator.record(meeting.id)?.status == .done }
+        let parts = zip(await summaryModel.kinds, await summaryModel.inputs).filter { if case .part = $0.0 { true } else { false } }.map(\.1)
+
+        XCTAssertTrue(summarized)
+        XCTAssertGreaterThan(parts.count, 2)
+        XCTAssertTrue(parts.first?.contains("each on its own line after one of these labels") == true, "an English part gets fact lines")
+        XCTAssertTrue(parts.last?.contains("Fill in these lines from this part of the meeting") == true, "a Spanish part gets the items on one line, though the call is mostly English")
+    }
+
     func testOpenQuestionsOfASummaryFromTheWholeTranscriptNeedATranscriptLineToo() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,
@@ -9376,6 +9398,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     nonisolated let readsWholeTranscript: Bool
     nonisolated let addsToAnswers = false
     nonisolated var namesUser: Bool { !readsWholeTranscript }
+    nonisolated let listsFactsByLine: Bool
     private(set) var kinds: [MeetingSummaryRequest.Kind] = []
     private(set) var inputs: [String] = []
     private(set) var waiting = false
@@ -9397,8 +9420,9 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
     private var overviewAnswer: Result<String, MeetingSummaryError> = .success("Title: Release plan\nThe team agreed to ship on Friday.")
 
-    init(readsWholeTranscript: Bool = false) {
+    init(readsWholeTranscript: Bool = false, listsFactsByLine: Bool = false) {
         self.readsWholeTranscript = readsWholeTranscript
+        self.listsFactsByLine = listsFactsByLine
     }
 
     func fail(with failure: MeetingSummaryFailure) {

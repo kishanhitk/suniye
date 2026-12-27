@@ -13,6 +13,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
     var readsWholeTranscript: Bool { false }
     var addsToAnswers: Bool { false }
     var namesUser: Bool { true }
+    var listsFactsByLine: Bool { true }
 
     func contextTokens() async -> Int {
         LocalGemmaDefaults.contextSize
@@ -59,7 +60,9 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
     /// until the output limit, and that fails the summary.
     private static func stop(of kind: MeetingSummaryRequest.Kind) -> [String]? {
         switch kind {
-        case .part, .join, .userNotes:
+        case .part:
+            return ["\n" + MeetingSummaryPrompt.rulesStart, "\n" + MeetingSummaryPrompt.factRulesStart]
+        case .join, .userNotes:
             return ["\n" + MeetingSummaryPrompt.rulesStart]
         case .summary, .overview, .answer, .searchWords, .followUpEmail:
             return nil
