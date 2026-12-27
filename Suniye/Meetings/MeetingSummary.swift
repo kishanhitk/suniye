@@ -423,7 +423,7 @@ actor MeetingSummaryWriter {
             }
             found.append(items)
         }
-        let items = MeetingSummaryItems.join(found, sections: lists)
+        let items = MeetingSummaryItems.join(found, sections: lists, keeping: kept)
         guard items.values.contains(where: { !$0.isEmpty }) else { return nil }
         let overview = try await overview(of: items, sections: lists, layout: layout, context: context)
         var blocks: [String] = []
@@ -1028,17 +1028,35 @@ enum MeetingSummaryItems {
 
     /// The items of each section in the order of `answers`, each once: an
     /// item goes when an earlier item of the section has the same words in
-    /// the same order.
-    static func join(_ answers: [[String: [String]]], sections: [String]) -> [String: [String]] {
+    /// the same order. Under a task heading, a task also goes when an
+    /// earlier task starts with the same word, its owner, and holds more
+    /// than half of the terms of the longer of the two, besides the owner.
+    /// A line of `kept` stays.
+    static func join(_ answers: [[String: [String]]], sections: [String], keeping kept: Set<String>) -> [String: [String]] {
+        let tagger = MeetingTerms.tagger()
         var joined: [String: [String]] = [:]
         for section in sections {
+            let isTasks = MeetingActionItems.sectionNames.contains(section.lowercased())
             var seen: Set<[String]> = []
+            var tasks: [(owner: String, terms: Set<String>)] = []
             joined[section] = answers.flatMap { $0[section] ?? [] }.filter { item in
                 let words = MeetingTranscript.words(in: item)
-                return !words.isEmpty && seen.insert(words).inserted
+                guard let owner = words.first, seen.insert(words).inserted else { return false }
+                guard isTasks else { return true }
+                let terms = MeetingTerms.terms(in: item, tagger: tagger, keepsAuxiliaries: false).subtracting([owner])
+                if !kept.contains(item), tasks.contains(where: { $0.owner == owner && isSameTask($0.terms, terms) }) {
+                    return false
+                }
+                tasks.append((owner, terms))
+                return true
             }
         }
         return joined
+    }
+
+    private static func isSameTask(_ first: Set<String>, _ second: Set<String>) -> Bool {
+        let longer = max(first.count, second.count)
+        return 2 * first.intersection(second).count > longer
     }
 
     /// A transcript sentence that the text match finds for `item` asks a

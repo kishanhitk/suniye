@@ -7019,6 +7019,27 @@ final class MeetingFlowTests: XCTestCase {
         """, "an item of empty words goes with its section, also with an \"other than\" tail; an item with a fact stays")
     }
 
+    func testATaskThatAnEarlierTaskOfItsOwnerSaysShowsOnce() async throws {
+        await summaryModel.answerItems(part: """
+        Action items: Arjun will add the key to every save by Thursday; Tom will add the revert test to the release checklist; Arjun will check the key on every save for the hotfix on Thursday; Lena will get the boxes up; Lena will send the amended order for the boxes; You will look at the components concept; You will look at the user interface concept
+        """, notes: "")
+        let (coordinator, id) = try await summarizedMeeting()
+
+        let summary = try await coordinator.summary(of: id)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Action items
+        - [ ] Arjun will add the key to every save by Thursday
+        - [ ] Tom will add the revert test to the release checklist
+        - [ ] Lena will get the boxes up
+        - [ ] Lena will send the amended order for the boxes
+        - [ ] You will look at the components concept
+        - [ ] You will look at the user interface concept
+        """, "a task of the same owner with more than half the words of an earlier one goes; two tasks of one owner that share half their words stay")
+    }
+
     func testAHostedSummaryLeavesOutAnItemThatSaysASectionHasNothing() async throws {
         await hostedSummaryModel.answerSummary(with: """
         Release plan
