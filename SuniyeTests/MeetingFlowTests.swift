@@ -1566,7 +1566,7 @@ final class MeetingFlowTests: XCTestCase {
         let office = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])
         _ = try await store.update(office.id) { $0.title = "Office plan" }
         _ = try await transcribedMeeting()
-        await summaryModel.answerQuestions(with: ["Meeting 1: The office move is in March [1 00:15]. Next steps from Meeting 1 include the move in March [1 00:15]. The move in March came up in the meeting 1 day ago [1 00:15]."])
+        await summaryModel.answerQuestions(with: ["Meeting 1: The office move is in March [1 00:15]. Next steps from Meeting 1 include the move in March [1 00:15]. The move in March came up in the meeting 1 day ago [1 00:15].\n- Meeting 1 (Office plan): The move is in March [1 00:15]."])
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -1579,7 +1579,8 @@ final class MeetingFlowTests: XCTestCase {
             "Office plan: The office move is in March.",
             "Next steps from Office plan include the move in March.",
             "The move in March came up in the meeting 1 day ago.",
-        ], "the user does not see the numbers of the prompt")
+            "Office plan: The move is in March.",
+        ], "the user does not see the numbers of the prompt, and each title one time")
     }
 
     func testAskYourMeetingsTakesACommonWordOfTheQuestionForNoName() async throws {

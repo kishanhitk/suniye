@@ -126,8 +126,9 @@ struct MeetingLibraryCheck {
     /// with the title of meeting 3 of the prompt, whose numbers the user does
     /// not see: the model copies the header's capital M. "The meeting 2 days
     /// ago" and "Meeting 3:00" stay. A copied header shows its title once:
-    /// "Meeting 3: Corvel, Tue 16 Dec 2025" and "Meeting 3 (Corvel, Tue 16
-    /// Dec 2025)" as "Corvel, Tue 16 Dec 2025" and "Corvel (Tue 16 Dec 2025)".
+    /// "Meeting 3: Corvel, Tue 16 Dec 2025", "Meeting 3 (Corvel, Tue 16 Dec
+    /// 2025)" and "Meeting 3 (Corvel)" as "Corvel, Tue 16 Dec 2025", "Corvel
+    /// (Tue 16 Dec 2025)" and "Corvel".
     private func titled(_ text: String) -> String {
         var shown = ""
         var rest = text[...]
@@ -142,6 +143,8 @@ struct MeetingLibraryCheck {
             shown += title
             if rest.hasPrefix(": \(title)") {
                 rest = rest.dropFirst(title.count + 2)
+            } else if rest.hasPrefix(" (\(title))") {
+                rest = rest.dropFirst(title.count + 3)
             } else if rest.hasPrefix(" (\(title), ") {
                 shown += " ("
                 rest = rest.dropFirst(title.count + 4)
