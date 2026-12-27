@@ -14,5 +14,5 @@ jobs:
     with:
       app: tip
       steps: edits-trash edits-text
-      machines: '["xcode-27"]'
+      machines: '["macos-15"]'
       name: -edits-2

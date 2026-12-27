@@ -189,7 +189,9 @@ edits_trash() {
   ./ui press "$(app)" Notes 3 > /dev/null; sleep 1; ./ui clickarea "$(app)" "Keys check" > /dev/null; ./ui key 125 command
   ./ui key 36; ./ui type "line to delete"; sleep 0.3; typed=$(./ui text "$(app)"); held=$(trashed_count); note "643: before ⌘⌫ in the notes: $(./ui focus "$(app)")"
   ./ui key 51 command; sleep 2; out=$(./ui text "$(app)"); shot command-delete-after-menu
-  verdict "643: after the ··· menu was open, ⌘⌫ in the notes deletes the line, the meeting stays and nothing new is in the Trash" eval 'grep -q "line to delete" <<< "$typed" && ! in_trash "$a" && [ "$(trashed_count)" = "$held" ] && ! grep -q "line to delete" <<< "$out"'
+  note "643: before ⌘⌫ the notes hold the typed line: $(grep -qi "line to delete" <<< "$typed" && echo yes || echo no); the Trash: $held before, $(trashed_count) after"
+  verdict "643: after the ··· menu was open, ⌘⌫ in the notes deletes the typed line" eval 'grep -qi "line to delete" <<< "$typed" && ! grep -qi "line to delete" <<< "$out"'
+  verdict "643: after the ··· menu was open, ⌘⌫ in the notes leaves the meeting in place and nothing new in the Trash" eval 'grep -qi "line to delete" <<< "$typed" && ! in_trash "$a" && [ "$(trashed_count)" = "$held" ]'
   in_trash "$a" && restore "$a"
   page "$a" Notes
   ./ui type " cmd line"; ./ui key 51 command; sleep 2; shot command-delete-notes
