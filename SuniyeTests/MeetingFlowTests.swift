@@ -1480,13 +1480,9 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
 
         for (question, read, mark, marks, hasRule) in [
-            ("What are the action items from yesterday?", yesterday, "\(day(1)) (yesterday).", 2, false),
             ("Who orders the badges, as we said yesterday?", all, "\(day(1)) (yesterday).", 2, true),
             ("Who was on leave yesterday?", all, "\(day(1)) (yesterday).", 2, true),
             ("Are yesterday's tasks done?", all, "\(day(1)) (yesterday).", 2, true),
-            ("Which tasks from yesterday are open?", all, "\(day(1)) (yesterday).", 2, true),
-            ("What did I commit to for today?", all, "\(day(3)) (today).", 1, true),
-            ("Summarize my tasks for today.", all, "\(day(3)) (today).", 1, true),
             ("What is still open as of today?", all, "(today)", 0, false),
             ("What did we decide since yesterday?", all, "(yesterday)", 0, false),
             ("What did we decide yesterday and today?", all, "day)", 0, false),
@@ -1499,6 +1495,125 @@ final class MeetingFlowTests: XCTestCase {
             XCTAssertEqual(input.components(separatedBy: mark).count - 1, marks, question)
             XCTAssertEqual(input.contains(" marks the meetings of "), hasRule, question)
         }
+        for (question, picked) in [
+            ("What are the action items from yesterday?", yesterday),
+            ("Which tasks from yesterday are open?", yesterday),
+            ("What did I commit to for today?", all),
+            ("Summarize my tasks for today.", all),
+        ] {
+            let list = try await openWork(question, in: coordinator).list
+            XCTAssertEqual(list.meetingCount, picked.count, question)
+        }
+    }
+
+    func testAskYourMeetingsListsTheOpenActionItemsOfAPersonFromTheSummariesWithNoModel() async throws {
+        let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
+        let standup = try await summarizedMeeting("""
+        ## Action items
+        - [ ] Tom will send the phone models.
+        - [x] Tom will book the test lab.
+        - [ ] Priya will order the two Samsung phones.
+        - [ ] Kishan will ask Meera for the models.
+        - [ ] Need to check the SIM cards.
+        """, attendees: [me, MeetingAttendee(name: "Tom Lee", email: "tom@acme.co.uk", isMe: false)])
+        _ = try await transcribedMeeting(daysAgo: 1)
+        // Keep transcripts deleted the transcript and a new summary failed:
+        // the saved summary stays.
+        let review = try await transcribedMeeting(daysAgo: 2)
+        try await store.saveSummary("## Action items\n- [ ] Tom will renew the certificate.\n- [ ] Lena will book the audit.", for: review.id)
+        let deleted = clock
+        _ = try await store.update(review.id) {
+            $0.transcriptDeletedAt = deleted
+            $0.status = .summaryFailed
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let toms = try await openWork("What does Tom have to do?", in: coordinator)
+
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [], "the list needs no model")
+        XCTAssertEqual(event("meeting_asked")?["outcome"], .label("open_items"))
+        XCTAssertNil(event("meeting_asked")?["provider"])
+        XCTAssertEqual(MeetingOpenWorkText.heading(toms.ask.work), "Tom’s open action items")
+        XCTAssertEqual(toms.list.rows.map(\.row.item.text), ["Tom will send the phone models.", "Tom will renew the certificate."], "no done item, and no item of another person")
+        XCTAssertEqual(MeetingOpenWorkText.lines(toms.ask.work, list: toms.list, shownRows: 20), [
+            "From the summaries of 2 meetings.",
+            "No summary was read for 1 meeting.",
+            "1 open item does not say who does it. It can be Tom’s.",
+        ])
+
+        let mine = try await openWork("What do I have to do?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask.work), "Your open action items")
+        let ask = try XCTUnwrap(mine.list.rows.first)
+        XCTAssertEqual(mine.list.rows.map(\.row.item.text), ["Kishan will ask Meera for the models."], "the user's first name is the user")
+        let byName = try await openWork("What does Kishan have to do?", in: coordinator)
+        XCTAssertEqual(byName.list.rows.map(\.row.item.text), ["Kishan will ask Meera for the models."])
+        let lena = try await openWork("What does Lena have to do?", in: coordinator)
+        XCTAssertEqual(lena.list.rows.map(\.row.item.text), ["Lena will book the audit."], "a name only in a summary that stayed after a failed one")
+        let lastMeeting = try await openWork("What are my action items from my last meeting?", in: coordinator)
+        XCTAssertEqual(lastMeeting.list.rows.map(\.row.item.text), ["Kishan will ask Meera for the models."], "\"my last meeting\" keeps the first \"my\"")
+        let lastMonth = try await openWork("What are my action items from last month's release sync?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.noMeetings(lastMonth.ask.work, list: lastMonth.list), "You have no meetings named Release sync from last month.")
+
+        let checked = await coordinator.setActionItem(standup.id, key: ask.row.item.key, done: true, from: .ask)
+        XCTAssertTrue(checked)
+        XCTAssertEqual(event("meeting_action_item_checked")?["kind"], .label("ask"))
+        let done = try await openWork("What do I have to do?", in: coordinator)
+        XCTAssertEqual(done.list.rows, [])
+        XCTAssertEqual(MeetingOpenWorkText.lines(done.ask.work, list: done.list, shownRows: 20), [
+            "No open action item in the summaries of 2 meetings names you.",
+            "No summary was read for 1 meeting.",
+            "1 open item does not say who does it. It can be yours.",
+        ], "the list tells what the summaries do not hold, not that the user has nothing to do")
+    }
+
+    func testAskYourMeetingsListsTheOpenActionItemsDueOnADayAndSendsOtherWorkQuestionsToTheModel() async throws {
+        clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
+        let standup = try await transcribedMeeting([(.them, "Arjun adds the retry test today.")])
+        try await store.saveSummary("""
+        ## Action items
+        - [ ] Arjun will add the retry test today.
+        - [ ] Tom will send the phone models tomorrow.
+        - [ ] Tom will ship the build this week.
+        - [ ] Priya will book the test lab.
+        - [ ] Priya will send the report on Friday next week.
+        """, for: standup.id)
+        await summaryModel.answerQuestions(with: ["Arjun adds the retry test today [1 00:15].", "Arjun adds the retry test today [1 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let today = try await openWork("What is due today?", in: coordinator)
+
+        XCTAssertEqual(MeetingOpenWorkText.heading(today.ask.work), "Open action items due today")
+        XCTAssertEqual(today.list.rows.map(\.row.item.text), ["Arjun will add the retry test today."], "not the item due tomorrow")
+        XCTAssertEqual(today.list.rows.first?.due?.start, Calendar.current.startOfDay(for: clock))
+        XCTAssertEqual(MeetingOpenWorkText.lines(today.ask.work, list: today.list, shownRows: 20), [
+            "From the summary of 1 meeting.",
+            "2 open items do not give a due day. They can be due today.",
+        ])
+
+        let week = try await openWork("What does Tom have to do this week?", in: coordinator)
+        XCTAssertEqual(week.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build this week."])
+        let nextWeek = try await openWork("What is due next week?", in: coordinator)
+        XCTAssertEqual(nextWeek.list.rows.map(\.row.item.text), ["Priya will send the report on Friday next week."])
+
+        let lastMonth = try await openWork("What are my action items from last month?", in: coordinator)
+        XCTAssertEqual(lastMonth.list.meetingCount, 0)
+        XCTAssertEqual(MeetingOpenWorkText.noMeetings(lastMonth.ask.work, list: lastMonth.list), "You have no meetings from last month.")
+        var kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [])
+
+        for question in ["What do we have to do about the retry test?", "What are my action items from yesterday and today?"] {
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+
+            XCTAssertTrue(answered, question)
+            guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("the model answers a work question that the list cannot: \(question)") }
+            XCTAssertEqual(text.sentences.map(\.text), ["Arjun adds the retry test today."])
+        }
+        kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.answer, .answer])
     }
 
     func testAskYourMeetingsAboutTheDecisionsOfTodayReadsTheWholeLongMeetingOfToday() async throws {
@@ -1950,19 +2065,23 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAskYourMeetingsAboutWorkOfThisWeekReadsAMeetingOfLastWeek() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
-        let lastWeek = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the deck to legal by Friday.")])
+        let lastWeek = try await transcribedMeeting(daysAgo: 7, [(.them, "You have to send the deck to legal next week.")])
         _ = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])
-        try await store.saveSummary("## Action items\n- You send the deck to legal by Friday.", for: lastWeek.id)
-        await summaryModel.answerQuestions(with: ["You send the deck to legal by Friday [1]."])
+        let earlier = try await transcribedMeeting(daysAgo: 10, [(.them, "You have to send the invoice by Friday.")])
+        try await store.saveSummary("## Action items\n- [ ] You will send the deck to legal next week.", for: lastWeek.id)
+        try await store.saveSummary("## Action items\n- [ ] I will send the invoice by Friday.\n- [ ] Book the room by Friday.", for: earlier.id)
         let coordinator = makeCoordinator()
         await coordinator.start()
 
-        XCTAssertTrue(coordinator.askLibrary(.question("What do I have to do this week?"), in: .all))
-        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+        let (ask, list) = try await openWork("What do I have to do this week?", in: coordinator)
 
-        XCTAssertTrue(answered)
-        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("\"this week\" can say when the work is due, not when the meeting was") }
-        XCTAssertEqual(text.sentences.map(\.summaryOf), [lastWeek.id])
+        XCTAssertEqual(list.rows.map(\.row.meetingID), [lastWeek.id], "\"this week\" can say when the work is due, not when the meeting was")
+        XCTAssertEqual(MeetingOpenWorkText.lines(ask.work, list: list, shownRows: 20), [
+            "From the summaries of 2 meetings.",
+            "No summary was read for 1 meeting.",
+            "1 open item gives a due day before today.",
+            "1 open item does not say who does it. It can be yours.",
+        ], "work that is late still has to be done, also when the item names no one")
     }
 
     func testAskYourMeetingsTakesAQuestionWordAsANameOnlyWhenItCanBeOne() async throws {
@@ -7700,6 +7819,20 @@ final class MeetingFlowTests: XCTestCase {
         let mostAtOnce = await summaryModel.mostAtOnce
         XCTAssertEqual(kinds, [.followUpEmail, .answer, .followUpEmail], "the Ask goes before the draft that the dictation stopped")
         XCTAssertEqual(mostAtOnce, 1)
+    }
+
+    /// The list that the answer to `question` shows, as its view reads it.
+    private func openWork(_ question: String, in coordinator: MeetingCoordinator) async throws -> (ask: MeetingOpenWorkAsk, list: MeetingOpenWorkList) {
+        XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+        XCTAssertTrue(answered, question)
+        let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+        guard case let .openWork(ask) = answer.content else {
+            XCTFail("a list of open action items: \(question)")
+            throw CancellationError()
+        }
+        let source = await coordinator.openWorkSource(of: answer.meetings)
+        return (ask, MeetingOpenWorkList(ask, groups: source.groups, meetings: source.meetings, checkedHere: [], calendar: .current))
     }
 
     /// A finished meeting with this saved summary, linked to an event with

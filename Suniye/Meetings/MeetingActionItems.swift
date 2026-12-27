@@ -22,10 +22,13 @@ struct MeetingFollowUpItems: Equatable {
     let items: [MeetingActionItem]
     /// The items of its "Open questions" sections that are not done.
     let questions: [String]
+    /// False when the meeting has no saved summary.
+    let isSaved: Bool
 
-    init(summary: String) {
-        items = MeetingActionItems.uniqueItems(in: summary)
-        questions = MeetingActionItems.sectionItems(named: ["open questions"], in: summary).filter { !$0.isDone }.map(\.text)
+    init(summary: String?) {
+        items = MeetingActionItems.uniqueItems(in: summary ?? "")
+        questions = MeetingActionItems.sectionItems(named: ["open questions"], in: summary ?? "").filter { !$0.isDone }.map(\.text)
+        isSaved = summary != nil
     }
 }
 

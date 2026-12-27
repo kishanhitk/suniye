@@ -52,8 +52,8 @@ struct MeetingLibraryAsk: View {
     @ViewBuilder
     private func panel(_ availability: MeetingSummaryAvailability) -> some View {
         let asks = meetings.asks
-        if let working = asks.libraryWorking, working.scope == scope {
-            MeetingAskCard(title: working.request.title) {
+        if let request = asks.workingLibraryRequest(in: scope) {
+            MeetingAskCard(title: request.title) {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
@@ -99,6 +99,9 @@ struct MeetingLibraryAsk: View {
                         )
                     }
                     MeetingAnswerCopyButton(text: text.text { "(\(label($0)))" })
+                case let .openWork(ask):
+                    MeetingOpenWorkAnswer(meetings: meetings, ask: ask, meetingIDs: answer.meetings)
+                        .id(ask)
                 }
             }
         }

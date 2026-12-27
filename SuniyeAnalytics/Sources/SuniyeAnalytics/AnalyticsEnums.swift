@@ -384,6 +384,8 @@ public enum MeetingAskOutcome: String, Sendable, CaseIterable {
     case failed
     case questionTooLong = "question_too_long"
     case meetingTooLong = "meeting_too_long"
+    /// The open action items answered, with no model.
+    case openItems = "open_items"
 }
 
 /// The text of a meeting that the user can change on its page.
@@ -401,6 +403,8 @@ public enum MeetingActionItemPlace: String, Sendable, CaseIterable {
     case lastTime = "last_time"
     /// The page of a person or a company.
     case personPage = "person_page"
+    /// The answer of Ask your meetings.
+    case ask
 }
 
 /// What wrote the follow-up email that the user opened in the email app: a

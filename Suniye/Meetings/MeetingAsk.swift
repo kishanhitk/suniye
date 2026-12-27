@@ -254,6 +254,9 @@ struct MeetingLibraryAnswer {
         case noMeetingsFrom(String)
         /// Empty when the meetings do not say.
         case answer(MeetingAnswer)
+        /// The question asks for a list of open work: the open action items
+        /// answer it, and no model ran.
+        case openWork(MeetingOpenWorkAsk)
     }
 
     let request: MeetingAskRequest
@@ -265,6 +268,12 @@ struct MeetingLibraryAnswer {
     /// The lines that the model read, as "Speaker: text" by ID: the
     /// tooltips of the cites.
     var lines: [UUID: String] = [:]
+
+    /// For a list of open work, `meetings` are the finished meetings whose
+    /// summaries it reads, also those with no transcript.
+    var isOpenWork: Bool {
+        if case .openWork = content { true } else { false }
+    }
 }
 
 /// A failed Ask of Ask your meetings.

@@ -781,17 +781,26 @@ final class MeetingCoordinator {
 
     /// The finished meetings that an Ask in `scope` reads.
     func libraryMeetings(in scope: MeetingLibraryScope) -> [MeetingRecord] {
-        switch scope {
-        case .all: libraryMeetings
-        case let .person(key): libraryMeetings(among: people.person(key)?.meetingIDs ?? [])
-        case let .company(domain): libraryMeetings(among: people.company(domain)?.meetingIDs ?? [])
-        case let .folder(id): libraryMeetings(among: folder(id)?.meetingIDs ?? [])
-        }
+        scoped(libraryMeetings, in: scope)
     }
 
-    private func libraryMeetings(among ids: [UUID]) -> [MeetingRecord] {
-        let ids = Set(ids)
-        return libraryMeetings.filter { ids.contains($0.id) }
+    /// The meetings of `scope` whose saved summaries a list of open work
+    /// reads: also those whose transcript Keep transcripts deleted, and
+    /// those that keep their last summary after a failed one.
+    func summarizedMeetings(in scope: MeetingLibraryScope) -> [MeetingRecord] {
+        scoped(meetings.filter { [.done, .summarizing, .summaryFailed].contains($0.status) }, in: scope)
+    }
+
+    private func scoped(_ records: [MeetingRecord], in scope: MeetingLibraryScope) -> [MeetingRecord] {
+        let ids: [UUID]
+        switch scope {
+        case .all: return records
+        case let .person(key): ids = people.person(key)?.meetingIDs ?? []
+        case let .company(domain): ids = people.company(domain)?.meetingIDs ?? []
+        case let .folder(id): ids = folder(id)?.meetingIDs ?? []
+        }
+        let scoped = Set(ids)
+        return records.filter { scoped.contains($0.id) }
     }
 
     // MARK: - People
@@ -855,7 +864,10 @@ final class MeetingCoordinator {
     }
 
     private func libraryMeetingsChanged() {
-        asks.libraryMeetingsChanged { scope in Set(libraryMeetings(in: scope).map(\.id)) }
+        asks.libraryMeetingsChanged(
+            { scope in Set(libraryMeetings(in: scope).map(\.id)) },
+            summarized: { scope in Set(summarizedMeetings(in: scope).map(\.id)) }
+        )
     }
 
     /// Asks about the meeting that records, from the lines that its live
@@ -1009,9 +1021,59 @@ final class MeetingCoordinator {
     }
 
     /// Asks across the finished meetings of `scope`, after the index writes
-    /// that wait now. False when no model can answer.
+    /// that wait now. A question for a list of open work reads the action
+    /// items of the meetings first: when they answer it, no model runs. False
+    /// when no model can answer.
     func askLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope) -> Bool {
-        asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite)
+        if case let .question(question) = request, MeetingOpenWork.mayAsk(question) {
+            let records = summarizedMeetings(in: scope)
+            if !records.isEmpty {
+                let started = ContinuousClock.now
+                let asked = environment.now()
+                asks.startOpenWorkRead(question, in: scope, meetings: Set(records.map(\.id))) { read in
+                    await self.askOpenWork(question, in: scope, records: records, read: read, asked: asked, started: started)
+                }
+                return true
+            }
+        }
+        return asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite)
+    }
+
+    /// Answers with the open action items of `records` when the question
+    /// names only people, times and meetings that they hold; else asks the
+    /// model. Nothing happens when another Ask started during the read.
+    private func askOpenWork(_ question: String, in scope: MeetingLibraryScope, records: [MeetingRecord], read: UUID, asked: Date, started: ContinuousClock.Instant) async {
+        let groups = await summaryItemGroups(of: records)
+        guard asks.endOpenWorkRead(read) else { return }
+        let me = Set(settings.selfAddresses)
+        let attendees = records.flatMap { $0.event?.attendees ?? [] }
+        let selfNames = Set(recordedMeetings.flatMap { $0.event?.attendees ?? [] }.filter { MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) })
+        var names = Set(attendees.filter { !MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) })
+        names.formUnion(records.compactMap { $0.speakerLabels?.them }.compactMap(Self.firstName))
+        for group in groups {
+            for item in group.items {
+                for case let .person(name) in MeetingOpenWork.owners(of: item.text, selfNames: selfNames) {
+                    names.insert(name)
+                }
+            }
+        }
+        names.formUnion(selfNames)
+        let request = MeetingAskRequest.question(question)
+        if let work = MeetingOpenWork(question: question, names: names, titles: records.map(\.title), selfNames: selfNames) {
+            let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames)
+            asks.answerOpenWork(request, in: scope, meetings: Set(records.map(\.id)), with: ask, started: started)
+        } else if !asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: me, index: index, after: indexWrite) {
+            asks.giveLibraryQuestionBack(question, in: scope)
+        }
+    }
+
+    /// The lowercased first word of a name; nil for an email address and for
+    /// the label of an unnamed call track.
+    private static func firstName(of name: String) -> String? {
+        guard !name.contains("@"), name != MeetingTrack.them.speakerLabel,
+              let first = name.split(whereSeparator: \.isWhitespace).first
+        else { return nil }
+        return first.lowercased()
     }
 
     /// Ask All Meetings of a meeting page: the list shows all meetings,
@@ -1226,7 +1288,7 @@ final class MeetingCoordinator {
             AppLogger.shared.log(.error, "meeting summary not read for action items id=\(id.uuidString) error=\(error.localizedDescription)")
             return nil
         }
-        let items = MeetingFollowUpItems(summary: summary ?? "")
+        let items = MeetingFollowUpItems(summary: summary)
         if revision == listTextRevision {
             followUpItemsRead[id] = items
         }
@@ -1238,14 +1300,27 @@ final class MeetingCoordinator {
     /// again, its meeting shows the items of the summary before, which no one
     /// can check.
     func actionItemGroups(of records: [MeetingRecord]) async -> [MeetingActionItemGroup] {
+        await summaryItemGroups(of: records.filter { $0.status == .done || $0.status == .summarizing }).filter { !$0.items.isEmpty }
+    }
+
+    /// The action items of each meeting of `records` whose saved summary was
+    /// read, also with no item, newest meeting first.
+    func summaryItemGroups(of records: [MeetingRecord]) async -> [MeetingActionItemGroup] {
         var groups: [MeetingActionItemGroup] = []
-        for record in records.sorted(by: { $0.startedAt > $1.startedAt }) where record.status == .done || record.status == .summarizing {
+        for record in records.sorted(by: { $0.startedAt > $1.startedAt }) {
             guard !Task.isCancelled else { break }
-            if let items = await followUpItems(of: record.id)?.items, !items.isEmpty {
-                groups.append(MeetingActionItemGroup(meetingID: record.id, items: items))
+            if let items = await followUpItems(of: record.id), items.isSaved {
+                groups.append(MeetingActionItemGroup(meetingID: record.id, items: items.items))
             }
         }
         return groups
+    }
+
+    /// The meetings of `ids`, newest first, and the action items of their
+    /// saved summaries: what an open work answer lists.
+    func openWorkSource(of ids: Set<UUID>) async -> (meetings: [MeetingOpenWorkList.Meeting], groups: [MeetingActionItemGroup]) {
+        let records = recordedMeetings.filter { ids.contains($0.id) }.sorted { $0.startedAt > $1.startedAt }
+        return (records.map(MeetingOpenWorkList.Meeting.init), await summaryItemGroups(of: records))
     }
 
     /// The meeting's summary is written and no model is about to write it
