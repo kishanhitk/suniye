@@ -143,7 +143,7 @@ actor MeetingLibraryWriter {
                 retry = scope.meetings
             }
         }
-        if let first, !first.result.sentences.isEmpty {
+        if let first, !MeetingAnswerCheck.isRefusal(first.result) {
             return first
         }
         // A question about a person can have its answer in a meeting without
@@ -155,8 +155,12 @@ actor MeetingLibraryWriter {
             } else {
                 linesAsking = try await self.asking(prompt, question: question, tagger: tagger, budget: budget, required: required)
             }
-            if let again = try await answerFromLines(retry, asking: linesAsking, read: first?.read ?? [], selected: selected), first == nil || !again.result.sentences.isEmpty {
-                return again
+            do {
+                if let again = try await answerFromLines(retry, asking: linesAsking, read: first?.read ?? [], selected: selected), first == nil || !MeetingAnswerCheck.isRefusal(again.result) {
+                    return again
+                }
+            } catch let MeetingSummaryError.failed(failure) where first != nil && [.truncated, .empty].contains(failure) {
+                AppLogger.shared.log(.info, "meeting library ask keeps its first answer: the second one is not complete")
             }
         }
         if let first {
