@@ -1292,12 +1292,14 @@ enum MeetingSummaryText {
 
     /// An item that says that its section has nothing, such as "None.", "No
     /// decisions were made." or "You: no specific action items in this
-    /// segment.": after the speaker labels and a colon, if any, its first word
+    /// segment.": after the speaker labels and a colon, if any, and after
+    /// "There is", "There are", "There was" or "There were", its first word
     /// is one of `emptyLeads`, and each other word is a word of the section's
-    /// name or of `emptyWords`. "No decision about the budget yet" and
-    /// "Pricing: no decision yet" say something. So does "No decision was
-    /// made, but ...". An item that says nothing up to "other than",
-    /// "beyond", "except", "apart from" or "besides" says nothing.
+    /// name or of `emptyWords`, also with one more "s". "No decision about
+    /// the budget yet" and "Pricing: no decision yet" say something. So does
+    /// "No decision was made, but ...". An item that says nothing up to
+    /// "other than", "beyond", "except", "apart from" or "besides" says
+    /// nothing.
     static func saysNothing(_ item: String, about section: String) -> Bool {
         if let colon = item.firstIndex(of: ":"), checkWords(String(item[..<colon])).allSatisfy(speakerWords.contains),
            saysNothing(String(item[item.index(after: colon)...]), about: section) {
@@ -1306,11 +1308,16 @@ enum MeetingSummaryText {
         if let tail = item.firstRange(of: exception), saysNothing(String(item[..<tail.lowerBound]), about: section) {
             return true
         }
-        let words = checkWords(item)
+        var words = checkWords(item)
+        if words.count > 2, words[0] == "there", ["is", "are", "was", "were"].contains(words[1]) {
+            words.removeFirst(2)
+        }
         guard let first = words.first else { return true }
         guard emptyLeads.contains(first) else { return false }
         let topic = Set(checkWords(section))
-        return words.dropFirst().allSatisfy { emptyWords.contains($0) || topic.contains($0) }
+        return words.dropFirst().allSatisfy { word in
+            (word.hasSuffix("s") ? [word, String(word.dropLast())] : [word]).contains { emptyWords.contains($0) || topic.contains($0) }
+        }
     }
 
     /// Lowercased words; "n/a" reads as "none", and "follow-up" is one word.
@@ -1338,7 +1345,7 @@ enum MeetingSummaryText {
             "in", "or", "and", "any", "the", "this", "yet",
             "specific", "further", "other", "formal", "important", "applicable", "explicit",
             "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly", "discussion", "conversation",
-            "for", "of",
+            "for", "of", "with", "deadline", "topic", "future",
         ])
 
     /// The speaker labels of a call and the words that a model writes for them.
