@@ -1608,11 +1608,12 @@ final class MeetingFlowTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: unreadable.path) }
         let badge = try await linkedMeeting(daysAgo: 30, [(.them, "The badge on the job card is blue.")], attendees: [
             me, MeetingAttendee(name: "Priya Shah", email: "priya.shah@northwind.dev", isMe: false),
+            MeetingAttendee(name: "Alex Wood", email: "alex.wood@northwind.dev", isMe: false),
         ])
         let parcel = try await linkedMeeting(daysAgo: 25, [(.them, "नहीं, मैं सीधे हब जाऊँगा."), (.you, "चाबी मेरे पास है.")], attendees: [
             me, MeetingAttendee(name: "Rohit Sharma", email: "rohit@fastparcels.example", isMe: false),
         ])
-        let quotes = try await transcribedMeeting(daysAgo: 20, [(.them, "The van costs 900 dollars.")])
+        let quotes = try await transcribedMeeting(daysAgo: 20, [(.them, "The van costs 900 dollars."), (.them, "The wood is still wet.")])
         let warehouse = try await transcribedMeeting(daysAgo: 16, [(.them, "गोदाम अगले हफ्ते बंद है."), (.them, "पैसा सोमवार को आएगा.")])
         let price = try await transcribedMeeting(daysAgo: 7, [(.them, "The van costs 800 dollars now.")])
         var summarized = [lease, freezer, badge, warehouse]
@@ -1635,6 +1636,8 @@ final class MeetingFlowTests: XCTestCase {
             ("पैसा कब आएगा?", "पैसा", "पैसा सोमवार को आएगा [00:30].", [warehouse.id]),
             ("What did Priya say about the lease?", "Priya, lease", "Priya signs the lease [00:30].", [lease.id]),
             ("why couldnt rohit take the parcel on his way back", "Rohit, parcel", "मैं सीधे हब जाऊँगा [00:15].", [parcel.id]),
+            ("when can rohit bring the keys", "", "मैं सीधे हब जाऊँगा [00:15].", [parcel.id]),
+            ("Did the wood dry?", "wood", "The wood is still wet [00:30].", [quotes.id]),
             ("Is the badge blue, and who signs the lease?", "badge, lease", "The badge is blue on the job card [1 00:15].", [badge.id, lease.id]),
             ("What does the van cost?", "Question: What does the van cost?\nTopic: van", "The van costs 800 dollars [1 00:15].", [price.id, quotes.id]),
             ("How much do the vans cost?", "vans", "The van costs 800 dollars [1 00:15].", [price.id, quotes.id]),

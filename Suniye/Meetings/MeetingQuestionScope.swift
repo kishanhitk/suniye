@@ -18,6 +18,9 @@ struct MeetingQuestionScope {
     let namesSubject: Bool
     /// The people and companies of the meetings that the question names.
     private let asksFor: Set<String>
+    /// The words of the question that are no name there: "price" in "the new
+    /// price".
+    private let phraseWords: Set<String>
     private let titles: [UUID: Set<String>]
     /// The meetings in the time that the question names.
     private let inTime: Set<UUID>
@@ -39,6 +42,7 @@ struct MeetingQuestionScope {
             pageQuestion = question.replacingCharacters(in: newest.words, with: "this meeting")
             namesSubject = false
             asksFor = []
+            phraseWords = []
             self.titles = [:]
             inTime = []
             return
@@ -60,6 +64,7 @@ struct MeetingQuestionScope {
         unnamed = named.isEmpty ? nil : order(scope)
         let asksFor = Set(named.flatMap { $0.names(in: words) })
         self.asksFor = asksFor
+        phraseWords = MeetingTerms.phraseWords(in: question, tagger: tagger)
         namesSubject = !Self.subjectWords(of: question, tagger: tagger).isSubset(of: asksFor)
         self.titles = titles
         self.inTime = inTime
@@ -70,19 +75,26 @@ struct MeetingQuestionScope {
         unnamed ?? meetings
     }
 
-    /// The words that choose the meetings: those of `topic` that can name a
-    /// subject, with the people and companies of the question. Empty when
-    /// there is no word beside the people and companies of the question: then
-    /// they choose. A word of `topic` also has the base form that it has in
-    /// `question`: with no sentence around it, the tagger takes "remote" for
-    /// Italian.
-    func subject(of topic: String, in question: String, tagger: NLTagger) -> Set<String> {
+    /// The words that choose the meetings of a question.
+    struct Subject {
+        let words: Set<String>
+        /// The ones of `words` that name a person or a company.
+        let names: Set<String>
+    }
+
+    /// The words of `topic` that can name a subject, with the people and
+    /// companies of `topic` and of the question. Nil when there is no word
+    /// beside the people and companies of the question: then they choose. A
+    /// word of `topic` also has the base form that it has in `question`: with
+    /// no sentence around it, the tagger takes "remote" for Italian.
+    func subject(of topic: String, in question: String, tagger: NLTagger) -> Subject? {
         let words = Self.subjectWords(of: topic, tagger: tagger)
             .union(Self.subjectWords(of: question, only: Set(MeetingTerms.words(in: topic)), tagger: tagger))
         let subject = words.subtracting(asksFor)
-        guard !subject.isEmpty, !MeetingDateWords.areTime(subject) else { return [] }
-        let named = Set(MeetingLibraryMeeting.nameWords(in: topic))
-        return words.union(asksFor).union(all.flatMap { $0.names(in: named) })
+        guard !subject.isEmpty, !MeetingDateWords.areTime(subject) else { return nil }
+        let named = Set(MeetingLibraryMeeting.nameWords(in: topic)).subtracting(phraseWords)
+        let names = asksFor.union(all.flatMap { $0.names(in: named) })
+        return Subject(words: words.union(names), names: names)
     }
 
     /// The meetings that hold the subject of a question.
@@ -103,14 +115,13 @@ struct MeetingQuestionScope {
     /// word, at most as much as the word that the most meetings hold: a
     /// meeting after "last month" can tell what happened in it. `lines`: how
     /// many lines of each meeting hold a word.
-    func holding(_ subject: Set<String>, lines: [String: [UUID: Int]], summaries: [UUID: String]) -> Holders? {
+    func holding(_ subject: Subject, lines: [String: [UUID: Int]], summaries: [UUID: String]) -> Holders? {
         let weight = { (holders: Int) in log(1 + Double(all.count) / Double(holders)) }
-        let named = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.names(in: subject).union(titles[$0.id] ?? [])) })
-        let words = subject.subtracting(asksFor).subtracting(all.flatMap { $0.names(in: subject) })
+        let named = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.names(in: subject.names).union(titles[$0.id] ?? [])) })
         var telling: Set<UUID> = []
         var scores: [UUID: Double] = [:]
         var time = weight(inTime.count)
-        for word in subject.sorted() {
+        for word in subject.words.sorted() {
             let pattern = Self.pattern(of: word)
             let shares = all.reduce(into: [UUID: Double]()) { shares, meeting in
                 if named[meeting.id]?.contains(word) == true {
@@ -125,7 +136,7 @@ struct MeetingQuestionScope {
             }
             guard !shares.isEmpty else { continue }
             time = min(time, weight(shares.count))
-            if words.contains(word) {
+            if !subject.names.contains(word) {
                 telling.formUnion(shares.keys)
             }
             for (id, share) in shares {

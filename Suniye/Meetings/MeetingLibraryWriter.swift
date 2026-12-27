@@ -144,8 +144,8 @@ actor MeetingLibraryWriter {
         // Nil when the model was not asked, and when it gave no reply.
         let topic = scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : nil
         let subject = scope.subject(of: topic ?? "", in: prompt.searchText, tagger: tagger)
-        let isGeneral = subject.isEmpty && scope.unnamed == nil && (topic != nil || !scope.namesSubject)
-        let holders = subject.isEmpty ? nil : try await holders(of: subject, in: scope)
+        let isGeneral = subject == nil && scope.unnamed == nil && (topic != nil || !scope.namesSubject)
+        let holders: MeetingQuestionScope.Holders? = if let subject { try await holders(of: subject, in: scope) } else { nil }
         var all = scope.all
         var about = holders?.meetings ?? scope.meetings
         if isGeneral {
@@ -263,10 +263,10 @@ actor MeetingLibraryWriter {
 
     /// Nil when no meeting of `scope` holds a word of `subject`, and when
     /// Suniye cannot read the index.
-    private func holders(of subject: Set<String>, in scope: MeetingQuestionScope) async throws -> MeetingQuestionScope.Holders? {
+    private func holders(of subject: MeetingQuestionScope.Subject, in scope: MeetingQuestionScope) async throws -> MeetingQuestionScope.Holders? {
         let lines: [String: [UUID: Int]]
         do {
-            lines = try await index.lineCounts(of: subject, in: Set(scope.all.map(\.id)))
+            lines = try await index.lineCounts(of: subject.words, in: Set(scope.all.map(\.id)))
         } catch is MeetingIndex.SearchError {
             AppLogger.shared.log(.error, "meeting library ask chooses no meetings by the topic: no line counts")
             return nil
