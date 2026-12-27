@@ -256,10 +256,10 @@ struct MeetingTranscriptView: NSViewRepresentable {
             NotificationCenter.default.addObserver(self, selector: #selector(undoManagerChanged(_:)), name: .NSUndoManagerDidRedoChange, object: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(scrolledByUser), name: NSScrollView.willStartLiveScrollNotification, object: textView.enclosingScrollView)
             NotificationCenter.default.addObserver(self, selector: #selector(userScrollEnded), name: NSScrollView.didEndLiveScrollNotification, object: textView.enclosingScrollView)
-            NotificationCenter.default.addObserver(self, selector: #selector(textChanged), name: NSTextStorage.didProcessEditingNotification, object: textView.textStorage)
+            NotificationCenter.default.addObserver(self, selector: #selector(textChanged(_:)), name: NSTextStorage.didProcessEditingNotification, object: textView.textStorage)
         }
 
-        @objc private func textChanged() {
+        @objc private func textChanged(_ notification: Notification) {
             textView?.dropAccessibilityChildren()
         }
 
@@ -657,6 +657,22 @@ final class MeetingTranscriptTextView: MeetingTextView {
         let children = super.accessibilityChildren()
         accessibilityChildrenCache = children
         return children
+    }
+
+    // A read of one child gets it from the kept list. The default reads
+    // all the children, which converts the whole Swift list at each read.
+    override func accessibilityArrayAttributeCount(_ attribute: NSAccessibility.Attribute) -> Int {
+        guard attribute == .children else { return super.accessibilityArrayAttributeCount(attribute) }
+        return accessibilityChildren()?.count ?? 0
+    }
+
+    override func accessibilityArrayAttributeValues(_ attribute: NSAccessibility.Attribute, index: Int, maxCount: Int) -> [Any] {
+        guard attribute == .children else {
+            return super.accessibilityArrayAttributeValues(attribute, index: index, maxCount: maxCount)
+        }
+        let children = accessibilityChildren() ?? []
+        guard children.indices.contains(index) else { return [] }
+        return Array(children[index...].prefix(maxCount < 0 ? .max : maxCount))
     }
 
     func dropAccessibilityChildren() {
