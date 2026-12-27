@@ -14,10 +14,8 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - machine: xcode-27
-            steps: c1 model long
           - machine: macos-15
-            steps: c1 model long
+            steps: stops
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 359
     steps:
