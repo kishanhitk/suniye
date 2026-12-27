@@ -14,7 +14,7 @@ concurrency:
 jobs:
   # The app of the branch kis-475-long-transcripts with its symbol table kept, so that a sample names the app's functions.
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       XCODE_VERSION: '26.6'
@@ -22,7 +22,7 @@ jobs:
       - name: Checkout the app
         uses: actions/checkout@v5
         with:
-          ref: e38419420c7cbae68650130af807e3bec4bdb324
+          ref: ed7f954be27ad9e2c8e48ee6b596d8e333370906
           fetch-depth: 0
 
       - name: Select Xcode
