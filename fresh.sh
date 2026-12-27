@@ -385,6 +385,7 @@ forget_answer() { # the next recording asks again
 . ./slow.sh
 . ./imports.sh
 . ./edit.sh
+. ./calendar_rows.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -423,4 +424,7 @@ step imports-mdcopy && imports_mdcopy
 step imports-audio51 && imports_audio51
 step edits-trash && edits_trash
 step edits-text && edits_text
+step cal-plans && cal_plans
+step cal-series && cal_series
+step cal-reminders && cal_reminders
 note "=== done"

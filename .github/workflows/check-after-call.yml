@@ -13,6 +13,6 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: tip
-      steps: edits-trash edits-text
+      steps: cal-plans cal-series
       machines: '["xcode-27"]'
-      name: -edits-2
+      name: -cal-a

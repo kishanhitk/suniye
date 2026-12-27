@@ -48,7 +48,25 @@ func elements(_ pid: pid_t) -> [AXUIElement] {
 let pressable: Set<String> = ["AXButton", "AXMenuItem", "AXMenuButton", "AXRadioButton", "AXCheckBox", "AXPopUpButton", "AXLink"]
 
 /// A star at the end of the name, or at both ends, stands for any text.
+/// "Name" is the whole text, "Name*" its start, "*name*" a part of it. A "*" between other characters stands for any text.
 func fits(_ text: String, _ name: String) -> Bool {
+    let inner = name.dropFirst(name.hasPrefix("*") ? 1 : 0).dropLast(name.hasSuffix("*") ? 1 : 0)
+    if inner.contains("*") {
+        let parts = inner.split(separator: "*", omittingEmptySubsequences: false)
+        var rest = Substring(text)
+        for (index, part) in parts.enumerated() {
+            if index == 0, !name.hasPrefix("*") {
+                guard rest.hasPrefix(part) else { return false }
+                rest = rest.dropFirst(part.count)
+            } else if index == parts.count - 1, !name.hasSuffix("*") {
+                return rest.hasSuffix(part)
+            } else {
+                guard let found = rest.range(of: part) else { return false }
+                rest = rest[found.upperBound...]
+            }
+        }
+        return true
+    }
     guard name.hasSuffix("*") else { return text == name }
     return name.hasPrefix("*") ? text.contains(name.dropFirst().dropLast()) : text.hasPrefix(name.dropLast())
 }
@@ -397,6 +415,15 @@ case "clickarea":
     point(at: place)
     for type in [CGEventType.leftMouseDown, .leftMouseUp] { mouse(type, place) }
     print("clicked the text area at \(Int(place.x)), \(Int(place.y))")
+case "checkbox":
+    // The nth enabled checkbox in reading order: the label of a Last time checkbox is the whole item text.
+    let boxes = elements(pid()).filter { role($0) == "AXCheckBox" && attribute($0, kAXEnabledAttribute) as? Bool != false }
+    let nth = max(1, Int(argument(2)) ?? 1)
+    guard boxes.count >= nth else { fail("\(boxes.count) checkboxes, no checkbox \(nth)") }
+    let before = attribute(boxes[nth - 1], kAXValueAttribute) as? Int
+    press(boxes[nth - 1], "checkbox \(nth) of \(boxes.count)")
+    usleep(300_000)
+    print("value: \(before.map(String.init) ?? "none") before, \((attribute(boxes[nth - 1], kAXValueAttribute) as? Int).map(String.init) ?? "none") after")
 case "focus":
     let focused = attribute(application(pid()), kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
     print(focused.map { "focus: \(role($0)) \(names($0).first.map { String($0.prefix(60)) } ?? "")" } ?? "focus: none")
