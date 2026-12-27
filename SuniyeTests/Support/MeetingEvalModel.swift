@@ -71,6 +71,9 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
             let reply = try await model.generate(request)
             calls.append((request, reply))
             return reply
+        } catch let cut as MeetingSummaryCutReply {
+            calls.append((request, cut.text))
+            throw cut
         } catch {
             calls.append((request, nil))
             throw error

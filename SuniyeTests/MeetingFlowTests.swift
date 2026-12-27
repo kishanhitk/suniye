@@ -7121,6 +7121,31 @@ final class MeetingFlowTests: XCTestCase {
         """, "the question of a turn is one sentence, also over two segments")
     }
 
+    func testACutPartReplyKeepsItsCompleteItemsAndOneWithNoItemFails() async throws {
+        let kept = try await transcribedMeeting(Self.longTalk(400))
+        let empty = try await transcribedMeeting(Self.longTalk(400))
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await summaryModel.cutPart(2, after: "Decisions:\nKeep the old pricing\n")
+        await coordinator.regenerate(kept.id)
+        let summarized = await waitUntil { coordinator.record(kept.id)?.status == .done }
+        let summary = try await coordinator.summary(of: kept.id)
+        let parts = await summaryModel.kinds.compactMap { kind -> Int? in
+            guard case let .part(_, count) = kind else { return nil }
+            return count
+        }
+        await summaryModel.cutPart(2, after: "Decisions:\nNo decisions were made.\nOpen questions: What is the weather like this week?\nAction items:\nFemi wi")
+        await coordinator.regenerate(empty.id)
+        let failed = await waitUntil { coordinator.record(empty.id)?.status == .summaryFailed }
+
+        XCTAssertGreaterThan(parts.max() ?? 0, 2, "the meeting has a part after the cut one")
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(summary, "## Overview\nThe team agreed to ship on Friday.\n\n## Decisions\n- Ship on Friday\n- Keep the old pricing", "a line that the cut ends right after stays")
+        XCTAssertTrue(failed)
+        XCTAssertEqual(coordinator.record(empty.id)?.summaryFailure, .truncated, "the cut line goes, and a cut reply with no item left after the question check fails, also when other parts gave items")
+    }
+
     func testOpenQuestionsOfASummaryFromTheWholeTranscriptNeedATranscriptLineToo() async throws {
         engine = WordEngine(words: [
             0.3: longSentence,
@@ -9365,6 +9390,8 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var searchWords = "ship, Android, release, Thursday"
     private var partItems: String?
     private var notesItems: String?
+    /// The part whose reply the output limit cuts, and the reply before the cut.
+    private var cut: (part: Int, reply: String)?
     /// One for each answer request, in order.
     private var answers: [Result<String, MeetingSummaryError>] = []
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
@@ -9385,6 +9412,12 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     func answerItems(part: String, notes: String) {
         partItems = part
         notesItems = notes
+    }
+
+    /// The reply to the items request of part `number` stops at the output
+    /// limit after `reply`, as the local model's does.
+    func cutPart(_ number: Int, after reply: String) {
+        cut = (number, reply)
     }
 
     func answerQuestions(with answers: [String]) {
@@ -9463,7 +9496,11 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             }
             // The line about shipping is a decision.
             return request.input.contains("\nDone:") ? "Done: - we ship on friday; if QA passes" : "Decisions: - we ship on friday; if QA passes"
-        case .part:
+        case let .part(number, _):
+            if let cut, cut.part == number {
+                guard let complete = MeetingSummaryCutReply.complete(cut.reply) else { throw MeetingSummaryError.failed(.truncated) }
+                throw MeetingSummaryCutReply(text: complete)
+            }
             if let partItems {
                 return partItems
             }

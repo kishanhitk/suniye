@@ -119,7 +119,8 @@ protocol MeetingSummaryModel {
     func tokenCount(_ text: String) async -> Int?
     /// Throws `LLMPostProcessorError.outputTruncated` when the answer did not
     /// fit. The Apple model cannot tell: it cuts an answer at the output limit
-    /// with no error.
+    /// with no error. For a `.part` reply that the limit cut, the local model
+    /// throws `MeetingSummaryCutReply` with the complete items.
     /// A hosted model throws `MeetingSummaryError.failed` with the kind.
     func generate(_ request: MeetingSummaryRequest) async throws -> String
 }
@@ -140,6 +141,10 @@ extension MeetingSummaryModel {
             }
             if let failure = error as? MeetingSummaryError {
                 throw failure
+            }
+            if let cut = error as? MeetingSummaryCutReply {
+                AppLogger.shared.log(.info, "meeting summary reply cut kind=\(request.kind)")
+                throw cut
             }
             // Only the domain and the code: app.log goes into diagnostic
             // reports, and an error description can hold meeting text.
@@ -198,6 +203,18 @@ enum MeetingSummaryError: Error, Equatable {
     /// Fewer than `MeetingSummaryWriter.minimumWords` words and no notes.
     case tooLittleSpeech
     case failed(MeetingSummaryFailure)
+}
+
+/// A part reply that the output limit cut, without its incomplete last item.
+struct MeetingSummaryCutReply: Error {
+    let text: String
+
+    /// The text of `reply` before its last line break or ";", nil when it
+    /// has neither. Read before any trim: a reply cut right after a line
+    /// break keeps its last line.
+    static func complete(_ reply: String) -> String? {
+        reply.lastIndex { $0.isNewline || $0 == ";" }.map { String(reply[..<$0]) }
+    }
 }
 
 extension MeetingSummaryFailure {
@@ -315,7 +332,14 @@ actor MeetingSummaryWriter {
     static let hostedContextTokens = 128_000
 
     private let model: MeetingSummaryModel
-    private var answers: [MeetingSummaryRequest: String] = [:]
+    private var answers: [MeetingSummaryRequest: Answer] = [:]
+
+    /// A reply of the model. `isCut`: the output limit cut it, and `text`
+    /// holds only its complete items.
+    private struct Answer {
+        let text: String
+        let isCut: Bool
+    }
 
     init(model: MeetingSummaryModel) {
         self.model = model
@@ -381,10 +405,15 @@ actor MeetingSummaryWriter {
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
             let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
-            var items = MeetingSummaryItems.parse(try await run(request), sections: layout.lists)
+            let reply = try await answer(to: request)
+            var items = MeetingSummaryItems.parse(reply.text, sections: layout.lists)
                 .mapValues { items in items.filter { !partLabels.contains($0) } }
             if let questions, let matcher {
                 items[questions] = items[questions]?.filter { MeetingSummaryItems.isAsked($0, by: matcher) }
+            }
+            // Without an item, a cut reply would drop the part with no sign.
+            guard !reply.isCut || items.values.contains(where: { !$0.isEmpty }) else {
+                throw MeetingSummaryError.failed(.truncated)
             }
             found.append(items)
         }
@@ -603,12 +632,26 @@ actor MeetingSummaryWriter {
 
     // MARK: - Requests
 
+    /// Fails with `.truncated` when the output limit cut the reply.
     private func run(_ request: MeetingSummaryRequest) async throws -> String {
+        let reply = try await answer(to: request)
+        guard !reply.isCut else {
+            throw MeetingSummaryError.failed(.truncated)
+        }
+        return reply.text
+    }
+
+    private func answer(to request: MeetingSummaryRequest) async throws -> Answer {
         try Task.checkCancellation()
         if let answer = answers[request] {
             return answer
         }
-        let answer = try await model.reply(to: request)
+        let answer: Answer
+        do {
+            answer = Answer(text: try await model.reply(to: request), isCut: false)
+        } catch let cut as MeetingSummaryCutReply {
+            answer = Answer(text: cut.text, isCut: true)
+        }
         answers[request] = answer
         return answer
     }
