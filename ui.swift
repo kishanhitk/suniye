@@ -244,7 +244,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted | front | screen | pointer <x> <y> | frame <pid> <name> | dragto <pid> <name> <x> <y> | clickchar <pid> <text> <offset> <share> | caret <pid> [text] | reveal <pid> <name> | panel <pid> <name>", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | box <pid> <name> <seconds> | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted | front | screen | pointer <x> <y> | frame <pid> <name> | dragto <pid> <name> <x> <y> | clickchar <pid> <text> <offset> <share> | caret <pid> [text] | reveal <pid> <name> | panel <pid> <name>", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -304,6 +304,16 @@ case "over", "left", "right":
         mouse(isLeft ? .leftMouseUp : .rightMouseUp, place, button: isLeft ? .left : .right)
     }
     print("\(argument(0)): \(argument(2)) at \(Int(place.x)), \(Int(place.y))")
+case "box":
+    // The square of a check box stands on the first text line of its row, and the frame of the box can be larger than the square.
+    // The row's button holds the lines of the row: its top is the top of the first line. Half a line of the body font is 8 points.
+    guard let box = control(pid(), argument(2), forClick: true, wait: seconds(3)), role(box) == "AXCheckBox", let boxFrame = frame(box) else { fail("no check box \(argument(2))") }
+    guard let row = elements(pid()).first(where: { role($0) == "AXButton" && names($0).contains { fits($0, argument(2)) } }), let rowFrame = frame(row) else { fail("no row button \(argument(2))") }
+    let place = CGPoint(x: boxFrame.midX, y: rowFrame.minY + 8)
+    print("the box frame: \(Int(boxFrame.minX)), \(Int(boxFrame.minY)), \(Int(boxFrame.width)) x \(Int(boxFrame.height)); the row frame: \(Int(rowFrame.minX)), \(Int(rowFrame.minY)), \(Int(rowFrame.width)) x \(Int(rowFrame.height))")
+    printPoint(place)
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(type, place) }
+    print("clicked the box \(argument(2)) at \(Int(place.x)), \(Int(place.y))")
 case "area":
     guard let area = elements(pid()).first(where: { role($0) == "AXTextArea" }), let frame = frame(area) else { fail("no text area") }
     let place = CGPoint(x: frame.minX + min(60, frame.width / 2), y: frame.minY + min(14, frame.height / 2))
