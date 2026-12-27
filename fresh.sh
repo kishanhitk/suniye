@@ -1,7 +1,7 @@
 #!/bin/bash
 # fresh.sh <version or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version as a
 # user does, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: first model granted devices pause quit denied unanswered browsers calendar reminders files stores hour after-hour slow imports-files imports-audio imports-card imports-mdcopy imports-audio51 edits-trash edits-text mouse-pill mouse-folder mouse-links mouse-locks.
+# macOS. The steps, in this order: first model granted devices pause quit denied unanswered browsers calendar reminders files stores hour after-hour slow imports-files imports-audio imports-card imports-mdcopy imports-audio51 edits-trash edits-text mouse-pill mouse-folder mouse-links mouse-locks mouse-openwork.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
 set -u
@@ -386,6 +386,7 @@ forget_answer() { # the next recording asks again
 . ./imports.sh
 . ./edit.sh
 . ./mouse.sh
+. ./openwork.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -428,4 +429,5 @@ step mouse-pill && mouse_pill
 step mouse-folder && mouse_folder
 step mouse-links && mouse_links
 step mouse-locks && mouse_locks
+step mouse-openwork && mouse_openwork
 note "=== done"
