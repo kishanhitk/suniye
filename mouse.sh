@@ -21,7 +21,7 @@ pill_state() { grep 'floating indicator update state=' "$SUPPORT/logs/app.log" |
 
 # The elements of the pill window, read while the pointer is over the pill: the pill is wider than at rest, and one element
 # above it (or below it, at the top of the screen) holds the last 3 lines of the transcript.
-pill_check() { # <file of ui panel> <above|below> <width at rest> <meeting folder>
+pill_check() { # <file of ui panel> <above|below> <width at rest> <meeting folder> <lines in the Transcript tab>
   python3 -I -c 'import json, re, sys
 items = []
 for line in open(sys.argv[1], encoding="utf-8"):
@@ -42,20 +42,23 @@ if not peeks: sys.exit(print("pill %d x %d at y %d; no element with lines of the
 # The microphone hears the call, so two segments can hold the same words: the lines are counted by their times.
 px, py, pw, ph = peeks[0][:4]; n = len(re.findall(r"(?<![\d:])\d{1,2}(?::\d\d){1,2}(?![\d:])", peeks[0][5]))
 side = "above" if py + ph <= y + 2 else "below" if py >= y + h - 2 else "over"
-print("pill %d x %d at y %d (at rest %s wide); lines %d x %d at y %d, %s the pill, with %d lines of the transcript: %s" % (w, h, y, sys.argv[3], pw, ph, py, side, n, peeks[0][5][:160]))
-sys.exit(0 if w >= int(sys.argv[3]) + 150 and n == 3 and side == sys.argv[2] else 1)' "$@"
+want = min(3, int(sys.argv[5]))
+print("pill %d x %d at y %d (at rest %s wide); lines %d x %d at y %d, %s the pill, with %d lines (the Transcript tab has %s): %s" % (w, h, y, sys.argv[3], pw, ph, py, side, n, sys.argv[5], peeks[0][5][:160]))
+sys.exit(0 if w >= int(sys.argv[3]) + 150 and n == want > 0 and side == sys.argv[2] else 1)' "$@"
 }
 pill_width() { ./ui frame "$(app)" "Meeting recording" 2> /dev/null | awk '{print $3}'; }
 
 # The pointer goes over the pill; a picture shows the pill and its lines.
 pill_hover() { # <picture> <above|below>
-  local p rest out; p=$(app); rest=$(pill_width)
+  local p rest out tab; p=$(app); rest=$(pill_width)
   ./ui over "$p" "Meeting recording" 3 > /dev/null || { note "!! T3: no pill with the name “Meeting recording”"; return 1; }
   sleep 1.5; shot "$1"
+  # The pill shows the last 3 of the lines that the Transcript tab shows; the disk also has lines that do not show yet.
   ./ui panel "$p" "Meeting recording" > "$OUT/pill/$1.txt" 2>&1
-  out=$(pill_check "$OUT/pill/$1.txt" "$2" "${rest:-0}" "$MEETING")
+  tab=$(./ui text "$p" | grep -cE '(^|\] )[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?	')
+  out=$(pill_check "$OUT/pill/$1.txt" "$2" "${rest:-0}" "$MEETING" "$tab")
   note "T3 $1: $out; the state in app.log: $(pill_state); the last lines on the disk: $(last_lines "$MEETING")"
-  pill_check "$OUT/pill/$1.txt" "$2" "${rest:-0}" "$MEETING" > /dev/null
+  pill_check "$OUT/pill/$1.txt" "$2" "${rest:-0}" "$MEETING" "$tab" > /dev/null
 }
 pill_away() { # <picture>
   ./ui pointer 40 300 > /dev/null; sleep 1.5; shot "$1"; note "T3 $1: the state in app.log: $(pill_state); the pill is $(pill_width) wide"
@@ -77,7 +80,8 @@ mouse_pill() {
   # The lines of the pill are the live lines: 5 or more of them show that the pill holds only the last 3.
   end=$(($(date +%s) + 150))
   while [ "$(seg_count "$MEETING" 2>/dev/null || echo 0)" -lt 5 ] && [ "$(date +%s)" -lt $end ]; do sleep 2; done
-  note "T3: $(seg_count "$MEETING" 2>/dev/null) live lines"
+  note "T3: $(seg_count "$MEETING" 2>/dev/null) lines on the disk"
+  ./ui press "$(app)" Transcript 3 > /dev/null || note "!! T3: no Transcript tab on the page"
   pill_away pill-rest
   verdict "T3: with Suniye in front, the pointer over the pill opens it, with the last 3 lines above it" pill_hover pill-hover-app-in-front above
   # In a call the user is in the call app, and Suniye is not in front.
@@ -98,10 +102,11 @@ mouse_pill() {
 }
 
 md_settings() {
-  defaults export $ID - 2>/dev/null | python3 -I -c 'import json, plistlib, sys
-p = plistlib.load(sys.stdin.buffer)
+  defaults export $ID - > md-settings.plist 2>&1
+  python3 -I -c 'import json, plistlib, sys
+p = plistlib.load(open(sys.argv[1], "rb"))
 s = json.loads(p.get("dev.suniye.meeting.settings", b"{}"))
-print("markdownCopy=%s folder=%s" % (s.get("markdownCopy"), s.get("markdownCopyFolder")))'
+print("markdownCopy=%s folder=%s" % (s.get("markdownCopy"), s.get("markdownCopyFolder")))' md-settings.plist 2>&1 | tail -1
 }
 md_switch() { ./ui text "$(app)" | grep -F 'Save a copy as Markdown' | grep -E '^\[(CheckBox|Switch)' | head -1; }
 md_folder_row() { ./ui text "$(app)" | grep -A3 -x 'Folder' | tr '\n' '|'; }
@@ -116,6 +121,7 @@ mouse_folder() {
   read -r w h <<< "$(./ui screen)"; note "D1: $(./ui window "$(app)" 0 25 900 $((h - 25)))"
   settings_page d1-settings
   note "D1: before: $(md_settings); the switch: $(md_switch)"
+  note "D1: $(./ui reveal "$(app)" "Save a copy as Markdown" 2>&1)"
   ./ui click "$(app)" "Save a copy as Markdown" 3 > /dev/null || { note "!! D1: no switch Save a copy as Markdown"; return 1; }
   if panel_shows; then note "pass D1: the switch with no folder opens the folder panel"; else note "!! FAIL D1: the switch with no folder opens the folder panel"; shot d1-no-panel; return 1; fi
   sleep 1; shot d1-panel-first
@@ -133,6 +139,7 @@ mouse_folder() {
   sleep 2; shot d1-folder-desktop
   verdict "D1: a chosen folder turns the copy on and shows in Folder ($(md_settings); row: $(md_folder_row))" eval 'md_settings | grep -q "markdownCopy=True folder=$HOME/Desktop$" && md_folder_row | grep -qF "~/Desktop"'
 
+  ./ui reveal "$(app)" "Choose…" > /dev/null 2>&1
   ./ui click "$(app)" "Choose…" 3 > /dev/null || note "!! D1: no Choose… button"
   panel_shows || note "!! D1: no folder panel after Choose…"
   ./ui left "$(app)" Documents 5 > /dev/null || note "!! D1: no Documents in the panel"
@@ -163,25 +170,23 @@ mouse_folder() {
 link_server() {
   [ -f "$LINKS" ] && return 0
   mkdir -p "$(dirname "$LINKS")"; : > "$LINKS"
-  echo "127.0.0.1 www.example.com" | sudo tee -a /etc/hosts > /dev/null
-  sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 1
   sudo python3 -I -c 'import http.server, sys
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         with open(sys.argv[1], "a") as f: f.write("%s %s\n" % (self.path, self.headers.get("User-Agent", "-")[:80]))
-        self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
+        self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Cache-Control", "no-store"); self.end_headers()
         self.wfile.write(("<title>link %s</title><h1>link %s</h1>" % (self.path, self.path)).encode())
     def log_message(self, *a): pass
 http.server.ThreadingHTTPServer(("127.0.0.1", 80), H).serve_forever()' "$LINKS" > /dev/null 2>&1 &
   sleep 2
-  curl -s -m 3 -o /dev/null http://www.example.com/probe && note "631: the link server answers" || note "!! 631: the link server does not answer"
-  # The first start of the browser on a new Mac is slow; it comes here, before the checks.
-  open http://www.example.com/warm
+  curl -s -m 3 -o /dev/null http://127.0.0.1/probe && note "631: the link server answers" || note "!! 631: the link server does not answer"
+  # The first start of the browser on a new Mac is slow; it comes here, before the checks. The browser stays open: a new start
+  # opens the tabs of the last one again, and those requests would count as clicks.
+  open http://127.0.0.1/warm
   local end=$(($(date +%s) + 60))
   until grep -q '^/warm ' "$LINKS" || [ "$(date +%s)" -ge $end ]; do sleep 1; done
   sleep 3; shot link-browser-warm
-  note "631: the browser for http://www.example.com: $(grep -m1 '^/warm ' "$LINKS" || echo '!! no request in 60 s')"
-  killall Safari "Google Chrome" firefox "Microsoft Edge" 2> /dev/null; sleep 2
+  note "631: the browser: $(grep -m1 '^/warm ' "$LINKS" || echo '!! no request in 60 s')"
 }
 requested() { # <path> <count before> <seconds>: until the server has a new request of the path
   local end=$(($(date +%s) + $3))
@@ -203,7 +208,6 @@ link_click() { # <picture> <text> <offset> <share> <path>
   requested "$5" "$n" 20; sleep 2; shot "$1"
   shown=$(browser_shows "$5")
   note "631 $1: $out; requests of $5: $n before, $(grep -c "^$5 " "$LINKS") now; a browser shows it: ${shown:-no}; $(./ui caret "$(app)" 2>&1 | head -1)"
-  killall Safari "Google Chrome" firefox "Microsoft Edge" 2> /dev/null; sleep 1
   [ "$(grep -c "^$5 " "$LINKS")" -gt "$n" ]
 }
 # A click at the first or the last letter: no browser, and the caret next to the link.
@@ -214,14 +218,13 @@ edge_click() { # <picture> <text> <offset> <share> <path> <whole link> <start|en
   sleep 1; caret=$(./ui caret "$(app)" "$6" 2>&1 | tr '\n' ' ')
   requested "$5" "$n" 8; shot "$1"
   note "631 $1: $out; requests of $5: $n before, $(grep -c "^$5 " "$LINKS") now; $caret"
-  killall Safari "Google Chrome" firefox "Microsoft Edge" 2> /dev/null
   if [ "$7" = start ]; then where=$(sed -n 's/.*the text starts at \([0-9]*\) .*/\1/p' <<< "$caret"); else where=$(sed -n 's/.*and ends at \([0-9]*\).*/\1/p' <<< "$caret"); fi
   [ "$(grep -c "^$5 " "$LINKS")" -eq "$n" ] && [ -n "$where" ] && grep -q "^caret: $where length 0" <<< "$caret"
 }
 # The rows of one editor: a link and a web address, while the caret is in the editor, after a new open, and at their edges.
 link_rows() { # <meeting folder> <Summary|Notes> <prefix of the paths>
   local m=$1 tab=$2 k=$3 bare link file
-  bare="www.example.com/$k-bare"; link="[zeta notes](http://localhost/$k-link)"
+  bare="http://127.0.0.1/$k-bare"; link="[zeta notes](http://localhost/$k-link)"
   page "$m" "$tab"
   # The line goes at the top of the summary: a page that opens again shows the top.
   if [ "$tab" = Summary ]; then ./ui clickarea "$(app)" "## Overview" > /dev/null; ./ui key 126 command; file=$m/summary.md; else file=$m/notes.txt; fi
@@ -232,11 +235,11 @@ link_rows() { # <meeting folder> <Summary|Notes> <prefix of the paths>
   note "631 $tab: the line on the disk: $(grep -F "$k-bare" "$file" | head -1)"
   verdict "631 $tab: a link opens in the browser while the caret is in the editor" link_click "$k-link-editing" "zeta notes" 2 0.5 "/$k-link"
   open /Applications/Suniye.app; sleep 1
-  verdict "631 $tab: a web address opens in the browser while the caret is in the editor" link_click "$k-bare-editing" "$bare" 8 0.5 "/$k-bare"
+  verdict "631 $tab: a web address opens in the browser while the caret is in the editor" link_click "$k-bare-editing" "$bare" 10 0.5 "/$k-bare"
   page "$m" "$tab"
   verdict "631 $tab: a link opens in the browser after a new open of the page" link_click "$k-link-open" "zeta notes" 2 0.5 "/$k-link"
   page "$m" "$tab"
-  verdict "631 $tab: a web address opens in the browser after a new open of the page" link_click "$k-bare-open" "$bare" 8 0.5 "/$k-bare"
+  verdict "631 $tab: a web address opens in the browser after a new open of the page" link_click "$k-bare-open" "$bare" 10 0.5 "/$k-bare"
   page "$m" "$tab"
   verdict "631 $tab: a click at the first letter of a link puts the caret before it" edge_click "$k-link-first" "zeta notes" 0 0.1 "/$k-link" "$link" start
   page "$m" "$tab"
@@ -325,25 +328,25 @@ mouse_locks() {
   verdict "632: after the summary, the typed text is not on the disk" no_marks "$a" 632r
 
   # A transcript is written: Transcribe Again of an audio import. Transcribe Again needs the audio, which the app deletes
-  # after the transcript unless the user keeps it.
+  # after the transcript unless the user keeps it. The call plays 20 times, so the new transcript takes minutes, not seconds.
   meeting_settings 's["audioRetention"] = "sevenDays"'
   python3 -I -c 'import wave
 with wave.open("call.wav", "rb") as w: params, frames = w.getparams(), w.readframes(w.getnframes())
 with wave.open("locks-call.wav", "wb") as out:
     out.setparams(params)
-    for _ in range(3): out.writeframes(frames)' && mv locks-call.wav "$WAIT/"
-  import_row locks-call.wav panel 600; b=$(folder_of locks-call.wav)
+    for _ in range(20): out.writeframes(frames)' && mv locks-call.wav "$WAIT/"
+  import_row locks-call.wav panel 1200; b=$(folder_of locks-call.wav)
   [ -d "$b" ] || { note "!! 632: locks-call.wav made no meeting"; return 1; }
-  wait_status "$b" 900
+  wait_status "$b" 1800
   page "$b" Transcript
   ./ui click "$(app)" More 3 > /dev/null; sleep 1
   ./ui press "$(app)" "Transcribe Again…" 3 > /dev/null || { note "!! 632: no Transcribe Again…"; shot locks-no-again; ./ui key 53; return 1; }
   sleep 1; shot locks-again-question; ./ui press "$(app)" "Transcribe Again" 3 > /dev/null || note "!! 632: no Transcribe Again button"
   ./ui wait "$(app)" "Transcribing again…" 10 || note "!! 632: no “Transcribing again…”"
-  shot locks-again
   lock_check "632: while the transcript is written again, typing changes neither the transcript nor the summary" "$b" booking 632t './ui has "$(app)" "Transcribing again…"'
-  end=$(($(date +%s) + 600))
+  shot locks-again
+  end=$(($(date +%s) + 1200))
   while ./ui has "$(app)" "Transcribing again…" && [ "$(date +%s)" -lt $end ]; do sleep 3; done
-  wait_status "$b" 600
+  wait_status "$b" 1800
   verdict "632: after the new transcript, the typed text is not on the disk" no_marks "$b" 632t
 }

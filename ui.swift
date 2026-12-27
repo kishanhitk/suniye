@@ -244,7 +244,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted | screen | pointer <x> <y> | frame <pid> <name> | dragto <pid> <name> <x> <y> | clickchar <pid> <text> <offset> <share> | caret <pid> [text]", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted | screen | pointer <x> <y> | frame <pid> <name> | dragto <pid> <name> <x> <y> | clickchar <pid> <text> <offset> <share> | caret <pid> [text] | reveal <pid> <name> | panel <pid> <name>", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -412,6 +412,25 @@ case "frame":
     let found = elements(pid()).first { names($0).contains { fits($0, argument(2)) } }
     guard let found, let box = frame(found) else { fail("no element \(argument(2))") }
     print("\(Int(box.minX)) \(Int(box.minY)) \(Int(box.width)) \(Int(box.height))")
+case "reveal":
+    // Turns the mouse wheel over the scroll view of the element with this name until the element is in its visible part.
+    func target() -> (CGRect, CGRect)? {
+        guard let found = elements(pid()).first(where: { names($0).contains { fits($0, argument(2)) } }), let box = frame(found) else { return nil }
+        var parent = attribute(found, kAXParentAttribute).map { $0 as! AXUIElement }
+        while let element = parent, role(element) != "AXScrollArea" { parent = attribute(element, kAXParentAttribute).map { $0 as! AXUIElement } }
+        guard let scroll = parent, let visible = frame(scroll) else { return nil }
+        return (box, visible)
+    }
+    for _ in 0 ..< 40 {
+        guard let (box, visible) = target() else { fail("no element \(argument(2)) in a scroll view") }
+        if visible.insetBy(dx: 0, dy: 8).contains(box) { print("\(argument(2)) shows at \(Int(box.midX)), \(Int(box.midY))"); exit(0) }
+        point(at: CGPoint(x: visible.midX, y: visible.midY))
+        guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: box.midY > visible.maxY ? -3 : 3, wheel2: 0, wheel3: 0) else { fail("no wheel event") }
+        wheel.location = CGPoint(x: visible.midX, y: visible.midY)
+        wheel.post(tap: .cghidEventTap)
+        usleep(150_000)
+    }
+    fail("\(argument(2)) did not come into view")
 case "panel":
     // The elements of the window that holds the element with this name: the frame, the role and the names of each.
     guard let found = elements(pid()).first(where: { names($0).contains { fits($0, argument(2)) } }),
