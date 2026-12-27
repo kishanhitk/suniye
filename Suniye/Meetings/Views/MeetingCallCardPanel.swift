@@ -25,8 +25,10 @@ final class MeetingCallCardPresenter {
         dismiss()
         guard let card else { return }
         let hosting = NSHostingController(rootView: MeetingCallCardView(card: card, meetings: meetings, openSettings: openSettings))
-        let panel = NSPanel(contentViewController: hosting)
-        panel.styleMask = [.borderless, .nonactivatingPanel]
+        // A .nonactivatingPanel set after init does not stop the click from activating the app, and on macOS 26
+        // that activation closes the menu that the click opened.
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentViewController = hosting
         panel.isFloatingPanel = true
         panel.level = .statusBar
         panel.backgroundColor = .clear
