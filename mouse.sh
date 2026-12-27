@@ -63,7 +63,10 @@ pill_hover() { # <picture> <above|below>
   note "T3 $1: $(./ui front); $out; the state in app.log: $(pill_state); the last lines on the disk: $(last_lines "$MEETING")"
   [ $fc = 0 ] && [ $code = 0 ]
 }
-tab_lines() { ./ui text "$(app)" | grep -cE '(^|\] )[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?	'; }
+# The lines of the transcript field. ui text prints its label in the brackets, then the same text as its value after "] ".
+tab_lines() {
+  ./ui text "$(app)" | awk '/^\[field [0-9][0-9]?:[0-9][0-9](:[0-9][0-9])?\t/ {f=1} f && /^\]/ {exit} f && /^(\[field )?[0-9][0-9]?:[0-9][0-9](:[0-9][0-9])?\t/ {n++} END {print n+0}'
+}
 # One read of the pill and the Transcript tab, as pill_check prints it.
 pill_read() { # <picture> <above|below> <width at rest>
   ./ui panel "$(app)" "Meeting recording" > "$OUT/pill/$1.txt" 2>&1
