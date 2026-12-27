@@ -1,34 +1,29 @@
-name: Check the transcript view again
+name: Check the CPU of a 4 hour recording
 
 on:
   push:
-    branches: [check-view]
+    branches: [check-cpu-fix, check-cpu-main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-view
+  group: ${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
-  # The app of the branch kis-475-long-transcripts (fix) and of its base on main (main), with their symbol tables kept.
+  # check-cpu-fix: the app of the branch kis-475-long-transcripts. check-cpu-main: its base on main. Both keep their symbols.
   build:
-    strategy:
-      max-parallel: 1
-      matrix:
-        include:
-          - app: fix
-            ref: ed7f954be27ad9e2c8e48ee6b596d8e333370906
     runs-on: macos-26
     timeout-minutes: 60
     env:
       XCODE_VERSION: '26.6'
+      APP: ${{ github.ref_name == 'check-cpu-main' && 'main' || 'fix' }}
     steps:
       - name: Checkout the app
         uses: actions/checkout@v5
         with:
-          ref: ${{ matrix.ref }}
+          ref: ${{ github.ref_name == 'check-cpu-main' && '518e43605e95042028c0bbce3773df7378969fec' || 'ed7f954be27ad9e2c8e48ee6b596d8e333370906' }}
           fetch-depth: 0
 
       - name: Select Xcode
@@ -70,21 +65,15 @@ jobs:
       - name: Upload the build
         uses: actions/upload-artifact@v6
         with:
-          name: build-${{ matrix.app }}
+          name: build-${{ env.APP }}
           path: build
           retention-days: 7
 
   two-sides:
     needs: build
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - machine: xcode-27
-            steps: transcript
-            app: fix
-    runs-on: ${{ matrix.machine }}
+    runs-on: macos-15
+    env:
+      APP: ${{ github.ref_name == 'check-cpu-main' && 'main' || 'fix' }}
     timeout-minutes: 359
     steps:
       - name: Checkout
@@ -93,7 +82,7 @@ jobs:
       - name: Download the build
         uses: actions/download-artifact@v7
         with:
-          name: build-${{ matrix.app }}
+          name: build-${{ env.APP }}
           path: build
 
       - name: Build the tools
@@ -113,9 +102,7 @@ jobs:
 
       - name: Record the calls
         timeout-minutes: 335
-        env:
-          STEPS: ${{ matrix.steps }}
-        run: ./two.sh local $STEPS
+        run: ./two.sh local long-stop
 
       - name: Copy the log of the app
         if: always()
@@ -125,7 +112,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: two-sides-${{ matrix.machine }}-${{ matrix.steps }}-${{ matrix.app }}
+          name: cpu-macos-15-long-stop-${{ env.APP }}
           path: out
           retention-days: 7
 
@@ -135,7 +122,7 @@ jobs:
         timeout-minutes: 12
         uses: actions/upload-artifact@v6
         with:
-          name: long-audio-${{ matrix.machine }}-${{ matrix.steps }}-${{ matrix.app }}
+          name: cpu-audio-macos-15-long-stop-${{ env.APP }}
           path: audio
           if-no-files-found: ignore
           compression-level: 0
