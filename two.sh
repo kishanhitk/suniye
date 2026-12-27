@@ -312,9 +312,9 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
       next_page=$((near ? at + 30 : (at + 300 < LIMIT - 40 ? at + 300 : LIMIT - 40)))
     fi
     # Every 10 min until the last sample: the busiest processes of the machine and 3 s of the app's threads.
-    if [ -z "$sampler" ] && [ $at -ge $next_cpu ]; then
+    if [ -z "$sampler" ] && [ $at -ge $next_cpu ] && [ $at -lt $((LIMIT - 100)) ]; then
       ( top -l 2 -s 2 -n 12 -o cpu -stats pid,command,cpu,time,threads > "$out/top-$(printf '%05d' $at).txt" 2>&1
-        sudo /usr/bin/sample "$(app)" 3 10 -mayDie -file "$out/cpu-$(printf '%05d' $at).txt" > /dev/null 2>&1 ) &
+        sudo /usr/bin/sample "$(app)" 3 10 -mayDie -file "$out/cpu-$(printf '%05d' $at).txt" > "$out/cpu-$(printf '%05d' $at).log" 2>&1 ) &
       next_cpu=$((at + 600))
     fi
     if [ $at -ge $next_shot ]; then
