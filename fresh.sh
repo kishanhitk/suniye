@@ -387,6 +387,7 @@ forget_answer() { # the next recording asks again
 . ./edit.sh
 . ./calendar_rows.sh
 . ./ask_calls.sh
+. ./card_menus.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -430,4 +431,5 @@ step cal-plans && cal_plans
 step cal-series && cal_series
 step cal-reminders && cal_reminders
 step ask-calls && ask_calls
+step card-menus && card_menus
 note "=== done"

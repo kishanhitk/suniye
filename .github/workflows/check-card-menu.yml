@@ -8,31 +8,86 @@ on:
 permissions:
   contents: read
 
+# One GitHub Mac at a time: each job waits for the one before it.
 jobs:
-  menu:
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        machine: [macos-26]
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 30
+  tip-26:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: card-menus
+      machines: '["macos-26"]'
+      name: -cards
+
+  build:
+    needs: tip-26
+    if: ${{ !cancelled() }}
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
-      - name: Checkout
+      - name: Checkout the app
         uses: actions/checkout@v5
+        with:
+          ref: kis-475-card-menu
 
-      - name: Build the tools
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6'
+
+      - name: Take the model server of the last release
         run: |
-          swiftc -O ui.swift -o ui
-          swiftc -O menutest.swift -o menutest
+          curl -sSfL -o "$RUNNER_TEMP/Suniye.dmg" https://github.com/kishanhitk/suniye/releases/download/v0.0.107/Suniye.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/Suniye.dmg" > /dev/null
+          ditto "$RUNNER_TEMP/dmg/Suniye.app/Contents/Helpers/llama-server" "$RUNNER_TEMP/llama-server"
+          hdiutil detach "$RUNNER_TEMP/dmg" > /dev/null
 
-      - name: Click the menu of each variant
-        run: ./menu_check.sh swiftui swiftui-init popup popup-init nsmenu nsmenu-down
+      - name: Build Suniye
+        env:
+          SUNIYE_LLAMA_SERVER_PATH: ${{ runner.temp }}/llama-server
+        run: |
+          set -o pipefail
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+          xcodebuild -project Suniye.xcodeproj -scheme Suniye -configuration Release -derivedDataPath .derivedData \
+            -destination 'platform=macOS,arch=arm64' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES \
+            SUNIYE_UPDATES_ENABLED=NO SUNIYE_STABLE_APPCAST_URL= build 2>&1 | tee build.log | tail -n 5
+          codesign --verify --strict .derivedData/Build/Products/Release/Suniye.app
+          git log -1 --format='built from %H' | tee built-from.txt
+          ditto -c -k --keepParent .derivedData/Build/Products/Release/Suniye.app Suniye.zip
 
-      - name: Upload the result
-        if: always()
+      - name: Upload the app
         uses: actions/upload-artifact@v6
         with:
-          name: menu-${{ matrix.machine }}
-          path: out
+          name: app
+          path: Suniye.zip
           retention-days: 7
+
+  fix-26:
+    needs: build
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: card-menus
+      machines: '["macos-26"]'
+      name: -cards
+
+  fix-27:
+    needs: [build, fix-26]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: card-menus
+      machines: '["xcode-27"]'
+      name: -cards
+
+  fix-15:
+    needs: [build, fix-27]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: new
+      steps: card-menus
+      machines: '["macos-15"]'
+      name: -cards

@@ -1,5 +1,5 @@
 """cal_events.py <scenario> <start, seconds since 1970>: prints a calendar file for one calendar step.
-The times of the events count from the start. The scenarios: plans, series, reminders."""
+The times of the events count from the start. The scenarios: plans, series, reminders, cards."""
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -50,6 +50,10 @@ elif scenario == "reminders":
     rows += event("callthen", "Call then", 33, 5, ("Tom Okafor",), MEET)
     rows += event("callcard", "Call card", 40, 3, ("Meera Nair",), ZOOM)
     rows += event("recordonly", "Record only", 46, 5, ("Priya Shah",), ZOOM)
+elif scenario == "cards":
+    rows += event("menu", "Menu check", 3, 5, ("Priya Shah",), ZOOM)
+    rows += event("joinonly", "Join only", 6, 5, ("Daniel Cole",), ZOOM)
+    rows += event("recordonly", "Record only", 9, 5, ("Priya Shah",), ZOOM)
 else:
     sys.exit(f"no scenario {scenario}")
 rows += ["END:VCALENDAR"]
