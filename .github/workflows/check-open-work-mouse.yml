@@ -67,5 +67,5 @@ jobs:
     with:
       app: new
       steps: first mouse-openwork
-      machines: '["xcode-27"]'
+      machines: '["macos-15"]'
       name: -openwork
