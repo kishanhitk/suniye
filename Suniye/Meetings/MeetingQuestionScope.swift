@@ -22,19 +22,14 @@ struct MeetingQuestionScope {
     /// The meetings in the time that the question names.
     private let inTime: Set<UUID>
 
-    /// `meetings`, only those with a start in the time of `dates` when the
-    /// time limits them; then those with an attendee whose first or last
-    /// name the question holds, or a company whose words it holds, when
-    /// there is one.
+    /// Of `meetings`, those with an attendee whose first or last name the
+    /// question holds, or a company whose words it holds, when there is one.
     /// The meetings whose title terms are at least half in the question,
     /// without its date words, come first, then the meetings in the time of
     /// `dates`, then the others; newest first in each. A question about "the
     /// last meeting" keeps only the newest one of them.
     init(question: String, meetings: [MeetingLibraryMeeting], dates: MeetingDateWords?, tagger: NLTagger) {
-        var scope = meetings.sorted { $0.startedAt > $1.startedAt }
-        if let dates, Self.limits(question, to: dates, tagger: tagger) {
-            scope = scope.filter { dates.holds($0.startedAt) }
-        }
+        let scope = meetings.sorted { $0.startedAt > $1.startedAt }
         let words = Set(MeetingLibraryMeeting.nameWords(in: question)).subtracting(MeetingTerms.nonNameWords(in: question, tagger: tagger))
         let named = scope.filter { !$0.names(in: words).isEmpty }
         // A person who is not in the newest meeting can mean another one.
@@ -206,14 +201,14 @@ struct MeetingQuestionScope {
             }
     }
 
-    /// The time words keep only the meetings of their time when the question
-    /// names no subject, as "What did we decide last week?" and "Give me a
-    /// summary of last week." do. "What was the churn last month?" can have
+    /// The time words of a question that names no subject keep only the
+    /// meetings of their time, as in "What did we decide last week?" and "Give
+    /// me a summary of last week." "What was the churn last month?" can have
     /// its answer in a meeting of this month. A time that holds now limits
     /// only a question about the past, a report, or the tasks "from" it.
-    static func limits(_ question: String, to dates: MeetingDateWords, tagger: NLTagger) -> Bool {
+    static func limits(_ question: String, to dates: MeetingDateWords) -> Bool {
         let rest = MeetingDateWords.removed(from: question)
-        guard namesNoSubject(question, tagger: tagger), !asksForWork(question, by: dates), !asksForState(question, of: dates),
+        guard !asksForWork(question, by: dates), !asksForState(question, of: dates),
               !question.holds("\\b(?:on\\s+leave|who\\s+left)\\b") else { return false }
         if !dates.holdsNow || question.holds("\\bfrom\\s+" + dates.pattern) { return true }
         let words = Set(MeetingLibraryMeeting.nameWords(in: rest))
@@ -314,6 +309,19 @@ struct MeetingDateWords {
     static func removed(from text: String) -> String {
         phrases.reduce(text) { $0.replacingOccurrences(of: pattern($1.words), with: " ", options: [.regularExpression, .caseInsensitive]) }
     }
+
+    /// `text`, a question without the time that this type knows, names a time
+    /// that can lie before the last weeks: "in October", "three weeks ago",
+    /// "on 3 December", "since last month". English only.
+    static func namesOlderTime(_ text: String) -> Bool {
+        text.holds(olderTimes)
+    }
+
+    private static let olderTimes = "\\b(?:" + (timesOfYear + [
+        "(?:in|of|since|before|last|early|mid|late)\\s+may", "may\\s+\\d+", "\\d+\\s+may", "(?:last|the)\\s+fall",
+        "\\d{2,3}\\s+days", "weeks", "week\\s+\\d+", "before\\s+(?:this|last)\\s+week", "months?", "quarters?", "years?", "q[1-4]", "h[12]", "(?:19|20)\\d\\d",
+        "\\d{1,2}(?:st|nd|rd|th)", "\\d{1,2}/\\d{1,2}",
+    ]).joined(separator: "|") + ")\\b"
 
     /// `words`, base forms, name only a time, such as "26 december" and
     /// "friday": a line that says them does not tell the day of its meeting.

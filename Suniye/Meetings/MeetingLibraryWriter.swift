@@ -55,6 +55,8 @@ struct MeetingLibraryResult: Sendable {
     /// page's request, its one meeting.
     let numbered: [UUID]
     var lines: [UUID: String] = [:]
+    /// The time that the question names, when no meeting is from it.
+    var noMeetingsFrom: String?
 
     var read: Set<UUID> {
         Set(numbered)
@@ -63,10 +65,10 @@ struct MeetingLibraryResult: Sendable {
 
 /// Answers a question across the finished meetings. The model names the topic
 /// of the question, and code keeps the meetings that hold it; without a topic,
-/// those of the time or the person that the question names. The model reads
-/// their saved summaries and the lines that share the words of the question,
-/// of its topic or of a search that the model wrote, with the lines around
-/// them. Each cite names its meeting by its number in the prompt.
+/// those of the person that the question names, or the newest ones. The model
+/// reads their saved summaries and the lines that share the words of the
+/// question, of its topic or of a search that the model wrote, with the lines
+/// around them. Each cite names its meeting by its number in the prompt.
 actor MeetingLibraryWriter {
     /// Lines before and after a found line that the model also reads.
     static let linesBefore = 2
@@ -81,6 +83,11 @@ actor MeetingLibraryWriter {
     /// Each summary that the loop reads costs a token count, so a library of
     /// hundreds of meetings reads only this many.
     static let summaryReads = 30
+    /// A question that names no subject, such as "What should I focus on
+    /// today?", reads the meetings of this many days, and at least this many
+    /// of the newest ones: older ones make old items look current.
+    static let recentDays = 14.0
+    static let newestReads = 8
 
     private let model: MeetingSummaryModel
     private let index: MeetingIndex
@@ -133,15 +140,40 @@ actor MeetingLibraryWriter {
 
         let tagger = MeetingTerms.tagger()
         let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: prompt.dates, tagger: tagger)
-        let topic = scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : ""
-        let subject = scope.subject(of: topic, in: prompt.searchText, tagger: tagger)
-        let all = scope.all
+        // Nil when the model was not asked, and when it gave no reply.
+        let topic = scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : nil
+        let subject = scope.subject(of: topic ?? "", in: prompt.searchText, tagger: tagger)
+        let isGeneral = subject.isEmpty && scope.unnamed == nil && (topic != nil || !scope.namesSubject)
         let chosen = subject.isEmpty ? nil : try await self.meetings(holding: subject, of: scope)
-        let about = chosen ?? scope.meetings
+        var all = scope.all
+        var about = chosen ?? scope.meetings
+        if isGeneral {
+            // Any meeting can answer "Any updates?": the title "Weekly update"
+            // puts no meeting first.
+            all.sort { $0.startedAt > $1.startedAt }
+            if let dates = prompt.dates, MeetingQuestionScope.limits(prompt.searchText, to: dates) {
+                all.removeAll { !dates.holds($0.startedAt) }
+                guard !all.isEmpty else {
+                    guard await selected([]) else { throw CancellationError() }
+                    return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: dates.phrase)
+                }
+            }
+            // "In October" and "since last month" are times that Suniye does
+            // not know, and it knows such words only in English: then the
+            // newest meetings can be the wrong ones.
+            let otherWords = prompt.dates == nil ? prompt.searchText : MeetingDateWords.removed(from: prompt.searchText)
+            let isRecent = NLLanguageRecognizer.dominantLanguage(for: prompt.searchText) == .english && !MeetingDateWords.namesOlderTime(otherWords)
+            let recent = isRecent ? now.addingTimeInterval(-Self.recentDays * 86_400) : .distantPast
+            // A meeting after last month can tell what became of its tasks.
+            let start = min(recent, prompt.dates?.interval.start ?? recent)
+            about = all.enumerated().filter { $0.offset < Self.newestReads || $0.element.startedAt >= start }.map(\.element)
+        }
+
         var asking = Asking(
             prompt: prompt,
             question: MeetingDateWords.removed(from: prompt.searchText),
-            topic: MeetingDateWords.removed(from: topic),
+            isGeneral: isGeneral,
+            topic: MeetingDateWords.removed(from: topic ?? ""),
             searchesByTopic: chosen != nil,
             tagger: tagger,
             budget: budget,
@@ -197,9 +229,9 @@ actor MeetingLibraryWriter {
 
     /// The words that name what the question is about, as the model writes
     /// them. "" when it names nothing: any meeting can answer "What should I
-    /// focus on today?".
-    private func topic(of question: String) async throws -> String {
-        guard let reply = try await MeetingAnswerWriter.words(for: MeetingLibraryPrompt.topic(question), model: model) else { return "" }
+    /// focus on today?". Nil when the model gives no reply.
+    private func topic(of question: String) async throws -> String? {
+        guard let reply = try await MeetingAnswerWriter.words(for: MeetingLibraryPrompt.topic(question), model: model) else { return nil }
         // The model can repeat the question before the topic, on a line of its
         // own or as "Who called: none".
         var topic = reply.split(whereSeparator: \.isNewline).last ?? ""
@@ -266,7 +298,9 @@ actor MeetingLibraryWriter {
 
         var windows: [[MeetingIndexLine]] = []
         do {
-            let ranked = try await search(meetings, asking: &asking)
+            let summarized = Set(summaries.map(\.meeting.id))
+            let searched = asking.isGeneral ? meetings.filter { !summarized.contains($0.id) } : meetings
+            let ranked = searched.isEmpty ? [] : try await search(searched, asking: &asking)
             if !ranked.isEmpty {
                 let used = try await model.tokens(in: prompt.request(summaries).text) - asking.required
                 windows = try await fit(ranked, room: room - used)
@@ -300,6 +334,9 @@ actor MeetingLibraryWriter {
         let prompt: MeetingLibraryPrompt
         /// Without its time words.
         let question: String
+        /// The question names no subject: a saved summary answers it better
+        /// than the lines that share its words.
+        let isGeneral: Bool
         /// "" without one.
         let topic: String
         /// The topic chose the meetings, so its words find their lines. For
@@ -319,7 +356,7 @@ actor MeetingLibraryWriter {
         }
 
         var relevance: MeetingAnswerRelevance {
-            MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
+            MeetingAnswerRelevance(question: question, searchWords: searchWords, isBroad: isGeneral, tagger: tagger)
         }
     }
 

@@ -152,7 +152,7 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             await model.setSearchWords(labWords[question.id])
             let started = ContinuousClock.now
             let dates = MeetingDateWords(in: question.text, now: set.now, calendar: calendar)
-            if let dates, MeetingQuestionScope.limits(question.text, to: dates, tagger: MeetingTerms.tagger()), !meetings.contains(where: { dates.holds($0.startedAt) }) {
+            if let dates, MeetingQuestionScope.namesNoSubject(question.text, tagger: MeetingTerms.tagger()), MeetingQuestionScope.limits(question.text, to: dates), !meetings.contains(where: { dates.holds($0.startedAt) }) {
                 let text = MeetingLibraryPrompt.noMeetings(from: dates.phrase)
                 answers.append(Answer(question: question.id, answer: text, error: nil, read: [], seconds: 0, sentences: []))
                 rows.append(Row(id: question.id, searchWords: nil, prompt: nil, reply: text, firstReply: nil, numbered: [:], fixed: true, seconds: 0))
@@ -168,7 +168,11 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             }
             let seconds = (ContinuousClock.now - started) / .seconds(1)
             let checked = result.result.answer
-            let shown = checked.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : checked.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.label))" }
+            let shown = if let time = result.noMeetingsFrom {
+                MeetingLibraryPrompt.noMeetings(from: time)
+            } else {
+                checked.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : checked.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.label))" }
+            }
             answers.append(Answer(
                 question: question.id,
                 answer: shown,

@@ -1274,7 +1274,10 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testAskYourMeetingsSaysWhenNoMeetingIsFromTheTimeOfTheQuestion() async throws {
+        // Yesterday is in this week, whatever day the week starts on.
+        clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         _ = try await transcribedMeeting()
+        _ = try await transcribedMeeting(daysAgo: 1)
         summaryAvailability = .unavailable
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -1292,6 +1295,12 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(coordinator.asks.libraryWorking)
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "no model runs")
+
+        await summaryModel.nameTopic("none")
+        XCTAssertTrue(coordinator.askLibrary(.question("Any feedback for me last month?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("Any feedback for me last month?") }
+        XCTAssertTrue(answered)
+        guard case .noMeetingsFrom("last month") = coordinator.asks.libraryAnswer?.content else { return XCTFail("the model finds no subject in the question") }
     }
 
     func testAskYourMeetingsKeepsNoFactAfterALeadingNotSaid() async throws {
@@ -1441,6 +1450,7 @@ final class MeetingFlowTests: XCTestCase {
             "This meeting does not say.",
             "This meeting does not say.",
         ])
+        await summaryModel.nameTopic("none")
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -1501,6 +1511,48 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testAskYourMeetingsAboutNoSubjectReadsTheSummariesOfTheNewestMeetings() async throws {
+        clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
+        var meetings: [MeetingRecord] = []
+        for daysAgo in Array(1 ... 10) + [20] {
+            let meeting = try await transcribedMeeting(daysAgo: daysAgo, [(.them, "We ship the Android release \(daysAgo)."), (.you, "Thanks, that is all.")])
+            meetings.append(meeting)
+            if daysAgo != 2 {
+                try await store.saveSummary("## Action items\n- Tom tests phone \(daysAgo).", for: meeting.id)
+            }
+        }
+        _ = try await store.update(meetings[10].id) { $0.title = "Weekly update" }
+        await summaryModel.nameTopic("none")
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, replies, read) in [
+            ("What should I focus on first?", ["Tom tests phone 1 [1]."], 0 ..< 10),
+            ("Any updates?", ["Tom tests phone 1 [1]."], 0 ..< 10),
+            ("Any feedback for me yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
+            ("Is anything still open from last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
+            ("Did anything slip?", ["Your meetings do not say.", "The Android release 1 ships [1 00:15]."], 0 ..< 11),
+            ("What did we decide in December?", ["Tom tests phone 1 [1]."], 0 ..< 11),
+            ("What did we decide since last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
+            ("Was haben wir beschlossen?", ["Tom tests phone 1 [1]."], 0 ..< 11),
+            ("What is next after the break?", ["Tom tests phone 1 [1]."], 0 ..< 8),
+        ] as [(String, [String], Range<Int>)] {
+            if question.contains("break") { clock += 30 * 86_400 }
+            await summaryModel.answerQuestions(with: replies)
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.libraryAnswer?.read, Set(meetings[read].map(\.id)), question)
+            guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail(question) }
+            XCTAssertEqual(text.sentences.map { $0.cite?.meetingID ?? $0.summaryOf }, [meetings[0].id], question)
+        }
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        let first = try XCTUnwrap(zip(kinds, inputs).first { $0.0 == .answer }?.1)
+        XCTAssertEqual(first.components(separatedBy: "We ship the Android release").count, 2, "only the meeting with no summary shows its lines")
+        XCTAssertTrue(first.contains("Others: We ship the Android release 2."))
+    }
+
     func testAskYourMeetingsAboutTheDecisionsOfTodayReadsTheWholeLongMeetingOfToday() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         summaryModel = GatedSummaryModel(contextTokens: 16_384)
@@ -1529,6 +1581,7 @@ final class MeetingFlowTests: XCTestCase {
         ])
         let pricing = try await transcribedMeeting([(.them, "Priya sends the pricing page copy on Friday.")])
         await summaryModel.answerQuestions(with: ["This meeting does not say.", "This meeting does not say.", "Priya sends the pricing page copy on Friday [1 00:15]."])
+        await summaryModel.nameTopic("Priya")
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -1589,9 +1642,11 @@ final class MeetingFlowTests: XCTestCase {
             ("What did the van cost last week?", "van", "The van costs 800 dollars [00:15].", [price.id]),
             ("Is Android on time since the talk of last week?", "Android", "The team ships the Android release on Thursday [1].", Set(summarized.suffix(3).map(\.id))),
             ("When does the freezer arrive?", "freezer", "The freezer arrives on Monday [1].", [freezer.id]),
-            ("Any blockers for the launch crew?", "None.", "The team ships the Android release on Thursday [1].", Set(summarized.map(\.id))),
-            ("Which deadlines come first?", "meetings", "The team ships the Android release on Thursday [1].", Set(summarized.map(\.id))),
-            ("What did we agree on Thursday?", "Thursday", "The team ships the Android release on Thursday [1].", Set(summarized.map(\.id))),
+            ("Any blockers for the launch crew?", "None.", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
+            ("Which deadlines come first?", "meetings", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
+            ("What did we agree on Thursday?", "Thursday", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
+            ("any trouble for the crew", "any trouble for the crew: none", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
+            ("Does the launch crew wait?", "", "The team ships the Android release on Thursday [1].", Set(summarized.map(\.id))),
         ] as [(String, String, String, Set<UUID>)] {
             await summaryModel.nameTopic(topic)
             await summaryModel.answerQuestions(with: [reply])
@@ -2137,6 +2192,7 @@ final class MeetingFlowTests: XCTestCase {
         await summaryModel.answerQuestions(with: [
             "Priya owns the pricing page copy for the launch [1 01:00]. Priya said the design review moved to Monday afternoon [1 00:30]. Priya proposed moving the design review to Tuesday [1 01:45].",
         ])
+        await summaryModel.nameTopic("Priya")
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -9719,7 +9775,8 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var wordsFailure: MeetingSummaryFailure?
     private var summaryAnswer = "Release plan\n## Overview\nShip on Friday."
     private var searchWords = "ship, Android, release, Thursday"
-    private var topic = "none"
+    /// No meeting holds it, so all meetings stay.
+    private var topic = "gondola"
     private var partItems: String?
     private var notesItems: String?
     /// One for each answer request, in order.

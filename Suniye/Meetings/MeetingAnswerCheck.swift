@@ -232,12 +232,12 @@ struct MeetingAnswerRelevance {
     /// The question names no subject, so each fact of the meeting is about it.
     let isBroad: Bool
 
-    init(question: String, searchWords: String, tagger: NLTagger) {
+    init(question: String, searchWords: String, isBroad: Bool, tagger: NLTagger) {
         let frame = NLLanguageRecognizer.dominantLanguage(for: question) == .english ? Self.frameWords : []
         asked = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false)
         let own = asked.subtracting(frame)
         wanted = own.union(MeetingTerms.terms(in: searchWords, tagger: tagger, keepsAuxiliaries: false).subtracting(frame))
-        isBroad = MeetingQuestionScope.namesNoSubject(question, tagger: tagger)
+        self.isBroad = isBroad
     }
 
     /// A fact of the meeting with these terms is about the question.
@@ -373,7 +373,7 @@ struct MeetingAnswerCheck {
         transcript = MeetingTerms(lines: input.lines.map(\.text))
         notes = MeetingTerms(lines: input.notes)
         facts = MeetingTerms(lines: [input.facts.text])
-        relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
+        relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, isBroad: MeetingQuestionScope.namesNoSubject(question, tagger: tagger), tagger: tagger)
     }
 
     /// A model that refuses gets a second request, but not for "What did we
