@@ -177,7 +177,7 @@ actor MeetingLibraryWriter {
     ) async throws -> Asking {
         let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
         let searchWords = MeetingDateWords.removed(from: modelWords)
-        let relevance = MeetingQuestionScope.namesNoSubject(question, tagger: tagger) ? nil : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
+        let relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
         return Asking(prompt: prompt, question: question, searchWords: searchWords, relevance: relevance, tagger: tagger, budget: budget, required: required)
     }
 
@@ -252,7 +252,7 @@ actor MeetingLibraryWriter {
         /// Without its time words.
         let question: String
         let searchWords: String
-        let relevance: MeetingAnswerRelevance?
+        let relevance: MeetingAnswerRelevance
         let tagger: NLTagger
         let budget: Int
         /// The tokens of the request with no meeting.

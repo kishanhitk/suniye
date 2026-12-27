@@ -54,11 +54,10 @@ struct MeetingLibraryCheck {
     /// The first names of the attendees of the prompt's meetings, as
     /// `MeetingLibraryMeeting.nameWords` gives them.
     private let names: Set<String>
-    /// Nil for a question with no subject.
-    private let relevance: MeetingAnswerRelevance?
+    private let relevance: MeetingAnswerRelevance
     private let tagger: NLTagger
 
-    init(groups: [MeetingLibraryPrompt.Group], prompt: MeetingLibraryPrompt, relevance: MeetingAnswerRelevance?, tagger: NLTagger) {
+    init(groups: [MeetingLibraryPrompt.Group], prompt: MeetingLibraryPrompt, relevance: MeetingAnswerRelevance, tagger: NLTagger) {
         self.tagger = tagger
         self.relevance = relevance
         question = prompt.searchText
@@ -210,7 +209,7 @@ struct MeetingLibraryCheck {
                 guard meetings.indices.contains(number - 1) else { continue }
                 let meeting = meetings[number - 1]
                 guard meeting.summary != nil,
-                      sources(in: meeting, shown: shown).contains(where: { !$0.isDisjoint(with: wanted) && relevance?.isShared(by: $0) != false }) else { continue }
+                      sources(in: meeting, shown: shown).contains(where: { !$0.isDisjoint(with: wanted) && relevance.isShared(by: $0) }) else { continue }
                 return .summary(meeting.id)
             case let .time(time):
                 let numbered = time.meeting.map { $0 - 1 }.flatMap { meetings.indices.contains($0) ? $0 : nil }
@@ -243,10 +242,10 @@ struct MeetingLibraryCheck {
             }
         }
         guard !added.isEmpty, !Self.startsNotSaid(sentence.text) else { return nil }
-        let isAbout = relevance?.isShared(by: terms) ?? true
+        let isAbout = relevance.isShared(by: terms)
         let supported = meetings.contains { meeting in
             guard meeting.terms.intersection(wanted).count >= 2 else { return false }
-            guard let relevance, !isAbout else { return true }
+            if isAbout { return true }
             if sources(in: meeting, shown: shown).contains(where: { $0.intersection(wanted).count >= 2 && relevance.isShared(by: $0) }) { return true }
             return meeting.lines.indices.contains { meeting.lines[$0].terms.intersection(wanted).count >= 2 && relevance.isShared(by: Self.near($0, in: meeting.lines)) }
         }
