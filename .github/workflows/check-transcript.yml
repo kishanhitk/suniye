@@ -12,8 +12,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The app of the branch kis-475-long-transcripts with its symbol table kept, so that a sample names the app's functions.
+  # The app of the branch kis-475-long-transcripts (fix) and of its base on main (main), with their symbol tables kept.
   build:
+    strategy:
+      max-parallel: 1
+      matrix:
+        include:
+          - app: fix
+            ref: ed7f954be27ad9e2c8e48ee6b596d8e333370906
+          - app: main
+            ref: 518e43605e95042028c0bbce3773df7378969fec
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -22,7 +30,7 @@ jobs:
       - name: Checkout the app
         uses: actions/checkout@v5
         with:
-          ref: ed7f954be27ad9e2c8e48ee6b596d8e333370906
+          ref: ${{ matrix.ref }}
           fetch-depth: 0
 
       - name: Select Xcode
@@ -64,7 +72,7 @@ jobs:
       - name: Upload the build
         uses: actions/upload-artifact@v6
         with:
-          name: build
+          name: build-${{ matrix.app }}
           path: build
           retention-days: 7
 
@@ -72,10 +80,15 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - machine: xcode-27
             steps: transcript
+            app: fix
+          - machine: xcode-27
+            steps: transcript
+            app: main
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 359
     steps:
@@ -85,7 +98,7 @@ jobs:
       - name: Download the build
         uses: actions/download-artifact@v7
         with:
-          name: build
+          name: build-${{ matrix.app }}
           path: build
 
       - name: Build the tools
@@ -117,7 +130,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: two-sides-${{ matrix.machine }}-${{ matrix.steps }}
+          name: two-sides-${{ matrix.machine }}-${{ matrix.steps }}-${{ matrix.app }}
           path: out
           retention-days: 7
 
@@ -127,7 +140,7 @@ jobs:
         timeout-minutes: 12
         uses: actions/upload-artifact@v6
         with:
-          name: long-audio-${{ matrix.machine }}-${{ matrix.steps }}
+          name: long-audio-${{ matrix.machine }}-${{ matrix.steps }}-${{ matrix.app }}
           path: audio
           if-no-files-found: ignore
           compression-level: 0
