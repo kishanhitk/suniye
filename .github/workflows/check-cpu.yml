@@ -23,7 +23,7 @@ jobs:
       - name: Checkout the app
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.ref_name == 'check-cpu-main' && '518e43605e95042028c0bbce3773df7378969fec' || 'ed7f954be27ad9e2c8e48ee6b596d8e333370906' }}
+          ref: ${{ github.ref_name == 'check-cpu-main' && '518e43605e95042028c0bbce3773df7378969fec' || '8017eae39cbfd6c35054134af7151c341647567e' }}
           fetch-depth: 0
 
       - name: Select Xcode
