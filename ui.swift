@@ -420,6 +420,12 @@ case "selection":
     var range = CFRange()
     if let value = attribute(area, kAXSelectedTextRangeAttribute) { AXValueGetValue(value as! AXValue, .cfRange, &range) }
     print("selection \(range.location) \(range.length): \(string(area, kAXSelectedTextAttribute) ?? "")")
+case "focus":
+    var focused: AnyObject?
+    AXUIElementCopyAttributeValue(application(pid()), kAXFocusedUIElementAttribute as CFString, &focused)
+    guard let element = focused else { fail("nothing has the focus") }
+    let value = (string(element as! AXUIElement, kAXValueAttribute) ?? "").prefix(40).replacingOccurrences(of: "\n", with: " ")
+    print("focus \(role(element as! AXUIElement)) \(string(element as! AXUIElement, kAXDescriptionAttribute) ?? ""): \(value)")
 case "line":
     // A real click in the text of the timed line with this number (0 is the first, -1 the last), or on its time.
     guard let area = transcript(pid()) else { fail("no transcript") }

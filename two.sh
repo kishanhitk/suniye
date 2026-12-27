@@ -549,10 +549,15 @@ transcript_checks() {
   ./ui line "$p" 0 time > /dev/null; sleep 1
   shot "$name-plays-first"
   if ./ui press "$p" Pause 3 > /dev/null; then pass "a click on the first time plays"; else miss "a click on the first time does not play"; fi
+  note "after the pause: $(view); $(./ui selection "$p" | head -1)"
 
   case $(status) in
     summaryFailed | done)
-      ./ui line "$p" 2 > /dev/null; sleep 1; ./ui key 124 command; ./ui type " Edited"; sleep 1
+      note "$(./ui line "$p" 2)"; sleep 1
+      note "after the click: $(view); $(./ui selection "$p" | head -1); $(./ui focus "$p")"
+      shot "$name-clicked-line-2"
+      ./ui type " Edited"; sleep 1
+      note "after the typing: $(view); $(./ui selection "$p" | head -1)"
       if [ "$(edited Edited)" -ge 1 ]; then typed=1; pass "typing changes the line"; else miss "typing does not change the line"; fi
       ./ui key 6 command; sleep 1
       if [ $typed = 1 ] && [ "$(edited Edited)" -eq 0 ]; then pass "undo takes the typing back"; else miss "undo: typed $typed, $(edited Edited) lines with the typing"; fi
@@ -565,7 +570,8 @@ transcript_checks() {
     *) miss "no edit checks: status $(status)" ;;
   esac
 
-  ./ui line "$p" 4 > /dev/null; sleep 1; ./ui key 3 command; sleep 1; ./ui type "release"; sleep 2
+  note "$(./ui line "$p" 4)"; sleep 1; note "before the search: $(view); $(./ui selection "$p" | head -1); $(./ui focus "$p")"
+  ./ui key 3 command; sleep 1; ./ui type "release"; sleep 2
   shot "$name-search"; ./ui key 53; sleep 1
 
   ./ui wheel "$p" -20 > /dev/null; sleep 1
