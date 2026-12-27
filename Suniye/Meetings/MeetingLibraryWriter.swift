@@ -123,9 +123,8 @@ actor MeetingLibraryWriter {
         guard required <= budget else { throw MeetingAnswerError.questionTooLong }
 
         let tagger = MeetingTerms.tagger()
-        let dates = MeetingDateWords(in: prompt.searchText, now: now, calendar: calendar)
-        let question = dates?.removed(from: prompt.searchText) ?? prompt.searchText
-        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: dates, tagger: tagger)
+        let question = MeetingDateWords.removed(from: prompt.searchText)
+        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: prompt.dates, tagger: tagger)
         let first: MeetingLibraryResult?
         var asking: Asking?
         var retry = scope.unnamed
@@ -134,7 +133,7 @@ actor MeetingLibraryWriter {
             // that a library request has room for.
             first = try await answerAsOnPage(meeting, question: prompt.searchText, namesAttendees: namesAttendees, selected: selected)
         } else {
-            let made = try await self.asking(prompt, question: question, dates: dates, tagger: tagger, budget: budget, required: required)
+            let made = try await self.asking(prompt, question: question, tagger: tagger, budget: budget, required: required)
             asking = made
             let found = try await answerFromSummariesAndLines(scope.meetings, of: meetings.count, asking: made, selected: selected)
             first = found.result
@@ -154,7 +153,7 @@ actor MeetingLibraryWriter {
             if let asking {
                 linesAsking = asking
             } else {
-                linesAsking = try await self.asking(prompt, question: question, dates: dates, tagger: tagger, budget: budget, required: required)
+                linesAsking = try await self.asking(prompt, question: question, tagger: tagger, budget: budget, required: required)
             }
             if let again = try await answerFromLines(retry, asking: linesAsking, read: first?.read ?? [], selected: selected), first == nil || !again.result.sentences.isEmpty {
                 return again
@@ -172,13 +171,12 @@ actor MeetingLibraryWriter {
     private func asking(
         _ prompt: MeetingLibraryPrompt,
         question: String,
-        dates: MeetingDateWords?,
         tagger: NLTagger,
         budget: Int,
         required: Int
     ) async throws -> Asking {
         let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
-        let searchWords = dates?.removed(from: modelWords) ?? modelWords
+        let searchWords = MeetingDateWords.removed(from: modelWords)
         let relevance = MeetingQuestionScope.namesNoSubject(question, tagger: tagger) ? nil : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
         return Asking(prompt: prompt, question: question, searchWords: searchWords, relevance: relevance, tagger: tagger, budget: budget, required: required)
     }
@@ -444,9 +442,23 @@ struct MeetingLibraryPrompt {
     let now: Date
     let calendar: Calendar
     let namesAttendees: Bool
+    /// The time that the question names.
+    let dates: MeetingDateWords?
+
+    init(request: MeetingAskRequest, now: Date, calendar: Calendar, namesAttendees: Bool) {
+        self.request = request
+        self.now = now
+        self.calendar = calendar
+        self.namesAttendees = namesAttendees
+        dates = MeetingDateWords(in: Self.searchText(of: request), now: now, calendar: calendar)
+    }
 
     /// The words that find the lines.
     var searchText: String {
+        Self.searchText(of: request)
+    }
+
+    private static func searchText(of request: MeetingAskRequest) -> String {
         switch request {
         case let .question(question): question
         }
@@ -460,6 +472,10 @@ struct MeetingLibraryPrompt {
         let lines = numbered.filter { !$0.group.lines.isEmpty }.map { Self.lines($0.group, number: $0.number) }
         let block = heads.joined(separator: "\n\n") + (lines.isEmpty ? "" : "\n\n" + lines.joined(separator: "\n\n"))
         let summaryCite = groups.contains { $0.summary != nil } ? " For a fact from the summary of meeting 2, write [2]." : ""
+        let inTime = groups.filter { timeMark($0) != nil }.count
+        let timeRule = dates.flatMap { dates in
+            inTime == 0 || inTime == groups.count ? nil : "\n- \"(\(dates.phrase))\" marks the meetings of \(dates.phrase). When the question asks what was said, decided or given as a task \(dates.phrase), answer only from them."
+        } ?? ""
         switch request {
         case let .question(question):
             return MeetingSummaryRequest(
@@ -480,7 +496,7 @@ struct MeetingLibraryPrompt {
                 - When the meetings do not answer the question, write only: \(Self.notSaid)
                 - After each fact, write the bracket of its line as the line shows it: the meeting's number and the time, such as [2 04:05], or [2 1:04:05] after one hour.\(summaryCite)
                 - "User" is the user, who asks the question. In a line of "User", "I" is the user. In the lines of another speaker, "I" is that person. A summary calls the user "You". In the answer, write "you" for the user and the name for another person.
-                - A meeting's "today", "yesterday" and "tomorrow" count from the day of that meeting, not from today.
+                - A meeting's "today", "yesterday" and "tomorrow" count from the day of that meeting, not from today.\(timeRule)
                 - Write the answer in the language of the question.
                 """
             )
@@ -492,11 +508,16 @@ struct MeetingLibraryPrompt {
         "Meeting \(number): \(facts(group))"
     }
 
-    /// The header after its number: "2.4 planning, Tue 23 Dec 2025. With
-    /// Priya Nair."
+    /// The header after its number: "2.4 planning, Tue 23 Dec 2025
+    /// (yesterday). With Priya Nair."
     func facts(_ group: Group) -> String {
         let with = namesAttendees && !group.meeting.attendees.isEmpty ? " With \(group.meeting.attendees.joined(separator: ", "))." : ""
-        return "\(group.meeting.title), \(Self.day(group.meeting.startedAt, calendar: calendar)).\(with)"
+        return "\(group.meeting.title), \(Self.day(group.meeting.startedAt, calendar: calendar))\(timeMark(group) ?? "").\(with)"
+    }
+
+    /// " (yesterday)" for a meeting of the time that the question names.
+    private func timeMark(_ group: Group) -> String? {
+        dates.flatMap { $0.holds(group.meeting.startedAt) ? " (\($0.phrase))" : nil }
     }
 
     func summaryBlock(_ group: Group, number: Int) -> String {

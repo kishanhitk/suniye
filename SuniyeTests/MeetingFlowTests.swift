@@ -1352,6 +1352,42 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, release.id])
     }
 
+    func testAskYourMeetingsAboutTheTasksOfADayReadsTheMeetingsOfThatDay() async throws {
+        clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
+        var meetings: [MeetingRecord] = []
+        for (daysAgo, fact) in [(8, "The office moves in March."), (1, "Tom tests the phones on Tuesday."), (1, "Dana orders the badges on Monday."), (0, "The lift is out of order.")] {
+            let meeting = try await transcribedMeeting(daysAgo: daysAgo, [(.them, fact)])
+            try await store.saveSummary("## Overview\n\(fact)", for: meeting.id)
+            meetings.append(meeting)
+        }
+        let all = Set(meetings.map(\.id)), yesterday = Set(meetings[1 ... 2].map(\.id))
+        let day = { MeetingLibraryPrompt.day(meetings[$0].startedAt, calendar: .current) }
+        await summaryModel.answerQuestions(with: Array(repeating: "Dana orders the badges on Monday [1]. Dana orders the badges on Monday [2].", count: 10))
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, read, mark, marks, hasRule) in [
+            ("What are the action items from yesterday?", yesterday, "\(day(1)) (yesterday).", 2, false),
+            ("Who orders the badges, as we said yesterday?", all, "\(day(1)) (yesterday).", 2, true),
+            ("Who was on leave yesterday?", all, "\(day(1)) (yesterday).", 2, true),
+            ("Are yesterday's tasks done?", all, "\(day(1)) (yesterday).", 2, true),
+            ("Which tasks from yesterday are open?", all, "\(day(1)) (yesterday).", 2, true),
+            ("What did I commit to for today?", all, "\(day(3)) (today).", 1, true),
+            ("Summarize my tasks for today.", all, "\(day(3)) (today).", 1, true),
+            ("What is still open as of today?", all, "(today)", 0, false),
+            ("What did we decide since yesterday?", all, "(yesterday)", 0, false),
+            ("What did we decide yesterday and today?", all, "day)", 0, false),
+        ] {
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.libraryAnswer?.read, read, question)
+            let input = await summaryModel.inputs.last ?? ""
+            XCTAssertEqual(input.components(separatedBy: mark).count - 1, marks, question)
+            XCTAssertEqual(input.contains(" marks the meetings of "), hasRule, question)
+        }
+    }
+
     func testAskYourMeetingsAboutAPersonReadsTheLinesOfAllMeetingsWhenTheirMeetingDoesNotAnswer() async throws {
         let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
         _ = try await linkedMeeting(daysAgo: 1, [(.them, "The design review moves to Monday.")], attendees: [
