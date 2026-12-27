@@ -7022,7 +7022,7 @@ final class MeetingFlowTests: XCTestCase {
 
     func testATaskThatAnEarlierTaskOfItsOwnerSaysShowsOnce() async throws {
         await summaryModel.answerItems(part: """
-        Action items: Arjun will add the key to every save by Thursday; Tom will add the revert test to the release checklist; Arjun will check the key on every save for the hotfix on Thursday; Lena will get the boxes up; Lena will send the amended order for the boxes; You will look at the components concept; You will look at the user interface concept
+        Action items: Arjun will check with Jo about moving the network call and let them know today; Tom will add the revert test to the release checklist; Lena will get the boxes up; Arjun will check with Jo about moving the network call; Lena will get the boxes up by Friday; Arjun will update the iOS docs; Arjun will update the Android docs
         """, notes: "")
         let (coordinator, id) = try await summarizedMeeting()
 
@@ -7032,13 +7032,12 @@ final class MeetingFlowTests: XCTestCase {
         The team agreed to ship on Friday.
 
         ## Action items
-        - [ ] Arjun will add the key to every save by Thursday
+        - [ ] Arjun will check with Jo about moving the network call and let them know today
         - [ ] Tom will add the revert test to the release checklist
-        - [ ] Lena will get the boxes up
-        - [ ] Lena will send the amended order for the boxes
-        - [ ] You will look at the components concept
-        - [ ] You will look at the user interface concept
-        """, "a task of the same owner with more than half the words of an earlier one goes; two tasks of one owner that share half their words stay")
+        - [ ] Lena will get the boxes up by Friday
+        - [ ] Arjun will update the iOS docs
+        - [ ] Arjun will update the Android docs
+        """, "a task whose words an earlier task of its owner holds goes, a task that holds the words of an earlier one takes its place, and two tasks that differ in one word stay")
     }
 
     func testAHostedSummaryLeavesOutAnItemThatSaysASectionHasNothing() async throws {
