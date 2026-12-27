@@ -1307,9 +1307,10 @@ enum MeetingSummaryText {
             "update", "blocker", "concern", "strength", "answer", "follow-up", "follow-ups",
             "was", "were", "is", "are", "been", "made", "assigned", "mentioned", "discussed", "agreed", "upon",
             "raised", "noted", "given", "identified", "set", "reached", "listed", "found", "said", "decided", "asked",
+            "stated", "established", "specified",
             "in", "or", "and", "any", "the", "this", "yet",
-            "specific", "further", "other", "formal", "important", "applicable",
-            "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly",
+            "specific", "further", "other", "formal", "important", "applicable", "explicit",
+            "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly", "discussion", "conversation",
             "for", "of",
         ])
 
