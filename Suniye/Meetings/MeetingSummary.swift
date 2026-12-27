@@ -1277,10 +1277,15 @@ enum MeetingSummaryText {
     /// segment.": after the speaker labels and a colon, if any, its first word
     /// is one of `emptyLeads`, and each other word is a word of the section's
     /// name or of `emptyWords`. "No decision about the budget yet" and
-    /// "Pricing: no decision yet" say something.
+    /// "Pricing: no decision yet" say something. So does "No decision was
+    /// made, but ...". An item that says nothing up to "other than",
+    /// "beyond", "except", "apart from" or "besides" says nothing.
     static func saysNothing(_ item: String, about section: String) -> Bool {
         if let colon = item.firstIndex(of: ":"), checkWords(String(item[..<colon])).allSatisfy(speakerWords.contains),
            saysNothing(String(item[item.index(after: colon)...]), about: section) {
+            return true
+        }
+        if let tail = item.firstRange(of: exception), saysNothing(String(item[..<tail.lowerBound]), about: section) {
             return true
         }
         let words = checkWords(item)
@@ -1300,6 +1305,7 @@ enum MeetingSummaryText {
     }
 
     private static let emptyLeads: Set<String> = ["no", "none", "nothing", "not"]
+    private static let exception = /(?i)\b(other than|beyond|except|apart from|besides)\b/
     /// `emptyLeads`, the words of the built-in section names and the other
     /// words that models use for a section, verbs that report nothing, and
     /// words that add no fact.

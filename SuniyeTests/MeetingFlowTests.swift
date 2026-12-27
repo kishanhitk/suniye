@@ -7001,8 +7001,8 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAnItemThatSaysASectionHasNothingIsNoItem() async throws {
         await summaryModel.answerItems(part: """
-        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates; No explicit decisions were made in this part of the transcript.
-        Action items: No tasks were assigned.; None: none; No action items were specified in this conversation.; No specific tasks were established in the discussion.
+        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates; No explicit decisions were made in this part of the transcript.; No decision was made, but the team meets on Monday
+        Action items: No tasks were assigned.; None: none; No action items were specified in this conversation.; No specific tasks were established in the discussion.; No specific action items were assigned in this part of the transcript, other than ongoing work.
         Dates and numbers: no; No blockers or concerns were raised.; No dates/numbers were mentioned.
         """, notes: "")
         let (coordinator, id) = try await summarizedMeeting()
@@ -7015,7 +7015,8 @@ final class MeetingFlowTests: XCTestCase {
         ## Decisions
         - No decision about the budget yet
         - No decision on the dates
-        """, "an item of empty words goes with its section; an item with a fact stays")
+        - No decision was made, but the team meets on Monday
+        """, "an item of empty words goes with its section, also with an \"other than\" tail; an item with a fact stays")
     }
 
     func testAHostedSummaryLeavesOutAnItemThatSaysASectionHasNothing() async throws {
