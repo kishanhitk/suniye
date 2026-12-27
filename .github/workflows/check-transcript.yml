@@ -1,4 +1,4 @@
-name: Check the transcript view
+name: Check the transcript view and record 4 hours on macOS 27
 
 on:
   push:
@@ -85,6 +85,9 @@ jobs:
         include:
           - machine: xcode-27
             steps: transcript
+            app: fix
+          - machine: xcode-27
+            steps: long-stop
             app: fix
           - machine: xcode-27
             steps: transcript
