@@ -35,6 +35,13 @@ struct MeetingLibraryCheck {
         let terms: Set<String>
         /// Of the title, the day and the attendees, as `copyTerms` gives them.
         let header: Set<String>
+        /// The words of the header as they are. They give no term in a text
+        /// that is compared with it: the tagger can give a word another base
+        /// form in each text, "hire" for "Hiring" and "sit" for "Sat".
+        let headerWords: Set<String>
+        /// The question asks only about the meeting itself: "When did I last
+        /// talk to Priya?", but not "When did Priya approve the discount?".
+        let isAskedAbout: Bool
         /// Of the lines that the prompt shows.
         let language: NLLanguage?
     }
@@ -76,13 +83,17 @@ struct MeetingLibraryCheck {
             let summary = group.summary.map { Self.lineTerms(of: $0, tagger: tagger) }
             // "The meeting was on Tue 16 Dec 2025." has its source in the
             // header of the meeting.
-            let header = Self.copyTerms(in: prompt.facts(group), tagger: tagger)
+            let facts = prompt.facts(group)
+            let header = Self.copyTerms(in: facts, tagger: tagger)
+            let headerWords = Set(MeetingTerms.words(in: facts))
             return Meeting(
                 id: group.meeting.id,
                 summary: summary,
                 lines: lines,
                 terms: (lines.map(\.terms) + (summary ?? [])).reduce(header.subtracting(Self.plainWords).union(speakers)) { $0.union($1) },
                 header: header,
+                headerWords: headerWords,
+                isAskedAbout: Self.terms(in: prompt.searchText, except: headerWords, tagger: tagger).subtracting(Self.meetingWords).isSubset(of: header),
                 language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n"))
             )
         }
@@ -115,8 +126,9 @@ struct MeetingLibraryCheck {
     /// with the title of meeting 3 of the prompt, whose numbers the user does
     /// not see: the model copies the header's capital M. "The meeting 2 days
     /// ago" and "Meeting 3:00" stay. A copied header shows its title once:
-    /// "Meeting 3: Corvel, Tue 16 Dec 2025" and "Meeting 3 (Corvel, Tue 16
-    /// Dec 2025)" as "Corvel, Tue 16 Dec 2025" and "Corvel (Tue 16 Dec 2025)".
+    /// "Meeting 3: Corvel, Tue 16 Dec 2025", "Meeting 3 (Corvel, Tue 16 Dec
+    /// 2025)" and "Meeting 3 (Corvel)" as "Corvel, Tue 16 Dec 2025", "Corvel
+    /// (Tue 16 Dec 2025)" and "Corvel".
     private func titled(_ text: String) -> String {
         var shown = ""
         var rest = text[...]
@@ -131,6 +143,8 @@ struct MeetingLibraryCheck {
             shown += title
             if rest.hasPrefix(": \(title)") {
                 rest = rest.dropFirst(title.count + 2)
+            } else if rest.hasPrefix(" (\(title))") {
+                rest = rest.dropFirst(title.count + 3)
             } else if rest.hasPrefix(" (\(title), ") {
                 shown += " ("
                 rest = rest.dropFirst(title.count + 4)
@@ -188,7 +202,7 @@ struct MeetingLibraryCheck {
         // we ship dark mode this quarter?", so only its mark can place it.
         let wanted = added.isEmpty ? terms : added
         guard !wanted.isEmpty else { return nil }
-        let copied = Self.copyTerms(in: titled(sentence.text), tagger: tagger)
+        let shown = titled(sentence.text)
         let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: sentence.text))
         for mark in marks {
             switch mark {
@@ -196,7 +210,7 @@ struct MeetingLibraryCheck {
                 guard meetings.indices.contains(number - 1) else { continue }
                 let meeting = meetings[number - 1]
                 guard meeting.summary != nil,
-                      sources(in: meeting, copied: copied).contains(where: { !$0.isDisjoint(with: wanted) && relevance?.isShared(by: $0) != false }) else { continue }
+                      sources(in: meeting, shown: shown).contains(where: { !$0.isDisjoint(with: wanted) && relevance?.isShared(by: $0) != false }) else { continue }
                 return .summary(meeting.id)
             case let .time(time):
                 let numbered = time.meeting.map { $0 - 1 }.flatMap { meetings.indices.contains($0) ? $0 : nil }
@@ -233,20 +247,19 @@ struct MeetingLibraryCheck {
         let supported = meetings.contains { meeting in
             guard meeting.terms.intersection(wanted).count >= 2 else { return false }
             guard let relevance, !isAbout else { return true }
-            if sources(in: meeting, copied: copied).contains(where: { $0.intersection(wanted).count >= 2 && relevance.isShared(by: $0) }) { return true }
+            if sources(in: meeting, shown: shown).contains(where: { $0.intersection(wanted).count >= 2 && relevance.isShared(by: $0) }) { return true }
             return meeting.lines.indices.contains { meeting.lines[$0].terms.intersection(wanted).count >= 2 && relevance.isShared(by: Self.near($0, in: meeting.lines)) }
         }
         return supported ? .noLine : nil
     }
 
     /// The terms of each line of the meeting's summary, and of its header
-    /// when the question asks only about the meeting and every `copied` word
-    /// is in the header: "Meeting 1: Corvel review, Tue 16 Dec 2025."
-    /// answers "When did I last talk to Priya?", but not "When did Priya
-    /// approve the discount?". A meeting with no summary gets no header link.
-    private func sources(in meeting: Meeting, copied: Set<String>) -> [Set<String>] {
-        let isAboutMeeting = asked.subtracting(Self.meetingWords).isSubset(of: meeting.header)
-        return (meeting.summary ?? []) + (isAboutMeeting && !copied.isEmpty && copied.isSubset(of: meeting.header) ? [meeting.header] : [])
+    /// when the question asks only about the meeting and the sentence, as
+    /// `shown`, adds no term to the header: "Corvel review, Tue 16 Dec 2025."
+    /// A meeting with no summary gets no header link.
+    private func sources(in meeting: Meeting, shown: String) -> [Set<String>] {
+        let isCopy = meeting.isAskedAbout && Self.copyTerms(in: shown, except: meeting.headerWords, tagger: tagger).isSubset(of: meeting.header)
+        return (meeting.summary ?? []) + (isCopy ? [meeting.header] : [])
     }
 
     /// The words of a question about a meeting itself: when the user met a
@@ -257,9 +270,9 @@ struct MeetingLibraryCheck {
     /// The terms of a header or of its copy, with the words that deny or
     /// move it, which the tagger drops: "The Corvel review was without
     /// Priya." "Not" and "never" are terms.
-    private static func copyTerms(in text: String, tagger: NLTagger) -> Set<String> {
-        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false)
-            .union(negations.intersection(text.lowercased().split { !$0.isLetter }.map(String.init)))
+    private static func copyTerms(in text: String, except: Set<String> = [], tagger: NLTagger) -> Set<String> {
+        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false, except: except)
+            .union(negations.intersection(MeetingTerms.words(in: text)).subtracting(except))
     }
 
     private static let negations: Set<String> = ["no", "none", "neither", "nor", "without", "except", "minus", "before", "after", "until", "since"]
@@ -344,8 +357,8 @@ struct MeetingLibraryCheck {
         return lines
     }
 
-    private static func terms(in text: String, tagger: NLTagger) -> Set<String> {
-        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false).subtracting(plainWords)
+    private static func terms(in text: String, except: Set<String> = [], tagger: NLTagger) -> Set<String> {
+        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false, except: except).subtracting(plainWords)
     }
 
     /// A sentence that tells what a person said or does.

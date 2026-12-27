@@ -4,7 +4,8 @@
 - 4 public meetings of QMSum (MIT license, pinned commit), 19 to 64 minutes.
   The user is one person of the meeting; everyone else is the call.
 - The calls and talks of conversations/, which we wrote: 24 seconds to 20
-  minutes, English, Hindi and Hinglish, one with typed notes.
+  minutes, English, Hindi and Hinglish, one with typed notes. A call with no
+  questions of its own, F1, is only for the sets of meetings-library/.
 
 Each meeting has the facts that the app shows about it (title, start, invited
 people), broad questions ("What did we decide?"), questions about its
@@ -139,7 +140,10 @@ def main() -> None:
     out = ROOT / "meetings-conversations"
     out.mkdir(exist_ok=True)
     for path in (ROOT / "conversations").glob("*.json"):
-        shutil.copy(path, out / path.name)
+        if "questions" in json.loads(path.read_text()):
+            shutil.copy(path, out / path.name)
+        else:
+            (out / path.name).unlink(missing_ok=True)
     for name in PUBLIC:
         (out / f"{name}.json").write_text(json.dumps(public_meeting(name), indent=1, ensure_ascii=False) + "\n")
     for path in sorted(out.glob("*.json")):
