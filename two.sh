@@ -272,6 +272,9 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
   caffeinate -dimsu & keep=$!
   ./mic go "prep/$name/call.wav" > "$out/go.txt" 2>&1 & player=$!
   note "the voice and the call started $(($(date +%s) - pressed)) s after Record Meeting"
+  # A ping of the main thread every 0.2 s for the whole recording, for its longest wait in each hour.
+  while :; do printf '%s %s\n' "$(python3 -I -c 'import time; print(f"{time.time():.3f}")')" "$(./ui ping "$(app)" 2>&1)"; sleep 0.2; done > "$out/ping-all.txt" &
+  local pingall=$!
   local _; for _ in $(seq 20); do new_meeting && break; sleep 0.5; done
   [ -n "$MEETING" ] || { note "!! no new meeting"; kill $player $keep; return 1; }
   while kill -0 $player 2>/dev/null; do
@@ -309,6 +312,7 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
     sleep 2
   done
   wait $player
+  kill $pingall
   [ -z "$pinger" ] || kill $pinger
   [ -z "$sampler" ] || wait $sampler
   note "$(tr '\n' ' ' < "$out/go.txt")"
