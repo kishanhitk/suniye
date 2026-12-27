@@ -556,8 +556,8 @@ transcript_checks() {
       if [ "$(edited Edited)" -ge 1 ]; then typed=1; pass "typing changes the line"; else miss "typing does not change the line"; fi
       ./ui key 6 command; sleep 1
       if [ $typed = 1 ] && [ "$(edited Edited)" -eq 0 ]; then pass "undo takes the typing back"; else miss "undo: typed $typed, $(edited Edited) lines with the typing"; fi
-      ./ui type " Edited"; ./ui key 36; sleep 1; n1=$(field lines); ./ui type "Q"; sleep 1; n2=$(field lines)
-      if [ "$(edited EditedQ)" -eq 0 ] && [ "$n1" = "$n2" ]; then pass "Return ends the edit"; else miss "Return does not end the edit"; fi
+      ./ui type " Edited"; ./ui key 36; sleep 1; n1=$(field lines); ./ui type "Zq9"; sleep 1; n2=$(field lines)
+      if [ "$(edited Zq9)" -eq 0 ] && [ "$n1" = "$n2" ]; then pass "Return ends the edit"; else miss "Return does not end the edit"; fi
       sleep 3
       if grep -q "Edited" "$MEETING/segments.jsonl"; then pass "the edit is saved"; else miss "the edit is not saved"; fi
       ./ui links "$p" > "$out/links-edit.txt" 2>&1 && pass "after the edit: $(head -1 "$out/links-edit.txt")" || miss "after the edit: $(head -3 "$out/links-edit.txt" | tr '\n' ' ')"
