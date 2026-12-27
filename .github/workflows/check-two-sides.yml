@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The app of the tip commit with its symbol table kept, so that a sample names the app's functions.
+  # The app of the branch kis-475-long-transcripts with its symbol table kept, so that a sample names the app's functions.
   build:
     runs-on: macos-26
     timeout-minutes: 60
@@ -22,7 +22,7 @@ jobs:
       - name: Checkout the app
         uses: actions/checkout@v5
         with:
-          ref: d323c6043196bf45db84fec12280700f61d98376
+          ref: e38419420c7cbae68650130af807e3bec4bdb324
           fetch-depth: 0
 
       - name: Select Xcode
@@ -47,7 +47,7 @@ jobs:
           grep -q 'STRIP_INSTALLED_PRODUCT: YES' project.yml
           sed -i '' 's/STRIP_INSTALLED_PRODUCT: YES/STRIP_INSTALLED_PRODUCT: NO/' project.yml
           grep -n 'STRIP_INSTALLED_PRODUCT: NO' project.yml
-          # The version, build number and channel of the tip build of this commit (0.0.107, 9381, tip).
+          # The version and channel of a tip build of this commit.
           ./scripts/build_app.sh Release --derived-data-path .derivedData --output-dir dist \
             --version "$(git describe --tags --match 'v[0-9]*' --abbrev=0)" \
             --build-number "$(( $(git rev-list --count HEAD) * 10 + 1 ))" --build-channel tip
@@ -77,8 +77,8 @@ jobs:
         include:
           - machine: macos-15
             steps: long-stop
-          - machine: macos-15
-            steps: long-stop-loop
+          - machine: xcode-27
+            steps: long-stop
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 359
     steps:
