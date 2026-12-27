@@ -161,10 +161,16 @@ start_recording() { # <name> <output device>: installs prep/<name>/voice.f32, st
   note "devices: $(./device)"
   start_app || return 1
   BEFORE=$(meetings)
+  local them; them=$(grep -c 'track started track=them' "$SUPPORT/logs/app.log")
   ./ui press "$(app)" main-window-section-meetings 5; sleep 1
   ./ui press "$(app)" "Record Meeting" 5 || { note "!! no Record Meeting button"; shot "$1-no-record"; return 1; }
   PRESSED=$(date +%s)
-  question 12 && { shot "$1-question"; answer Allow; }
+  # macOS can ask for system audio access some seconds after Record, or not at all once it is allowed.
+  local _ asked=; for _ in $(seq 60); do
+    [ "$(grep -c 'track started track=them' "$SUPPORT/logs/app.log")" -gt "$them" ] && break
+    question 1 && { [ -n "$asked" ] || shot "$1-question"; asked=1; answer Allow; }
+  done
+  [ "$(grep -c 'track started track=them' "$SUPPORT/logs/app.log")" -gt "$them" ] || { note "!! the other side of the call does not record"; shot "$1-no-system-audio"; return 1; }
   local _; for _ in $(seq 60); do [ "$(./mic running)" = running ] && break; sleep 0.5; done
   [ "$(./mic running)" = running ] || { note "!! the app does not read the test microphone"; shot "$1-no-microphone"; return 1; }
   ./ui press "$(app)" Transcript 3 || note "!! no Transcript tab"
@@ -556,8 +562,6 @@ transcript_checks() {
       note "$(./ui line "$p" 2)"; sleep 1
       note "after the click: $(view); $(./ui selection "$p" | head -1); $(./ui focus "$p")"
       shot "$name-clicked-line-2"
-      note "$(./ui line "$p" 2 text counted)"; sleep 1
-      note "after the counted click: $(view); $(./ui selection "$p" | head -1); $(./ui focus "$p")"
       ./ui type " Edited"; sleep 1
       note "after the typing: $(view); $(./ui selection "$p" | head -1)"
       if [ "$(edited Edited)" -ge 1 ]; then typed=1; pass "typing changes the line"; else miss "typing does not change the line"; fi
