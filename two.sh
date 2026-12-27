@@ -556,6 +556,8 @@ transcript_checks() {
       note "$(./ui line "$p" 2)"; sleep 1
       note "after the click: $(view); $(./ui selection "$p" | head -1); $(./ui focus "$p")"
       shot "$name-clicked-line-2"
+      note "$(./ui line "$p" 2 text counted)"; sleep 1
+      note "after the counted click: $(view); $(./ui selection "$p" | head -1); $(./ui focus "$p")"
       ./ui type " Edited"; sleep 1
       note "after the typing: $(view); $(./ui selection "$p" | head -1)"
       if [ "$(edited Edited)" -ge 1 ]; then typed=1; pass "typing changes the line"; else miss "typing does not change the line"; fi

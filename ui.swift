@@ -116,8 +116,10 @@ func frame(_ element: AXUIElement) -> CGRect? {
     return CGRect(origin: point, size: size)
 }
 
-func mouse(_ type: CGEventType, _ place: CGPoint, button: CGMouseButton = .left, pause: UInt32 = 80_000) {
-    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: place, mouseButton: button)?.post(tap: .cghidEventTap)
+func mouse(_ type: CGEventType, _ place: CGPoint, button: CGMouseButton = .left, pause: UInt32 = 80_000, clickState: Int64? = nil) {
+    let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: place, mouseButton: button)
+    if let clickState { event?.setIntegerValueField(.mouseEventClickState, value: clickState) }
+    event?.post(tap: .cghidEventTap)
     usleep(pause)
 }
 
@@ -427,14 +429,15 @@ case "focus":
     let value = (string(element as! AXUIElement, kAXValueAttribute) ?? "").prefix(40).replacingOccurrences(of: "\n", with: " ")
     print("focus \(role(element as! AXUIElement)) \(string(element as! AXUIElement, kAXDescriptionAttribute) ?? ""): \(value)")
 case "line":
-    // A real click in the text of the timed line with this number (0 is the first, -1 the last), or on its time.
+    // A real click in the text of the timed line with this number (0 is the first, -1 the last), or on its time; "counted" sets the click count of the events to 1.
     guard let area = transcript(pid()) else { fail("no transcript") }
     let lines = timedLines(of: area), links = children(area).filter { role($0) == "AXLink" }
     let number = (Int(argument(2)) ?? 0) < 0 ? lines.count + (Int(argument(2)) ?? 0) : Int(argument(2)) ?? 0
     guard number >= 0, number < lines.count, number < links.count, let box = frame(links[number]) else { fail("no line \(argument(2)) with a link") }
     let place = argument(3) == "time" ? CGPoint(x: box.midX, y: box.midY) : CGPoint(x: box.maxX + 230, y: box.midY)
-    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(type, place) }
-    print("clicked \(argument(3) == "time" ? "the time" : "the text") of line \(number) (\(lines[number].time)) at \(Int(place.x)), \(Int(place.y))")
+    let counted = arguments.contains("counted")
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(type, place, clickState: counted && type != .mouseMoved ? 1 : nil) }
+    print("\(counted ? "counted: " : "")clicked \(argument(3) == "time" ? "the time" : "the text") of line \(number) (\(lines[number].time)) at \(Int(place.x)), \(Int(place.y))")
 default:
     fail("no such command", 2)
 }
