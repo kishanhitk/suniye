@@ -201,8 +201,10 @@ struct MeetingReply {
     /// Also a closed bracket of meeting numbers alone, "[2]", "[2, 3]" or
     /// "[Meeting 2]" as the prompt's header names it, and one that starts
     /// with a meeting number and holds no time, such as "[1 1013]" or
-    /// "[1 Dates and numbers]": no mark, and no text.
-    private static let numberedMarker = /[\s,]*\[(\s*(?:(?i:meeting)\s+)?\d+(?:\s*,\s*(?:(?i:meeting)\s+)?\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*(?:(?i:meeting)\s+)?\d+\s+[^\[\]]+(?=\]))\]*/
+    /// "[1 Dates and numbers]": no mark, and no text. With a comma before the
+    /// heading, "[1, Dates and numbers]", it is the mark of summary 1. "[1,000
+    /// users]" is text.
+    private static let numberedMarker = /[\s,]*\[(\s*(?:(?i:meeting)\s+)?\d+(?:\s*,\s*(?:(?i:meeting)\s+)?\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*(?:(?i:meeting)\s+)?\d+(?:\s+|,\s+(?=\p{Lu}))[^\[\]]+(?=\]))\]*/
     /// Words of the prompt that a model writes as the source of a sentence. The
     /// "[Meeting]" of an email is a placeholder, and it stays.
     private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/
@@ -408,11 +410,11 @@ struct MeetingAnswerCheck {
 
     /// The model says that the meeting does not answer the question, with the
     /// phrase or in its own words: "The transcript does not say who owns it."
-    /// A sentence with "and" or "but" can hold a fact too.
+    /// A sentence with "and", "but" or "although" can hold a fact too.
     static func isRefusal(_ result: MeetingAnswerResult) -> Bool {
         guard result.sentences.count == 1 else { return result.sentences.isEmpty }
         let text = result.sentences[0].text.lowercased()
-        return text.contains(refusal) && !text.contains(/\b(?:and|but)\b/)
+        return text.contains(refusal) && !text.contains(/\b(?:and|but|although)\b/)
     }
 
     /// The phrase of the prompt, also as a small model varies it. It must be
@@ -492,9 +494,14 @@ struct MeetingAnswerCheck {
         return source(isSupported ? .fromNotes : .noLine, isSupported: isSupported)
     }
 
-    /// A match runs a further request, which can replace the answer. So this
-    /// pattern is narrower than the one of Ask your meetings, where a match
-    /// removes a sentence. "They did not have approval." and "The fee was not
-    /// specified in the contract." are answers.
-    private static let refusal = /\b(?:the|this|your) (?:transcript|meeting|conversation|notes) (?:does|do|did)(?: not|n['\u{2019}]t)(?: \w+ly)? (?:say|mention|specify|state)\b|^it (?:is|was)(?: not|n['\u{2019}]t)(?: \w+ly)? (?:said|mentioned|specified|stated)\b/
+    /// A match runs a further request, which can replace the answer. "They did
+    /// not have approval.", "The fee was not specified in the contract." and
+    /// "It ends on Friday, although the notes do not say the hour." are
+    /// answers. "Okay, the meeting does not say." is none.
+    private static let refusal = #/
+        ^(?:\w+,\ )?(?:the|this|these|your)(?:\ provided)?(?:\ (?:meetings?|transcripts?|conversation|notes|minutes|lines|parts|summary|summaries))+(?:\ provided)?
+            \ (?:does|do|did)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?
+            \ (?:say|mention|specify|state|(?:contain|provide|include|give)(?:\ (?:any|an|the|specific|enough))*\ (?:information|details?|answer))\b
+        | ^it\ (?:is|was)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:said|mentioned|specified|stated)\b
+        /#
 }

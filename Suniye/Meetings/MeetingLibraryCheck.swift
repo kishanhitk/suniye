@@ -5,11 +5,14 @@ import NaturalLanguage
 /// supports. A sentence links the first of its marks whose source shares a
 /// word with it that the question does not hold: a line with the lines near
 /// it, or a line of a summary, with its heading, that is about the question
-/// (`MeetingAnswerRelevance`). A sentence with no such mark stays with no
-/// link when it shares two such words with one meeting of the prompt, and
-/// it, or a line of that meeting that shares two of them, with the lines
-/// near it, or such a line of the meeting's summary, is about the question;
-/// else it goes. Each fact is about a question with no subject.
+/// (`MeetingAnswerRelevance`). With no such mark, it links the summary of
+/// the meeting whose number stands at one of its times, when such a line of
+/// that summary shares more than half of those words and all numbers among
+/// them. Any other sentence stays with no link when it shares two such words
+/// with one meeting of the prompt, and it, or a line of that meeting that
+/// shares two of them, with the lines near it, or such a line of the
+/// meeting's summary, is about the question; else it goes. Each fact is
+/// about a question with no subject.
 struct MeetingLibraryCheck {
     /// The lines on each side of a cited line that also support it.
     private static let nearLines = 3
@@ -54,11 +57,10 @@ struct MeetingLibraryCheck {
     /// The first names of the attendees of the prompt's meetings, as
     /// `MeetingLibraryMeeting.nameWords` gives them.
     private let names: Set<String>
-    /// Nil for a question with no subject.
-    private let relevance: MeetingAnswerRelevance?
+    private let relevance: MeetingAnswerRelevance
     private let tagger: NLTagger
 
-    init(groups: [MeetingLibraryPrompt.Group], prompt: MeetingLibraryPrompt, relevance: MeetingAnswerRelevance?, tagger: NLTagger) {
+    init(groups: [MeetingLibraryPrompt.Group], prompt: MeetingLibraryPrompt, relevance: MeetingAnswerRelevance, tagger: NLTagger) {
         self.tagger = tagger
         self.relevance = relevance
         question = prompt.searchText
@@ -207,11 +209,9 @@ struct MeetingLibraryCheck {
         for mark in marks {
             switch mark {
             case let .summary(number):
-                guard meetings.indices.contains(number - 1) else { continue }
-                let meeting = meetings[number - 1]
-                guard meeting.summary != nil,
-                      sources(in: meeting, shown: shown).contains(where: { !$0.isDisjoint(with: wanted) && relevance?.isShared(by: $0) != false }) else { continue }
-                return .summary(meeting.id)
+                if let link = summaryLink(number, shown: shown, where: { !$0.isDisjoint(with: wanted) }) {
+                    return link
+                }
             case let .time(time):
                 let numbered = time.meeting.map { $0 - 1 }.flatMap { meetings.indices.contains($0) ? $0 : nil }
                 var seconds = time.seconds
@@ -243,14 +243,33 @@ struct MeetingLibraryCheck {
             }
         }
         guard !added.isEmpty, !Self.startsNotSaid(sentence.text) else { return nil }
-        let isAbout = relevance?.isShared(by: terms) ?? true
+        // A model can write a time that the meeting does not have after a
+        // fact of its summary: "The video budget is $400 [1 10:33]."
+        let numbers = added.filter { $0.contains(where: \.isNumber) }
+        for case let .time(time) in marks {
+            if let number = time.meeting,
+               let link = summaryLink(number, shown: shown, where: { $0.intersection(added).count * 2 > added.count && numbers.isSubset(of: $0) }) {
+                return link
+            }
+        }
+        let isAbout = relevance.isShared(by: terms)
         let supported = meetings.contains { meeting in
             guard meeting.terms.intersection(wanted).count >= 2 else { return false }
-            guard let relevance, !isAbout else { return true }
+            if isAbout { return true }
             if sources(in: meeting, shown: shown).contains(where: { $0.intersection(wanted).count >= 2 && relevance.isShared(by: $0) }) { return true }
             return meeting.lines.indices.contains { meeting.lines[$0].terms.intersection(wanted).count >= 2 && relevance.isShared(by: Self.near($0, in: meeting.lines)) }
         }
         return supported ? .noLine : nil
+    }
+
+    /// The link to the summary of meeting `number` of the prompt when one of
+    /// its lines is about the question and `holds` is true for its terms.
+    private func summaryLink(_ number: Int, shown: String, where holds: (Set<String>) -> Bool) -> MeetingAnswerResult.Outcome? {
+        guard meetings.indices.contains(number - 1) else { return nil }
+        let meeting = meetings[number - 1]
+        guard meeting.summary != nil,
+              sources(in: meeting, shown: shown).contains(where: { holds($0) && relevance.isShared(by: $0) }) else { return nil }
+        return .summary(meeting.id)
     }
 
     /// The terms of each line of the meeting's summary, and of its header

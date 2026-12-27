@@ -1040,6 +1040,8 @@ final class MeetingFlowTests: XCTestCase {
             (refusal, "Line: Release sync\nAnswer: The release sync approves it.", [], []),
             (refusal, "Line: \(line) [00:15]\nAnswer: \(refusal)", [], []),
             (refusal, "Line: \(line) [00:15]\nAnswer: The transcript does not say who approves the Tallinn launch [00:15].", [], []),
+            ("The transcript lines provided do not contain any information about the release approver.", "Line: \(line) [00:15]\nAnswer: Nobody knows who signs off [00:15].", ["Nobody knows who signs off."], [15]),
+            (refusal, "Line: \(line)\nAnswer: Okay, the transcript lines do not contain information about the Tallinn launch [00:15].", [], []),
             (refusal, "Line: \(line)", [], []),
             ("The transcript does not say who approves it.", "Line: \(line)\nAnswer: \(refusal)", ["The transcript does not say who approves it."], [nil]),
         ]
@@ -1314,6 +1316,41 @@ final class MeetingFlowTests: XCTestCase {
         let answerInputs = zip(kinds, inputs).filter { $0.0 == .answer }.map(\.1)
         XCTAssertEqual(answerInputs.count, 2, "an empty answer from a summary and found lines asks again with the lines alone")
         XCTAssertFalse(answerInputs.last?.contains("The team agreed to ship the Android release on Thursday.") ?? true, "the second request holds no summary")
+    }
+
+    func testAskYourMeetingsAsksTheLinesAloneAfterARefusalInOtherWords() async throws {
+        let outage = try await transcribedMeeting([(.them, "Femi noticed the outage before support did.")])
+        try await store.saveSummary("## Overview\nThe outage took 40 minutes.", for: outage.id)
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])
+        await summaryModel.answerQuestions(with: [
+            .success("The meeting minutes do not state who noticed the outage first [1]."),
+            .success("Femi noticed the outage first [1 00:15]."),
+            .success("The meeting minutes do not state who ended the outage [1]."),
+            .success("The transcript lines do not say who ended the outage before support did [1 00:15]."),
+            .success("The meeting minutes do not state who fixed the outage [1]."),
+            .failure(.failed(.truncated)),
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who noticed the outage first?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["Femi noticed the outage first."])
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [outage.id])
+
+        for verb in ["ended", "fixed"] {
+            XCTAssertTrue(coordinator.askLibrary(.question("Who \(verb) the outage?"), in: .all))
+            let refused = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("Who \(verb) the outage?") }
+
+            XCTAssertTrue(refused)
+            guard case let .answer(refusal) = coordinator.asks.libraryAnswer?.content else { return XCTFail("a refusal") }
+            XCTAssertEqual(refusal.sentences.map(\.text), ["The meeting minutes do not state who \(verb) the outage."], "the second reply is a refusal or not complete")
+        }
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, Array(repeating: [.searchWords, .answer, .answer], count: 3).flatMap { $0 })
     }
 
     func testAskYourMeetingsAboutASubjectOfLastMonthReadsAMeetingOfThisMonth() async throws {
@@ -1629,6 +1666,51 @@ final class MeetingFlowTests: XCTestCase {
         guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(text.sentences.map(\.text), ["Devraj owns the load test of the new queue."], "the summary's line about Femi is not about the load test")
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [queue.id])
+    }
+
+    func testAskYourMeetingsLinksTheSummaryWhenTheMeetingHasNoLineAtTheTimeOfAMark() async throws {
+        let clip = try await transcribedMeeting([(.them, "Marta approved the money for the clip.")])
+        try await store.saveSummary("## Decisions\n- Video budget: 400 dollars, approved by Marta.\n## Action items\n- Femi to ping the auditors by 10 January.", for: clip.id)
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])
+        await summaryModel.answerQuestions(with: [
+            """
+            The video budget:
+            - $400 [1 10:33]
+            - $900 [1 10:34]
+            - $10 [1 10:34]
+            - Marta approved 900 dollars for it [1 10:34]
+            - 400 dollars for three clips with [1,000 views] in the spring season [1 10:35]
+            - Marta approved it [1, Decisions]
+            """,
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What is the video budget?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(
+            text.sentences.map(\.text),
+            [
+                "The video budget:",
+                "$400",
+                "Marta approved 900 dollars for it",
+                "400 dollars for three clips with [1,000 views] in the spring season",
+                "Marta approved it",
+            ],
+            "no meeting holds $900, and the line with 10 is not about the budget"
+        )
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, clip.id, nil, nil, clip.id], "no line of the summary holds 900, or more than half of the words about the clips")
+
+        try await store.saveSummary("## Decisions\n- Marta did not approve the video budget.", for: clip.id)
+        await summaryModel.answerQuestions(with: ["Marta approved the video budget [1 10:33].", "Your meetings do not say."])
+        XCTAssertTrue(coordinator.askLibrary(.question("Did Marta approve the video budget?"), in: .all))
+        let denied = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("Did Marta approve the video budget?") }
+        XCTAssertTrue(denied)
+        guard case let .answer(denial) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(denial.sentences.map(\.text), [], "a sentence of the question's words needs the line at its time")
     }
 
     func testAskYourMeetingsKeepsNoSentenceThatOnlyALineOfASummaryAboutSomethingElseHolds() async throws {
@@ -2428,6 +2510,16 @@ final class MeetingFlowTests: XCTestCase {
             ("Nobody mentioned the web.", ["Nobody mentioned the web."], [nil]),
             ("They did not have approval for the web release.", ["They did not have approval for the web release."], [nil]),
             ("The fee was not specified in the contract.", ["The fee was not specified in the contract."], [nil]),
+            (
+                "The Android release ships on Thursday, although the meeting notes do not specify the hour [00:45].",
+                ["The Android release ships on Thursday, although the meeting notes do not specify the hour."],
+                [45]
+            ),
+            (
+                "The meeting notes do not specify the hour, although the Android release ships on Thursday [00:45].",
+                ["The meeting notes do not specify the hour, although the Android release ships on Thursday."],
+                [45]
+            ),
             (
                 "The transcript does not mention a date for the web and confirms that the Android release ships on Thursday [00:45].",
                 ["The transcript does not mention a date for the web and confirms that the Android release ships on Thursday."],
