@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # check-cpu-fix: the app of the branch kis-475-long-transcripts. check-cpu-main: its base on main. Both keep their symbols.
+  # check-cpu-fix: the app of the branch check-ax-build. check-cpu-main: its base on main. Both keep their symbols.
   build:
     runs-on: macos-26
     timeout-minutes: 60
