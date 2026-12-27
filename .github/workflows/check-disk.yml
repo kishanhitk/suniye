@@ -10,12 +10,12 @@ permissions:
   checks: write
 
 jobs:
-  # The fixed app of the run 52019858991, whose machine GitHub lost two times on macOS 26.
+  # The fixed app of the run 52019858991. No step fulldisk: it left a macOS 26 machine with no room for its swap file, and GitHub lost it three times.
   fixed:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: new
       run: '52019858991'
-      steps: fulldisk othervolume nospace first
+      steps: othervolume nospace first
       machines: '["macos-26"]'
       name: -disk
