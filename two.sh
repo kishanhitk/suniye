@@ -580,7 +580,7 @@ transcript_checks() {
   ./ui key 3 command; sleep 1; ./ui type "Thursday"; sleep 2
   shot "$name-search"
   # The find bar shows the number of matches as the text after its cancel button.
-  local found; found=$(grep -A1 -x '\[Button cancel\]' "$OUT/$(printf '%02d' $N)-$name-search.txt" | tail -1)
+  local found; found=$(awk 'p == "[Button cancel]" { print $NF; exit } { p = $0 }' "$OUT/$(printf '%02d' $N)-$name-search.txt")
   if [ "${found:-0}" -gt 0 ] 2>/dev/null; then pass "search marks $found matches of Thursday"; else miss "search: ${found:-no count} matches of Thursday"; fi
   ./ui key 53; sleep 1
 
