@@ -1041,10 +1041,12 @@ enum MeetingSummaryItems {
         return joined
     }
 
-    /// A transcript sentence that the text match finds for `item` holds a
-    /// question mark.
+    /// A transcript sentence that the text match finds for `item` asks a
+    /// question: with a question mark, or in English with "whether",
+    /// "wonder", "the question is" or "know if". The question can be second
+    /// or third, after a remark with more of its words.
     static func isAsked(_ item: String, by matcher: MeetingLineMatcher) -> Bool {
-        matcher.best(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) }
+        matcher.matches(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) || $0.text.contains(indirectQuestion) }
     }
 
     /// A text match over each sentence of the turns of `segments`: a segment
@@ -1061,6 +1063,7 @@ enum MeetingSummaryItems {
     }
 
     private static let questionMarks: Set<Character> = ["?", "？", "؟"]
+    private static let indirectQuestion = /(?i)\b(whether|wonder(s|ed|ing)?|the question is|know if)\b/
 
     /// The text of a "- ", "* ", "• ", "1. " or "1) " line.
     private static func listItem(_ line: String) -> String? {

@@ -6875,9 +6875,11 @@ final class MeetingFlowTests: XCTestCase {
             0.6: "We still do not know if the Osaka office needs its own instance.",
             0.7: "The release notes are ready.",
             0.8: "Are the release notes ready?",
+            0.9: "Do we give the release to everyone, or Coolair first?",
+            1.0: "And me, I will decide the rollout, Coolair first or everyone, next week.",
         ])
         await summaryModel.answerItems(
-            part: "Open questions: Can we get the staging keys before the demo?; What is the weather this week like?; Does the Osaka office need its own instance?; We still do not know if the Osaka office needs its own instance; Who books the venue?; Are the release notes ready?",
+            part: "Open questions: Can we get the staging keys before the demo?; What is the weather this week like?; Does the Osaka office need its own instance?; We still do not know if the Osaka office needs its own instance; Who books the venue?; Are the release notes ready?; Whether the rollout is Coolair first or everyone",
             notes: "Open questions: Who signs off on the Tallinn lease?"
         )
         let coordinator = makeCoordinator()
@@ -6886,7 +6888,7 @@ final class MeetingFlowTests: XCTestCase {
         let id = try XCTUnwrap(coordinator.live?.id)
         _ = await coordinator.notesDrafts.open(id)
         coordinator.notesDrafts.edit(id, markdown: "Who signs off on the Tallinn lease?", base: "", ended: true)
-        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8] {
+        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] {
             you.push(tone(2.5, level: level) + silence(3.5))
         }
 
@@ -6902,8 +6904,11 @@ final class MeetingFlowTests: XCTestCase {
         ## Open questions
         - Who signs off on the Tallinn lease?
         - Can we get the staging keys before the demo?
+        - Does the Osaka office need its own instance?
+        - We still do not know if the Osaka office needs its own instance
         - Are the release notes ready?
-        """, "a typed line stays; another item needs a transcript sentence that asks it, also when a remark has the same words")
+        - Whether the rollout is Coolair first or everyone
+        """, "a typed line stays; another item needs a transcript sentence that asks it, with a \"?\" or as \"do not know if\", also when a remark has more of its words")
     }
 
     func testTheOverviewParagraphDropsItsHeadingWord() async throws {
