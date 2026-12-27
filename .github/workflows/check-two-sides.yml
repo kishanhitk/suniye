@@ -72,7 +72,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
           - machine: macos-15
