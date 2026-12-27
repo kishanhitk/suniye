@@ -219,17 +219,18 @@ func transcript(_ pid: pid_t) -> AXUIElement? {
     elements(pid).filter { role($0) == "AXTextArea" }.max { timedLines(of: $0).count < timedLines(of: $1).count }
 }
 
-/// Each line that starts with a time, with its range in the text.
-func timedLines(of area: AXUIElement) -> [(range: NSRange, time: String)] {
+/// Each line that starts with a time, with the range of the line and of its time in the text.
+func timedLines(of area: AXUIElement) -> [(range: NSRange, timeRange: NSRange, time: String)] {
     let text = (string(area, kAXValueAttribute) ?? "") as NSString
-    var lines: [(range: NSRange, time: String)] = []
+    var lines: [(range: NSRange, timeRange: NSRange, time: String)] = []
     var location = 0
     while location < text.length {
         let line = text.paragraphRange(for: NSRange(location: location, length: 0))
         let tab = text.range(of: "\t", range: line)
         if tab.location != NSNotFound {
-            let time = text.substring(with: NSRange(location: line.location, length: tab.location - line.location))
-            if time.range(of: #"^\d{1,2}(:\d{2}){1,2}$"#, options: .regularExpression) != nil { lines.append((line, time)) }
+            let timeRange = NSRange(location: line.location, length: tab.location - line.location)
+            let time = text.substring(with: timeRange)
+            if time.range(of: #"^\d{1,2}(:\d{2}){1,2}$"#, options: .regularExpression) != nil { lines.append((line, timeRange, time)) }
         }
         location = NSMaxRange(line)
     }
@@ -253,13 +254,6 @@ func shownFrame(of area: AXUIElement) -> CGRect? {
     return frame(scroll as! AXUIElement)
 }
 
-func verticalScroll(of area: AXUIElement) -> Double? {
-    var parent: AnyObject?
-    AXUIElementCopyAttributeValue(area, kAXParentAttribute as CFString, &parent)
-    guard let scroll = parent else { return nil }
-    let bar = children(scroll as! AXUIElement).first { role($0) == "AXScrollBar" && string($0, kAXOrientationAttribute) == kAXVerticalOrientationValue }
-    return (bar.flatMap { attribute($0, kAXValueAttribute) } as? NSNumber)?.doubleValue
-}
 
 func wheel(_ lines: Int32, at place: CGPoint) {
     mouse(.mouseMoved, place)
@@ -396,17 +390,21 @@ case "links":
     for (index, link) in links.enumerated() {
         guard let box = frame(link), shown.contains(CGPoint(x: box.midX, y: box.midY)) else { continue }
         let at = characterIndex(in: area, at: CGPoint(x: box.midX, y: box.midY))
-        let found = at.flatMap { at in lines.first { NSLocationInRange(at, $0.range) }?.time } ?? "nothing"
-        let expected = index < lines.count ? lines[index].time : "no line"
+        let found = at.flatMap { at in lines.firstIndex { NSLocationInRange(at, $0.timeRange) } }
         checked.append(index)
-        if found != expected { wrong.append("link \(index) at \(Int(box.midX)), \(Int(box.midY)) stands on \(found), its line is \(expected)") }
+        if found != index {
+            let shown = found.map { "the time of line \($0) (\(lines[$0].time))" } ?? "no time"
+            wrong.append("link \(index) at \(Int(box.midX)), \(Int(box.midY)) stands on \(shown), its own is \(index < lines.count ? lines[index].time : "missing")")
+        }
     }
     print("links \(links.count), timed lines \(lines.count), links in sight \(checked.first.map { "\($0)" } ?? "-")...\(checked.last.map { "\($0)" } ?? "-") (\(checked.count)), wrong \(wrong.count)")
     wrong.prefix(5).forEach { print("!! \($0)") }
     if links.count != lines.count || checked.isEmpty || !wrong.isEmpty { exit(1) }
 case "scrolled":
-    guard let area = transcript(pid()) else { fail("no transcript") }
-    print(String(format: "scrolled %.3f, lines %d", verticalScroll(of: area) ?? -1, timedLines(of: area).count))
+    // How far the end of the text is below the part in sight (the app follows at 8 pt or less), the character at the top left, and the lines.
+    guard let area = transcript(pid()), let whole = frame(area), let shown = shownFrame(of: area) else { fail("no transcript") }
+    let top = characterIndex(in: area, at: CGPoint(x: shown.minX + 12, y: shown.minY + 8)) ?? -1
+    print("below \(Int((whole.maxY - shown.maxY).rounded())) top \(top) lines \(timedLines(of: area).count)")
 case "wheel":
     // Lines to scroll: above 0 moves the text down, to its start.
     guard let area = transcript(pid()), let box = shownFrame(of: area) else { fail("no transcript") }
