@@ -1,5 +1,5 @@
 // control <file>: the same fixed work every 60 s, as a measure of the machine that does not depend on the app.
-// Each round writes a line: the epoch of its start, its wall seconds, its CPU seconds, and one bit of its result,
+// Each round writes a line: the epoch of its start, its wall seconds, its CPU seconds, and its result,
 // which keeps the compiler from removing the work.
 import Foundation
 
@@ -23,6 +23,6 @@ while true {
         hash = (hash ^ step) &* 1_099_511_628_211
     }
     let wallTime = now(CLOCK_MONOTONIC) - wall, cpuTime = now(CLOCK_PROCESS_CPUTIME_ID) - cpu
-    file.write(Data(String(format: "%.0f\t%.3f\t%.3f\t%llu\n", start, wallTime, cpuTime, hash & 1).utf8))
+    file.write(Data(String(format: "%.0f\t%.3f\t%.3f\t%llu\n", start, wallTime, cpuTime, hash).utf8))
     Thread.sleep(forTimeInterval: max(1, 60 - wallTime))
 }
