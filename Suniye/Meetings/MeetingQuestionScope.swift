@@ -119,7 +119,7 @@ struct MeetingQuestionScope {
     /// only a question about the past, a report, or the tasks "from" it.
     static func limits(_ question: String, to dates: MeetingDateWords, tagger: NLTagger) -> Bool {
         let rest = MeetingDateWords.removed(from: question)
-        guard namesNoSubject(rest, tagger: tagger), !asksForWork(question, by: dates), !asksForState(question, of: dates),
+        guard namesNoSubject(question, tagger: tagger), !asksForWork(question, by: dates), !asksForState(question, of: dates),
               !question.holds("\\b(?:on\\s+leave|who\\s+left)\\b") else { return false }
         if !dates.holdsNow || question.holds("\\bfrom\\s+" + dates.pattern) { return true }
         let words = Set(MeetingLibraryMeeting.nameWords(in: rest))
@@ -152,10 +152,12 @@ struct MeetingQuestionScope {
         return question.holds("\\b(?:still|yet|\(isNow))\\b") || (question.holds(named) && !question.holds(list))
     }
 
-    /// `question`, with no time words, holds only words that frame it or ask
-    /// for a report of the meetings. English only.
+    /// `question` holds only time words and words that frame it or ask for a
+    /// report of the meetings: "What did we decide so far this week?"
+    /// English only.
     static func namesNoSubject(_ question: String, tagger: NLTagger) -> Bool {
-        MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false)
+        let rest = MeetingDateWords.removed(from: question).replacing(/\bso\s+far\b/.ignoresCase(), with: " ")
+        return MeetingTerms.terms(in: rest, tagger: tagger, keepsAuxiliaries: false)
             .subtracting(MeetingAnswerRelevance.frameWords)
             .subtracting(reportWords)
             .isSubset(of: ["meeting", "call"])

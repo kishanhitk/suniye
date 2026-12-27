@@ -881,6 +881,35 @@ final class MeetingFlowTests: XCTestCase {
         )
     }
 
+    func testABroadQuestionAboutALongMeetingReadsTheWholeTranscriptWhenItFits() async throws {
+        summaryModel = GatedSummaryModel(contextTokens: 16_384)
+        let release = "We ship the Android release on Thursday."
+        let meeting = try await transcribedMeeting(Self.longTalk(500, saying: release, at: 20))
+        await summaryModel.answerQuestions(with: ["You ship the Android release on Thursday [05:00].", "You ship the Android release on Thursday [05:00]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide so far?", about: meeting.id, in: coordinator)
+        let broad = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+        XCTAssertTrue(broad)
+        let broadKinds = await summaryModel.kinds
+        let broadInputs = await summaryModel.inputs
+        let broadInput = try XCTUnwrap(broadInputs.last)
+        XCTAssertEqual(broadKinds, [.answer], "a question with no subject has no search words")
+        XCTAssertEqual(Self.points(in: broadInput).count, 499, "the model reads every line of the meeting")
+        XCTAssertTrue(broadInput.contains("[05:00] User: \(release)"))
+
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        let subject = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question("When do we ship the Android release?") }
+        XCTAssertTrue(subject)
+        let subjectKinds = await summaryModel.kinds
+        let subjectInputs = await summaryModel.inputs
+        let subjectInput = try XCTUnwrap(subjectInputs.last)
+        XCTAssertEqual(subjectKinds, [.answer, .searchWords, .answer])
+        XCTAssertTrue(subjectInput.contains("[05:00] User: \(release)"))
+        XCTAssertLessThan(Self.points(in: subjectInput).count, 20, "a question about a subject reads its lines")
+    }
+
     func testAQuestionAboutThePeopleOfAGroupCallGivesTheUserANameAndTheAnswerSaysYou() async throws {
         let notes = "I will send the release notes on Thursday."
         let call: [(MeetingTrack, String)] = [(.you, notes), (.them, "Please ask Marta about the Android build.")]
@@ -1433,6 +1462,27 @@ final class MeetingFlowTests: XCTestCase {
             XCTAssertEqual(input.components(separatedBy: mark).count - 1, marks, question)
             XCTAssertEqual(input.contains(" marks the meetings of "), hasRule, question)
         }
+    }
+
+    func testAskYourMeetingsAboutTheDecisionsOfTodayReadsTheWholeLongMeetingOfToday() async throws {
+        clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
+        summaryModel = GatedSummaryModel(contextTokens: 16_384)
+        _ = try await transcribedMeeting(daysAgo: 8, [(.them, "The office moves in March.")])
+        let today = try await transcribedMeeting(Self.longTalk(500, saying: "We ship the Android release on Thursday.", at: 20))
+        await summaryModel.answerQuestions(with: ["You ship the Android release on Thursday [05:00]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let question = "What did we decide so far today?"
+        XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.read, Set([today.id]))
+        let kinds = await summaryModel.kinds
+        let input = await summaryModel.inputs.last ?? ""
+        XCTAssertEqual(kinds, [.answer], "a question with no subject has no search words")
+        XCTAssertEqual(Self.points(in: input).count, 499, "the model reads every line of the meeting")
     }
 
     func testAskYourMeetingsAboutAPersonReadsTheLinesOfAllMeetingsWhenTheirMeetingDoesNotAnswer() async throws {
@@ -2436,9 +2486,13 @@ final class MeetingFlowTests: XCTestCase {
         let coordinator = makeCoordinator()
         await coordinator.start()
 
-        for (second, sentences) in [("We ship on Thursday.", ["We ship on Thursday."]), ("The release sync was short.", [])] {
+        for (question, second, sentences) in [
+            ("What did we decide?", "We ship on Thursday.", ["We ship on Thursday."]),
+            ("What did we decide?", "The release sync was short.", []),
+            ("What did we decide so far?", "We ship on Thursday.", ["We ship on Thursday."]),
+        ] {
             await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: …\nAnswer: \(second)"])
-            try await ask("What did we decide?", about: meeting.id, in: coordinator)
+            try await ask(question, about: meeting.id, in: coordinator)
             let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
 
             XCTAssertTrue(answered)
@@ -9454,8 +9508,11 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
     private var overviewAnswer: Result<String, MeetingSummaryError> = .success("Title: Release plan\nThe team agreed to ship on Friday.")
 
-    init(readsWholeTranscript: Bool = false) {
+    private let context: Int
+
+    init(readsWholeTranscript: Bool = false, contextTokens: Int = 4_096) {
         self.readsWholeTranscript = readsWholeTranscript
+        context = contextTokens
     }
 
     func fail(with failure: MeetingSummaryFailure) {
@@ -9514,7 +9571,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     }
 
     func contextTokens() async -> Int {
-        4_096
+        context
     }
 
     func tokenCount(_ text: String) async -> Int? {
