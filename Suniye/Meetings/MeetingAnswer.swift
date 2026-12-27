@@ -408,13 +408,13 @@ actor MeetingAnswerWriter {
     }
 
     /// The search words of the model. Without them, the question's own words
-    /// search: a reply that the model did not finish or did not write does
-    /// not stop the Ask.
+    /// search: a reply that the model did not finish or did not write, or a
+    /// request that it refuses, as Apple's model can, does not stop the Ask.
     static func searchWords(for question: String, model: MeetingSummaryModel) async throws -> [String] {
         let reply: String
         do {
             reply = try await model.reply(to: MeetingAnswerPrompt.searchWords(question))
-        } catch let MeetingSummaryError.failed(failure) where [.timeout, .truncated, .empty].contains(failure) {
+        } catch let MeetingSummaryError.failed(failure) where [.timeout, .truncated, .empty, .modelError].contains(failure) {
             AppLogger.shared.log(.info, "meeting ask search words failed failure=\(failure.rawValue)")
             return []
         }

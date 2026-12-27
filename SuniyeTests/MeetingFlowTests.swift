@@ -3255,7 +3255,8 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAskYourMeetingsFindsTheLineByTheQuestionsWordsWhenTheSearchWordsFail() async throws {
         let meeting = try await transcribedMeeting()
-        await summaryModel.failSearchWords(with: .timeout)
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])
+        await summaryModel.failSearchWords(with: .modelError)
         await summaryModel.answerQuestions(with: ["We ship the Android release on Thursday [1 00:45]."])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -3267,6 +3268,8 @@ final class MeetingFlowTests: XCTestCase {
         guard case let .answer(answer)? = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(answer.sentences.first?.cite?.meetingID, meeting.id)
         XCTAssertEqual(answer.sentences.first?.cite?.seconds, 45)
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.searchWords, .answer])
     }
 
     func testAddToNotesAppendsTheAnswerAndItStaysUpToDate() async throws {
