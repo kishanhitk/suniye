@@ -263,6 +263,7 @@ case "menu":
     AXUIElementPerformAction(icon, kAXPressAction as CFString)
     let items = children(icon).flatMap(children)
     guard let item = items.first(where: { names($0).contains(argument(2)) }) else { fail("no menu item \(argument(2)); there are: \(items.compactMap { names($0).first }.joined(separator: " | "))") }
+    print(String(format: "pressed at %.3f", Date().timeIntervalSince1970))
     press(item, argument(2))
 case "action":
     perform(pid(), argument(2))

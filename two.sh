@@ -9,6 +9,8 @@
 #   long-trial       15 minutes of calls in one recording, stopped with Stop, then its summary and two questions
 #   long             4 h 8 min of calls in one recording, which the app stops at its limit of 4 hours, then its
 #                    summary and two questions: one about a decision of hour 1, one about a decision of hour 4
+#   stops            six recordings of 150 s, three with the 4-hour voice file and three with a 4-minute one, each
+#                    stopped with Stop while `sample` records the app
 # It answers the questions of macOS, changes the audio devices and restarts the audio service, so it runs only on a
 # GitHub machine.
 set -u -o pipefail
@@ -316,6 +318,58 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
   esac
 }
 
+# One short recording, stopped with Stop while `sample` records the app and `ui ping` asks its main thread every 0.2 s.
+stop_test() { # <name> <prepared folder>
+  local name=$1 prep=$2 out=$OUT/$1 player sampler pinger p t0 t1 state lines limit
+  note "=== $name: 150 s with $(basename "$prep"), then Stop with a sample of the app"
+  MEETING=; LAST=$name; mkdir -p "$out"
+  quit_app
+  start_recording "$(basename "$prep")" "Test Headphones" || return 1
+  ./mic go "$prep/call.wav" > "$out/go.txt" 2>&1 & player=$!
+  local _; for _ in $(seq 20); do new_meeting && break; sleep 0.5; done
+  [ -n "$MEETING" ] || { note "!! no new meeting"; kill $player; return 1; }
+  sleep 150
+  p=$(app)
+  [ -n "$p" ] || { note "!! the app does not run"; kill $player; return 1; }
+  [ "$(status)" = recording ] || { note "!! status $(status) before Stop"; kill $player; return 1; }
+  sudo /usr/bin/sample "$p" 30 1 -mayDie -file "$out/sample.txt" > "$out/sample.log" 2>&1 & sampler=$!
+  for _ in $(seq 100); do grep -q 'Sampling process' "$out/sample.log" && break; sleep 0.2; done
+  grep -q 'Sampling process' "$out/sample.log" || note "!! sample did not start in 20 s"
+  while :; do printf '%s %s\n' "$(python3 -I -c 'import time; print(f"{time.time():.3f}")')" "$(./ui ping "$p" 2>&1)"; sleep 0.2; done > "$out/ping.txt" & pinger=$!
+  sleep 1
+  lines=$(wc -l < "$SUPPORT/logs/app.log")
+  ./ui menu "$p" "Stop Recording" > "$out/menu.txt" 2>&1 &
+  limit=$((SECONDS + 120))
+  while state=$(status); case $state in recording | "") true ;; *) false ;; esac; do
+    [ $SECONDS -lt $limit ] || break
+    sleep 0.2
+  done
+  t1=$(python3 -I -c 'import time; print(time.time())')
+  wait $sampler; kill $pinger; kill $player 2>/dev/null; wait
+  t0=$(sed -n 's/^pressed at //p' "$out/menu.txt")
+  [ -n "$t0" ] || { note "!! Stop Recording was not pressed: $(tr '\n' ' ' < "$out/menu.txt")"; return 1; }
+  [ "$state" != recording ] && [ -n "$state" ] || { note "!! the recording did not stop in 120 s"; return 1; }
+  [ -s "$out/sample.txt" ] || { note "!! no sample: $(tr '\n' ' ' < "$out/sample.log")"; return 1; }
+  note "$name: pressed at $t0; status $state $(python3 -I -c "print(round($t1 - $t0, 1))") s after the press"
+  note "$name: longest wait for an answer of the main thread: $(python3 -I ping.py "$out/ping.txt" "$t0")"
+  local end=$((SECONDS + 120))
+  while [ $SECONDS -lt $end ] && [ "$(status)" = finishing ]; do sleep 1; done
+  note "$name: tracks you $(stat -f %z "$MEETING/you.wav" | awk '{printf "%.2f", ($1 - 44) / 32000}') s, them $(stat -f %z "$MEETING/them.wav" | awk '{printf "%.2f", ($1 - 44) / 32000}') s"
+  note "$name: app log: $(tail -n +$((lines + 1)) "$SUPPORT/logs/app.log" | grep 'meeting stopped' | tr '\n' ' ')"
+  cp "$MEETING"/meeting.json "$out/"
+}
+
+stops() { # three stops with the 4-hour voice file and three with a 4-minute one, in turn; both still play at the press
+  python3 -I long.py calls prep/stops-long 14700 c8-outage-review 12600 c7-release-planning 2>&1 | tee -a "$OUT/log.txt" || return 1
+  python3 -I long.py calls prep/stops-short 150 c1-sync-check 60 c2-standup 2>&1 | tee -a "$OUT/log.txt" || return 1
+  local n failed=0
+  for n in 1 2 3; do
+    stop_test "stop-long-$n" prep/stops-long || failed=1
+    stop_test "stop-short-$n" prep/stops-short || failed=1
+  done
+  return $failed
+}
+
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 FAILED=0
@@ -329,5 +383,6 @@ step c5-ask && { { record c5-ask c5-coolair-pilot headphones 150 "What do I need
 step c2-speakers && { record c2-speakers c2-standup speakers || FAILED=1; }
 step long-trial && { long long-trial 900 c1-sync-check 100 c7-release-planning "When does the sync fix ship?" "When does release 2.4 ship?" calls || FAILED=1; }
 step long && { long long 14700 c8-outage-review 12600 c7-release-planning "When does the phone timeout go back to fifteen seconds?" "When does release 2.4 ship?" limit || FAILED=1; }
+step stops && { stops || FAILED=1; }
 note "=== done, failed: $FAILED, free disk $(df -h . | tail -1 | awk '{print $4}')"
 exit $FAILED
