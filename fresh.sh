@@ -388,6 +388,7 @@ forget_answer() { # the next recording asks again
 . ./calendar_rows.sh
 . ./ask_calls.sh
 . ./card_menus.sh
+. ./toast_clicks.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -433,4 +434,5 @@ step cal-reminders && cal_reminders
 step ask-calls && ask_calls
 step card-menus && card_menus
 step card-offer-repeat && offer_repeat
+step toast-clicks && toast_clicks
 note "=== done"

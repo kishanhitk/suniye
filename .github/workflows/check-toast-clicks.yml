@@ -1,0 +1,29 @@
+name: Check toast clicks
+
+on:
+  push:
+    branches: [check-toast-clicks]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One GitHub Mac at a time: the macOS 27 job waits for the macOS 26 job.
+jobs:
+  tip-26:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: toast-clicks
+      machines: '["macos-26"]'
+      name: -toasts
+
+  tip-27:
+    needs: tip-26
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: toast-clicks
+      machines: '["xcode-27"]'
+      name: -toasts
