@@ -38,23 +38,12 @@ jobs:
           get() { curl -sSfL --retry 5 --retry-all-errors -o "model/$1" "https://huggingface.co/$2" && echo "$3  model/$1" | shasum -a 256 -c; }
           get gemma.gguf dahus/gemma-4-e2b-it-Q4_K_M-GGUF/resolve/4f3551c3ccd2cb0c06bd09ac57ad0539392a0d5c/gemma-4-e2b-Q4_K_M.gguf d075ddeea9b056b6488af98e4c3776604c7c3196f1e55155c88a085027ab6d31
           get drafter.gguf ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/mtp-gemma-4-E2B-it-Q4_0.gguf 718d3a44057924d5840c65a0aeedf7929366adeeda92a2006955ccabaf645ef4
-      - name: The app's arguments
+      - name: The CPU only
         run: |
-          server/llama-server --list-devices || true
-          python3 speed.py || { tail -40 server.log; exit 1; }
-          grep -iE "metal|offloaded|n_threads|system_info|CPU_REPACK|buffer size" server.log | head -30
-          cp server.log server-app.log
+          python3 speed.py --device none || { tail -40 server.log; exit 1; }
+          grep -iE "MTL|device|n_threads" server.log | head -20
+          cp server.log server-cpu.log
           sysctl vm.swapusage
-      - name: The CPU only, when the first run used a GPU
-        run: |
-          if grep -qE "offloaded [1-9][0-9]*/[0-9]+ layers to GPU" server-app.log; then
-            python3 speed.py --device none || { tail -40 server.log; exit 1; }
-            grep -iE "metal|offloaded|n_threads|system_info" server.log | head -20
-            cp server.log server-cpu.log
-            sysctl vm.swapusage
-          else
-            echo "the first run used no GPU"
-          fi
       - if: always()
         uses: actions/upload-artifact@v6
         with:
