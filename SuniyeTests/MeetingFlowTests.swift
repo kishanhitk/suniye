@@ -6977,7 +6977,7 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAPartLabelThatTheModelCopiesIsNoItem() async throws {
         engine = WordEngine(words: [0.3: longSentence])
-        await summaryModel.answerItems(part: "Dates and numbers: March 14; 1 of 1; 1 of 1 vendors agreed", notes: "")
+        await summaryModel.answerItems(part: "Dates and numbers: March 14; 1 of 1; 1 of 1 vendors agreed; 1 of 1: Transcript part reference; 1 of 2: the Berlin launch moved; 1 of 1 phones: 40 units", notes: "")
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         try await coordinator.startMeeting(source: .manual)
@@ -6996,7 +6996,9 @@ final class MeetingFlowTests: XCTestCase {
         ## Dates and numbers
         - March 14
         - 1 of 1 vendors agreed
-        """, "the request names its only part \"1 of 1\"; an item with more words stays")
+        - 1 of 2: the Berlin launch moved
+        - 1 of 1 phones: 40 units
+        """, "the request names its only part \"1 of 1\"; that name alone or before \": \" goes; \"1 of 1 vendors agreed\", \"1 of 2: ...\" and \"1 of 1 phones: ...\" stay")
     }
 
     func testAnItemThatSaysASectionHasNothingIsNoItem() async throws {

@@ -405,7 +405,8 @@ actor MeetingSummaryWriter {
         let lists = sections.filter { $0 != layout.paragraph }
         let questions = layout.lists.first(where: MeetingSummaryLayout.isOpenQuestions)
         let matcher = questions.map { _ in MeetingSummaryItems.questionMatcher(input.segments) }
-        // A model can copy the name of its part from the request as a number.
+        // A model can copy the name of its part from the request, alone or
+        // before ": " at the start of an item.
         let partLabels = Set(parts.indices.map { MeetingSummaryPrompt.partLabel($0 + 1, of: parts.count) })
         var found = [notes]
         for (index, part) in parts.enumerated() {
@@ -413,7 +414,7 @@ actor MeetingSummaryWriter {
             let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels, factLines: model.listsFactsByLine && Self.isEnglish(part))
             let reply = try await answer(to: request)
             var items = MeetingSummaryItems.parse(reply.text, sections: layout.lists)
-                .mapValues { items in items.filter { !partLabels.contains($0) } }
+                .mapValues { items in items.filter { !partLabels.contains($0.components(separatedBy: ": ")[0]) } }
             if let questions, let matcher {
                 items[questions] = items[questions]?.filter { MeetingSummaryItems.isAsked($0, by: matcher) }
             }
