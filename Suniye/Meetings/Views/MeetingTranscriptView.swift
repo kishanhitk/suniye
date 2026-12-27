@@ -256,6 +256,11 @@ struct MeetingTranscriptView: NSViewRepresentable {
             NotificationCenter.default.addObserver(self, selector: #selector(undoManagerChanged(_:)), name: .NSUndoManagerDidRedoChange, object: nil)
             NotificationCenter.default.addObserver(self, selector: #selector(scrolledByUser), name: NSScrollView.willStartLiveScrollNotification, object: textView.enclosingScrollView)
             NotificationCenter.default.addObserver(self, selector: #selector(userScrollEnded), name: NSScrollView.didEndLiveScrollNotification, object: textView.enclosingScrollView)
+            NotificationCenter.default.addObserver(self, selector: #selector(textChanged(_:)), name: NSTextStorage.didProcessEditingNotification, object: textView.textStorage)
+        }
+
+        @objc private func textChanged(_ notification: Notification) {
+            textView?.dropAccessibilityChildren()
         }
 
         @objc private func undoManagerChanged(_ notification: Notification) {
@@ -639,6 +644,23 @@ final class MeetingTranscriptTextView: MeetingTextView {
     private static let markColor = NSColor(name: nil) { appearance in
         let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         return NSColor.controlAccentColor.withAlphaComponent(dark ? 0.2 : 0.09)
+    }
+
+    /// AppKit builds an element for each link of the text at each read of
+    /// the children, also to answer a read of one child by its index.
+    private var accessibilityChildrenCache: [Any]?
+
+    override func accessibilityChildren() -> [Any]? {
+        if let accessibilityChildrenCache {
+            return accessibilityChildrenCache
+        }
+        let children = super.accessibilityChildren()
+        accessibilityChildrenCache = children
+        return children
+    }
+
+    func dropAccessibilityChildren() {
+        accessibilityChildrenCache = nil
     }
 
     override func drawBackground(in rect: NSRect) {
