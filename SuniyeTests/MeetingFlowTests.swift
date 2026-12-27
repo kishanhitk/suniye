@@ -1352,6 +1352,53 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, release.id])
     }
 
+    func testAskYourMeetingsAboutTheLastMeetingAsksAsItsPageDoes() async throws {
+        let me = MeetingAttendee(name: "Sam Rivera", email: "sam@example.com", isMe: true)
+        let standup = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])
+        _ = try await store.update(standup.id) { $0.title = "Standup" }
+        let withDana = try await linkedMeeting(daysAgo: 2, [(.them, "The badge on the job card is blue.")], attendees: [
+            me, MeetingAttendee(name: "Dana Kowalski", email: "dana@northwind.dev", isMe: false),
+        ])
+        let newest = try await linkedMeeting(daysAgo: 0, [(.them, "We ship the Android release on Thursday.")], attendees: [
+            me, MeetingAttendee(name: "Tom Becker", email: "tom@harbor.dev", isMe: false),
+        ])
+        await summaryModel.answerQuestions(with: [
+            "The Android release ships on Thursday [00:15].",
+            "The badge on the job card is blue [00:15].",
+            "The office move is in March [00:15].",
+            "The Android release ships on Thursday [00:15].",
+            "The badge on the job card is blue [2 00:15].",
+            "The Android release ships on Thursday [1 00:15].",
+            "The badge on the job card is blue [2 00:15].",
+            "The Android release ships on Thursday [1 00:15].",
+            "The Android release ships on Thursday [1 00:15].",
+            "This meeting does not say.",
+            "This meeting does not say.",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, read, asked) in [
+            ("What did we decide in the last meeting?", [newest.id], "What did we decide in this meeting?"),
+            ("Recap my last call with Dana", [withDana.id], "Recap this meeting with Dana"),
+            ("open points from the last standup", [standup.id], "open points from this meeting"),
+            ("What were the last meeting's open points?", [newest.id], "What were this meeting's open points?"),
+            ("What did Tom and Dana say about the badge in the last meeting?", [newest.id, withDana.id], "What did Tom and Dana say about the badge in the last meeting?"),
+            ("What changed since the last meeting?", [newest.id], "What changed since the last meeting?"),
+            ("Recap the last meeting for the badge", [newest.id, withDana.id], "Recap the last meeting for the badge"),
+            ("What did we decide in the last meeting this week?", [newest.id], "What did we decide in the last meeting this week?"),
+            ("Summarize the last meeting and the standup", [newest.id], "Summarize the last meeting and the standup"),
+            ("What did Tom say about the badge in the last meeting?", [newest.id], "What did Tom say about the badge in this meeting?"),
+        ] as [(String, Set<UUID>, String)] {
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+            XCTAssertTrue(answered)
+            XCTAssertEqual(coordinator.asks.libraryAnswer?.read, read, question)
+            let input = await summaryModel.inputs.last ?? ""
+            XCTAssertTrue(input.contains("Question: \(asked)\n"), input)
+        }
+    }
+
     func testAskYourMeetingsAboutTheTasksOfADayReadsTheMeetingsOfThatDay() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         var meetings: [MeetingRecord] = []

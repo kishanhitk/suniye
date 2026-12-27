@@ -131,7 +131,7 @@ actor MeetingLibraryWriter {
         if let meeting = scope.meetings.first, scope.meetings.count == 1 {
             // The page of the meeting answers better than the parts of it
             // that a library request has room for.
-            first = try await answerAsOnPage(meeting, question: prompt.searchText, namesAttendees: namesAttendees, selected: selected)
+            first = try await answerAsOnPage(meeting, question: scope.pageQuestion, namesAttendees: namesAttendees, selected: selected)
         } else {
             let made = try await self.asking(prompt, question: question, tagger: tagger, budget: budget, required: required)
             asking = made

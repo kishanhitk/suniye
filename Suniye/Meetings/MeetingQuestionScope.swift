@@ -6,8 +6,13 @@ import NaturalLanguage
 struct MeetingQuestionScope {
     let meetings: [MeetingLibraryMeeting]
     /// `meetings` before the filter by the people and companies that the
-    /// question names, in the same order; nil when it names none.
+    /// question names, in the same order; nil when it names none, and when
+    /// it asks for the newest meeting.
     let unnamed: [MeetingLibraryMeeting]?
+    /// The question for the page of the one meeting in `meetings`: "What did
+    /// we decide in this meeting?" for "What did we decide in the last
+    /// meeting?".
+    let pageQuestion: String
 
     /// `meetings`, only those with a start in the time of `dates` when the
     /// time limits them; then those with an attendee whose first or last
@@ -15,22 +20,28 @@ struct MeetingQuestionScope {
     /// there is one.
     /// The meetings whose title terms are at least half in the question,
     /// without its date words, come first, then the meetings in the time of
-    /// `dates`, then the others; newest first in each.
+    /// `dates`, then the others; newest first in each. A question about "the
+    /// last meeting" keeps only the newest one of them.
     init(question: String, meetings: [MeetingLibraryMeeting], dates: MeetingDateWords?, tagger: NLTagger) {
         var scope = meetings.sorted { $0.startedAt > $1.startedAt }
         if let dates, Self.limits(question, to: dates, tagger: tagger) {
             scope = scope.filter { dates.holds($0.startedAt) }
         }
         let words = Set(MeetingLibraryMeeting.nameWords(in: question)).subtracting(MeetingTerms.nonNameWords(in: question, tagger: tagger))
-        let named = scope.filter { meeting in
-            meeting.attendees.contains { name in
-                let parts = MeetingLibraryMeeting.nameWords(in: name)
-                return [parts.first, parts.last].compactMap { $0 }.contains(where: words.contains)
-            } || meeting.companies.contains { company in
-                let parts = MeetingLibraryMeeting.nameWords(in: company)
-                return !parts.isEmpty && words.isSuperset(of: parts)
-            }
+        let names = { (meeting: MeetingLibraryMeeting) -> Set<String> in
+            let people = meeting.attendees.map(MeetingLibraryMeeting.nameWords).flatMap { [$0.first, $0.last].compactMap { $0 } }
+            let companies = meeting.companies.map(MeetingLibraryMeeting.nameWords).filter(words.isSuperset)
+            return words.intersection(people + companies.joined())
         }
+        let named = scope.filter { !names($0).isEmpty }
+        // A person who is not in the newest meeting can mean another one.
+        if let newest = Self.newest(of: scope, in: question), names(newest.meeting).isSuperset(of: named.flatMap(names)) {
+            self.meetings = [newest.meeting]
+            unnamed = nil
+            pageQuestion = question.replacingCharacters(in: newest.words, with: "this meeting")
+            return
+        }
+        pageQuestion = question
         let asked = MeetingTerms.terms(in: MeetingDateWords.removed(from: question), tagger: tagger)
         let order = { (scope: [MeetingLibraryMeeting]) -> [MeetingLibraryMeeting] in
             let titled = scope.filter { meeting in
@@ -44,6 +55,61 @@ struct MeetingQuestionScope {
         }
         self.meetings = order(named.isEmpty ? scope : named)
         unnamed = named.isEmpty ? nil : order(scope)
+    }
+
+    /// The newest of `meetings` for "the last meeting", "my latest call with
+    /// Dana" or "the previous standup" (a title), and the words of the
+    /// question that name it. Nil when the question can mean another meeting:
+    /// it names a time or a second meeting, or goes on with other words, as
+    /// "the last meeting about pricing" does. English only.
+    private static func newest(of meetings: [MeetingLibraryMeeting], in question: String) -> (meeting: MeetingLibraryMeeting, words: Range<String.Index>)? {
+        guard MeetingDateWords.removed(from: question) == question,
+              let last = question.firstMatch(of: /\b(?:(since|before|prior\s+to|after|until|than|versus|vs\.?|second|(?:to|\w+['’]s)(?!\s+(?:the|my|our)\b))[\s-]+)?(?:(?:the|my|our)\s+)?(?:last|latest|previous|most recent)\s+/.ignoresCase()),
+              last.1 == nil else { return nil }
+        let rest = question[last.range.upperBound...]
+        let noun = rest.prefixMatch(of: /(?:meeting|mtg|call|recording|conversation|convo|chat|discussion|session|transcript)\b/.ignoresCase().wordBoundaryKind(.simple))?.range.upperBound
+        let title = { (meeting: MeetingLibraryMeeting) in rest.range(of: meeting.title, options: [.caseInsensitive, .anchored])?.upperBound }
+        // "The last meeting with Sam" can be a title too. All readings must
+        // give the same meeting.
+        let readings = Set((meetings.map(title) + [noun]).compactMap { $0 }).sorted().compactMap { end -> (meeting: MeetingLibraryMeeting, words: Range<String.Index>)? in
+            var named = end == noun ? meetings : meetings.filter { title($0) == end }
+            var after = question[end...]
+            if let with = after.prefixMatch(of: /\s+with\s+([^.?!,;:]+)/.ignoresCase()) {
+                // Each name is one person or one company of the meeting.
+                let names = with.1.split(separator: /\s+and\s+/).map { Set(MeetingLibraryMeeting.nameWords(in: String($0))) }
+                named = named.filter { meeting in
+                    let others = (meeting.attendees + meeting.companies).map(MeetingLibraryMeeting.nameWords)
+                    return names.allSatisfy { name in others.contains(where: name.isSubset) }
+                }
+                after = after[with.range.upperBound...]
+            }
+            guard after.prefixMatch(of: ending) != nil,
+                  !namesMeeting(question[..<last.range.lowerBound] + " " + after, of: meetings) else { return nil }
+            return named.first.map { (meeting: $0, words: last.range.lowerBound ..< end) }
+        }
+        guard let newest = readings.first, readings.allSatisfy({ $0.meeting.id == newest.meeting.id }) else { return nil }
+        return newest
+    }
+
+    /// What stands after "the last meeting" when these words alone name it.
+    private static let ending = #/
+        (?:\s(?:notes|summary|recap|transcript|about|last))?\W*$
+        | (?:\s(?:notes|summary|recap|transcript))?(?:[.?!;] | ,?\s(?:please|pls|plz)\b)
+        | ['’]s\b
+        | \s(?:into|go|start|run|take|end|have|cover|decide)\b
+        | (?:[,:]|\s[-–—]|\sand)\s(?:who|what|which|when|where|why|how|did|do|does|was|were|is|are|list|tell|give|show|write)\b
+        | ,?\sin\s(?:(?:\d+|one|two|three|a\sfew)\s(?:short\s)?(?:bullet|point|word|sentence|line|paragraph)|short\b|brief\b|detail\b|bullet|plain\b|simple\b|english\b|hindi\b)
+        /#.ignoresCase().wordBoundaryKind(.simple)
+
+    /// The words around "the last meeting" name a second meeting or compare
+    /// two.
+    private static func namesMeeting(_ text: String, of meetings: [MeetingLibraryMeeting]) -> Bool {
+        let words = Set(MeetingLibraryMeeting.nameWords(in: text))
+        return text.contains(/\b(?:meetings?|calls?|recordings?|last\b(?!\W*$)|latest|previous|most recent|first|between|the (?:\w+ )?one|before that|earlier|previously|ago|compar\w*|differ\w*)\b|\bbefore\W*$/.ignoresCase().wordBoundaryKind(.simple))
+            || meetings.contains { meeting in
+                let title = MeetingLibraryMeeting.nameWords(in: meeting.title)
+                return !title.isEmpty && words.isSuperset(of: title)
+            }
     }
 
     /// The time words keep only the meetings of their time when the question
