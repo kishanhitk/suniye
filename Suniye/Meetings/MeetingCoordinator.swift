@@ -1060,7 +1060,8 @@ final class MeetingCoordinator {
         names.formUnion(selfNames)
         let request = MeetingAskRequest.question(question)
         if let work = MeetingOpenWork(question: question, names: names, titles: records.map(\.title), selfNames: selfNames) {
-            let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames)
+            let titled = work.titles.map { titles in Set(records.filter { titles.contains($0.title) }.map(\.id)) }
+            let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames, titled: titled)
             asks.answerOpenWork(request, in: scope, meetings: Set(records.map(\.id)), with: ask, started: started)
         } else if !asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: me, index: index, after: indexWrite) {
             asks.giveLibraryQuestionBack(question, in: scope)

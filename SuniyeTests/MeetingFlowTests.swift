@@ -1553,6 +1553,14 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(lena.list.rows.map(\.row.item.text), ["Lena will book the audit."], "a name only in a summary that stayed after a failed one")
         let saturday = try await openWork("What are my action items from Saturday's release sync?", in: coordinator)
         XCTAssertEqual(MeetingOpenWorkText.noMeetings(saturday.ask.work, list: saturday.list), "You have no meetings named Release sync from Saturday.")
+        let titled = "What does Tom have to do from the release sync?"
+        _ = try await openWork(titled, in: coordinator)
+        try await coordinator.rename(standup.id, to: "Phone order")
+        let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+        guard answer.request == .question(titled), case let .openWork(titledAsk) = answer.content else { return XCTFail("the answer stays after a rename") }
+        let renamed = await coordinator.openWorkSource(of: answer.meetings)
+        let again = MeetingOpenWorkList(titledAsk, groups: renamed.groups, meetings: renamed.meetings, checkedHere: [], calendar: .current)
+        XCTAssertEqual(again.rows.map(\.row.item.text), ["Tom will send the phone models.", "Tom will renew the certificate."], "a rename after the question keeps its meetings")
 
         let checked = await coordinator.setActionItem(standup.id, key: ask.row.item.key, done: true, from: .ask)
         XCTAssertTrue(checked)

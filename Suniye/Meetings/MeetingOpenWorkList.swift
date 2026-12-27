@@ -5,6 +5,9 @@ struct MeetingOpenWorkAsk: Hashable {
     let asked: Date
     /// The lowercased first names of the user in the events of the meetings.
     let selfNames: Set<String>
+    /// The meetings whose title the question names, when it names one: a
+    /// rename after the question does not change them.
+    let titled: Set<UUID>?
 }
 
 /// The rows, newest meeting first, and counts of the items it cannot place.
@@ -42,7 +45,7 @@ struct MeetingOpenWorkList: Equatable {
         let started = work.meetings.flatMap { MeetingOpenWork.days(of: $0, now: ask.asked, calendar: calendar, back: true) }
         let picked = meetings.filter { meeting in
             let inTime = work.meetings == nil || started.map { $0.start <= meeting.startedAt && meeting.startedAt < $0.end } == true
-            return inTime && work.titles.map { $0.contains(meeting.title) } ?? true
+            return inTime && ask.titled?.contains(meeting.id) ?? true
         }
         let picks = Dictionary(picked.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let window = work.due.flatMap { MeetingOpenWork.dueWindow(of: $0, now: ask.asked, calendar: calendar) }
