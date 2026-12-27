@@ -1657,6 +1657,42 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testAskYourMeetingsShowsWhatALaterMeetingChanged() async throws {
+        let lease = try await transcribedMeeting(daysAgo: 60, [(.them, "The Tallinn lease starts in March."), (.them, "Priya signs it.")])
+        let change = try await transcribedMeeting(daysAgo: 1, [(.them, "The lease starts in June now."), (.them, "Lunch is at one.")])
+        _ = try await transcribedMeeting([(.them, "The lease is on the table."), (.them, "The party starts in August.")])
+        await summaryModel.nameTopic("Tallinn lease")
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, replies, sentences, meetings) in [
+            ("When does the Tallinn lease start?", [.success("It starts in March [00:15]."), .success("It starts in June now [1 00:15].")],
+             ["It starts in March.", "Since then:", "It starts in June now."], [lease.id, nil, change.id]),
+            ("From when is the Tallinn lease?", [.success("It starts in March [00:15]."), .success("It starts in June now.")],
+             ["It starts in March.", "Since then:", "It starts in June now."], [lease.id, change.id, nil]),
+            ("Which month does the Tallinn lease start?", [.success("It starts in March [00:15]."), .success("Your meetings do not say.")],
+             ["It starts in March."], [lease.id]),
+            ("What is the first month of the Tallinn lease?", [.success("It starts in March [00:15]."), .success("It starts in March [1 00:15].")],
+             ["It starts in March."], [lease.id]),
+            ("In what month does the Tallinn lease start?", [.success("It starts in March [00:15]."), .failure(.failed(.timeout))],
+             ["It starts in March."], [lease.id]),
+            ("Who is signing the Tallinn lease?", [.success("Priya signs it [00:30].")],
+             ["Priya signs it."], [lease.id]),
+        ] as [(String, [Result<String, MeetingSummaryError>], [String], [UUID?])] {
+            await summaryModel.answerQuestions(with: replies)
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+
+            XCTAssertTrue(answered, question)
+            guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+            XCTAssertEqual(text.sentences.map(\.text), sentences, question)
+            XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, meetings, question)
+            XCTAssertEqual(coordinator.asks.libraryAnswer?.read, Set(meetings.compactMap { $0 }), question)
+        }
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, Array(repeating: [.topic, .answer, .answer], count: 5).flatMap { $0 } + [.topic, .answer], "a later meeting that shares only the lease gets no request")
+    }
+
     func testAskYourMeetingsReadsTheLinesOfAllMeetingsWhenTheMeetingOfTheTopicDoesNotAnswer() async throws {
         let offsite = try await transcribedMeeting(daysAgo: 1, [(.them, "The offsite still has no budget.")])
         let teamDay = try await transcribedMeeting([(.them, "The team day in Lisbon is on Thursday.")])

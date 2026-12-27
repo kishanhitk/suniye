@@ -85,9 +85,17 @@ struct MeetingQuestionScope {
         return words.union(asksFor).union(all.flatMap { $0.names(in: named) })
     }
 
-    /// The ones of `all` that hold `subject`: each with at least
-    /// `MeetingLineSearch.cutoff` of the best score. Nil when none holds a
-    /// word. A word weighs more the fewer meetings hold it. A meeting gets the
+    /// The meetings that hold the subject of a question.
+    struct Holders {
+        /// Each with at least `MeetingLineSearch.cutoff` of the best score.
+        let meetings: [MeetingLibraryMeeting]
+        /// All that hold a word of the subject that names no person and no
+        /// company.
+        let telling: [MeetingLibraryMeeting]
+    }
+
+    /// The ones of `all` that hold `subject`. Nil when none holds a word. A
+    /// word weighs more the fewer meetings hold it. A meeting gets the
     /// whole weight for a word of its title, its people or its companies, else
     /// a share that grows with the lines that hold the word: 1/2, 2/3, 3/4.
     /// The saved summary counts as one line: a call in another language can
@@ -95,9 +103,11 @@ struct MeetingQuestionScope {
     /// word, at most as much as the word that the most meetings hold: a
     /// meeting after "last month" can tell what happened in it. `lines`: how
     /// many lines of each meeting hold a word.
-    func holding(_ subject: Set<String>, lines: [String: [UUID: Int]], summaries: [UUID: String]) -> [MeetingLibraryMeeting]? {
+    func holding(_ subject: Set<String>, lines: [String: [UUID: Int]], summaries: [UUID: String]) -> Holders? {
         let weight = { (holders: Int) in log(1 + Double(all.count) / Double(holders)) }
         let named = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.names(in: subject).union(titles[$0.id] ?? [])) })
+        let words = subject.subtracting(asksFor).subtracting(all.flatMap { $0.names(in: subject) })
+        var telling: Set<UUID> = []
         var scores: [UUID: Double] = [:]
         var time = weight(inTime.count)
         for word in subject.sorted() {
@@ -115,6 +125,9 @@ struct MeetingQuestionScope {
             }
             guard !shares.isEmpty else { continue }
             time = min(time, weight(shares.count))
+            if words.contains(word) {
+                telling.formUnion(shares.keys)
+            }
             for (id, share) in shares {
                 scores[id, default: 0] += share * weight(shares.count)
             }
@@ -126,7 +139,10 @@ struct MeetingQuestionScope {
             }
         }
         let best = scores.values.max() ?? 0
-        return all.filter { scores[$0.id, default: 0] >= MeetingLineSearch.cutoff * best }
+        return Holders(
+            meetings: all.filter { scores[$0.id, default: 0] >= MeetingLineSearch.cutoff * best },
+            telling: all.filter { telling.contains($0.id) }
+        )
     }
 
     /// Finds `word`, a base form, with its English endings: "ship" in

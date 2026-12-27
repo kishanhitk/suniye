@@ -256,14 +256,7 @@ actor MeetingIndex {
         for search in [question, searchWords.subtracting(question)] {
             let searched = search.filter { weights[$0] != nil }
             guard !searched.isEmpty else { continue }
-            let matches = try rows(
-                """
-                SELECT l.meeting, l.position, l.segment, l.track, l.start, l.seconds, l.text, l.terms, l.speaker FROM lines_fts f
-                JOIN lines l ON l.id = f.rowid
-                WHERE lines_fts MATCH ? AND l.meeting IN (\(list))
-                """,
-                text: searched.sorted().map(Self.phrase).joined(separator: " OR ")
-            )
+            let matches = try rows(matching: searched, in: list)
             let best = matches
                 .map { row in (row: row, score: Self.score(row.terms, searched, weights), place: places[row.line.meetingID] ?? Int.max) }
                 .sorted {
@@ -291,6 +284,30 @@ actor MeetingIndex {
         }
     }
 
+    /// The lines with one of `terms` from the one of `later`, by their place
+    /// in the Ask's order, whose best line holds the most of them. A term
+    /// weighs more the fewer of `meetings` hold it, and a rare term far more
+    /// than some common ones. Empty when that line holds no more than one term
+    /// of two meetings can weigh: two texts about other things share a word.
+    func closest(to terms: Set<String>, among later: [UUID: Int], of meetings: Set<UUID>) throws -> [Found] {
+        let usable = meetings.subtracting(unusable)
+        let list = usable.intersection(later.keys).map { "'\($0.uuidString)'" }.joined(separator: ",")
+        guard !list.isEmpty else { return [] }
+        guard open() != nil else { throw SearchError() }
+        do {
+            let weight = { (holders: Int) in pow(log(1 + Double(usable.count) / Double(holders)), 2) }
+            let weights = try holders(of: terms, in: usable).mapValues { weight($0.count) }
+            guard !weights.isEmpty else { return [] }
+            let found = try rows(matching: weights.keys, in: list).map { Found(line: $0.line, score: Self.score($0.terms, weights.keys, weights)) }
+            let place = { (found: Found) in later[found.line.meetingID] ?? Int.max }
+            guard let best = found.min(by: { $0.score != $1.score ? $0.score > $1.score : place($0) < place($1) }), best.score > weight(2) else { return [] }
+            return found.filter { $0.line.meetingID == best.line.meetingID }
+        } catch {
+            fail("closest", error)
+            throw SearchError()
+        }
+    }
+
     /// For each of `terms`, the ones of `meetings` that hold it, with the
     /// number of their lines that do. The full-text index has no vowel signs
     /// of Hindi, so it takes "मिला" for "मेला": the line must hold the whole
@@ -312,6 +329,19 @@ actor MeetingIndex {
             }
             guard step == SQLITE_DONE else { throw IndexError(database) }
         }
+    }
+
+    /// The lines with one of `terms`. `list`: the quoted IDs of their
+    /// meetings.
+    private func rows(matching terms: some Sequence<String>, in list: String) throws -> [(line: MeetingIndexLine, terms: Set<String>)] {
+        try rows(
+            """
+            SELECT l.meeting, l.position, l.segment, l.track, l.start, l.seconds, l.text, l.terms, l.speaker FROM lines_fts f
+            JOIN lines l ON l.id = f.rowid
+            WHERE lines_fts MATCH ? AND l.meeting IN (\(list))
+            """,
+            text: terms.sorted().map(Self.phrase).joined(separator: " OR ")
+        )
     }
 
     private static func score(_ held: Set<String>, _ terms: some Sequence<String>, _ weights: [String: Double]) -> Double {
