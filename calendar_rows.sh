@@ -298,6 +298,16 @@ wait_reminder() { # <seconds>
 }
 record_by_hand() { open /Applications/Suniye.app; sleep 1; ./ui press "$(app)" main-window-section-meetings 5 > /dev/null; ./ui press "$(app)" "Record Meeting" 5 > /dev/null || note "!! no Record Meeting button"; question 8 && allow Allow OK; ./ui close "$(app)" > /dev/null; }
 fewwords_card() { ./ui has "$(app)" "Only a few words were recorded" 0; }
+# The ··· menu of the reminder card. MORE_TRIES says what opened it: a click, a second click, an accessibility press, or none.
+open_more() { # <picture name>
+  local out try
+  for try in click click press; do
+    out=$(./ui "$try" "$(app)" More 3 2>&1)
+    if ./ui has "$(app)" "Don’t Remind for This Event" 3; then MORE_TRIES="${MORE_TRIES:+$MORE_TRIES, }$try opened it"; note "$1: the menu shows after: $MORE_TRIES"; return 0; fi
+    MORE_TRIES="${MORE_TRIES:+$MORE_TRIES, }$try did not"; shot "$1-no-menu"; note "!! $1: $try on More shows no menu: $(tr '\n' '|' <<< "$out")"
+  done
+  return 1
+}
 
 # K18 to K20, K22: the reminder card, its menu, a reminder during a recording, other cards, the call card.
 cal_reminders() {
@@ -311,7 +321,8 @@ cal_reminders() {
 
   at $((4 * 60 - 20))
   wait_reminder 60 || { note "!! no reminder for Menu check"; shot rem-none-menu; }
-  shot rem-menu-card; ./ui click "$(app)" More 3 > /dev/null; sleep 1; texts=$(./ui text "$(app)"); shot rem-menu
+  shot rem-menu-card; MORE_TRIES=; open_more rem-menu; texts=$(./ui text "$(app)"); shot rem-menu
+  verdict "K19: a click on ··· of the reminder opens its menu" eval '[ "${MORE_TRIES%%,*}" = "click opened it" ]'
   verdict "K19: the menu of the reminder has Record Without Joining, Join Without Recording, Don’t Remind for This Event and Meeting Settings…" eval 'grep -q "Record Without Joining" <<< "$texts" && grep -q "Join Without Recording" <<< "$texts" && grep -q "Don’t Remind for This Event" <<< "$texts" && grep -q "Meeting Settings…" <<< "$texts"'
   ./ui press "$(app)" "Don’t Remind for This Event" 3 > /dev/null; sleep 2
   quit_app; start_app; sleep 2; ./ui close "$(app)" > /dev/null
@@ -320,7 +331,7 @@ cal_reminders() {
 
   at $((8 * 60 - 20))
   wait_reminder 60 || { note "!! no reminder for Join only"; shot rem-none-join; }
-  before=$(meetings); ./ui click "$(app)" More 3 > /dev/null; sleep 1; ./ui press "$(app)" "Join Without Recording" 3 > /dev/null
+  before=$(meetings); MORE_TRIES=; open_more rem-join; ./ui press "$(app)" "Join Without Recording" 3 > /dev/null
   sleep 8; shot rem-joined
   note "K19: after Join Without Recording, the browser: $(pgrep -x Safari > /dev/null && echo opened || echo none); new meetings: $(comm -13 <(echo "$before") <(meetings) | tr '\n' ' ')"
   verdict "K19: Join Without Recording opens the call link and records nothing" eval 'pgrep -x Safari > /dev/null && [ "$(meetings)" = "$before" ]'
@@ -383,7 +394,7 @@ cal_reminders() {
   at $((45 * 60 - 20))
   wait_reminder 60 || { note "!! no reminder for Record only"; shot rem-none-record-only; }
   killall Safari 2>/dev/null; before=$(meetings)
-  ./ui click "$(app)" More 3 > /dev/null; sleep 1; ./ui press "$(app)" "Record Without Joining" 3 > /dev/null; question 8 && allow Allow OK
+  MORE_TRIES=; open_more rem-record-only; ./ui press "$(app)" "Record Without Joining" 3 > /dev/null; question 8 && allow Allow OK
   sleep 8; shot rem-record-only
   verdict "K19: Record Without Joining records and opens no call link" eval '! pgrep -x Safari > /dev/null && [ "$(meetings)" != "$before" ]'
   stop_recording; sleep 4; ./ui press "$(app)" "Keep Meeting" 2 > /dev/null

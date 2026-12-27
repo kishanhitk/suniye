@@ -9,7 +9,7 @@ has_line() { grep -qi "$2" "$1/segments.jsonl" 2>/dev/null; } # <meeting folder>
 # A call of the fake Zoom that Record Automatically records; MEETING is its meeting.
 auto_call() { # <name> [seconds that the call stays silent before it ends]
   local before; before=$(meetings)
-  if [ -n "${2:-}" ]; then HOLD_SECONDS=$2 ./us.zoom.xos "$CAL/ship.aiff" > /dev/null 2>&1 & else ./us.zoom.xos "$CAL/ship.aiff" > /dev/null 2>&1 & fi
+  if [ -n "${2:-}" ]; then HOLD_SECONDS=$2 ./us.zoom.xos "$CAL/ship.wav" > /dev/null 2>&1 & else ./us.zoom.xos "$CAL/ship.wav" > /dev/null 2>&1 & fi
   ZOOM=$!; CALL_FROM=$(date +%s)
   question 8 && allow Allow OK
   local _; for _ in $(seq 30); do MEETING=$(comm -13 <(echo "$before") <(meetings) | tail -1); [ -n "$MEETING" ] && break; sleep 1; done
@@ -57,9 +57,14 @@ ask_calls() {
   fi
   # Silence before the line, because the recording starts about 3 s after the call; silence after it, because a line
   # stays only when its chunk (6 s or more) ends by the cut, and a silent end cuts up to 5 s before the sound stops.
-  say -o "$CAL/ship.aiff" "[[slnc 4000]] We ship the Android release on Thursday. Priya owns the store listing, and the beta closes on Monday. [[slnc 14000]]"
-  SHIP=$(afinfo "$CAL/ship.aiff" | awk '/estimated duration/ {printf "%d", $3}'); note "ship.aiff: $SHIP s"
-  [ "${SHIP:-0}" -ge 23 ] || { note "!! FAIL: ship.aiff has no silence around the line"; return 1; }
+  # The silence goes in by sample: some voices of `say` drop [[slnc]].
+  say -o "$CAL/line.wav" --file-format=WAVE --data-format=LEI16@22050 "We ship the Android release on Thursday. Priya owns the store listing, and the beta closes on Monday."
+  python3 -I -c 'import sys, wave
+src = wave.open(sys.argv[1]); p = src.getparams(); frames = src.readframes(p.nframes); src.close()
+pad = lambda s: b"\0" * (int(s * p.framerate) * p.sampwidth * p.nchannels)
+out = wave.open(sys.argv[2], "wb"); out.setparams(p); out.writeframes(pad(4) + frames + pad(14)); out.close()' "$CAL/line.wav" "$CAL/ship.wav"
+  SHIP=$(afinfo "$CAL/ship.wav" | awk '/estimated duration/ {printf "%d", $3}'); note "ship.wav: $SHIP s"
+  [ "${SHIP:-0}" -ge 21 ] || { note "!! FAIL: ship.wav has no line or no silence around it"; return 1; }
   meeting_settings 's["callStartAction"] = "recordAutomatically"'
   open /Applications/Suniye.app; sleep 1; to_list
 
