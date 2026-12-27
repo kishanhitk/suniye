@@ -1,0 +1,76 @@
+name: Transcript bench
+
+on:
+  push:
+    branches: [transcript-bench]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: transcript-bench
+  cancel-in-progress: true
+
+jobs:
+  # The bench test before the fix (HEAD~1) and with it (HEAD), on one machine.
+  bench:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      XCODE_VERSION: '26.6'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Preflight
+        run: ./scripts/e2e_preflight.sh
+
+      - name: Cache llama.cpp build
+        uses: actions/cache@v6
+        with:
+          path: .build/llama.cpp
+          key: llama-cpp-${{ runner.arch }}-xcode-${{ env.XCODE_VERSION }}-${{ hashFiles('scripts/setup_llama_cpp.sh') }}
+
+      - name: Build Local LLM helper
+        run: ./scripts/setup_llama_cpp.sh
+
+      - name: Bench before and after the fix
+        shell: bash
+        run: |
+          fix=$(git rev-parse HEAD)
+          sw_vers -productVersion; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          for side in before after; do
+            if [ "$side" = before ]; then git checkout -q HEAD~1; else git checkout -q "$fix"; fi
+            echo "$side: $(git log -1 --format='%h %s')"
+            xcodegen generate --spec project.yml > /dev/null
+            TEST_RUNNER_BENCH_OUT="$PWD/$side.tsv" xcodebuild -project Suniye.xcodeproj -scheme Suniye -destination 'platform=macOS,arch=arm64' \
+              -derivedDataPath .derivedData test -only-testing:SuniyeTests/TranscriptBenchTests \
+              ARCHS=arm64 ONLY_ACTIVE_ARCH=YES > "$side.log" 2>&1 \
+              || { grep -E 'error:|failed' "$side.log" | head -30; tail -40 "$side.log"; exit 1; }
+            [ "$(wc -l < "$side.tsv")" -eq 5 ] || { echo "no rows in $side.tsv"; exit 1; }
+            sed "s/^/$side /" "$side.tsv" | tee -a bench.txt
+          done
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: transcript-bench
+          path: |
+            bench.txt
+            before.tsv
+            after.tsv
+            before.log
+            after.log
+          if-no-files-found: ignore
+          retention-days: 7
