@@ -3,6 +3,8 @@
 // sound output stops, it keeps the microphone, and it ends after that many seconds.
 import AVFoundation
 
+setvbuf(stdout, nil, _IOLBF, 0)
+
 let paths = Array(CommandLine.arguments.dropFirst())
 let hold = Double(ProcessInfo.processInfo.environment["HOLD_SECONDS"] ?? "") ?? 0
 

@@ -429,4 +429,5 @@ step cal-plans && cal_plans
 step cal-series && cal_series
 step cal-reminders && cal_reminders
 step ask-calls && ask_calls
+step zoom-check && zoom_check
 note "=== done"

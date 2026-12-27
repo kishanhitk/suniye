@@ -52,6 +52,8 @@ jobs:
           swiftc -O noise.swift -o noise
           # The name of this program makes it a Zoom call for Suniye.
           swiftc -O zoom.swift -o us.zoom.xos
+          swiftc -O procs.swift -o procs
+          swiftc -O calmove.swift -o calmove -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker calmove.plist
           swiftc -O answer.swift -o answer
           python3 call.py call
           case "$STEPS" in *hour*) python3 call.py hour ;; esac

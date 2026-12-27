@@ -110,3 +110,25 @@ ask_calls() {
   kill $ZOOM 2>/dev/null
   meeting_settings 's["callStartAction"] = "ask"'
 }
+
+# The fake call against the Core Audio process list and the app's call card, in both modes of the fake call.
+zoom_check() {
+  local zoom
+  note "=== the fake call: Core Audio and the call card"
+  open /Applications/Suniye.app; sleep 1; to_list
+  note "before the call: $(./procs | tr '\n' '|')"
+  ./us.zoom.xos call.wav call.wav call.wav > zoom.out 2>&1 & zoom=$!
+  sleep 4; note "the plain call after 4 s: $(./procs | tr '\n' '|'); it prints: $(tr '\n' '|' < zoom.out)"
+  question 4 && { shot zoom-question; allow Allow OK; }
+  ./ui wait "$(app)" "Record this" 25 && note "the card of the plain call shows" || note "!! no card for the plain call"
+  shot zoom-plain-card; note "the plain call after the wait: $(./procs | tr '\n' '|')"
+  ./ui press "$(app)" "Not Now" 2 > /dev/null; kill $zoom 2>/dev/null; sleep 130
+  say -o short.aiff "We ship the Android release on Thursday."
+  HOLD_SECONDS=60 ./us.zoom.xos short.aiff > zoom.out 2>&1 & zoom=$!
+  sleep 4; note "the held call after 4 s: $(./procs | tr '\n' '|'); it prints: $(tr '\n' '|' < zoom.out)"
+  ./ui wait "$(app)" "Record this" 25 && note "the card of the held call shows" || note "!! no card for the held call"
+  shot zoom-held-card; ./ui press "$(app)" "Not Now" 2 > /dev/null
+  local _; for _ in $(seq 30); do grep -q "the sound stopped" zoom.out && break; sleep 1; done
+  sleep 10; note "the held call 10 s after its sound: $(./procs | tr '\n' '|'); it prints: $(tr '\n' '|' < zoom.out)"
+  kill $zoom 2>/dev/null
+}

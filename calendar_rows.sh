@@ -76,12 +76,15 @@ cal_each() { # <event title> <AppleScript lines with e>
 end tell"
 }
 move_event() { # <event title> <seconds since 1970 of the new start>
-  cal_each "$1" "set l to (end date of e) - (start date of e)
-      set s to (current date) + ($2 - $(date +%s))
-      set end date of e to s + l
-      set start date of e to s"
-  cal_each "$1" "log (summary of e) & \": \" & (start date of e as string) & \" to \" & (end date of e as string)"
-  note "Calendar after the move to $(date -r "$2" +%H:%M:%S): $(tr '\n' '|' < script.out)"
+  local pid second
+  ./calmove "$1" "$2" > calmove.out 2>&1 & pid=$!
+  for second in $(seq 40); do
+    kill -0 $pid 2>/dev/null || break
+    [ -z "$(questions)" ] || { shot calmove-question; allow "Allow Full Access" Allow OK; }
+    sleep 1
+  done
+  kill $pid 2>/dev/null && note "!! calmove did not end in $second s"
+  note "EventKit after the move to $(date -r "$2" +%H:%M:%S): $(tr '\n' '|' < calmove.out)"
 }
 # Calendar, the question of macOS for the app's access, and a meeting with a summary, which downloads the model.
 cal_prepare() { # <name of the meeting file> <word>
