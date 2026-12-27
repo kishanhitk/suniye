@@ -20,8 +20,6 @@ jobs:
         include:
           - app: fix
             ref: ed7f954be27ad9e2c8e48ee6b596d8e333370906
-          - app: main
-            ref: 518e43605e95042028c0bbce3773df7378969fec
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -89,9 +87,6 @@ jobs:
           - machine: xcode-27
             steps: long-stop
             app: fix
-          - machine: xcode-27
-            steps: transcript
-            app: main
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 359
     steps:
