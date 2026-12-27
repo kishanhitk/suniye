@@ -82,6 +82,13 @@ ask_calls() {
   auto_call ask528 400 || return 1
   at_call $((SHIP + 2)); say "My bank code is in the top drawer."
   wait_live "bank code" 15 && note "528: the live transcript shows the line in the silence" || note "!! 528: the line in the silence does not show live"
+  # The app ends a silent call only when the call app runs no output.
+  local p; p=$(./procs)
+  if ! grep -q 'us\.zoom\.xos .* input 1 output 0 ' <<< "$p"; then
+    note "!! 528: not valid (kit): the fake call is not input 1 output 0 after its sound: $(tr '\n' '|' <<< "$p")"; shot ask528-kit
+    kill $ZOOM 2>/dev/null; meeting_settings 's["callStartAction"] = "ask"'; return 1
+  fi
+  note "528: the call after its sound: $(tr '\n' '|' <<< "$p")"
   ask_now "Where is my bank code?"
   m=$MEETING; wait_answer "$m" 120; texts=$(./ui text "$(app)"); shot ask528-answer
   first=$(answer_text "$m"); note "528: the answer $(($(date +%s) - ASKED)) s after the question: $first"

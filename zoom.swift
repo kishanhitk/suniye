@@ -4,31 +4,43 @@
 import AVFoundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
+func defaultDevice(_ selector: AudioObjectPropertySelector) -> AudioDeviceID {
+    var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
+    return device
+}
+
 let files = try CommandLine.arguments.dropFirst().map { try AVAudioFile(forReading: URL(fileURLWithPath: $0)) }
 let hold = Double(ProcessInfo.processInfo.environment["HOLD_SECONDS"] ?? "") ?? 0
 var engine: AVAudioEngine? = AVAudioEngine()
 let player = AVAudioPlayerNode()
-var queue: AudioQueueRef?
+var microphone: AudioUnit?
 
 engine!.attach(player)
 engine!.connect(player, to: engine!.mainMixerNode, format: files[0].processingFormat)
 if hold <= 0 {
     engine!.inputNode.installTap(onBus: 0, bufferSize: 4_096, format: nil) { _, _ in }
 } else {
-    // The microphone through an audio queue, so that the engine that plays can stop while the input runs on.
-    var format = AudioStreamBasicDescription(
-        mSampleRate: 16_000, mFormatID: kAudioFormatLinearPCM,
-        mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
-        mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
-    let made = AudioQueueNewInput(&format, { _, queue, buffer, _, _, _ in AudioQueueEnqueueBuffer(queue, buffer, 0, nil) }, nil, nil, nil, 0, &queue)
-    guard made == noErr, let queue else { fatalError("no microphone queue: \(made)") }
-    for _ in 0..<3 {
-        var buffer: AudioQueueBufferRef?
-        AudioQueueAllocateBuffer(queue, 3_200, &buffer)
-        if let buffer { AudioQueueEnqueueBuffer(queue, buffer, 0, nil) }
+    // The microphone through a HAL unit with its output off, so that the process runs no output after the engine stops.
+    var description = AudioComponentDescription(
+        componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput,
+        componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
+    guard let component = AudioComponentFindNext(nil, &description) else { fatalError("no HAL unit") }
+    var made = AudioComponentInstanceNew(component, &microphone)
+    guard made == noErr, let microphone else { fatalError("no HAL unit: \(made)") }
+    func set<T>(_ property: AudioUnitPropertyID, _ scope: AudioUnitScope, _ element: AudioUnitElement, _ value: T) {
+        var value = value
+        let status = AudioUnitSetProperty(microphone, property, scope, element, &value, UInt32(MemoryLayout<T>.size))
+        guard status == noErr else { fatalError("HAL unit property \(property): \(status)") }
     }
-    let started = AudioQueueStart(queue, nil)
-    guard started == noErr else { fatalError("the microphone queue did not start: \(started)") }
+    set(kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, UInt32(1))
+    set(kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, UInt32(0))
+    set(kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, defaultDevice(kAudioHardwarePropertyDefaultInputDevice))
+    made = AudioUnitInitialize(microphone)
+    guard made == noErr else { fatalError("the HAL unit did not initialize: \(made)") }
+    made = AudioOutputUnitStart(microphone)
+    guard made == noErr else { fatalError("the microphone did not start: \(made)") }
 }
 try engine!.start()
 files.dropLast().forEach { player.scheduleFile($0, at: nil) }
@@ -42,5 +54,5 @@ player.scheduleFile(files[files.count - 1], at: nil, completionCallbackType: .da
     }
 }
 player.play()
-print("the call started")
+print("the call started; default input \(defaultDevice(kAudioHardwarePropertyDefaultInputDevice)), output \(defaultDevice(kAudioHardwarePropertyDefaultOutputDevice))")
 RunLoop.main.run()

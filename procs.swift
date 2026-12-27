@@ -13,6 +13,14 @@ var a = address(kAudioHardwarePropertyProcessObjectList), size: UInt32 = 0
 AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size)
 var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
 AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size, &objects)
+func devices(_ object: AudioObjectID, _ scope: AudioObjectPropertyScope) -> String {
+    var a = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyDevices, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(object, &a, 0, nil, &size) == noErr else { return "?" }
+    var list = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(object, &a, 0, nil, &size, &list) == noErr else { return "?" }
+    return list.map(String.init).joined(separator: ",")
+}
 for object in objects {
     var pa = address(kAudioProcessPropertyPID), pid: pid_t = 0, ps = UInt32(MemoryLayout<pid_t>.size)
     AudioObjectGetPropertyData(object, &pa, 0, nil, &ps, &pid)
@@ -23,5 +31,5 @@ for object in objects {
     let input = uint32(object, kAudioProcessPropertyIsRunningInput).map(String.init) ?? "?"
     let output = uint32(object, kAudioProcessPropertyIsRunningOutput).map(String.init) ?? "?"
     guard input == "1" || output == "1" else { continue }
-    print("\(object) pid \(pid) \(String(cString: name)) bundle '\(id)' input \(input) output \(output)")
+    print("\(object) pid \(pid) \(String(cString: name)) bundle '\(id)' input \(input) output \(output) devices in [\(devices(object, kAudioObjectPropertyScopeInput))] out [\(devices(object, kAudioObjectPropertyScopeOutput))]")
 }

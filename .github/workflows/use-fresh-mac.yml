@@ -30,7 +30,7 @@ jobs:
       matrix:
         machine: ${{ fromJSON(inputs.machines) }}
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@v5
