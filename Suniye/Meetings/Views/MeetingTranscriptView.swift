@@ -659,6 +659,22 @@ final class MeetingTranscriptTextView: MeetingTextView {
         return children
     }
 
+    // A read of one child gets it from the kept list. The default reads
+    // all the children, which converts the whole Swift list at each read.
+    override func accessibilityArrayAttributeCount(_ attribute: NSAccessibility.Attribute) -> Int {
+        guard attribute == .children else { return super.accessibilityArrayAttributeCount(attribute) }
+        return accessibilityChildren()?.count ?? 0
+    }
+
+    override func accessibilityArrayAttributeValues(_ attribute: NSAccessibility.Attribute, index: Int, maxCount: Int) -> [Any] {
+        guard attribute == .children else {
+            return super.accessibilityArrayAttributeValues(attribute, index: index, maxCount: maxCount)
+        }
+        let children = accessibilityChildren() ?? []
+        guard children.indices.contains(index) else { return [] }
+        return Array(children[index...].prefix(maxCount < 0 ? .max : maxCount))
+    }
+
     func dropAccessibilityChildren() {
         accessibilityChildrenCache = nil
     }
