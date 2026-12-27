@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - app: fix
-            ref: ed7f954be27ad9e2c8e48ee6b596d8e333370906
+            ref: 8017eae39cbfd6c35054134af7151c341647567e
     runs-on: macos-26
     timeout-minutes: 60
     env:
