@@ -13,6 +13,6 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: tip
-      steps: cal-plans cal-series
+      steps: cal-reminders ask-calls cal-plans
       machines: '["xcode-27"]'
-      name: -cal-a
+      name: -cal-b

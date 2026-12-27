@@ -35,7 +35,8 @@ plan_of() { records_of "$1" | sed -n 's/ planned [^ ]*$//p' | head -1; } # <even
 upcoming() { awk '$0 == "COMING UP" {on = 1; next} /^\[MenuButton All meetings\]/ {on = 0} on' <<< "$1"; }
 listed() { awk '/^\[field Search meetings\]/ {on = 1; next} /^\[Button v[0-9]/ {on = 0} on' <<< "$1"; }
 # The rows under "EARLIER IN THIS SERIES" on an event page.
-earlier_rows() { awk '$0 == "EARLIER IN THIS SERIES" {on = 1; next} on && /^\[Button / {print; next} on && !/^\[Button / {on = 0}' <<< "$1"; }
+# The rows after the header; the empty buttons of the window that follow them are not rows.
+earlier_rows() { awk '$0 == "EARLIER IN THIS SERIES" {on = 1; next} on && /^\[Button [^]]*, / {print; next} on {on = 0}' <<< "$1"; }
 
 clear_search() {
   ./ui click "$(app)" "Search meetings" 2 > /dev/null || return 0
@@ -62,11 +63,13 @@ link_follow_up() { # <pattern of the row in the sheet>
   sleep 2; ./ui press "$(app)" "$1" 3 > /dev/null || { note "!! no row $1 in the sheet"; shot no-follow-up-row; ./ui press "$(app)" Cancel 2 > /dev/null; return 1; }
   ./ui press "$(app)" Link 3 > /dev/null; sleep 2
 }
-# A command to Calendar for each event with this title.
+# A command to Calendar for each event with this title. The get makes a list of the events first: a loop over the
+# query itself runs the query again at each use of e, and then finds no event after a change.
 cal_each() { # <event title> <AppleScript lines with e>
   script "tell application \"Calendar\"
   repeat with c in calendars
-    repeat with e in (every event of c whose summary is \"$1\")
+    set found to (get every event of c whose summary is \"$1\")
+    repeat with e in found
       $2
     end repeat
   end repeat
@@ -77,6 +80,8 @@ move_event() { # <event title> <seconds since 1970 of the new start>
       set s to (current date) + ($2 - $(date +%s))
       set end date of e to s + l
       set start date of e to s"
+  cal_each "$1" "log (summary of e) & \": \" & (start date of e as string) & \" to \" & (end date of e as string)"
+  note "Calendar after the move to $(date -r "$2" +%H:%M:%S): $(tr '\n' '|' < script.out)"
 }
 # Calendar, the question of macOS for the app's access, and a meeting with a summary, which downloads the model.
 cal_prepare() { # <name of the meeting file> <word>
