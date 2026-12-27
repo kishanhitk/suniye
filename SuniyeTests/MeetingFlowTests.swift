@@ -1631,6 +1631,51 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [queue.id])
     }
 
+    func testAskYourMeetingsLinksTheSummaryWhenTheMeetingHasNoLineAtTheTimeOfAMark() async throws {
+        let clip = try await transcribedMeeting([(.them, "Marta approved the money for the clip.")])
+        try await store.saveSummary("## Decisions\n- Video budget: 400 dollars, approved by Marta.\n## Action items\n- Femi to ping the auditors by 10 January.", for: clip.id)
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])
+        await summaryModel.answerQuestions(with: [
+            """
+            The video budget:
+            - $400 [1 10:33]
+            - $900 [1 10:34]
+            - $10 [1 10:34]
+            - Marta approved 900 dollars for it [1 10:34]
+            - 400 dollars for three clips with [1,000 views] in the spring season [1 10:35]
+            - Marta approved it [1, Decisions]
+            """,
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("What is the video budget?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(
+            text.sentences.map(\.text),
+            [
+                "The video budget:",
+                "$400",
+                "Marta approved 900 dollars for it",
+                "400 dollars for three clips with [1,000 views] in the spring season",
+                "Marta approved it",
+            ],
+            "no meeting holds $900, and the line with 10 is not about the budget"
+        )
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, clip.id, nil, nil, clip.id], "no line of the summary holds 900, or more than half of the words about the clips")
+
+        try await store.saveSummary("## Decisions\n- Marta did not approve the video budget.", for: clip.id)
+        await summaryModel.answerQuestions(with: ["Marta approved the video budget [1 10:33].", "Your meetings do not say."])
+        XCTAssertTrue(coordinator.askLibrary(.question("Did Marta approve the video budget?"), in: .all))
+        let denied = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("Did Marta approve the video budget?") }
+        XCTAssertTrue(denied)
+        guard case let .answer(denial) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(denial.sentences.map(\.text), [], "a sentence of the question's words needs the line at its time")
+    }
+
     func testAskYourMeetingsKeepsNoSentenceThatOnlyALineOfASummaryAboutSomethingElseHolds() async throws {
         let audit = try await transcribedMeeting()
         _ = try await transcribedMeeting(daysAgo: 3, [(.them, "The office move is in March.")])

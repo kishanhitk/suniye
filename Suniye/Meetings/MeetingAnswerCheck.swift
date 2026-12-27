@@ -201,8 +201,10 @@ struct MeetingReply {
     /// Also a closed bracket of meeting numbers alone, "[2]", "[2, 3]" or
     /// "[Meeting 2]" as the prompt's header names it, and one that starts
     /// with a meeting number and holds no time, such as "[1 1013]" or
-    /// "[1 Dates and numbers]": no mark, and no text.
-    private static let numberedMarker = /[\s,]*\[(\s*(?:(?i:meeting)\s+)?\d+(?:\s*,\s*(?:(?i:meeting)\s+)?\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*(?:(?i:meeting)\s+)?\d+\s+[^\[\]]+(?=\]))\]*/
+    /// "[1 Dates and numbers]": no mark, and no text. With a comma before the
+    /// heading, "[1, Dates and numbers]", it is the mark of summary 1. "[1,000
+    /// users]" is text.
+    private static let numberedMarker = /[\s,]*\[(\s*(?:(?i:meeting)\s+)?\d+(?:\s*,\s*(?:(?i:meeting)\s+)?\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*(?:(?i:meeting)\s+)?\d+(?:\s+|,\s+(?=\p{Lu}))[^\[\]]+(?=\]))\]*/
     /// Words of the prompt that a model writes as the source of a sentence. The
     /// "[Meeting]" of an email is a placeholder, and it stays.
     private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/
