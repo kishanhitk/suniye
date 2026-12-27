@@ -3272,6 +3272,20 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(kinds, [.searchWords, .answer])
     }
 
+    func testAskYourMeetingsFindsNoLineByAPartOfAHindiWord() async throws {
+        _ = try await transcribedMeeting([(.them, "चाबी मेरे पास है.")])
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("पैसा कब मिलेगा?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let kinds = await summaryModel.kinds
+        XCTAssertFalse(kinds.contains(.answer), "\"पास\" is no \"पैसा\", so no line goes to the model")
+    }
+
     func testAddToNotesAppendsTheAnswerAndItStaysUpToDate() async throws {
         let meeting = try await transcribedMeeting()
         try await store.saveNotes("Agenda", for: meeting.id)
