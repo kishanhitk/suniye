@@ -491,15 +491,17 @@ follow_run() {
 
 # The transcript view during and after a call of 7 minutes: follow, selection, links, playback, edit, undo, search, accessibility places.
 transcript_checks() {
-  local name=transcript out=$OUT/transcript player p failed=0 v1 v2 n1 n2 s1 s2
+  local name=transcript out=$OUT/transcript player p failed=0 b1 b2 t1 t2 n1 n2 s1 s2 typed=0
   pass() { note "ok: $*"; }
   miss() { note "!! $*"; failed=1; }
-  scrolled() { ./ui scrolled "$(app)" | awk '{print $2}' | tr -d ,; }
-  count() { ./ui scrolled "$(app)" | awk '{print $4}'; }
-  edited() { ./ui text "$(app)" | grep -c "Edited"; }
+  view() { ./ui scrolled "$(app)"; }                # below <pt> top <character> lines <count>
+  field() { view | awk -v k="$1" '{for (i = 1; i < NF; i++) if ($i == k) print $(i + 1)}'; }
+  edited() { ./ui text "$(app)" | grep -c "$1"; }
   note "=== $name: the transcript view during and after a call"
   MEETING=; LAST=$name; mkdir -p "$out"
   quit_app
+  # A hosted summary model with no setup: the summary fails at once, so the text can be edited after the stop.
+  defaults write "$ID" dev.suniye.meeting.settings -data "$(printf '{"audioRetention":"sevenDays","summaryModel":"apiEndpoint"}' | xxd -p | tr -d '\n')"
   python3 -I long.py calls "prep/$name" 900 c1-sync-check 100 c7-release-planning 2>&1 | tee -a "$OUT/log.txt" || { note "!! long.py failed"; return 1; }
   start_recording "$name" "Test Headphones" || return 1
   ./mic go "prep/$name/call.wav" > "$out/go.txt" 2>&1 & player=$!
@@ -508,27 +510,29 @@ transcript_checks() {
   sleep 240
   p=$(app)
 
-  n1=$(count); v1=$(scrolled); sleep 25; n2=$(count); v2=$(scrolled)
-  if [ "$n2" -gt "$n1" ] && awk "BEGIN {exit !($v2 >= 0.99)}"; then pass "the live text follows the end: $n1 -> $n2 lines, scrolled $v1 -> $v2"; else miss "no follow: $n1 -> $n2 lines, scrolled $v1 -> $v2"; fi
+  n1=$(field lines); b1=$(field below); sleep 25; n2=$(field lines); b2=$(field below)
+  if [ "$n2" -gt "$n1" ] && [ "$b2" -le 8 ]; then pass "the live text follows the end: $n1 -> $n2 lines, end $b1 -> $b2 pt below"; else miss "no follow: $n1 -> $n2 lines, end $b1 -> $b2 pt below"; fi
   shot "$name-live-end"
 
-  ./ui wheel "$p" 30 > /dev/null; sleep 2; n1=$(count); v1=$(scrolled); sleep 25; n2=$(count); v2=$(scrolled)
-  if [ "$n2" -gt "$n1" ] && awk "BEGIN {exit !($v1 < 0.95 && $v2 <= $v1 + 0.001)}"; then pass "after a scroll up the text stays: $n1 -> $n2 lines, scrolled $v1 -> $v2"; else miss "the text moved after a scroll up: $n1 -> $n2 lines, scrolled $v1 -> $v2"; fi
+  ./ui wheel "$p" 30 > /dev/null; sleep 2; n1=$(field lines); b1=$(field below); t1=$(field top); sleep 25; n2=$(field lines); t2=$(field top)
+  if [ "$n2" -gt "$n1" ] && [ "$b1" -gt 8 ] && [ "$t1" -gt 0 ] && [ "$t1" = "$t2" ]; then pass "after a scroll up the text stays: $n1 -> $n2 lines, top character $t1 -> $t2"; else miss "after a scroll up: $n1 -> $n2 lines, end $b1 pt below, top character $t1 -> $t2"; fi
   shot "$name-live-scrolled-up"
 
-  ./ui wheel "$p" -400 > /dev/null; sleep 2; n1=$(count); sleep 25; n2=$(count); v2=$(scrolled)
-  if [ "$n2" -gt "$n1" ] && awk "BEGIN {exit !($v2 >= 0.99)}"; then pass "back at the end the text follows again: $n1 -> $n2 lines, scrolled $v2"; else miss "no follow after the scroll back: $n1 -> $n2 lines, scrolled $v2"; fi
+  ./ui wheel "$p" -400 > /dev/null; sleep 2; note "after the scroll back: $(view)"; n1=$(field lines); sleep 25; n2=$(field lines); b2=$(field below)
+  if [ "$n2" -gt "$n1" ] && [ "$b2" -le 8 ]; then pass "back at the end the text follows again: $n1 -> $n2 lines, end $b2 pt below"; else miss "no follow after the scroll back: $n1 -> $n2 lines, end $b2 pt below"; fi
 
-  s1=$(./ui select "$p" 40 25); n1=$(count); sleep 25; n2=$(count); s2=$(./ui selection "$p")
-  if [ "$n2" -gt "$n1" ] && [ "$s1" = "$s2" ] && [ "$s1" != "selection 40 25: " ]; then pass "the selection stays when lines come: $s2"; else miss "selection: $s1 / after $n1 -> $n2 lines: $s2"; fi
+  s1=$(./ui select "$p" 40 25); n1=$(field lines); sleep 25; n2=$(field lines); s2=$(./ui selection "$p")
+  case $s1 in
+    "selection 40 25: "?*) if [ "$n2" -gt "$n1" ] && [ "$s1" = "$s2" ]; then pass "the selection stays when lines come: $s2"; else miss "selection: $s1 / after $n1 -> $n2 lines: $s2"; fi ;;
+    *) miss "no selection was made: $s1" ;;
+  esac
   shot "$name-live-selection"
   note "live links: $(./ui links "$p" 2>&1 | head -1)"
 
   ./ui menu "$p" "Stop Recording" > /dev/null || ./ui action "$p" Stop || miss "nothing stops the recording"
   kill $player 2>/dev/null; wait $player 2>/dev/null
   local end=$(($(date +%s) + 600))
-  # The text can be edited only when no summary runs.
-  while [ "$(date +%s)" -lt $end ]; do case $(status) in recording | paused | finishing | summarizing | "") sleep 3 ;; *) break ;; esac; done
+  while [ "$(date +%s)" -lt $end ]; do case $(status) in summaryFailed | done | noSpeech | interrupted) break ;; *) sleep 3 ;; esac; done
   note "status $(status) after the stop"
   ./ui press "$p" Transcript 3 > /dev/null; sleep 2
 
@@ -537,24 +541,31 @@ transcript_checks() {
   ./ui wheel "$p" -900 > /dev/null; sleep 1
   ./ui links "$p" > "$out/links-end.txt" 2>&1 && n1=$(awk '{print $2}' "$out/links-end.txt" | tr -d ,) && grep -q "\.\.\.$((n1 - 1)) " "$out/links-end.txt" && pass "end: $(head -1 "$out/links-end.txt")" || miss "end: $(head -3 "$out/links-end.txt" | tr '\n' ' ')"
 
-  ./ui line "$p" -1 time > /dev/null; sleep 3
-  if ./ui has "$p" Pause 3; then pass "a click on the last time plays"; else miss "a click on the last time does not play"; fi
-  shot "$name-plays-last"; ./ui press "$p" Pause > /dev/null; sleep 1
+  # Pause stands on the play button only while the audio plays; pressing it also stops the audio.
+  ./ui line "$p" -1 time > /dev/null
+  if ./ui press "$p" Pause 3 > /dev/null; then pass "a click on the last time plays"; else miss "a click on the last time does not play"; fi
+  shot "$name-after-last"
   ./ui wheel "$p" 600 > /dev/null; sleep 1
-  ./ui line "$p" 0 time > /dev/null; sleep 3
-  if ./ui has "$p" Pause 3; then pass "a click on the first time plays"; else miss "a click on the first time does not play"; fi
-  shot "$name-plays-first"; ./ui press "$p" Pause > /dev/null; sleep 1
+  ./ui line "$p" 0 time > /dev/null; sleep 1
+  shot "$name-plays-first"
+  if ./ui press "$p" Pause 3 > /dev/null; then pass "a click on the first time plays"; else miss "a click on the first time does not play"; fi
 
-  ./ui line "$p" 2 > /dev/null; sleep 1; ./ui key 124 command; ./ui type " Edited"; sleep 1
-  if [ "$(edited)" -ge 1 ]; then pass "typing changes the line"; else miss "typing does not change the line"; fi
-  ./ui key 6 command; sleep 1
-  if [ "$(edited)" -eq 0 ]; then pass "undo takes the typing back"; else miss "undo leaves the typing"; fi
-  ./ui type " Edited"; ./ui key 36; sleep 4
-  if grep -q "Edited" "$MEETING/segments.jsonl"; then pass "Return saves the edit"; else miss "the edit is not saved"; fi
-  ./ui links "$p" > "$out/links-edit.txt" 2>&1 && pass "after the edit: $(head -1 "$out/links-edit.txt")" || miss "after the edit: $(head -3 "$out/links-edit.txt" | tr '\n' ' ')"
-  shot "$name-edited"
+  case $(status) in
+    summaryFailed | done)
+      ./ui line "$p" 2 > /dev/null; sleep 1; ./ui key 124 command; ./ui type " Edited"; sleep 1
+      if [ "$(edited Edited)" -ge 1 ]; then typed=1; pass "typing changes the line"; else miss "typing does not change the line"; fi
+      ./ui key 6 command; sleep 1
+      if [ $typed = 1 ] && [ "$(edited Edited)" -eq 0 ]; then pass "undo takes the typing back"; else miss "undo: typed $typed, $(edited Edited) lines with the typing"; fi
+      ./ui type " Edited"; ./ui key 36; sleep 1; n1=$(field lines); ./ui type "Q"; sleep 1; n2=$(field lines)
+      if [ "$(edited EditedQ)" -eq 0 ] && [ "$n1" = "$n2" ]; then pass "Return ends the edit"; else miss "Return does not end the edit"; fi
+      sleep 3
+      if grep -q "Edited" "$MEETING/segments.jsonl"; then pass "the edit is saved"; else miss "the edit is not saved"; fi
+      ./ui links "$p" > "$out/links-edit.txt" 2>&1 && pass "after the edit: $(head -1 "$out/links-edit.txt")" || miss "after the edit: $(head -3 "$out/links-edit.txt" | tr '\n' ' ')"
+      shot "$name-edited" ;;
+    *) miss "no edit checks: status $(status)" ;;
+  esac
 
-  ./ui key 3 command; sleep 1; ./ui type "release"; sleep 2
+  ./ui line "$p" 4 > /dev/null; sleep 1; ./ui key 3 command; sleep 1; ./ui type "release"; sleep 2
   shot "$name-search"; ./ui key 53; sleep 1
 
   ./ui wheel "$p" -20 > /dev/null; sleep 1
