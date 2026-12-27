@@ -14,7 +14,7 @@ concurrency:
 jobs:
   # The app of the branch kis-475-long-transcripts with its symbol table kept, so that a sample names the app's functions.
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       XCODE_VERSION: '26.6'
@@ -72,9 +72,11 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         include:
+          - machine: xcode-27
+            steps: transcript
           - machine: macos-15
             steps: long-stop
           - machine: xcode-27
