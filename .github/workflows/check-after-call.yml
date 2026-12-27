@@ -13,6 +13,6 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: tip
-      steps: zoom-check ask-calls
-      machines: '["xcode-27"]'
-      name: -ask-27
+      steps: cal-reminders
+      machines: '["macos-26"]'
+      name: -cal-g
