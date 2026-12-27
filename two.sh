@@ -1,6 +1,7 @@
 #!/bin/bash
-# two.sh <version, or tip> <step>...: records calls with two sides in the app. "You" speaks into the test microphone and
-# the others speak in the call, which plays to the default output. Steps, in this order:
+# two.sh <version, tip, or local (build/Suniye.zip of this run)> <step>...: records calls with two sides in the app.
+# "You" speaks into the test microphone and the others speak in the call, which plays to the default output.
+# Steps, in this order:
 #   c2 c5            a call, with the call on headphones (the test output says it is Bluetooth)
 #   model            downloads the local model with the last meeting, then asks two questions about it
 #   c5-ask           C5 on headphones, with a question during the call, then its summary and the two questions
@@ -14,6 +15,8 @@
 #   w1               a browser call on BlackHole 2ch; noise with no speech on Test Voice for 3 min: "You" moves to
 #                    BlackHole 2ch, then Undo
 #   w2               the same with silence on Test Voice: the card "No sound from", then Switch; again, then Not Now
+#   long-stop        "long" with sample and ping from 90 s before the limit, and no summary
+#   long-stop-loop   the same with the voice of a 4-minute session, which the test microphone plays in a loop
 # It answers the questions of macOS, changes the audio devices and restarts the audio service, so it runs only on a
 # GitHub machine.
 set -u -o pipefail
@@ -83,9 +86,14 @@ install() {
   local tag=v$VERSION; [ "$VERSION" != tip ] || tag=tip
   note "=== install $tag on macOS $(sw_vers -productVersion), $(sysctl -n hw.memsize | awk '{print $1 / 1073741824}') GB, $(sysctl -n machdep.cpu.brand_string)"
   note "$(./ui trusted | tr '\n' ' ')"
-  curl -sSfL -o Suniye.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Suniye.dmg" || exit 1
-  hdiutil attach -nobrowse -readonly -mountpoint "$PWD/dmg" Suniye.dmg > /dev/null || exit 1
-  ditto dmg/Suniye.app "$APP" && hdiutil detach dmg > /dev/null
+  if [ "$VERSION" = local ]; then
+    # The build job of this run, with the symbol table in the executable; it gets no mark of a download.
+    ditto -x -k build/Suniye.zip . && ditto Suniye.app "$APP" || exit 1
+  else
+    curl -sSfL -o Suniye.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Suniye.dmg" || exit 1
+    hdiutil attach -nobrowse -readonly -mountpoint "$PWD/dmg" Suniye.dmg > /dev/null || exit 1
+    ditto dmg/Suniye.app "$APP" && hdiutil detach dmg > /dev/null
+  fi
   ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")
   note "build $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist" | tr '\n' ' ')$ID"
   # No event of this test may reach the analytics.
@@ -97,8 +105,10 @@ install() {
   defaults write "$ID" SUEnableAutomaticChecks -bool false; defaults write "$ID" SUAutomaticallyUpdate -bool false
   # The audio files stay after the transcript, for the check of the sides.
   defaults write "$ID" dev.suniye.meeting.settings -data "$(printf '{"audioRetention":"sevenDays"}' | xxd -p | tr -d '\n')"
-  xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$APP"
-  note "Gatekeeper: $(spctl --assess --type execute -vv "$APP" 2>&1 | tr '\n' ' ')"
+  if [ "$VERSION" != local ]; then
+    xattr -w com.apple.quarantine "0081;$(printf '%x' "$(date +%s)");Safari;" "$APP"
+    note "Gatekeeper: $(spctl --assess --type execute -vv "$APP" 2>&1 | tr '\n' ' ')"
+  fi
   open "$APP" &
   question 30 && shot gatekeeper && answer Open
   local _; for _ in $(seq 60); do [ -n "$(app)" ] && break; sleep 0.5; done
@@ -244,11 +254,17 @@ sample() { # <seconds since Record Meeting>: a row of monitor.tsv
 # test headphones. It stops at the app's own limit, or with Stop when the calls end first.
 long() { # <name> <seconds> <first call> <second of the second call> <second call> <question about the first> <question about the second> <stop: limit|calls>
   local name=$1 out=$OUT/$1 store=$PWD/audio/$1 expect=$8 player keep pressed at stopped= near next_sample=0 next_page=0 next_shot=0 state from
+  local sampler= pinger= watch_from=
   note "=== $name: $2 s of calls, $3 first, $5 from $4 s"
   MEETING=; LAST=$name; mkdir -p "$out" "$store"
   quit_app
   python3 -I long.py calls "prep/$name" "$2" "$3" "$4" "$5" 2>&1 | tee -a "$OUT/log.txt" || { note "!! long.py failed"; return 1; }
   cp "prep/$name/session.json" "$out/"
+  # VOICE_FROM: the voice of a shorter session, which the test microphone plays again and again.
+  if [ -n "${VOICE_FROM:-}" ]; then
+    cp -c "$VOICE_FROM/voice.f32" "prep/$name/voice.f32" || { note "!! no voice from $VOICE_FROM"; return 1; }
+    note "the voice of $VOICE_FROM, in a loop"
+  fi
   note "free disk: $(df -h . | tail -1 | awk '{print $4}')"
   start_recording "$name" "Test Headphones" || return 1
   pressed=$PRESSED
@@ -262,12 +278,26 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
     at=$(($(date +%s) - pressed))
     [ $at -ge $next_sample ] && { sample $at "$out"; next_sample=$((at + 30)); }
     state=$(status)
+    # While the stop is watched, nothing reads the page: each accessibility read runs on the main thread of the app.
     if [ -z "$stopped" ] && [ -n "$state" ] && [ "$state" != recording ] && [ "$state" != paused ]; then
       stopped=$at; note "the app stopped the recording $at s after Record Meeting: status $state"
-      shot "$name-stopped"; ./ui text "$(app)" > "$out/live.txt" 2>&1
+      if [ -n "$pinger" ]; then screencapture -x "$out/stopped.png"; else shot "$name-stopped"; ./ui text "$(app)" > "$out/live.txt" 2>&1; fi
     fi
     near=0; [ $at -ge $((LIMIT - 40)) ] && near=1
-    if [ $at -ge $next_page ]; then
+    # From 90 s before the limit: sample (10 ms steps) and a ping of the main thread every 0.2 s, until 30 s past the stop.
+    if [ -z "$sampler" ] && [ $at -ge $((LIMIT - 90)) ]; then
+      watch_from=$(date +%s)
+      sudo /usr/bin/sample "$(app)" 240 10 -mayDie -file "$out/sample.txt" > "$out/sample.log" 2>&1 & sampler=$!
+      for _ in $(seq 100); do grep -q 'Sampling process' "$out/sample.log" && break; sleep 0.2; done
+      grep -q 'Sampling process' "$out/sample.log" || { note "!! sample did not start in 20 s"; kill $player $keep; return 1; }
+      while :; do printf '%s %s\n' "$(python3 -I -c 'import time; print(f"{time.time():.3f}")')" "$(./ui ping "$(app)" 2>&1)"; sleep 0.2; done > "$out/ping.txt" & pinger=$!
+      note "sample and ping started $(($(date +%s) - pressed)) s after Record Meeting"
+    fi
+    if [ -n "$pinger" ] && [ -n "$stopped" ] && [ $at -ge $((stopped + 30)) ]; then
+      kill $pinger; pinger=
+      shot "$name-stopped"; ./ui text "$(app)" > "$out/live.txt" 2>&1
+    fi
+    if [ -z "$pinger" ] && [ $at -ge $next_page ]; then
       ./ui text "$(app)" > "$out/page-$(printf '%05d' $at).txt" 2>&1
       next_page=$((near ? at + 30 : (at + 300 < LIMIT - 40 ? at + 300 : LIMIT - 40)))
     fi
@@ -279,7 +309,15 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
     sleep 2
   done
   wait $player
+  [ -z "$pinger" ] || kill $pinger
+  [ -z "$sampler" ] || wait $sampler
   note "$(tr '\n' ' ' < "$out/go.txt")"
+  if [ "$expect" = limit ]; then
+    [ -n "$sampler" ] || { note "!! no sample near the limit"; kill $keep; return 1; }
+    [ -s "$out/sample.txt" ] || { note "!! no sample: $(tr '\n' ' ' < "$out/sample.log")"; kill $keep; return 1; }
+    note "sample: $(grep -c . "$out/sample.txt") lines; longest wait for an answer of the main thread: $(python3 -I ping.py "$out/ping.txt" "$((watch_from + 5))")"
+    note "app log: $(grep -E 'meeting (started|stopped)' "$SUPPORT/logs/app.log" | tail -2 | tr '\n' ' ')"
+  fi
   if [ -z "$stopped" ]; then
     note "!! the calls ended before the app stopped the recording"
     sleep 10; ./ui text "$(app)" > "$out/live.txt" 2>&1; shot "$name-end-of-call"
@@ -305,14 +343,17 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
   note "$name: $(head -5 "$out/score.txt" | tr '\n' ' ')"
   /usr/bin/log show --predicate 'process == "coreaudiod"' --last 5h 2>/dev/null | grep -i overload > "$out/overloads.txt"
   note "overloads of the audio service: $(wc -l < "$out/overloads.txt" | tr -d ' ')"
-  wait_for 4200 summarizing
-  note "$name: status $(status) $(($(date +%s) - from)) s after the stop"
-  sample $(($(date +%s) - pressed)) "$out"
-  ./ui press "$(app)" Summary 3; sleep 2; shot "$name-summary"
-  cp "$MEETING"/*.json "$MEETING"/*.md "$out/" 2>/dev/null
-  ask "$name-answer-first" "Ask about this meeting" "$6" 900
-  ask "$name-answer-second" "Ask about this meeting" "$7" 900
-  cp "$MEETING"/*.json "$MEETING"/*.md "$out/" 2>/dev/null
+  # STOP_ONLY: no summary and no questions; only the stop matters.
+  if [ -z "${STOP_ONLY:-}" ]; then
+    wait_for 4200 summarizing
+    note "$name: status $(status) $(($(date +%s) - from)) s after the stop"
+    sample $(($(date +%s) - pressed)) "$out"
+    ./ui press "$(app)" Summary 3; sleep 2; shot "$name-summary"
+    cp "$MEETING"/*.json "$MEETING"/*.md "$out/" 2>/dev/null
+    ask "$name-answer-first" "Ask about this meeting" "$6" 900
+    ask "$name-answer-second" "Ask about this meeting" "$7" 900
+    cp "$MEETING"/*.json "$MEETING"/*.md "$out/" 2>/dev/null
+  fi
   kill $keep
   python3 -I monitor.py "$out" > "$out/monitor.txt" 2>&1
   case $expect in
@@ -456,6 +497,11 @@ step c5-ask && { { record c5-ask c5-coolair-pilot headphones 150 "What do I need
 step c2-speakers && { record c2-speakers c2-standup speakers || FAILED=1; }
 step long-trial && { long long-trial 900 c1-sync-check 100 c7-release-planning "When does the sync fix ship?" "When does release 2.4 ship?" calls || FAILED=1; }
 step long && { long long 14700 c8-outage-review 12600 c7-release-planning "When does the phone timeout go back to fifteen seconds?" "When does release 2.4 ship?" limit || FAILED=1; }
+step long-stop && { STOP_ONLY=1 long long-stop 14700 c8-outage-review 12600 c7-release-planning - - limit || FAILED=1; }
+step long-stop-loop && {
+  { python3 -I long.py calls prep/loop-voice 150 c1-sync-check 60 c2-standup 2>&1 | tee -a "$OUT/log.txt" \
+    && STOP_ONLY=1 VOICE_FROM=prep/loop-voice long long-stop-loop 14700 c8-outage-review 12600 c7-release-planning - - limit; } || FAILED=1
+}
 step stops && { stops || FAILED=1; }
 step w1 && { follow w1-undo noise Undo || FAILED=1; }
 step w2 && { follow w2-switch silence Switch || FAILED=1; follow w2-not-now silence "Not Now" || FAILED=1; }
