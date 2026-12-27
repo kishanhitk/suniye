@@ -261,7 +261,7 @@ sample() { # <seconds since Record Meeting>: a row of monitor.tsv
 # test headphones. It stops at the app's own limit, or with Stop when the calls end first.
 long() { # <name> <seconds> <first call> <second of the second call> <second call> <question about the first> <question about the second> <stop: limit|calls>
   local name=$1 out=$OUT/$1 store=$PWD/audio/$1 expect=$8 player keep pressed at stopped= near next_sample=0 next_page=0 next_shot=0 state from
-  local sampler= pinger= watch_from=
+  local sampler= pinger= watch_from= next_cpu=0
   note "=== $name: $2 s of calls, $3 first, $5 from $4 s"
   MEETING=; LAST=$name; mkdir -p "$out" "$store"
   quit_app
@@ -310,6 +310,12 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
     if [ -z "$pinger" ] && [ $at -ge $next_page ]; then
       ./ui text "$(app)" > "$out/page-$(printf '%05d' $at).txt" 2>&1
       next_page=$((near ? at + 30 : (at + 300 < LIMIT - 40 ? at + 300 : LIMIT - 40)))
+    fi
+    # Every 10 min until the last sample: the busiest processes of the machine and 3 s of the app's threads.
+    if [ -z "$sampler" ] && [ $at -ge $next_cpu ]; then
+      ( top -l 2 -s 2 -n 12 -o cpu -stats pid,command,cpu,time,threads > "$out/top-$(printf '%05d' $at).txt" 2>&1
+        sudo /usr/bin/sample "$(app)" 3 10 -mayDie -file "$out/cpu-$(printf '%05d' $at).txt" > /dev/null 2>&1 ) &
+      next_cpu=$((at + 600))
     fi
     if [ $at -ge $next_shot ]; then
       screencapture -x -t jpg "$out/live-$(printf '%05d' $at).jpg"
