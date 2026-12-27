@@ -432,4 +432,5 @@ step cal-series && cal_series
 step cal-reminders && cal_reminders
 step ask-calls && ask_calls
 step card-menus && card_menus
+step card-offer-repeat && offer_repeat
 note "=== done"

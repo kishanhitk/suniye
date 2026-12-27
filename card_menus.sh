@@ -1,7 +1,8 @@
 # card_menus.sh: the ··· menu of the call offer card and of the reminder card, at the first real click while Calendar is
 # in front. fresh.sh reads this file after calendar_rows.sh (menu_life, reminder_shows, wait_reminder, at, cal_import).
 
-front_app() { lsappinfo info -only name "$(lsappinfo front)" | head -1 | sed 's/.*="//; s/"$//'; }
+# macOS 26 prints "LSDisplayName"="Calendar", macOS 27 prints "Calendar" ASN:0x0-0x3f03f: (in front).
+front_app() { lsappinfo info -only name "$(lsappinfo front)" | head -1 | sed -E 's/^"LSDisplayName"="(.*)"$/\1/; s/^"([^"]*)" ASN:.*/\1/'; }
 # One real click on More with Calendar in front. FIRST_LIFE and FIRST_GAP come from menu_life; MENU_TEXT is read after.
 first_menu() { # <label>
   local out
@@ -22,26 +23,44 @@ menu_verdicts() { # <label> <item>...
 
 close_reminder() { reminder_shows && { note "!! the reminder card is still up: Not Now"; ./ui press "$(app)" "Not Now" 2 > /dev/null; sleep 2; }; return 0; }
 
-card_menus() {
-  local zoom before cal
-  note "=== card menus: the first click on ··· of a card"
+# Calendar's first run, then Suniye with no window.
+card_setup() {
+  local cal
   printf '0.0.0.0 us02web.zoom.us\n' | sudo tee -a /etc/hosts > /dev/null
   mkdir -p "$CAL"
   open -a Calendar; sleep 10; cal=$(pgrep -x Calendar | head -1)
   [ -z "$(questions)" ] || allow "Don’t Allow" "Not Now" OK
   ./ui press "$cal" Continue 1 > /dev/null; sleep 1
   open /Applications/Suniye.app; sleep 1; to_list; ./ui close "$(app)" > /dev/null
+}
 
-  # The call offer card: no calendar yet, so the card names the call app.
+# The call offer card of a new fake call: no calendar yet, so the card names the call app.
+offer_try() { # <label>
+  local zoom
   ./us.zoom.xos call.wav call.wav call.wav > zoom.out 2>&1 & zoom=$!
   question 4 && allow Allow OK
-  ./ui wait "$(app)" "is using the microphone." 25 || note "!! no card for the call"
-  shot card-offer
-  first_menu offer
-  menu_verdicts offer "Never Ask for Zoom" "Meeting Settings…"
+  ./ui wait "$(app)" "is using the microphone." 25 || { note "!! $1: no card for the call"; kill $zoom 2>/dev/null; sleep 6; return; }
+  shot "card-$1"
+  first_menu "$1"
+  menu_verdicts "$1" "Never Ask for Zoom" "Meeting Settings…"
   ./ui key 53; sleep 1; ./ui press "$(app)" "Not Now" 2 > /dev/null; sleep 2
-  verdict "offer: Not Now closes the card" eval '! ./ui has "$(app)" "is using the microphone." 0'
-  kill $zoom 2>/dev/null
+  verdict "$1: Not Now closes the card" eval '! ./ui has "$(app)" "is using the microphone." 0'
+  kill $zoom 2>/dev/null; sleep 6
+}
+
+# The offer card 5 times, each with a new call.
+offer_repeat() {
+  local i
+  note "=== offer repeat: the first click on ··· of the offer card, 5 calls"
+  card_setup
+  for i in 1 2 3 4 5; do offer_try "offer-$i"; done
+}
+
+card_menus() {
+  local before
+  note "=== card menus: the first click on ··· of a card"
+  card_setup
+  offer_try offer
 
   # The reminder card.
   to_list; ./ui press "$(app)" "Connect Calendar" 5 > /dev/null || note "!! no Connect Calendar button"
