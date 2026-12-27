@@ -50,15 +50,24 @@ pill_width() { ./ui frame "$(app)" "Meeting recording" 2> /dev/null | awk '{prin
 
 # The pointer goes over the pill; a picture shows the pill and its lines.
 pill_hover() { # <picture> <above|below>
-  local p rest out tab; p=$(app); rest=$(pill_width)
+  local p rest out first try code fc; p=$(app); rest=$(pill_width)
   ./ui over "$p" "Meeting recording" 3 > /dev/null || { note "!! T3: no pill with the name “Meeting recording”"; return 1; }
-  sleep 1.5; shot "$1"
+  sleep 1.5
   # The pill shows the last 3 of the lines that the Transcript tab shows; the disk also has lines that do not show yet.
-  ./ui panel "$p" "Meeting recording" > "$OUT/pill/$1.txt" 2>&1
-  tab=$(./ui text "$p" | grep -cE '(^|\] )[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?	')
-  out=$(pill_check "$OUT/pill/$1.txt" "$2" "${rest:-0}" "$MEETING" "$tab")
-  note "T3 $1: $out; the state in app.log: $(pill_state); the last lines on the disk: $(last_lines "$MEETING")"
-  pill_check "$OUT/pill/$1.txt" "$2" "${rest:-0}" "$MEETING" "$tab" > /dev/null
+  # A new line can show while the picture is taken: the reads before and after the picture must both pass.
+  for try in 1 2 3; do
+    first=$(pill_read "$1" "$2" "$rest"); fc=$?; shot "$1"; out=$(pill_read "$1" "$2" "$rest"); code=$?
+    [ $fc = 0 ] && [ $code = 0 ] && break
+    note "T3 $1: before the picture: $first"
+  done
+  note "T3 $1: $(./ui front); $out; the state in app.log: $(pill_state); the last lines on the disk: $(last_lines "$MEETING")"
+  [ $fc = 0 ] && [ $code = 0 ]
+}
+tab_lines() { ./ui text "$(app)" | grep -cE '(^|\] )[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?	'; }
+# One read of the pill and the Transcript tab, as pill_check prints it.
+pill_read() { # <picture> <above|below> <width at rest>
+  ./ui panel "$(app)" "Meeting recording" > "$OUT/pill/$1.txt" 2>&1
+  pill_check "$OUT/pill/$1.txt" "$2" "${3:-0}" "$MEETING" "$(tab_lines)"
 }
 pill_away() { # <picture>
   ./ui pointer 40 300 > /dev/null; sleep 1.5; shot "$1"; note "T3 $1: the state in app.log: $(pill_state); the pill is $(pill_width) wide"
@@ -82,6 +91,9 @@ mouse_pill() {
   while [ "$(seg_count "$MEETING" 2>/dev/null || echo 0)" -lt 5 ] && [ "$(date +%s)" -lt $end ]; do sleep 2; done
   note "T3: $(seg_count "$MEETING" 2>/dev/null) lines on the disk"
   ./ui press "$(app)" Transcript 3 > /dev/null || note "!! T3: no Transcript tab on the page"
+  # The Allow answer leaves another app in front.
+  open /Applications/Suniye.app; sleep 2
+  ./ui front | grep -qx 'front: Suniye' || note "!! T3: $(./ui front): the next check does not have Suniye in front"
   pill_away pill-rest
   verdict "T3: with Suniye in front, the pointer over the pill opens it, with the last 3 lines above it" pill_hover pill-hover-app-in-front above
   # In a call the user is in the call app, and Suniye is not in front.
@@ -268,41 +280,56 @@ mouse_links() {
   cp "$LINKS" "$ROWS/631-link-requests.txt"
 }
 
-# Typing in the transcript and in the summary: none of it may reach the page or the disk. 2: the click did not put the focus
-# in the transcript text, so the keys could not test the lock.
-try_edits() { # <meeting folder> <word in the transcript> <mark>
-  local t s f1 f2
-  ./ui press "$(app)" Transcript 3 > /dev/null; sleep 1
-  ./ui clickchar "$(app)" "$2" 0 0.5 > /dev/null || note "632: no transcript text “$2” to click"
-  f1=$(./ui focus "$(app)")
-  ./ui type "T$3"; ./ui key 36; sleep 1; shot "locks-$3-transcript"; t=$(./ui text "$(app)")
-  ./ui press "$(app)" Summary 3 > /dev/null; sleep 1
-  if ./ui clickarea "$(app)" "## " > /dev/null 2>&1; then
-    f2=$(./ui focus "$(app)"); ./ui type "S$3"; ./ui key 36; sleep 1
+# One typing in one part of the page. It prints what has the focus. 2: the part has no text area to type in.
+type_in() { # <Transcript|Summary> <word in the transcript> <mark>
+  local f
+  ./ui press "$(app)" "$1" 3 > /dev/null; sleep 1
+  if [ "$1" = Transcript ]; then
+    ./ui clickchar "$(app)" "$2" 0 0.5 > /dev/null || { echo "no transcript text “$2” to click"; return 2; }
   else
-    f2="the Summary tab shows no editor"
+    ./ui clickarea "$(app)" "## " > /dev/null 2>&1 || { echo "the Summary tab shows no editor"; return 2; }
   fi
-  shot "locks-$3-summary"; s=$(./ui text "$(app)")
-  note "632 $3: after the transcript click: $f1; after the summary click: $f2"
-  grep -q '^focus: AXTextArea' <<< "$f1" || return 2
-  # During Transcribe Again the summary shows in its editor; a missing editor cannot test its lock.
-  [ "$3" = 632t ] && [ "$f2" = "the Summary tab shows no editor" ] && return 2
-  ! grep -qE "T$3|S$3" <<< "$t$s"
+  f=$(./ui focus "$(app)")
+  grep -q '^focus: AXTextArea' <<< "$f" || { echo "the click put the focus elsewhere: $f"; return 2; }
+  ./ui type "$3" > /dev/null; ./ui key 36 > /dev/null; sleep 1
+  cut -c1-80 <<< "$f"
 }
-no_marks() { # <meeting folder> <mark>
-  ! seg_text "$1" | grep -qE "T$2|S$2" && ! grep -qE "T$2|S$2" "$1/summary.md" 2> /dev/null
+no_marks() { # <meeting folder> <marks as a grep -E pattern>
+  ! seg_text "$1" | grep -qE "$2" && ! grep -qE "$2" "$1/summary.md" 2> /dev/null
 }
-# One lock check. It is valid only while the writing still runs when the typing ends.
+# The typing in a part counts only when the writing still runs after it. lock_marks gets the marks that count.
 lock_check() { # <row text> <meeting folder> <word in the transcript> <mark> <command that is true while the writing runs>
-  local code
-  try_edits "$2" "$3" "$4"; code=$?
-  if [ $code = 2 ]; then note "!! not valid: $1: the click did not put the focus in the transcript text"; return; fi
-  if ! eval "$5"; then note "!! not valid: $1: the writing ended before the typing ended"; return; fi
-  verdict "$1" eval "[ $code = 0 ] && no_marks \"$2\" $4"
+  local part mark focus code shown=""
+  lock_marks=""
+  for part in Summary Transcript; do
+    mark=$(cut -c1 <<< "$part")$4
+    focus=$(type_in "$part" "$3" "$mark"); code=$?
+    if [ $code != 0 ] && [ "$4" = 632r ] && [ "$focus" = "the Summary tab shows no editor" ]; then
+      note "632 $mark: $focus while the summary is written"; continue
+    fi
+    if [ $code != 0 ]; then note "!! not valid: $1 ($part): $focus"; continue; fi
+    if eval "$5"; then
+      lock_marks="$lock_marks${lock_marks:+|}$mark"; note "632 $mark: $focus; the writing still runs after the typing"
+      ./ui text "$(app)" | grep -q "$mark" && shown="$shown $mark"
+    else
+      note "!! not valid: $1 ($part): the writing ended before the typing ended"
+    fi
+    shot "locks-$mark"
+  done
+  [ -n "$lock_marks" ] || return 0
+  [ -z "$shown" ] || note "632: the page shows the typed text:$shown"
+  verdict "$1 ($lock_marks)" eval "[ -z '$shown' ] && no_marks \"$2\" '$lock_marks'"
+}
+# The transcript passes of a meeting that ended, written or not. The log moves to app.log.1 when it is full.
+passes_of() { # <meeting folder>
+  cat "$SUPPORT/logs/app.log.1" "$SUPPORT/logs/app.log" 2> /dev/null | grep -ciE "meeting transcript (finished|not written again) id=$(basename "$1")"
+}
+after_check() { # <row text> <meeting folder>
+  if [ -n "$lock_marks" ]; then verdict "$1 ($lock_marks)" no_marks "$2" "$lock_marks"; else note "!! not valid: $1: no typing counts"; fi
 }
 
 mouse_locks() {
-  local a b out end
+  local a b out end passes
   note "=== 632: no edit while a transcript or a summary is written"
   mkdir -p "$ROWS" "$DESK" "$WAIT"; : > "$ROWS/results.tsv"
   vtt k-locks kestrel
@@ -325,28 +352,29 @@ mouse_locks() {
     note "!! not valid: 632 regenerate: the status did not become summarizing"; shot locks-no-summarizing
   fi
   wait_status "$a" 600
-  verdict "632: after the summary, the typed text is not on the disk" no_marks "$a" 632r
+  after_check "632: after the summary, the typed text is not on the disk" "$a"
 
   # A transcript is written: Transcribe Again of an audio import. Transcribe Again needs the audio, which the app deletes
-  # after the transcript unless the user keeps it. The call plays 20 times, so the new transcript takes minutes, not seconds.
+  # after the transcript unless the user keeps it. The call plays 40 times, so the new transcript takes minutes, not seconds.
   meeting_settings 's["audioRetention"] = "sevenDays"'
   python3 -I -c 'import wave
 with wave.open("call.wav", "rb") as w: params, frames = w.getparams(), w.readframes(w.getnframes())
 with wave.open("locks-call.wav", "wb") as out:
     out.setparams(params)
-    for _ in range(20): out.writeframes(frames)' && mv locks-call.wav "$WAIT/"
+    for _ in range(40): out.writeframes(frames)' && mv locks-call.wav "$WAIT/"
   import_row locks-call.wav panel 1200; b=$(folder_of locks-call.wav)
   [ -d "$b" ] || { note "!! 632: locks-call.wav made no meeting"; return 1; }
   wait_status "$b" 1800
   page "$b" Transcript
+  passes=$(passes_of "$b")
   ./ui click "$(app)" More 3 > /dev/null; sleep 1
   ./ui press "$(app)" "Transcribe Again…" 3 > /dev/null || { note "!! 632: no Transcribe Again…"; shot locks-no-again; ./ui key 53; return 1; }
   sleep 1; shot locks-again-question; ./ui press "$(app)" "Transcribe Again" 3 > /dev/null || note "!! 632: no Transcribe Again button"
-  ./ui wait "$(app)" "Transcribing again…" 10 || note "!! 632: no “Transcribing again…”"
-  lock_check "632: while the transcript is written again, typing changes neither the transcript nor the summary" "$b" booking 632t './ui has "$(app)" "Transcribing again…"'
-  shot locks-again
+  ./ui wait "$(app)" "Transcribing again…" 10 || { note "!! not valid: 632: no “Transcribing again…”"; shot locks-no-pass; return 1; }
+  lock_check "632: while the transcript is written again, typing changes neither the transcript nor the summary" "$b" booking 632t '[ "$(passes_of "$b")" = "$passes" ]'
   end=$(($(date +%s) + 1200))
-  while ./ui has "$(app)" "Transcribing again…" && [ "$(date +%s)" -lt $end ]; do sleep 3; done
+  while [ "$(passes_of "$b")" = "$passes" ] && [ "$(date +%s)" -lt $end ]; do sleep 3; done
+  [ "$(passes_of "$b")" != "$passes" ] || { note "!! not valid: 632: the new transcript did not end in 20 min"; return 1; }
   wait_status "$b" 1800
-  verdict "632: after the new transcript, the typed text is not on the disk" no_marks "$b" 632t
+  after_check "632: after the new transcript, the typed text is not on the disk" "$b"
 }

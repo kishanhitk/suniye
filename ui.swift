@@ -244,7 +244,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted | screen | pointer <x> <y> | frame <pid> <name> | dragto <pid> <name> <x> <y> | clickchar <pid> <text> <offset> <share> | caret <pid> [text] | reveal <pid> <name> | panel <pid> <name>", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted | front | screen | pointer <x> <y> | frame <pid> <name> | dragto <pid> <name> <x> <y> | clickchar <pid> <text> <offset> <share> | caret <pid> [text] | reveal <pid> <name> | panel <pid> <name>", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -400,6 +400,8 @@ case "clickarea":
 case "focus":
     let focused = attribute(application(pid()), kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
     print(focused.map { "focus: \(role($0)) \(names($0).first.map { String($0.prefix(60)) } ?? "")" } ?? "focus: none")
+case "front":
+    print("front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")")
 case "screen":
     guard let screen = NSScreen.main else { fail("no screen") }
     print("\(Int(screen.frame.width)) \(Int(screen.frame.height))")
