@@ -347,8 +347,13 @@ cal_reminders() {
 
   at $((8 * 60 - 20))
   wait_reminder 60 || { note "!! no reminder for Join only"; shot rem-none-join; }
-  before=$(meetings); MORE_TRIES=; open_more rem-join; ./ui press "$(app)" "Join Without Recording" 3 > /dev/null
-  sleep 8; shot rem-joined
+  # The cause check: the same first click after open -a, which brings Suniye to the front with its main window.
+  open -a /Applications/Suniye.app; sleep 2
+  note "K19: the front app before the click on ··· of Join only: $(lsappinfo info -only name "$(lsappinfo front)" | head -1)"
+  before=$(meetings); MORE_TRIES=; FIRST_LIFE=; FIRST_GAP=; open_more rem-join watch
+  note "K19: with Suniye in front, its main window key and its policy regular (open -a), the first click: the menu window at ms:${FIRST_LIFE:- never}${FIRST_GAP:+ (it went away between)}"
+  ./ui press "$(app)" "Join Without Recording" 3 > /dev/null
+  sleep 8; shot rem-joined; ./ui close "$(app)" > /dev/null
   note "K19: after Join Without Recording, the browser: $(pgrep -x Safari > /dev/null && echo opened || echo none); new meetings: $(comm -13 <(echo "$before") <(meetings) | tr '\n' ' ')"
   verdict "K19: Join Without Recording opens the call link and records nothing" eval 'pgrep -x Safari > /dev/null && [ "$(meetings)" = "$before" ]'
   killall Safari 2>/dev/null
