@@ -8,7 +8,7 @@ Suniye releases are signed with an Apple Developer ID and notarized, so macOS op
 ## Model download fails
 - Run `./scripts/setup_model.sh` manually.
 - Check network access to GitHub Releases.
-- Ensure enough disk space in `~/Library/Application Support/Suniye/models`.
+- Ensure enough disk space in `~/Library/Application Support/Suniye/models`. After you make room, try again: Suniye reads the free space at each try. To see the two figures that macOS gave, search `~/Library/Application Support/Suniye/logs/app.log` for `free disk space`. Suniye uses the larger one.
 
 ## Update check fails
 - Check network access to `https://suniye.kishans.in/appcast.xml`.

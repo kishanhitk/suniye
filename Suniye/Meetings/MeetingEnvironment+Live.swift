@@ -23,9 +23,7 @@ extension MeetingEnvironment {
                 return sources
             },
             freeDiskBytes: {
-                let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-                return (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-                    .volumeAvailableCapacityForImportantUsage
+                FreeDiskSpace.bytes(at: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true))
             },
             callPlaysOnSpeakers: {
                 guard let output = CoreAudioDeviceCatalog.defaultOutput() else { return true }
