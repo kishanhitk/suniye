@@ -94,9 +94,9 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
     /// does not know keeps its words as they are. `keepsAuxiliaries` false
     /// is for a search: two texts are not about the same thing because both
     /// hold "is". In a claim an auxiliary verb carries meaning ("can" against
-    /// "cannot"). `except`: words, as `words(in:)` gives them, that give no
-    /// term.
-    static func terms(in text: String, tagger: NLTagger, keepsAuxiliaries: Bool = true, except: Set<String> = []) -> Set<String> {
+    /// "cannot"). Of the words, as `words(in:)` gives them, those in `except`
+    /// give no term, and with `only`, no other word gives one.
+    static func terms(in text: String, tagger: NLTagger, keepsAuxiliaries: Bool = true, only: Set<String>? = nil, except: Set<String> = []) -> Set<String> {
         tagger.string = text
         var terms = Set<String>()
         let range = text.startIndex ..< text.endIndex
@@ -105,6 +105,9 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
                 return true
             }
             if !except.isEmpty, except.isSuperset(of: words(in: text[wordRange])) {
+                return true
+            }
+            if let only, !only.isSuperset(of: words(in: text[wordRange])) {
                 return true
             }
             let lemma = tagger.tag(at: wordRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue

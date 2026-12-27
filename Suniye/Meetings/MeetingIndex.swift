@@ -279,6 +279,18 @@ actor MeetingIndex {
         return found
     }
 
+    /// How many lines of each of `meetings` hold each of `terms`. A meeting
+    /// whose write failed holds none.
+    func lineCounts(of terms: Set<String>, in meetings: Set<UUID>) throws -> [String: [UUID: Int]] {
+        guard open() != nil else { throw SearchError() }
+        do {
+            return try holders(of: terms, in: meetings.subtracting(unusable))
+        } catch {
+            fail("line counts", error)
+            throw SearchError()
+        }
+    }
+
     /// For each of `terms`, the ones of `meetings` that hold it, with the
     /// number of their lines that do. The full-text index has no vowel signs
     /// of Hindi, so it takes "मिला" for "मेला": the line must hold the whole
