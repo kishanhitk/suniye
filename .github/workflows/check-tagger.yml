@@ -1,0 +1,23 @@
+name: Check the word tagger
+on:
+  push:
+    branches: [check-tagger]
+permissions:
+  contents: read
+jobs:
+  tags:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: swiftc -O -swift-version 5 -target arm64-apple-macos14.0 main.swift MeetingTerms.swift -o probe
+      - run: ./probe texts.json tags.jsonl
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tags-${{ matrix.machine }}
+          path: tags.jsonl
+          retention-days: 7
