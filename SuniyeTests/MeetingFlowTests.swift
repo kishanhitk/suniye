@@ -1685,13 +1685,13 @@ final class MeetingFlowTests: XCTestCase {
         let vendor = try await linkedMeeting(daysAgo: 1, [(.them, "The quotes came in this morning.")], attendees: [me, dana])
         _ = try await store.update(vendor.id) { $0.title = "Vendor sync" }
         try await store.saveSummary("## Overview\nThe team compared the vendor quotes.", for: vendor.id)
-        let pricing = try await linkedMeeting(daysAgo: 3, [(.them, "The new plan starts in March.")], attendees: [me, dana])
-        _ = try await store.update(pricing.id) { $0.title = "Pricing review" }
-        try await store.saveSummary("## Overview\nThe team set the new plan for March.", for: pricing.id)
+        let phones = try await linkedMeeting(daysAgo: 8, [(.them, "The two phones come on Friday.")], attendees: [me, dana])
+        _ = try await store.update(phones.id) { $0.title = "Test phones" }
+        try await store.saveSummary("## Overview\nThe team ordered two phones.", for: phones.id)
         let vendorDay = MeetingLibraryPrompt.day(vendor.startedAt, calendar: .current)
-        let pricingDay = MeetingLibraryPrompt.day(pricing.startedAt, calendar: .current)
+        let phonesDay = MeetingLibraryPrompt.day(phones.startedAt, calendar: .current)
         await summaryModel.answerQuestions(with: [
-            "You last talked to Dana in two meetings:\n* Meeting 1: Vendor sync, \(vendorDay). With Dana Lee. [1]\n* Meeting 2 (Pricing review, \(pricingDay)) [2]\n* Dana approved a discount [1].\nThe Vendor sync was on \(vendorDay) [1].",
+            "You last talked to Dana in two meetings:\n* Meeting 1: Vendor sync, \(vendorDay). With Dana Lee. [1]\n* Meeting 2 (Test phones, \(phonesDay)) [2]\n* Dana approved a discount [1].\nThe Vendor sync was on \(vendorDay) [1].",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -1705,10 +1705,10 @@ final class MeetingFlowTests: XCTestCase {
             "You last talked to Dana in two meetings:",
             "Vendor sync, \(vendorDay).",
             "With Dana Lee.",
-            "Pricing review (\(pricingDay))",
+            "Test phones (\(phonesDay))",
             "The Vendor sync was on \(vendorDay).",
         ], "a copied header shows its title once")
-        XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, vendor.id, vendor.id, pricing.id, vendor.id], "a copied header is the source of its own facts, but of no other fact")
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [nil, vendor.id, vendor.id, phones.id, vendor.id], "a copied header is the source of its own facts, but of no other fact")
 
         await summaryModel.answerQuestions(with: ["Dana Lee [1]."])
         XCTAssertTrue(coordinator.askLibrary(.question("Who owns the vendor contract?"), in: .all))
