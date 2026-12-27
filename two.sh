@@ -284,7 +284,7 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
   local pingall=$!
   ./control "$out/control.tsv" & local control=$!
   local _; for _ in $(seq 20); do new_meeting && break; sleep 0.5; done
-  [ -n "$MEETING" ] || { note "!! no new meeting"; kill $player $keep; return 1; }
+  [ -n "$MEETING" ] || { note "!! no new meeting"; kill $player $keep $pingall $control; return 1; }
   while kill -0 $player 2>/dev/null; do
     at=$(($(date +%s) - pressed))
     [ $at -ge $next_sample ] && { sample $at "$out"; next_sample=$((at + 30)); }
@@ -300,7 +300,7 @@ long() { # <name> <seconds> <first call> <second of the second call> <second cal
       watch_from=$(date +%s)
       sudo /usr/bin/sample "$(app)" 240 10 -mayDie -file "$out/sample.txt" > "$out/sample.log" 2>&1 & sampler=$!
       for _ in $(seq 100); do grep -q 'Sampling process' "$out/sample.log" && break; sleep 0.2; done
-      grep -q 'Sampling process' "$out/sample.log" || { note "!! sample did not start in 20 s"; kill $player $keep; return 1; }
+      grep -q 'Sampling process' "$out/sample.log" || { note "!! sample did not start in 20 s"; kill $player $keep $pingall $control; return 1; }
       while :; do printf '%s %s\n' "$(python3 -I -c 'import time; print(f"{time.time():.3f}")')" "$(./ui ping "$(app)" 2>&1)"; sleep 0.2; done > "$out/ping.txt" & pinger=$!
       note "sample and ping started $(($(date +%s) - pressed)) s after Record Meeting"
     fi
