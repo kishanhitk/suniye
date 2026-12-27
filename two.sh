@@ -16,6 +16,7 @@
 #                    BlackHole 2ch, then Undo
 #   w2               the same with silence on Test Voice: the card "No sound from", then Switch; again, then Not Now
 #   long-stop        "long" with sample and ping from 90 s before the limit, and no summary
+#   transcript       the transcript view during and after a call of 7 minutes: follow, selection, links, playback, edit, undo, search
 #   long-stop-loop   the same with the voice of a 4-minute session, which the test microphone plays in a loop
 # It answers the questions of macOS, changes the audio devices and restarts the audio service, so it runs only on a
 # GitHub machine.
@@ -488,6 +489,83 @@ follow_run() {
   [ "$switches" = "$expected" ] && [ $again = 0 ]
 }
 
+# The transcript view during and after a call of 7 minutes: follow, selection, links, playback, edit, undo, search, accessibility places.
+transcript_checks() {
+  local name=transcript out=$OUT/transcript player p failed=0 v1 v2 n1 n2 s1 s2
+  pass() { note "ok: $*"; }
+  miss() { note "!! $*"; failed=1; }
+  scrolled() { ./ui scrolled "$(app)" | awk '{print $2}' | tr -d ,; }
+  count() { ./ui scrolled "$(app)" | awk '{print $4}'; }
+  edited() { ./ui text "$(app)" | grep -c "Edited"; }
+  note "=== $name: the transcript view during and after a call"
+  MEETING=; LAST=$name; mkdir -p "$out"
+  quit_app
+  python3 -I long.py calls "prep/$name" 900 c1-sync-check 100 c7-release-planning 2>&1 | tee -a "$OUT/log.txt" || { note "!! long.py failed"; return 1; }
+  start_recording "$name" "Test Headphones" || return 1
+  ./mic go "prep/$name/call.wav" > "$out/go.txt" 2>&1 & player=$!
+  local _; for _ in $(seq 20); do new_meeting && break; sleep 0.5; done
+  [ -n "$MEETING" ] || { note "!! no new meeting"; kill $player; return 1; }
+  sleep 240
+  p=$(app)
+
+  n1=$(count); v1=$(scrolled); sleep 25; n2=$(count); v2=$(scrolled)
+  if [ "$n2" -gt "$n1" ] && awk "BEGIN {exit !($v2 >= 0.99)}"; then pass "the live text follows the end: $n1 -> $n2 lines, scrolled $v1 -> $v2"; else miss "no follow: $n1 -> $n2 lines, scrolled $v1 -> $v2"; fi
+  shot "$name-live-end"
+
+  ./ui wheel "$p" 30 > /dev/null; sleep 2; n1=$(count); v1=$(scrolled); sleep 25; n2=$(count); v2=$(scrolled)
+  if [ "$n2" -gt "$n1" ] && awk "BEGIN {exit !($v1 < 0.95 && $v2 <= $v1 + 0.001)}"; then pass "after a scroll up the text stays: $n1 -> $n2 lines, scrolled $v1 -> $v2"; else miss "the text moved after a scroll up: $n1 -> $n2 lines, scrolled $v1 -> $v2"; fi
+  shot "$name-live-scrolled-up"
+
+  ./ui wheel "$p" -400 > /dev/null; sleep 2; n1=$(count); sleep 25; n2=$(count); v2=$(scrolled)
+  if [ "$n2" -gt "$n1" ] && awk "BEGIN {exit !($v2 >= 0.99)}"; then pass "back at the end the text follows again: $n1 -> $n2 lines, scrolled $v2"; else miss "no follow after the scroll back: $n1 -> $n2 lines, scrolled $v2"; fi
+
+  s1=$(./ui select "$p" 40 25); n1=$(count); sleep 25; n2=$(count); s2=$(./ui selection "$p")
+  if [ "$n2" -gt "$n1" ] && [ "$s1" = "$s2" ] && [ "$s1" != "selection 40 25: " ]; then pass "the selection stays when lines come: $s2"; else miss "selection: $s1 / after $n1 -> $n2 lines: $s2"; fi
+  shot "$name-live-selection"
+  note "live links: $(./ui links "$p" 2>&1 | head -1)"
+
+  ./ui menu "$p" "Stop Recording" > /dev/null || ./ui action "$p" Stop || miss "nothing stops the recording"
+  kill $player 2>/dev/null; wait $player 2>/dev/null
+  local end=$(($(date +%s) + 600))
+  # The text can be edited only when no summary runs.
+  while [ "$(date +%s)" -lt $end ]; do case $(status) in recording | paused | finishing | summarizing | "") sleep 3 ;; *) break ;; esac; done
+  note "status $(status) after the stop"
+  ./ui press "$p" Transcript 3 > /dev/null; sleep 2
+
+  ./ui wheel "$p" 600 > /dev/null; sleep 1
+  ./ui links "$p" > "$out/links-top.txt" 2>&1 && grep -q 'in sight 0\.\.\.' "$out/links-top.txt" && pass "top: $(head -1 "$out/links-top.txt")" || miss "top: $(head -3 "$out/links-top.txt" | tr '\n' ' ')"
+  ./ui wheel "$p" -900 > /dev/null; sleep 1
+  ./ui links "$p" > "$out/links-end.txt" 2>&1 && n1=$(awk '{print $2}' "$out/links-end.txt" | tr -d ,) && grep -q "\.\.\.$((n1 - 1)) " "$out/links-end.txt" && pass "end: $(head -1 "$out/links-end.txt")" || miss "end: $(head -3 "$out/links-end.txt" | tr '\n' ' ')"
+
+  ./ui line "$p" -1 time > /dev/null; sleep 3
+  if ./ui has "$p" Pause 3; then pass "a click on the last time plays"; else miss "a click on the last time does not play"; fi
+  shot "$name-plays-last"; ./ui press "$p" Pause > /dev/null; sleep 1
+  ./ui wheel "$p" 600 > /dev/null; sleep 1
+  ./ui line "$p" 0 time > /dev/null; sleep 3
+  if ./ui has "$p" Pause 3; then pass "a click on the first time plays"; else miss "a click on the first time does not play"; fi
+  shot "$name-plays-first"; ./ui press "$p" Pause > /dev/null; sleep 1
+
+  ./ui line "$p" 2 > /dev/null; sleep 1; ./ui key 124 command; ./ui type " Edited"; sleep 1
+  if [ "$(edited)" -ge 1 ]; then pass "typing changes the line"; else miss "typing does not change the line"; fi
+  ./ui key 6 command; sleep 1
+  if [ "$(edited)" -eq 0 ]; then pass "undo takes the typing back"; else miss "undo leaves the typing"; fi
+  ./ui type " Edited"; ./ui key 36; sleep 4
+  if grep -q "Edited" "$MEETING/segments.jsonl"; then pass "Return saves the edit"; else miss "the edit is not saved"; fi
+  ./ui links "$p" > "$out/links-edit.txt" 2>&1 && pass "after the edit: $(head -1 "$out/links-edit.txt")" || miss "after the edit: $(head -3 "$out/links-edit.txt" | tr '\n' ' ')"
+  shot "$name-edited"
+
+  ./ui key 3 command; sleep 1; ./ui type "release"; sleep 2
+  shot "$name-search"; ./ui key 53; sleep 1
+
+  ./ui wheel "$p" -20 > /dev/null; sleep 1
+  ./ui links "$p" > "$out/links-scroll.txt" 2>&1 && pass "after a scroll: $(head -1 "$out/links-scroll.txt")" || miss "after a scroll: $(head -3 "$out/links-scroll.txt" | tr '\n' ' ')"
+  ./ui window "$p" 60 60 760 720 > /dev/null; sleep 2
+  ./ui links "$p" > "$out/links-resize.txt" 2>&1 && pass "after a resize: $(head -1 "$out/links-resize.txt")" || miss "after a resize: $(head -3 "$out/links-resize.txt" | tr '\n' ' ')"
+  shot "$name-resized"
+  cp "$MEETING"/*.json "$MEETING"/*.jsonl "$out/" 2>/dev/null
+  return $failed
+}
+
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 FAILED=0
@@ -509,5 +587,6 @@ step long-stop-loop && {
 step stops && { stops || FAILED=1; }
 step w1 && { follow w1-undo noise Undo || FAILED=1; }
 step w2 && { follow w2-switch silence Switch || FAILED=1; follow w2-not-now silence "Not Now" || FAILED=1; }
+step transcript && { transcript_checks || FAILED=1; }
 note "=== done, failed: $FAILED, free disk $(df -h . | tail -1 | awk '{print $4}')"
 exit $FAILED
