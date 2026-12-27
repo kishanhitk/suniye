@@ -15,7 +15,7 @@ jobs:
   # The bench test before the fix (HEAD~1) and with it (HEAD), on one machine.
   bench:
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       XCODE_VERSION: '26.6'
     steps:
@@ -61,6 +61,16 @@ jobs:
             sed "s/^/$side /" "$side.tsv" | tee -a bench.txt
           done
 
+      - name: Meeting flow tests with the fix
+        shell: bash
+        run: |
+          git log -1 --format='%h %s'
+          xcodebuild -project Suniye.xcodeproj -scheme Suniye -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath .derivedData test -only-testing:SuniyeTests/MeetingFlowTests \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES > flow.log 2>&1 \
+            || { grep -E 'error:|failed' flow.log | head -30; tail -40 flow.log; exit 1; }
+          grep -E 'Executed [0-9]+ tests' flow.log | tail -1
+
       - name: Upload the logs
         if: always()
         uses: actions/upload-artifact@v6
@@ -72,5 +82,6 @@ jobs:
             after.tsv
             before.log
             after.log
+            flow.log
           if-no-files-found: ignore
           retention-days: 7
