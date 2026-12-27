@@ -244,7 +244,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|menu|action <pid> <name> [seconds] | press <pid> <name> [seconds] [nth] | typepress <pid> <name> <text> | click <pid> <name> <seconds> [share of the width] | over|left|right <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted | screen | pointer <x> <y> | frame <pid> <name> | dragto <pid> <name> <x> <y> | clickchar <pid> <text> <offset> <share> | caret <pid> [text]", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -400,6 +400,80 @@ case "clickarea":
 case "focus":
     let focused = attribute(application(pid()), kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
     print(focused.map { "focus: \(role($0)) \(names($0).first.map { String($0.prefix(60)) } ?? "")" } ?? "focus: none")
+case "screen":
+    guard let screen = NSScreen.main else { fail("no screen") }
+    print("\(Int(screen.frame.width)) \(Int(screen.frame.height))")
+case "pointer":
+    // The pointer moves to this point of the screen, as a hand moves it away.
+    let place = CGPoint(x: seconds(1), y: seconds(2))
+    point(at: place)
+    print("the pointer is at \(Int(place.x)), \(Int(place.y))")
+case "frame":
+    let found = elements(pid()).first { names($0).contains { fits($0, argument(2)) } }
+    guard let found, let box = frame(found) else { fail("no element \(argument(2))") }
+    print("\(Int(box.minX)) \(Int(box.minY)) \(Int(box.width)) \(Int(box.height))")
+case "panel":
+    // The elements of the window that holds the element with this name: the frame, the role and the names of each.
+    guard let found = elements(pid()).first(where: { names($0).contains { fits($0, argument(2)) } }),
+          let window = attribute(found, kAXWindowAttribute).map({ $0 as! AXUIElement }) else { fail("no element \(argument(2)) in a window") }
+    var stack = [window]
+    while let element = stack.popLast() {
+        if let box = frame(element), box.width > 0 {
+            print("\(Int(box.minX)) \(Int(box.minY)) \(Int(box.width)) \(Int(box.height)) \(role(element)) \(names(element).joined(separator: " | ").replacingOccurrences(of: "\n", with: " "))")
+        }
+        stack += children(element).reversed()
+    }
+case "dragto":
+    // A drag with the left button from the element with this name to a point of the screen. The press is 15 pt from the left
+    // edge of the element: on the meeting pill that is the red dot, which is no button, also when the pointer opens the pill.
+    func box() -> CGRect {
+        guard let found = elements(pid()).first(where: { names($0).contains { fits($0, argument(2)) } }), let box = frame(found) else { fail("no element \(argument(2))") }
+        return box
+    }
+    let rest = box()
+    point(at: CGPoint(x: rest.minX + 15, y: rest.midY))
+    usleep(500_000)
+    let open = box(), from = CGPoint(x: open.minX + 15, y: open.midY), to = CGPoint(x: seconds(3), y: seconds(4))
+    point(at: from)
+    mouse(.leftMouseDown, from, pause: 300_000)
+    for step in 1 ... 40 {
+        let share = Double(step) / 40
+        mouse(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share), pause: 25_000)
+    }
+    usleep(500_000)
+    mouse(.leftMouseUp, to, pause: 300_000)
+    print("dragged \(argument(2)) from \(Int(from.x)), \(Int(from.y)) to \(Int(to.x)), \(Int(to.y))")
+case "clickchar":
+    // A real click on one letter of a text in a text view: the letter at this offset in the text, at this share of its width.
+    let text = argument(2), offset = Int(argument(3)) ?? 0, share = seconds(4)
+    guard let area = elements(pid()).first(where: { role($0) == "AXTextArea" && string($0, kAXValueAttribute)?.contains(text) == true }),
+          let value = string(area, kAXValueAttribute), let words = value.range(of: text) else { fail("no text area with \(text)") }
+    var letter = CFRange(location: NSRange(words, in: value).location + offset, length: 1), bounds: AnyObject?, rect = CGRect.zero
+    guard let argument = AXValueCreate(.cfRange, &letter),
+          AXUIElementCopyParameterizedAttributeValue(area, kAXBoundsForRangeParameterizedAttribute as CFString, argument, &bounds) == .success,
+          let bounds, AXValueGetValue(bounds as! AXValue, .cgRect, &rect), rect.width > 0 else { fail("no place of letter \(offset) of \(text)") }
+    let place = CGPoint(x: rect.minX + rect.width * share, y: rect.midY)
+    // A letter under the edge of its scroll view takes no click.
+    var parent = attribute(area, kAXParentAttribute).map { $0 as! AXUIElement }
+    while let element = parent, role(element) != "AXScrollArea" { parent = attribute(element, kAXParentAttribute).map { $0 as! AXUIElement } }
+    if let scroll = parent, let visible = frame(scroll), !visible.contains(place) { fail("letter \(offset) of \(text) is outside the visible part, at \(Int(place.x)), \(Int(place.y))") }
+    point(at: place)
+    for type in [CGEventType.leftMouseDown, .leftMouseUp] { mouse(type, place) }
+    print("clicked letter \(offset) of \(text) at \(String(format: "%.1f", place.x)), \(Int(place.y)) (letter \(String(format: "%.1f", rect.minX)) to \(String(format: "%.1f", rect.maxX)))")
+case "caret":
+    // The selection of the focused text view, and where a text starts and ends in it.
+    let focused = attribute(application(pid()), kAXFocusedUIElementAttribute).map { $0 as! AXUIElement }
+    guard let focused, let value = string(focused, kAXValueAttribute), let selected = attribute(focused, kAXSelectedTextRangeAttribute) else { fail("caret: no focused text") }
+    var range = CFRange()
+    AXValueGetValue(selected as! AXValue, .cfRange, &range)
+    let text = value as NSString
+    let before = text.substring(with: NSRange(location: max(0, range.location - 12), length: min(12, range.location)))
+    let after = text.substring(with: NSRange(location: min(range.location, text.length), length: min(12, max(0, text.length - range.location))))
+    print("caret: \(range.location) length \(range.length), before “\(before)” after “\(after)”")
+    if arguments.count > 2 {
+        let found = text.range(of: argument(2))
+        print(found.location == NSNotFound ? "the text is not there" : "the text starts at \(found.location) and ends at \(NSMaxRange(found))")
+    }
 case "fn":
     fnKey(down: true)
     usleep(UInt32(seconds(1) * 1_000_000))

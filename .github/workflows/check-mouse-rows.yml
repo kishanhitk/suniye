@@ -1,0 +1,17 @@
+name: Check mouse rows
+
+on:
+  push:
+    branches: [check-mouse-rows]
+
+permissions:
+  contents: read
+
+jobs:
+  tip:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: mouse-pill mouse-folder mouse-links mouse-locks
+      machines: '["xcode-27"]'
+      name: -mouse
