@@ -1,0 +1,29 @@
+name: check-linkbox
+on:
+  push:
+    branches: [check-linkbox]
+permissions:
+  contents: read
+jobs:
+  draw:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Draw the answer text
+        run: |
+          sw_vers -productVersion
+          swiftc -swift-version 5 -O main.swift -o linkbox
+          mkdir out
+          for width in 380 520 200; do ./linkbox out/plain-$width.png plain $width; ./linkbox out/used-$width.png used $width; done
+          ./linkbox out/used-select.png used-select 380
+          ./linkbox out/used-inset.png used-inset 380
+          ./linkbox out/used-dark.png used 300 dark
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linkbox-${{ matrix.machine }}
+          path: out
