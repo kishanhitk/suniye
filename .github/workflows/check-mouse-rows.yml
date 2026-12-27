@@ -12,6 +12,6 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: tip
-      steps: mouse-pill mouse-locks
-      machines: '["xcode-27"]'
-      name: -mouse
+      steps: mouse-pill mouse-links
+      machines: '["macos-15"]'
+      name: -mouse-15
