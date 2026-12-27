@@ -214,6 +214,55 @@ func type(_ text: String) {
     }
 }
 
+/// The transcript: the text area whose lines start with a time and a tab.
+func transcript(_ pid: pid_t) -> AXUIElement? {
+    elements(pid).filter { role($0) == "AXTextArea" }.max { timedLines(of: $0).count < timedLines(of: $1).count }
+}
+
+/// Each line that starts with a time, with the range of the line and of its time in the text.
+func timedLines(of area: AXUIElement) -> [(range: NSRange, timeRange: NSRange, time: String)] {
+    let text = (string(area, kAXValueAttribute) ?? "") as NSString
+    var lines: [(range: NSRange, timeRange: NSRange, time: String)] = []
+    var location = 0
+    while location < text.length {
+        let line = text.paragraphRange(for: NSRange(location: location, length: 0))
+        let tab = text.range(of: "\t", range: line)
+        if tab.location != NSNotFound {
+            let timeRange = NSRange(location: line.location, length: tab.location - line.location)
+            let time = text.substring(with: timeRange)
+            if time.range(of: #"^\d{1,2}(:\d{2}){1,2}$"#, options: .regularExpression) != nil { lines.append((line, timeRange, time)) }
+        }
+        location = NSMaxRange(line)
+    }
+    return lines
+}
+
+/// The character under a point of the screen, from the text area itself.
+func characterIndex(in area: AXUIElement, at point: CGPoint) -> Int? {
+    var place = point, value: AnyObject?, range = CFRange()
+    guard let position = AXValueCreate(.cgPoint, &place),
+          AXUIElementCopyParameterizedAttributeValue(area, kAXRangeForPositionParameterizedAttribute as CFString, position, &value) == .success,
+          AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
+    return range.location
+}
+
+/// The part of the text area that the scroll view shows.
+func shownFrame(of area: AXUIElement) -> CGRect? {
+    var parent: AnyObject?
+    AXUIElementCopyAttributeValue(area, kAXParentAttribute as CFString, &parent)
+    guard let scroll = parent, role(scroll as! AXUIElement) == "AXScrollArea" else { return frame(area) }
+    return frame(scroll as! AXUIElement)
+}
+
+
+func wheel(_ lines: Int32, at place: CGPoint) {
+    mouse(.mouseMoved, place)
+    for _ in 0 ..< 10 {
+        CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines / 10, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+        usleep(30_000)
+    }
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
     guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right|accessory <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
@@ -332,6 +381,54 @@ case "fn":
     fnKey(down: false)
     // An event of a process that has ended can get lost.
     usleep(500_000)
+case "links":
+    // Each timed line of the transcript is a link, in order, and each link that shows stands on the time of its own line.
+    guard let area = transcript(pid()) else { fail("no transcript") }
+    let lines = timedLines(of: area), links = children(area).filter { role($0) == "AXLink" }
+    let shown = shownFrame(of: area) ?? .zero
+    var checked: [Int] = [], wrong: [String] = []
+    for (index, link) in links.enumerated() {
+        guard let box = frame(link), shown.contains(CGPoint(x: box.midX, y: box.midY)) else { continue }
+        let at = characterIndex(in: area, at: CGPoint(x: box.midX, y: box.midY))
+        let found = at.flatMap { at in lines.firstIndex { NSLocationInRange(at, $0.timeRange) } }
+        checked.append(index)
+        if found != index {
+            let shown = found.map { "the time of line \($0) (\(lines[$0].time))" } ?? "no time"
+            wrong.append("link \(index) at \(Int(box.midX)), \(Int(box.midY)) stands on \(shown), its own is \(index < lines.count ? lines[index].time : "missing")")
+        }
+    }
+    print("links \(links.count), timed lines \(lines.count), links in sight \(checked.first.map { "\($0)" } ?? "-")...\(checked.last.map { "\($0)" } ?? "-") (\(checked.count)), wrong \(wrong.count)")
+    wrong.prefix(5).forEach { print("!! \($0)") }
+    if links.count != lines.count || checked.isEmpty || !wrong.isEmpty { exit(1) }
+case "scrolled":
+    // How far the end of the text is below the part in sight (the app follows at 8 pt or less), the character at the top left, and the lines.
+    guard let area = transcript(pid()), let whole = frame(area), let shown = shownFrame(of: area) else { fail("no transcript") }
+    let top = characterIndex(in: area, at: CGPoint(x: shown.minX + 12, y: shown.minY + 8)) ?? -1
+    print("below \(Int((whole.maxY - shown.maxY).rounded())) top \(top) lines \(timedLines(of: area).count)")
+case "wheel":
+    // Lines to scroll: above 0 moves the text down, to its start.
+    guard let area = transcript(pid()), let box = shownFrame(of: area) else { fail("no transcript") }
+    wheel(Int32(argument(2)) ?? 0, at: CGPoint(x: box.midX, y: box.midY))
+    print("wheel \(argument(2))")
+case "select":
+    guard let area = transcript(pid()) else { fail("no transcript") }
+    var range = CFRange(location: Int(argument(2)) ?? 0, length: Int(argument(3)) ?? 0)
+    AXUIElementSetAttributeValue(area, kAXSelectedTextRangeAttribute as CFString, AXValueCreate(.cfRange, &range)!)
+    fallthrough
+case "selection":
+    guard let area = transcript(pid()) else { fail("no transcript") }
+    var range = CFRange()
+    if let value = attribute(area, kAXSelectedTextRangeAttribute) { AXValueGetValue(value as! AXValue, .cfRange, &range) }
+    print("selection \(range.location) \(range.length): \(string(area, kAXSelectedTextAttribute) ?? "")")
+case "line":
+    // A real click in the text of the timed line with this number (0 is the first, -1 the last), or on its time.
+    guard let area = transcript(pid()) else { fail("no transcript") }
+    let lines = timedLines(of: area), links = children(area).filter { role($0) == "AXLink" }
+    let number = (Int(argument(2)) ?? 0) < 0 ? lines.count + (Int(argument(2)) ?? 0) : Int(argument(2)) ?? 0
+    guard number >= 0, number < lines.count, number < links.count, let box = frame(links[number]) else { fail("no line \(argument(2)) with a link") }
+    let place = argument(3) == "time" ? CGPoint(x: box.midX, y: box.midY) : CGPoint(x: box.maxX + 230, y: box.midY)
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(type, place) }
+    print("clicked \(argument(3) == "time" ? "the time" : "the text") of line \(number) (\(lines[number].time)) at \(Int(place.x)), \(Int(place.y))")
 default:
     fail("no such command", 2)
 }
