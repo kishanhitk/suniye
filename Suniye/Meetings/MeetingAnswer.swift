@@ -258,7 +258,8 @@ actor MeetingAnswerWriter {
         }
     }
 
-    private func write(_ question: String, from input: MeetingAskInput) async throws -> MeetingAnswerResult {
+    /// As `answer`, with the errors of the model as the model gives them.
+    func write(_ question: String, from input: MeetingAskInput) async throws -> MeetingAnswerResult {
         // An Ask before the first words of a recording.
         guard !input.lines.isEmpty || !input.notes.isEmpty else {
             return MeetingAnswerResult(sentences: [], unreadableTimes: 0)
@@ -408,20 +409,27 @@ actor MeetingAnswerWriter {
     }
 
     /// The search words of the model. Without them, the question's own words
-    /// search: a reply that the model did not finish or did not write does
-    /// not stop the Ask.
+    /// search.
     static func searchWords(for question: String, model: MeetingSummaryModel) async throws -> [String] {
-        let reply: String
-        do {
-            reply = try await model.reply(to: MeetingAnswerPrompt.searchWords(question))
-        } catch let MeetingSummaryError.failed(failure) where [.timeout, .truncated, .empty].contains(failure) {
-            AppLogger.shared.log(.info, "meeting ask search words failed failure=\(failure.rawValue)")
-            return []
-        }
+        guard let reply = try await words(for: MeetingAnswerPrompt.searchWords(question), model: model) else { return [] }
         return reply
             .components(separatedBy: CharacterSet(charactersIn: ",\n"))
             .map { $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-*•.\"'"))) }
             .filter { !$0.isEmpty && !$0.lowercased().contains(refusal) }
+    }
+
+    /// The reply to a request for words that only help an Ask. Nil when the
+    /// model did not finish it, did not write it, or refused it, as Apple's
+    /// model can: that does not stop the Ask.
+    static func words(for request: MeetingSummaryRequest, model: MeetingSummaryModel) async throws -> String? {
+        do {
+            let reply = try await model.reply(to: request)
+            guard !reply.isEmpty else { throw MeetingSummaryError.failed(.empty) }
+            return reply
+        } catch let MeetingSummaryError.failed(failure) where [.timeout, .truncated, .empty, .modelError].contains(failure) {
+            AppLogger.shared.log(.info, "meeting ask goes on without words kind=\(request.kind) failure=\(failure.rawValue)")
+            return nil
+        }
     }
 
     /// A model that finds no search words can write "The transcript does not

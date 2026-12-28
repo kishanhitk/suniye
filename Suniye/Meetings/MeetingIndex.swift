@@ -178,7 +178,7 @@ actor MeetingIndex {
     func purge() {
         guard open() != nil else { return }
         do {
-            guard try count("SELECT pending FROM index_state", text: nil) == 1 else { return }
+            guard try count("SELECT pending FROM index_state") == 1 else { return }
             try execute("BEGIN IMMEDIATE")
             try execute("INSERT INTO lines_fts (lines_fts) VALUES ('optimize')")
             try execute("UPDATE index_state SET pending = 0")
@@ -236,22 +236,19 @@ actor MeetingIndex {
         }
         guard open() != nil else { throw SearchError() }
         do {
-            return try candidates(question: question, searchWords: searchWords, list: usable.map { "'\($0.uuidString)'" }.joined(separator: ","), places: meetings)
+            return try candidates(question: question, searchWords: searchWords, usable: usable, places: meetings)
         } catch {
             fail("search", error)
             throw SearchError()
         }
     }
 
-    private func candidates(question: Set<String>, searchWords: Set<String>, list: String, places: [UUID: Int]) throws -> [Found] {
-        var terms: [String: Int] = [:]
-        for term in question.union(searchWords) {
-            terms[term] = try count(
-                "SELECT count(*) FROM lines_fts f JOIN lines l ON l.id = f.rowid WHERE lines_fts MATCH ? AND l.meeting IN (\(list))",
-                text: Self.phrase(term)
-            )
-        }
-        let counts = Counts(lineCount: try count("SELECT count(*) FROM lines WHERE meeting IN (\(list))", text: nil), terms: terms)
+    private func candidates(question: Set<String>, searchWords: Set<String>, usable: Set<UUID>, places: [UUID: Int]) throws -> [Found] {
+        let list = usable.map { "'\($0.uuidString)'" }.joined(separator: ",")
+        let counts = Counts(
+            lineCount: try count("SELECT count(*) FROM lines WHERE meeting IN (\(list))"),
+            terms: try holders(of: question.union(searchWords), in: usable).mapValues { $0.values.reduce(0, +) }
+        )
         let weights = MeetingLineSearch.wanted(question: question, searchWords: searchWords, in: counts)
             .reduce(into: [String: Double]()) { $0[$1.key] = $1.value * counts.weight($1.key) }
         var found: [Found] = []
@@ -259,14 +256,7 @@ actor MeetingIndex {
         for search in [question, searchWords.subtracting(question)] {
             let searched = search.filter { weights[$0] != nil }
             guard !searched.isEmpty else { continue }
-            let matches = try rows(
-                """
-                SELECT l.meeting, l.position, l.segment, l.track, l.start, l.seconds, l.text, l.terms, l.speaker FROM lines_fts f
-                JOIN lines l ON l.id = f.rowid
-                WHERE lines_fts MATCH ? AND l.meeting IN (\(list))
-                """,
-                text: searched.sorted().map(Self.phrase).joined(separator: " OR ")
-            )
+            let matches = try rows(matching: searched, in: list)
             let best = matches
                 .map { row in (row: row, score: Self.score(row.terms, searched, weights), place: places[row.line.meetingID] ?? Int.max) }
                 .sorted {
@@ -280,6 +270,78 @@ actor MeetingIndex {
             }
         }
         return found
+    }
+
+    /// How many lines of each of `meetings` hold each of `terms`. A meeting
+    /// whose write failed holds none.
+    func lineCounts(of terms: Set<String>, in meetings: Set<UUID>) throws -> [String: [UUID: Int]] {
+        guard open() != nil else { throw SearchError() }
+        do {
+            return try holders(of: terms, in: meetings.subtracting(unusable))
+        } catch {
+            fail("line counts", error)
+            throw SearchError()
+        }
+    }
+
+    /// The lines with one of `terms` from the one of `later`, by their place
+    /// in the Ask's order, whose best line holds the most of them. A term
+    /// weighs more the fewer of `meetings` hold it, and a rare term far more
+    /// than some common ones. Empty when that line holds no more than one term
+    /// of two meetings can weigh: two texts about other things share a word.
+    func closest(to terms: Set<String>, among later: [UUID: Int], of meetings: Set<UUID>) throws -> [Found] {
+        let usable = meetings.subtracting(unusable)
+        let list = usable.intersection(later.keys).map { "'\($0.uuidString)'" }.joined(separator: ",")
+        guard !list.isEmpty else { return [] }
+        guard open() != nil else { throw SearchError() }
+        do {
+            let weight = { (holders: Int) in pow(log(1 + Double(usable.count) / Double(holders)), 2) }
+            let weights = try holders(of: terms, in: usable).mapValues { weight($0.count) }
+            guard !weights.isEmpty else { return [] }
+            let found = try rows(matching: weights.keys, in: list).map { Found(line: $0.line, score: Self.score($0.terms, weights.keys, weights)) }
+            let place = { (found: Found) in later[found.line.meetingID] ?? Int.max }
+            guard let best = found.min(by: { $0.score != $1.score ? $0.score > $1.score : place($0) < place($1) }), best.score > weight(2) else { return [] }
+            return found.filter { $0.line.meetingID == best.line.meetingID }
+        } catch {
+            fail("closest", error)
+            throw SearchError()
+        }
+    }
+
+    /// For each of `terms`, the ones of `meetings` that hold it, with the
+    /// number of their lines that do. The full-text index has no vowel signs
+    /// of Hindi, so it takes "मिला" for "मेला": the line must hold the whole
+    /// term.
+    private func holders(of terms: Set<String>, in meetings: Set<UUID>) throws -> [String: [UUID: Int]] {
+        try terms.reduce(into: [:]) { holders, term in
+            let statement = try prepare(
+                "SELECT l.meeting, count(*) FROM lines_fts f JOIN lines l ON l.id = f.rowid WHERE lines_fts MATCH ? AND instr(' ' || l.terms || ' ', ?) GROUP BY l.meeting"
+            )
+            defer { sqlite3_finalize(statement) }
+            bind(statement, 1, Self.phrase(term))
+            bind(statement, 2, " \(term) ")
+            var step = sqlite3_step(statement)
+            while step == SQLITE_ROW {
+                if let id = UUID(uuidString: column(statement, 0)), meetings.contains(id) {
+                    holders[term, default: [:]][id] = Int(sqlite3_column_int64(statement, 1))
+                }
+                step = sqlite3_step(statement)
+            }
+            guard step == SQLITE_DONE else { throw IndexError(database) }
+        }
+    }
+
+    /// The lines with one of `terms`. `list`: the quoted IDs of their
+    /// meetings.
+    private func rows(matching terms: some Sequence<String>, in list: String) throws -> [(line: MeetingIndexLine, terms: Set<String>)] {
+        try rows(
+            """
+            SELECT l.meeting, l.position, l.segment, l.track, l.start, l.seconds, l.text, l.terms, l.speaker FROM lines_fts f
+            JOIN lines l ON l.id = f.rowid
+            WHERE lines_fts MATCH ? AND l.meeting IN (\(list))
+            """,
+            text: terms.sorted().map(Self.phrase).joined(separator: " OR ")
+        )
     }
 
     private static func score(_ held: Set<String>, _ terms: some Sequence<String>, _ weights: [String: Double]) -> Double {
@@ -374,7 +436,7 @@ actor MeetingIndex {
             // free pages.
             try execute("PRAGMA secure_delete = ON")
             try execute(Self.schema)
-            if try count("SELECT COUNT(*) FROM pragma_table_info('lines') WHERE name = 'speaker'", text: nil) == 0 {
+            if try count("SELECT COUNT(*) FROM pragma_table_info('lines') WHERE name = 'speaker'") == 0 {
                 try execute("ALTER TABLE lines ADD COLUMN speaker TEXT")
             }
         } catch {
@@ -392,7 +454,7 @@ actor MeetingIndex {
     /// disk for VACUUM, tries again at the next open.
     private func cleanOnce() {
         do {
-            guard try count("SELECT cleaned FROM index_state", text: nil) == 0 else { return }
+            guard try count("SELECT cleaned FROM index_state") == 0 else { return }
             try execute("INSERT INTO lines_fts (lines_fts) VALUES ('optimize')")
             try execute("VACUUM")
             try execute("UPDATE index_state SET cleaned = 1, pending = 0")
@@ -472,12 +534,9 @@ actor MeetingIndex {
         }
     }
 
-    private func count(_ sql: String, text: String?) throws -> Int {
+    private func count(_ sql: String) throws -> Int {
         let statement = try prepare(sql)
         defer { sqlite3_finalize(statement) }
-        if let text {
-            bind(statement, 1, text)
-        }
         guard sqlite3_step(statement) == SQLITE_ROW else { throw IndexError(database) }
         return Int(sqlite3_column_int64(statement, 0))
     }
