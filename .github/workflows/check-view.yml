@@ -12,92 +12,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The app of the branch kis-475-long-transcripts (fix) and of its base on main (main), with their symbol tables kept.
-  build:
-    strategy:
-      max-parallel: 1
-      matrix:
-        include:
-          - app: fix
-            ref: 8017eae39cbfd6c35054134af7151c341647567e
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      XCODE_VERSION: '26.6'
-    steps:
-      - name: Checkout the app
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ matrix.ref }}
-          fetch-depth: 0
-
-      - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: ${{ env.XCODE_VERSION }}
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Cache llama.cpp build
-        uses: actions/cache@v6
-        with:
-          path: .build/llama.cpp
-          key: llama-cpp-${{ runner.arch }}-xcode-${{ env.XCODE_VERSION }}-${{ hashFiles('scripts/setup_llama_cpp.sh') }}
-
-      - name: Build the local model helper
-        run: ./scripts/setup_llama_cpp.sh
-
-      - name: Build Release with its symbols
-        run: |
-          grep -q 'STRIP_INSTALLED_PRODUCT: YES' project.yml
-          sed -i '' 's/STRIP_INSTALLED_PRODUCT: YES/STRIP_INSTALLED_PRODUCT: NO/' project.yml
-          grep -n 'STRIP_INSTALLED_PRODUCT: NO' project.yml
-          # The version and channel of a tip build of this commit.
-          ./scripts/build_app.sh Release --derived-data-path .derivedData --output-dir dist \
-            --version "$(git describe --tags --match 'v[0-9]*' --abbrev=0)" \
-            --build-number "$(( $(git rev-list --count HEAD) * 10 + 1 ))" --build-channel tip
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' dist/Suniye.app/Contents/Info.plist
-
-      - name: Pack the app
-        run: |
-          n=$(nm dist/Suniye.app/Contents/MacOS/Suniye | grep -c 'MeetingRecorder')
-          echo "symbols of MeetingRecorder: $n"
-          [ "$n" -gt 0 ]
-          mkdir -p build
-          ditto -c -k --keepParent dist/Suniye.app build/Suniye.zip
-
-      - name: Upload the build
-        uses: actions/upload-artifact@v6
-        with:
-          name: build-${{ matrix.app }}
-          path: build
-          retention-days: 7
-
+  # The published tip build 9641 (main 3f78866a), installed from its DMG as a user does.
   two-sides:
-    needs: build
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include:
-          - machine: macos-26
-            steps: transcript
-            app: fix
-          - machine: macos-15
-            steps: transcript
-            app: fix
+        machine: [macos-15, macos-26, xcode-27]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 359
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Download the build
-        uses: actions/download-artifact@v7
-        with:
-          name: build-${{ matrix.app }}
-          path: build
+      - name: Check that the tip release is build 9641
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download tip -R "$GITHUB_REPOSITORY" -p appcast.xml -p SHA256SUMS.txt
+          grep -q '<sparkle:version>9641<' appcast.xml
+          grep -q '^ecaa805dfc683bd320c76c9ec10c02e751be5d79e0a38242771755e40c32bd20  Suniye.dmg$' SHA256SUMS.txt
 
       - name: Build the tools
         run: |
@@ -117,8 +51,12 @@ jobs:
       - name: Record the calls
         timeout-minutes: 335
         env:
-          STEPS: ${{ matrix.steps }}
-        run: ./two.sh local $STEPS
+          STEPS: transcript
+        run: |
+          status=0
+          ./two.sh tip $STEPS || status=$?
+          grep -q ' build 0.0.107 9641 ' out/log.txt || { echo "the app is not build 9641"; exit 1; }
+          exit $status
 
       - name: Copy the log of the app
         if: always()
@@ -128,7 +66,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: two-sides-${{ matrix.machine }}-${{ matrix.steps }}-${{ matrix.app }}
+          name: two-sides-${{ matrix.machine }}-transcript-tip
           path: out
           retention-days: 7
 
@@ -138,7 +76,7 @@ jobs:
         timeout-minutes: 12
         uses: actions/upload-artifact@v6
         with:
-          name: long-audio-${{ matrix.machine }}-${{ matrix.steps }}-${{ matrix.app }}
+          name: long-audio-${{ matrix.machine }}-transcript-tip
           path: audio
           if-no-files-found: ignore
           compression-level: 0
