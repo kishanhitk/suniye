@@ -30,9 +30,8 @@ struct MeetingReply {
         /// The sentence holds a bracket, also one with no readable mark.
         let isMarked: Bool
         let start: MeetingAnswer.Sentence.Start
-        /// Its line starts with a bracket, or follows a line of brackets
-        /// alone: "[00:13] Others".
-        let isAfterMark: Bool
+        /// Its line starts with a bracket: "[00:13] Others".
+        let startsWithMark: Bool
 
         var times: [Time] {
             marks.compactMap(\.time)
@@ -68,8 +67,8 @@ struct MeetingReply {
                 }
                 continue
             }
-            sentences.append(Sentence(text: first.text, marks: carried + first.marks, isMarked: !carried.isEmpty || first.isMarked, start: parsed.isItem ? .item : .line, isAfterMark: !carried.isEmpty || parsed.startsWithMark))
-            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, isMarked: $0.isMarked, start: .sameLine, isAfterMark: false) }
+            sentences.append(Sentence(text: first.text, marks: carried + first.marks, isMarked: !carried.isEmpty || first.isMarked, start: parsed.isItem ? .item : .line, startsWithMark: parsed.startsWithMark))
+            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, isMarked: $0.isMarked, start: .sameLine, startsWithMark: false) }
             carried = []
         }
         guard !sentences.isEmpty || numbered && marked else {
@@ -88,14 +87,16 @@ struct MeetingReply {
     /// reply, as a model lists its sources after the answer: "[00:13] Others"
     /// on each line. A name with its time after it is an answer: "Dana
     /// [00:15]." and "- Tom [00:13]" in a list of names. So are the lines
-    /// after a heading: "Conducted by:" then "[00:13] Tom".
+    /// that start with a time under a heading: "Conducted by:" then
+    /// "[00:13] Tom".
     func withoutSourceLines(of speakers: Set<String>) -> MeetingReply {
-        let count = sentences.reversed().prefix { sentence in
-            sentence.start == .line && sentence.isAfterMark && !sentence.times.isEmpty && speakers.contains { Self.says($0, sentence.text) }
-        }.count
+        let marked = sentences.reversed().prefix { $0.start == .line && $0.startsWithMark && !$0.times.isEmpty }
+        let count = marked.prefix { sentence in speakers.contains { Self.says($0, sentence.text) } }.count
         guard count > 0, count < sentences.count else { return self }
-        let heading = sentences[sentences.count - count - 1].text
-        guard !heading.hasSuffix(":"), !heading.hasSuffix("：") else { return self }
+        if marked.count < sentences.count {
+            let heading = sentences[sentences.count - marked.count - 1].text
+            guard !heading.hasSuffix(":"), !heading.hasSuffix("：") else { return self }
+        }
         return MeetingReply(sentences: Array(sentences.dropLast(count)), unreadableTimes: unreadableTimes)
     }
 
