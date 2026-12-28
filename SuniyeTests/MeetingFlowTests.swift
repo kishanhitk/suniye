@@ -3677,6 +3677,7 @@ final class MeetingFlowTests: XCTestCase {
             "Interviewers:\n[00:15] Tom\n[00:30] Priya",
             "Tom [00:15].\n[00:20]\nPriya [00:30].",
             "[00:05] Interviewers:\n[00:15] Dana\n[00:30] Priya",
+            "[00:15] Tom\n[00:30] Priya",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -3702,7 +3703,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(dashed)
         XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Tom.", "Priya."], "a name with its time after it is an answer")
 
-        for question in ["Who are the interviewers?", "Who sits in the interview?", "Who interviews?"] {
+        for question in ["Who are the interviewers?", "Who sits in the interview?", "Who interviews?", "Who asks the questions?"] {
             try await ask(question, about: meeting.id, in: coordinator)
             let listed = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question(question) }
             XCTAssertTrue(listed)

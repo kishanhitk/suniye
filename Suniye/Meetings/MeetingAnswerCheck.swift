@@ -87,15 +87,12 @@ struct MeetingReply {
     /// reply, as a model lists its sources after the answer: "[00:13] Others"
     /// on each line. A name with its time after it is an answer: "Dana
     /// [00:15]." and "- Tom [00:13]" in a list of names. So are the lines
-    /// that start with a time under a heading: "Conducted by:" then
-    /// "[00:13] Tom".
+    /// that start with a time under a heading, "Conducted by:" then
+    /// "[00:13] Tom", or with no other line before them.
     func withoutSourceLines(of speakers: Set<String>) -> MeetingReply {
         let marked = sentences.reversed().prefix { $0.start == .line && $0.startsWithMark && !$0.times.isEmpty && !Self.isHeading($0.text) }
         let count = marked.prefix { sentence in speakers.contains { Self.says($0, sentence.text) } }.count
-        guard count > 0, count < sentences.count else { return self }
-        if marked.count < sentences.count, Self.isHeading(sentences[sentences.count - marked.count - 1].text) {
-            return self
-        }
+        guard count > 0, marked.count < sentences.count, !Self.isHeading(sentences[sentences.count - marked.count - 1].text) else { return self }
         return MeetingReply(sentences: Array(sentences.dropLast(count)), unreadableTimes: unreadableTimes)
     }
 
