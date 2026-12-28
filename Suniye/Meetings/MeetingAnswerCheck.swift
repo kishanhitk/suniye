@@ -81,12 +81,12 @@ struct MeetingReply {
         self.unreadableTimes = unreadableTimes
     }
 
-    /// Without a last line that holds only a mark and one of `speakers`, as
+    /// Without a last line that holds only a time and one of `speakers`, as
     /// a model lists its source after the answer: "[00:13] Others". A list
     /// item stays, such as "- Tom [00:13]" in a list of names, and so does
     /// the line after a heading: "Conducted by:" then "[00:13] Tom".
     func withoutSourceLine(of speakers: Set<String>) -> MeetingReply {
-        guard sentences.count > 1, let last = sentences.last, last.start == .line, last.isMarked,
+        guard sentences.count > 1, let last = sentences.last, last.start == .line, !last.times.isEmpty,
               !sentences[sentences.count - 2].text.hasSuffix(":"),
               speakers.contains(where: { Self.says($0, last.text) }) else { return self }
         return MeetingReply(sentences: Array(sentences.dropLast()), unreadableTimes: unreadableTimes)

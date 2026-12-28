@@ -3552,11 +3552,14 @@ final class MeetingFlowTests: XCTestCase {
     func testALastLineOfASpeakerAndATimeDoesNotShowAndNamesInAnAnswerStay() async throws {
         let meeting = try await transcribedMeeting()
         let interviews = try await transcribedMeeting(daysAgo: 1, [(.them, "The interviews will be conducted by you and Tom.")])
+        let hiring = try await linkedMeeting(daysAgo: 2, [(.them, "Dana and I interview the candidate.")], attendees: [MeetingAttendee(name: "Priya Shah", email: nil, isMe: false)])
+        try await store.saveSummary("## Overview\n\nDana and Priya interview the candidate.", for: hiring.id)
         await summaryModel.answerQuestions(with: [
             "Priya owns the pricing page copy [01:00].\n[01:00] Others",
             "The interviews will be conducted by: You, Tom [00:15].\n[00:15] Others",
             "The interviews will be conducted by:\n[00:15] Others",
-            "Priya owns the pricing page copy [1 01:00].\n[1 01:00] Others",
+            "Priya owns the pricing page copy [2 01:00].\n[2 01:00] Others",
+            "Dana [1].\nPriya [1].",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -3577,6 +3580,12 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.answers[interviews.id]?.answer.sentences.count, 2, "the line after a heading is the answer")
         guard case let .answer(answer)? = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(answer.sentences.map(\.text), ["Priya owns the pricing page copy."])
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who interviews the candidate?"), in: .all))
+        let listed = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("Who interviews the candidate?") }
+        XCTAssertTrue(listed)
+        guard case let .answer(names)? = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(names.sentences.map(\.text), ["Dana.", "Priya."], "a name with the mark of a summary is the answer")
     }
 
     func testAskYourMeetingsFindsTheLineByTheQuestionsWordsWhenTheTopicAndTheSearchWordsFail() async throws {
