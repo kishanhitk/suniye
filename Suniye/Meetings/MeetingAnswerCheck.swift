@@ -83,13 +83,18 @@ struct MeetingReply {
 
     /// Without a last line that holds only a time and one of `speakers`, as
     /// a model lists its source after the answer: "[00:13] Others". A list
-    /// item stays, such as "- Tom [00:13]" in a list of names, and so does
-    /// the line after a heading: "Conducted by:" then "[00:13] Tom".
+    /// stays: "- Tom [00:13]" in a list of names, the line after a heading
+    /// ("Conducted by:" then "[00:13] Tom"), and the line after another
+    /// line of only a speaker ("Dana [00:15]." then "Priya [00:30].").
     func withoutSourceLine(of speakers: Set<String>) -> MeetingReply {
-        guard sentences.count > 1, let last = sentences.last, last.start == .line, !last.times.isEmpty,
-              !sentences[sentences.count - 2].text.hasSuffix(":"),
-              speakers.contains(where: { Self.says($0, last.text) }) else { return self }
+        guard sentences.count > 1, let last = sentences.last, last.start == .line, !last.times.isEmpty else { return self }
+        let previous = sentences[sentences.count - 2]
+        guard !previous.text.hasSuffix(":"), !previous.text.hasSuffix("："), Self.isSpeaker(last.text, of: speakers), !Self.isSpeaker(previous.text, of: speakers) else { return self }
         return MeetingReply(sentences: Array(sentences.dropLast()), unreadableTimes: unreadableTimes)
+    }
+
+    private static func isSpeaker(_ text: String, of speakers: Set<String>) -> Bool {
+        speakers.contains { says($0, text) }
     }
 
     /// `text` is `phrase`, with other marks or cases.
@@ -239,7 +244,7 @@ struct MeetingReply {
     private static let germanDay = /\b(0?[1-9]|[12]\d|3[01])\.(?=\s+(?:Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Jan|Feb|Mär|Apr|Jun|Jul|Aug|Sept?|Okt|Nov|Dez)\b)/
     /// A private character: no reply holds it.
     private static let dayPeriod = "\u{E000}"
-    private static let listMark = /(?:[-*•]|\d+[.)])\s+/
+    private static let listMark = /(?:[-–—*•]|\d+[.)])\s+/
     /// The colon after a time that starts a line: "[00:10]: Thursday."
     private static let leadingTimeColon = /\s*:\s*/
 }

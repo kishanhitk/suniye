@@ -3650,6 +3650,46 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(names.sentences.map(\.text), ["Dana.", "Priya."], "a name with the mark of a summary is the answer")
     }
 
+    func testALineOfSpeakerNamesInAnAnswerStays() async throws {
+        var meeting = MeetingRecord(title: "Hiring", startedAt: clock.addingTimeInterval(-3_600), tracks: [], status: .done, templateID: "general")
+        meeting.endedAt = clock.addingTimeInterval(-1_800)
+        meeting.namedSpeakers = true
+        try await store.create(meeting)
+        for (index, line) in [("Dana", "I interview the candidate on Monday."), ("Priya", "I join that interview.")].enumerated() {
+            let start = (index + 1) * 15 * MeetingAudioFormat.sampleRate
+            try await store.appendSegment(MeetingSegment(id: UUID(), track: .them, audioStart: start, audioEnd: start + 5 * MeetingAudioFormat.sampleRate, text: line.1, speaker: line.0), to: meeting.id)
+        }
+        await summaryModel.answerQuestions(with: [
+            "Dana [00:15].\nPriya [00:30].",
+            "Dana interviews the candidate on Monday [00:15].\n[00:15] Dana",
+            "面试官：\nPriya [00:30].",
+            "– Ann [00:15].\n– Priya [00:30].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("Who interviews the candidate?", about: meeting.id, in: coordinator)
+        let listed = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+        let names = coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text)
+        try await ask("When is the interview?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question("When is the interview?") }
+        let answer = coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text)
+        try await ask("Who conducts the interview?", about: meeting.id, in: coordinator)
+        let afterHeading = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question("Who conducts the interview?") }
+
+        XCTAssertTrue(listed)
+        XCTAssertEqual(names, ["Dana.", "Priya."], "a line of a speaker after another such line is a list")
+        XCTAssertTrue(answered)
+        XCTAssertEqual(answer, ["Dana interviews the candidate on Monday."])
+        XCTAssertTrue(afterHeading)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.last?.text, "Priya.", "the line after a heading with a full-width colon")
+
+        try await ask("Who joins the interview?", about: meeting.id, in: coordinator)
+        let dashed = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question("Who joins the interview?") }
+        XCTAssertTrue(dashed)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Ann.", "Priya."], "an item of a list with an en dash")
+    }
+
     func testAskYourMeetingsFindsTheLineByTheQuestionsWordsWhenTheTopicAndTheSearchWordsFail() async throws {
         let meeting = try await transcribedMeeting()
         _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])
