@@ -472,9 +472,9 @@ if step first; then
   ask_field
 fi
 step drawing && drawing
-step cursor && cursor
 step offline && offline
 step model && model
+step cursor && cursor
 step library && library
 step granted && call granted call 1 Allow 0 0
 step devices && call devices "by hand" 2 Allow 0 0 "25:rate 24000" "50:rate 48000" "75:restart"
