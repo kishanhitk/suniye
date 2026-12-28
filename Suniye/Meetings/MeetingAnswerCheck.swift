@@ -45,11 +45,12 @@ struct MeetingReply {
     /// the next sentence, and so does a line of marks alone when `numbered`
     /// is false. `numbered`: the prompt numbers its meetings, as Ask your
     /// meetings does: "[2]" is a summary mark, a line of marks alone goes,
-    /// and a reply of marks alone has no sentence. Lines of only a time and
-    /// "Others" or "User" that end the reply go, unless a heading stands above
-    /// them: a small model lists the lines that it used. Throws for a reply
-    /// with no sentence (and with `numbered`, no mark): that is a failure of
-    /// the model, not an answer.
+    /// and a reply of marks alone has no sentence. The lines at the end that
+    /// start with a time go when each of them holds only a label such as
+    /// "Others": a small model lists the lines that it used. They stay below
+    /// a heading, in a list with names, and when they are the whole reply.
+    /// Throws for a reply with no sentence (and with `numbered`, no mark):
+    /// that is a failure of the model, not an answer.
     init(_ reply: String, to question: String, numbered: Bool = false) throws {
         // With the question: "28. Januar." alone reads as Danish.
         let isGerman = NLLanguageRecognizer.dominantLanguage(for: question + "\n" + reply) == .german
@@ -57,7 +58,8 @@ struct MeetingReply {
         var unreadable = 0
         var carried: [Mark] = []
         var marked = false
-        var sources = 0
+        /// Of the last lines that start with a time: if each is a source.
+        var timed: [Bool] = []
         for line in reply.components(separatedBy: .newlines) {
             let parsed = Self.parse(line, numbered: numbered, isGerman: isGerman)
             unreadable += parsed.unreadable
@@ -71,10 +73,10 @@ struct MeetingReply {
             sentences.append(Sentence(text: first.text, marks: carried + first.marks, isMarked: !carried.isEmpty || first.isMarked, start: parsed.isItem ? .item : .line))
             sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, isMarked: $0.isMarked, start: .sameLine) }
             carried = []
-            sources = parsed.isSource ? sources + 1 : 0
+            timed = parsed.isSource.map { timed + [$0] } ?? []
         }
-        if sources > 0, sources < sentences.count, ![":", "："].contains(where: sentences[sentences.count - sources - 1].text.hasSuffix) {
-            sentences.removeLast(sources)
+        if !timed.isEmpty, !timed.contains(false), timed.count < sentences.count, ![":", "："].contains(where: sentences[sentences.count - timed.count - 1].text.hasSuffix) {
+            sentences.removeLast(timed.count)
         }
         guard !sentences.isEmpty || numbered && marked else {
             throw MeetingSummaryError.failed(.empty)
@@ -90,9 +92,9 @@ struct MeetingReply {
     }
 
     /// `loose`: the marks of a line with no sentence. `isItem`: the line is
-    /// a list item. `isSource`: it holds only a time and one of
-    /// `sourceLabels`.
-    private static func parse(_ line: String, numbered: Bool, isGerman: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool, isSource: Bool) {
+    /// a list item. `isSource`: of a line that starts with a time, if it
+    /// holds only one of `sourceLabels` more; nil for another line.
+    private static func parse(_ line: String, numbered: Bool, isGerman: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool, isSource: Bool?) {
         let text = line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "")
         var rest = Substring((isGerman ? text.replacing(germanDay) { $0.output.1 + dayPeriod } : text).trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
@@ -129,7 +131,8 @@ struct MeetingReply {
             guard !text.isEmpty else { continue }
             sentences.append((text, marks.filter { $0.offset >= start && $0.offset < end }.map(\.mark), brackets.contains { $0 >= start && $0 < end }))
         }
-        let isSource = mark == nil && brackets.first == 0 && marks.contains { $0.mark.time != nil } && sourceLabels.contains { says($0, plain) }
+        let startsWithTime = mark == nil && marks.contains { $0.offset == 0 && $0.mark.time != nil }
+        let isSource = startsWithTime ? sourceLabels.contains { says($0, plain) } : nil
         return (sentences, sentences.isEmpty ? marks.map(\.mark) : [], unreadable, mark != nil, isSource)
     }
 
@@ -233,9 +236,10 @@ struct MeetingReply {
     /// A private character: no reply holds it.
     private static let dayPeriod = "\u{E000}"
     private static let listMark = /(?:[-*•]|\d+[.)])\s+/
-    /// The labels of a call that name nobody, with "You" for the user's own
-    /// name in the prompt. The name of a person can be the answer.
-    private static let sourceLabels = [MeetingAnswerPrompt.userLabel, "You", MeetingAnswerPrompt.others(nil)]
+    /// The labels of a call that name nobody, with the words that
+    /// `MeetingAskUser` writes for them. The name of a person can be the
+    /// answer.
+    private static let sourceLabels = [MeetingAnswerPrompt.userLabel, "You", MeetingAnswerPrompt.others(nil), "They"]
     /// The colon after a time that starts a line: "[00:10]: Thursday."
     private static let leadingTimeColon = /\s*:\s*/
 }
