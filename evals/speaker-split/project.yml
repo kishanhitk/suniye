@@ -1,0 +1,36 @@
+# The app project plus the eval target. run.sh generates it at the repo
+# root as SuniyeEval.xcodeproj, so the app project and CI never resolve
+# FluidAudio. Paths are from the repo root (xcodegen --project-root).
+include:
+  - path: project.yml
+    relativePaths: false
+name: SuniyeEval
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.8
+schemes:
+  SuniyeEval:
+    build:
+      targets:
+        Suniye: all
+    test:
+      gatherCoverageData: false
+      targets:
+        - name: SuniyeEvalTests
+targets:
+  SuniyeEvalTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - evals/speaker-split/SuniyeEvalTests
+    dependencies:
+      - target: Suniye
+      - package: FluidAudio
+        product: FluidAudio
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.suniye.app.evaltests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Suniye.app/Contents/MacOS/Suniye"
+        BUNDLE_LOADER: "$(TEST_HOST)"
