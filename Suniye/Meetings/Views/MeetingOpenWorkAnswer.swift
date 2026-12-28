@@ -19,15 +19,18 @@ struct MeetingOpenWorkAnswer: View {
         VStack(alignment: .leading, spacing: 10) {
             if let list {
                 content(list)
+            } else {
+                Text("Reading your meetings…")
+                    .foregroundStyle(MainWindowPalette.secondaryText)
             }
         }
         .meetingActionDialogs(actions, meetings: meetings)
         .task(id: ListTextLoad(value: meetingIDs, revision: meetings.listTextRevision)) {
             let source = await meetings.openWorkSource(of: meetingIDs)
-            if !Task.isCancelled {
-                checks.publish(source.groups.flatMap(\.rows))
-                list = MeetingOpenWorkList(ask, groups: source.groups, meetings: source.meetings, checkedHere: checks.checkedHere, calendar: .current)
-            }
+            let built = await MeetingOpenWorkList.make(ask, groups: source.groups, meetings: source.meetings, checkedHere: checks.checkedHere, calendar: .current)
+            guard !Task.isCancelled else { return }
+            checks.publish(source.groups.flatMap(\.rows))
+            list = built
         }
     }
 

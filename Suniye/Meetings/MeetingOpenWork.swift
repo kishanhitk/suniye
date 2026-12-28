@@ -1,5 +1,6 @@
 import Foundation
 import NaturalLanguage
+import os
 
 /// A question of Ask your meetings that asks for a list of the work that is
 /// still to do: "What do I still have to do?", "what's due today", "Tom's
@@ -99,6 +100,19 @@ struct MeetingOpenWork: Hashable, Sendable {
         self.due = due
         self.meetings = meetings
         self.titles = rest.isEmpty ? nil : Set(named).sorted()
+    }
+
+    /// The reading of `question`, off the main actor: the owners of all the
+    /// items of a library are names too.
+    @concurrent
+    static func read(_ question: String, items: [String], names: Set<String>, titles: [String], selfNames: Set<String>) async -> MeetingOpenWork? {
+        var names = names.union(selfNames)
+        for item in items {
+            for case let .person(name) in owners(of: item, selfNames: selfNames) {
+                names.insert(name)
+            }
+        }
+        return MeetingOpenWork(question: question, names: names, titles: titles, selfNames: selfNames)
     }
 
     private static func titleWords(of title: String) -> Set<String> {
@@ -204,10 +218,10 @@ extension MeetingOpenWork {
     /// last comma ("Write the note, Tom by Wednesday"). "They" and "Them" are
     /// `other`. Empty for "We", "Everyone" and an item with no name.
     static func owners(of item: String, selfNames: Set<String>, other: String? = nil) -> Set<Owner> {
-        guard item.prefixMatch(of: /\s*the user\b/.ignoresCase().wordBoundaryKind(.simple)) == nil else { return [.user] }
+        guard item.prefixMatch(of: theUser) == nil else { return [.user] }
         let first = item.prefixMatch(of: itemOwner).flatMap { startsWithName($0.output.1, beforeTo: item[$0.range.upperBound...].hasPrefix(" to ")) ? $0.output.1 : nil }
         guard let names = first ?? item.firstMatch(of: lastOwner)?.output.1 else { return [] }
-        let owners = names.split(separator: /\s*(?:,|&|\band\b)\s*/).compactMap { $0.split(separator: " ").first?.lowercased() }
+        let owners = names.split(separator: nameSeparator).compactMap { $0.split(separator: " ").first?.lowercased() }
         if owners == ["they"] || owners == ["them"], let other {
             return [.person(other)]
         }
@@ -225,12 +239,17 @@ extension MeetingOpenWork {
         guard !frame.contains(word), !itemLabels.contains(word) else { return false }
         guard beforeTo else { return true }
         let sentence = "We want to \(word) it."
-        lemmaTagger.string = sentence
-        let lemma = lemmaTagger.tag(at: sentence.index(sentence.startIndex, offsetBy: 11), unit: .word, scheme: .lemma).0?.rawValue
+        let lemma = lemmaTagger.withLockUnchecked { tagger in
+            tagger.string = sentence
+            return tagger.tag(at: sentence.index(sentence.startIndex, offsetBy: 11), unit: .word, scheme: .lemma).0?.rawValue
+        }
         return lemma?.first?.isUppercase ?? true
     }
 
-    private static let lemmaTagger = NLTagger(tagSchemes: [.lemma])
+    /// An NLTagger is not safe to use from two threads at once.
+    private static let lemmaTagger = OSAllocatedUnfairLock(uncheckedState: NLTagger(tagSchemes: [.lemma]))
+    private static let theUser = /\s*the user\b/.ignoresCase().wordBoundaryKind(.simple)
+    private static let nameSeparator = /\s*(?:,|&|\band\b)\s*/
 
     /// The day or the week that the item text names, from its meeting start.
     static func due(of item: String, said: Date, calendar: Calendar) -> DateInterval? {

@@ -1044,22 +1044,15 @@ final class MeetingCoordinator {
     /// model. Nothing happens when another Ask started during the read.
     private func askOpenWork(_ question: String, in scope: MeetingLibraryScope, records: [MeetingRecord], read: UUID, asked: Date, started: ContinuousClock.Instant) async {
         let groups = await summaryItemGroups(of: records)
-        guard asks.endOpenWorkRead(read) else { return }
         let me = Set(settings.selfAddresses)
         let attendees = records.flatMap { $0.event?.attendees ?? [] }
         let selfNames = Set(recordedMeetings.flatMap { $0.event?.attendees ?? [] }.filter { MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) })
         var names = Set(attendees.filter { !MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) })
         names.formUnion(records.compactMap { $0.speakerLabels?.them }.compactMap(Self.firstName))
-        for group in groups {
-            for item in group.items {
-                for case let .person(name) in MeetingOpenWork.owners(of: item.text, selfNames: selfNames) {
-                    names.insert(name)
-                }
-            }
-        }
-        names.formUnion(selfNames)
+        let work = await MeetingOpenWork.read(question, items: groups.flatMap { $0.items.map(\.text) }, names: names, titles: records.map(\.title), selfNames: selfNames)
+        guard asks.endOpenWorkRead(read) else { return }
         let request = MeetingAskRequest.question(question)
-        if let work = MeetingOpenWork(question: question, names: names, titles: records.map(\.title), selfNames: selfNames) {
+        if let work {
             let titled = work.titles.map { titles in Set(records.filter { titles.contains($0.title) }.map(\.id)) }
             let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames, titled: titled)
             asks.answerOpenWork(request, in: scope, meetings: Set(records.map(\.id)), with: ask, started: started)

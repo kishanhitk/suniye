@@ -1,6 +1,6 @@
 import Foundation
 
-struct MeetingOpenWorkAsk: Hashable {
+struct MeetingOpenWorkAsk: Hashable, Sendable {
     let work: MeetingOpenWork
     let asked: Date
     /// The lowercased first names of the user in the events of the meetings.
@@ -11,8 +11,8 @@ struct MeetingOpenWorkAsk: Hashable {
 }
 
 /// The rows, newest meeting first, and counts of the items it cannot place.
-struct MeetingOpenWorkList: Equatable {
-    struct Row: Equatable, Identifiable {
+struct MeetingOpenWorkList: Equatable, Sendable {
+    struct Row: Equatable, Identifiable, Sendable {
         let row: MeetingActionItemRow
         let meeting: Meeting
         let due: DateInterval?
@@ -21,7 +21,7 @@ struct MeetingOpenWorkList: Equatable {
 
     /// `other`: the one other person of a call, who owns its items that
     /// "They" or "Them" start.
-    struct Meeting: Equatable {
+    struct Meeting: Equatable, Sendable {
         let id: UUID
         let title: String
         let startedAt: Date
@@ -85,6 +85,12 @@ struct MeetingOpenWorkList: Equatable {
         self.undated = undated
         self.unnamed = unnamed
         self.overdue = overdue
+    }
+    /// The list, built off the main actor: a library can hold thousands of
+    /// items.
+    @concurrent
+    static func make(_ ask: MeetingOpenWorkAsk, groups: [MeetingActionItemGroup], meetings: [Meeting], checkedHere: Set<String>, calendar: Calendar) async -> MeetingOpenWorkList {
+        MeetingOpenWorkList(ask, groups: groups, meetings: meetings, checkedHere: checkedHere, calendar: calendar)
     }
 }
 
