@@ -13,48 +13,164 @@ struct MeetingQuestionScope {
     /// we decide in this meeting?" for "What did we decide in the last
     /// meeting?".
     let pageQuestion: String
+    /// If the question has words that can name a subject, beside people and
+    /// companies.
+    let namesSubject: Bool
+    /// The people and companies of the meetings that the question names.
+    private let asksFor: Set<String>
+    /// The words of the question that are no name there: "price" in "the new
+    /// price".
+    private let phraseWords: Set<String>
+    private let titles: [UUID: Set<String>]
+    /// The meetings in the time that the question names.
+    private let inTime: Set<UUID>
 
-    /// `meetings`, only those with a start in the time of `dates` when the
-    /// time limits them; then those with an attendee whose first or last
-    /// name the question holds, or a company whose words it holds, when
-    /// there is one.
+    /// Of `meetings`, those with an attendee whose first or last name the
+    /// question holds, or a company whose words it holds, when there is one.
     /// The meetings whose title terms are at least half in the question,
     /// without its date words, come first, then the meetings in the time of
     /// `dates`, then the others; newest first in each. A question about "the
     /// last meeting" keeps only the newest one of them.
     init(question: String, meetings: [MeetingLibraryMeeting], dates: MeetingDateWords?, tagger: NLTagger) {
-        var scope = meetings.sorted { $0.startedAt > $1.startedAt }
-        if let dates, Self.limits(question, to: dates, tagger: tagger) {
-            scope = scope.filter { dates.holds($0.startedAt) }
-        }
+        let scope = meetings.sorted { $0.startedAt > $1.startedAt }
         let words = Set(MeetingLibraryMeeting.nameWords(in: question)).subtracting(MeetingTerms.nonNameWords(in: question, tagger: tagger))
-        let names = { (meeting: MeetingLibraryMeeting) -> Set<String> in
-            let people = meeting.attendees.map(MeetingLibraryMeeting.nameWords).flatMap { [$0.first, $0.last].compactMap { $0 } }
-            let companies = meeting.companies.map(MeetingLibraryMeeting.nameWords).filter(words.isSuperset)
-            return words.intersection(people + companies.joined())
-        }
-        let named = scope.filter { !names($0).isEmpty }
+        let named = scope.filter { !$0.names(in: words).isEmpty }
         // A person who is not in the newest meeting can mean another one.
-        if let newest = Self.newest(of: scope, in: question), names(newest.meeting).isSuperset(of: named.flatMap(names)) {
+        if let newest = Self.newest(of: scope, in: question), newest.meeting.names(in: words).isSuperset(of: named.flatMap { $0.names(in: words) }) {
             self.meetings = [newest.meeting]
             unnamed = nil
             pageQuestion = question.replacingCharacters(in: newest.words, with: "this meeting")
+            namesSubject = false
+            asksFor = []
+            phraseWords = []
+            self.titles = [:]
+            inTime = []
             return
         }
         pageQuestion = question
         let asked = MeetingTerms.terms(in: MeetingDateWords.removed(from: question), tagger: tagger)
+        let titles = Dictionary(uniqueKeysWithValues: scope.map { ($0.id, MeetingTerms.terms(in: $0.title, tagger: tagger)) })
+        let inTime = Set(scope.filter { dates?.holds($0.startedAt) ?? false }.map(\.id))
         let order = { (scope: [MeetingLibraryMeeting]) -> [MeetingLibraryMeeting] in
             let titled = scope.filter { meeting in
-                let title = MeetingTerms.terms(in: meeting.title, tagger: tagger)
+                let title = titles[meeting.id] ?? []
                 return !title.isEmpty && title.intersection(asked).count * 2 >= title.count
             }
             let titledIDs = Set(titled.map(\.id))
-            let inTime = { (meeting: MeetingLibraryMeeting) in dates?.holds(meeting.startedAt) ?? false }
             let rest = scope.filter { !titledIDs.contains($0.id) }
-            return titled.filter(inTime) + titled.filter { !inTime($0) } + rest.filter(inTime) + rest.filter { !inTime($0) }
+            return [titled, rest].flatMap { part in part.filter { inTime.contains($0.id) } + part.filter { !inTime.contains($0.id) } }
         }
         self.meetings = order(named.isEmpty ? scope : named)
         unnamed = named.isEmpty ? nil : order(scope)
+        let asksFor = Set(named.flatMap { $0.names(in: words) })
+        self.asksFor = asksFor
+        phraseWords = MeetingTerms.phraseWords(in: question, tagger: tagger)
+        namesSubject = !Self.subjectWords(of: question, tagger: tagger).isSubset(of: asksFor)
+        self.titles = titles
+        self.inTime = inTime
+    }
+
+    /// The meetings before the filter by people and companies.
+    var all: [MeetingLibraryMeeting] {
+        unnamed ?? meetings
+    }
+
+    /// The words that choose the meetings of a question.
+    struct Subject {
+        let words: Set<String>
+        /// The ones of `words` that name a person or a company.
+        let names: Set<String>
+    }
+
+    /// The words of `topic` that can name a subject, with the people and
+    /// companies of `topic` and of the question. Nil when there is no word
+    /// beside the people and companies of the question: then they choose. A
+    /// word of `topic` also has the base form that it has in `question`: with
+    /// no sentence around it, the tagger takes "remote" for Italian.
+    func subject(of topic: String, in question: String, tagger: NLTagger) -> Subject? {
+        let words = Self.subjectWords(of: topic, tagger: tagger)
+            .union(Self.subjectWords(of: question, only: Set(MeetingTerms.words(in: topic)), tagger: tagger))
+        let subject = words.subtracting(asksFor)
+        guard !subject.isEmpty, !MeetingDateWords.areTime(subject) else { return nil }
+        let named = Set(MeetingLibraryMeeting.nameWords(in: topic)).subtracting(phraseWords)
+        let names = asksFor.union(all.flatMap { $0.names(in: named) })
+        return Subject(words: words.union(names), names: names)
+    }
+
+    /// The meetings that hold the subject of a question.
+    struct Holders {
+        /// Each with at least `MeetingLineSearch.cutoff` of the best score.
+        let meetings: [MeetingLibraryMeeting]
+        /// All that hold a word of the subject that names no person and no
+        /// company.
+        let telling: [MeetingLibraryMeeting]
+    }
+
+    /// The ones of `all` that hold `subject`. Nil when none holds a word. A
+    /// word weighs more the fewer meetings hold it. A meeting gets the
+    /// whole weight for a word of its title, its people or its companies, else
+    /// a share that grows with the lines that hold the word: 1/2, 2/3, 3/4.
+    /// The saved summary counts as one line: a call in another language can
+    /// hold the word only there. The time that the question names counts as a
+    /// word, at most as much as the word that the most meetings hold: a
+    /// meeting after "last month" can tell what happened in it. `lines`: how
+    /// many lines of each meeting hold a word.
+    func holding(_ subject: Subject, lines: [String: [UUID: Int]], summaries: [UUID: String]) -> Holders? {
+        let weight = { (holders: Int) in log(1 + Double(all.count) / Double(holders)) }
+        let named = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.names(in: subject.names).union(titles[$0.id] ?? [])) })
+        var telling: Set<UUID> = []
+        var scores: [UUID: Double] = [:]
+        var time = weight(inTime.count)
+        for word in subject.words.sorted() {
+            let pattern = Self.pattern(of: word)
+            let shares = all.reduce(into: [UUID: Double]()) { shares, meeting in
+                if named[meeting.id]?.contains(word) == true {
+                    shares[meeting.id] = 1
+                    return
+                }
+                let isTold = summaries[meeting.id].flatMap { pattern?.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) } != nil
+                let count = Double(lines[word]?[meeting.id] ?? 0) + (isTold ? 1 : 0)
+                if count > 0 {
+                    shares[meeting.id] = count / (count + 1)
+                }
+            }
+            guard !shares.isEmpty else { continue }
+            time = min(time, weight(shares.count))
+            if !subject.names.contains(word) {
+                telling.formUnion(shares.keys)
+            }
+            for (id, share) in shares {
+                scores[id, default: 0] += share * weight(shares.count)
+            }
+        }
+        guard !scores.isEmpty else { return nil }
+        if inTime.count < all.count {
+            for id in inTime {
+                scores[id, default: 0] += time
+            }
+        }
+        let best = scores.values.max() ?? 0
+        return Holders(
+            meetings: all.filter { scores[$0.id, default: 0] >= MeetingLineSearch.cutoff * best },
+            telling: all.filter { telling.contains($0.id) }
+        )
+    }
+
+    /// Finds `word`, a base form, with its English endings: "ship" in
+    /// "shipping", "hire" in "hiring", "policy" in "policies". A short word
+    /// such as "car" doubles its last letter, so "caring" is no form of it,
+    /// and "added" is none of "ad".
+    private static func pattern(of word: String) -> NSRegularExpression? {
+        let start = NSRegularExpression.escapedPattern(for: String(word.dropLast()))
+        let last = NSRegularExpression.escapedPattern(for: String(word.suffix(1)))
+        let doubled = word.wholeMatch(of: /[^aeiou]*[aeiou][^aeiouwxy]/) == nil ? "\(last)?" : last
+        let end = switch last {
+        case _ where word.count < 3: "\(last)(?:['’]?s)?"
+        case "e": "(?:e(?:['’]?s|d|ing)?|ing)"
+        case "y": "(?:y(?:['’]?s|ed|ing)?|ies|ied)"
+        default: "\(last)(?:['’]?s|es|\(doubled)(?:ed|ing))?"
+        }
+        return try? NSRegularExpression(pattern: "\\b\(start)\(end)\\b", options: .caseInsensitive)
     }
 
     /// The newest of `meetings` for "the last meeting", "my latest call with
@@ -112,14 +228,14 @@ struct MeetingQuestionScope {
             }
     }
 
-    /// The time words keep only the meetings of their time when the question
-    /// names no subject, as "What did we decide last week?" and "Give me a
-    /// summary of last week." do. "What was the churn last month?" can have
+    /// The time words of a question that names no subject keep only the
+    /// meetings of their time, as in "What did we decide last week?" and "Give
+    /// me a summary of last week." "What was the churn last month?" can have
     /// its answer in a meeting of this month. A time that holds now limits
     /// only a question about the past, a report, or the tasks "from" it.
-    static func limits(_ question: String, to dates: MeetingDateWords, tagger: NLTagger) -> Bool {
+    static func limits(_ question: String, to dates: MeetingDateWords) -> Bool {
         let rest = MeetingDateWords.removed(from: question)
-        guard namesNoSubject(question, tagger: tagger), !asksForWork(question, by: dates), !asksForState(question, of: dates),
+        guard !asksForWork(question, by: dates), !asksForState(question, of: dates),
               !question.holds("\\b(?:on\\s+leave|who\\s+left)\\b") else { return false }
         if !dates.holdsNow || question.holds("\\bfrom\\s+" + dates.pattern) { return true }
         let words = Set(MeetingLibraryMeeting.nameWords(in: rest))
@@ -156,11 +272,16 @@ struct MeetingQuestionScope {
     /// report of the meetings: "What did we decide so far this week?"
     /// English only.
     static func namesNoSubject(_ question: String, tagger: NLTagger) -> Bool {
-        let rest = MeetingDateWords.removed(from: question).replacing(/\bso\s+far\b/.ignoresCase(), with: " ")
-        return MeetingTerms.terms(in: rest, tagger: tagger, keepsAuxiliaries: false)
+        subjectWords(of: question, tagger: tagger).isEmpty
+    }
+
+    /// The words of `text` that can name a subject.
+    private static func subjectWords(of text: String, only: Set<String>? = nil, tagger: NLTagger) -> Set<String> {
+        let rest = MeetingDateWords.removed(from: text).replacing(/\bso\s+far\b/.ignoresCase(), with: " ")
+        return MeetingTerms.terms(in: rest, tagger: tagger, keepsAuxiliaries: false, only: only)
             .subtracting(MeetingAnswerRelevance.frameWords)
             .subtracting(reportWords)
-            .isSubset(of: ["meeting", "call"])
+            .subtracting(["meeting", "call"])
     }
 
     /// Words that ask about the past or for a report.
@@ -215,6 +336,39 @@ struct MeetingDateWords {
     static func removed(from text: String) -> String {
         phrases.reduce(text) { $0.replacingOccurrences(of: pattern($1.words), with: " ", options: [.regularExpression, .caseInsensitive]) }
     }
+
+    /// `text`, a question without the time that this type knows, names a time
+    /// that can lie before the last weeks: "in October", "three weeks ago",
+    /// "on 3 December", "since last month". English only.
+    static func namesOlderTime(_ text: String) -> Bool {
+        text.holds(olderTimes)
+    }
+
+    private static let olderTimes = "\\b(?:" + (timesOfYear + [
+        "(?:in|of|for|from|since|before|after|by|until|till|during|throughout|last|early|mid|late)[\\s-]+may", "may\\s+\\d+", "\\d+\\s+may", "(?:last|the)\\s+fall",
+        "\\d{2,3}\\s+days", "weeks", "week\\s+\\d+", "before\\s+(?:this|last)\\s+week", "months?", "quarters?", "years?", "q[1-4]", "h[12]", "(?:19|20)\\d\\d",
+        "\\d{1,2}(?:st|nd|rd|th)", "\\d{1,2}/\\d{1,2}",
+    ]).joined(separator: "|") + ")\\b"
+
+    /// `words`, base forms, name only a time, such as "26 december" and
+    /// "friday": a line that says them does not tell the day of its meeting.
+    /// "2.4" can be a version. English only.
+    static func areTime(_ words: Set<String>) -> Bool {
+        let times = words.filter { timeWords.contains($0) || $0.wholeMatch(of: /[qh][1-4]|(?:19|20)\d\d/) != nil }
+        return !times.isEmpty && words.subtracting(times).allSatisfy { $0.contains(where: \.isNumber) }
+    }
+
+    private static let timesOfYear = [
+        "january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december",
+        "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+        "spring", "summer", "autumn", "winter", "christmas", "easter", "thanksgiving", "halloween",
+    ]
+
+    private static let timeWords = Set(timesOfYear + [
+        "may", "fall", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        "day", "week", "weekend", "month", "quarter", "year", "morning", "afternoon", "evening", "today", "tomorrow", "yesterday",
+        "early", "mid", "late", "first", "second", "half", "begin", "beginning", "start", "end", "last", "past", "few", "ago", "since", "recently",
+    ])
 
     private static func pattern(_ words: String) -> String {
         "\\b\(words.replacing(" ", with: "\\s+"))\\b"

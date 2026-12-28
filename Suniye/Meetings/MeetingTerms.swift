@@ -94,9 +94,9 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
     /// does not know keeps its words as they are. `keepsAuxiliaries` false
     /// is for a search: two texts are not about the same thing because both
     /// hold "is". In a claim an auxiliary verb carries meaning ("can" against
-    /// "cannot"). `except`: words, as `words(in:)` gives them, that give no
-    /// term.
-    static func terms(in text: String, tagger: NLTagger, keepsAuxiliaries: Bool = true, except: Set<String> = []) -> Set<String> {
+    /// "cannot"). Of the words, as `words(in:)` gives them, those in `except`
+    /// give no term, and with `only`, no other word gives one.
+    static func terms(in text: String, tagger: NLTagger, keepsAuxiliaries: Bool = true, only: Set<String>? = nil, except: Set<String> = []) -> Set<String> {
         tagger.string = text
         var terms = Set<String>()
         let range = text.startIndex ..< text.endIndex
@@ -105,6 +105,9 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
                 return true
             }
             if !except.isEmpty, except.isSuperset(of: words(in: text[wordRange])) {
+                return true
+            }
+            if let only, !only.isSuperset(of: words(in: text[wordRange])) {
                 return true
             }
             let lemma = tagger.tag(at: wordRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue
@@ -127,40 +130,60 @@ struct MeetingTerms: MeetingTermCounts, Sendable {
 
     /// The lowercased words of `text` that are no name: the function words
     /// and auxiliary verbs with no capital letter or at the start of the
-    /// text, and the words with no capital letter that the tagger takes for
-    /// a verb, an adjective or an adverb, or that follow a determiner, an
-    /// adjective, a noun or "which". "Will" in "What did Will say?" can be a
-    /// name; "will" in "Who will send it?", "mark" in "Which bugs did we
-    /// mark?" and "bill" in "Did we pay the bill?" are not.
+    /// text, the words with no capital letter that the tagger takes for a
+    /// verb, an adjective or an adverb, and the `phraseWords`. "Will" in
+    /// "What did Will say?" can be a name; "will" in "Who will send it?" and
+    /// "mark" in "Which bugs did we mark?" are not.
     static func nonNameWords(in text: String, tagger: NLTagger) -> Set<String> {
-        tagger.string = text
-        var plain = Set<String>()
+        var plain = phraseWords(in: text, tagger: tagger)
         var named = Set<String>()
         var starts = true
-        var previous: (tag: NLTag?, word: String)?
+        tagger.string = text
         tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitPunctuation, .omitWhitespace]) { tag, wordRange in
             let word = text[wordRange]
-            let lemma = tagger.tag(at: wordRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? String(word)
+            let lemma = tagger.tag(at: wordRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue
             let isLowercase = word.first?.isUppercase != true
-            if tag.map(functionWords.contains) == true || (tag == .verb && auxiliaryVerbs.contains(lemma.lowercased())) {
-                if starts || isLowercase {
-                    plain.insert(word.lowercased())
-                } else {
+            if tag.map(functionWords.contains) == true || (tag == .verb && auxiliaryVerbs.contains((lemma ?? String(word)).lowercased())) {
+                if !starts, !isLowercase {
                     named.insert(word.lowercased())
+                } else if isCommon(lemma) {
+                    plain.insert(word.lowercased())
                 }
-            } else if isLowercase, tag.map(plainClasses.contains) == true || previous.map({ $0.tag.map(phraseClasses.contains) == true || $0.word == "which" }) == true {
+            } else if isLowercase, isCommon(lemma), tag.map(plainClasses.contains) == true {
                 plain.insert(word.lowercased())
             }
             starts = false
-            previous = (tag, word.lowercased())
             return true
         }
         return plain.subtracting(named)
     }
 
+    /// The words of `text` with no capital letter that are part of a phrase,
+    /// after a determiner, an adjective, a noun or "which": "bill" in "Did we
+    /// pay the bill?" and "page" in "the landing page" are no names.
+    static func phraseWords(in text: String, tagger: NLTagger) -> Set<String> {
+        tagger.string = text
+        var words = Set<String>()
+        var previous: (tag: NLTag?, word: String)?
+        tagger.enumerateTags(in: text.startIndex ..< text.endIndex, unit: .word, scheme: .lexicalClass, options: [.omitPunctuation, .omitWhitespace]) { tag, wordRange in
+            let word = text[wordRange]
+            if word.first?.isUppercase != true, let previous, previous.tag.map(phraseClasses.contains) == true || previous.word == "which",
+               isCommon(tagger.tag(at: wordRange.lowerBound, unit: .word, scheme: .lemma).0?.rawValue) {
+                words.insert(word.lowercased())
+            }
+            previous = (tag, word.lowercased())
+            return true
+        }
+        return words
+    }
+
+    /// If a word with the base form `lemma` can be more than a name. "Lena"
+    /// is the base form of "lena", and "priya" has none.
+    private static func isCommon(_ lemma: String?) -> Bool {
+        lemma?.first?.isLowercase == true
+    }
+
     private static let plainClasses: Set<NLTag> = [.verb, .adjective, .adverb]
-    /// A lowercase word after one of them is part of a phrase, not a name:
-    /// "the bill", "landing page".
     private static let phraseClasses: Set<NLTag> = [.determiner, .adjective, .noun]
 
     private static let functionWords: Set<NLTag> = [.pronoun, .determiner, .preposition, .conjunction, .particle, .interjection, .classifier]

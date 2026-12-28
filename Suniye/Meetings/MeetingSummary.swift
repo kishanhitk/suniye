@@ -57,6 +57,8 @@ struct MeetingSummaryRequest: Hashable, Sendable {
         case answer
         /// Words that the transcript may use for the words of a question.
         case searchWords
+        /// The words that name what a question is about.
+        case topic
         /// A follow-up email from the summary.
         case followUpEmail
     }
@@ -77,6 +79,8 @@ struct MeetingSummaryRequest: Hashable, Sendable {
             return MeetingAnswerWriter.answerOutputTokens
         case .searchWords:
             return MeetingAnswerWriter.searchWordsOutputTokens
+        case .topic:
+            return MeetingLibraryWriter.topicOutputTokens
         case .followUpEmail:
             return MeetingFollowUpEmail.outputTokens
         }

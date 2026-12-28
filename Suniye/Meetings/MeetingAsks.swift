@@ -196,7 +196,7 @@ final class MeetingAsks {
         }
         let asked = now()
         if case let .question(question) = request, let dates = MeetingDateWords(in: question, now: asked, calendar: .current),
-           MeetingQuestionScope.limits(question, to: dates, tagger: MeetingTerms.tagger()), !meetings.contains(where: { dates.holds($0.startedAt) }) {
+           MeetingQuestionScope.namesNoSubject(question, tagger: MeetingTerms.tagger()), MeetingQuestionScope.limits(question, to: dates), !meetings.contains(where: { dates.holds($0.startedAt) }) {
             answerLibrary(request, in: scope, meetings: Set(meetings.map(\.id)), with: .noMeetingsFrom(dates.phrase))
             return true
         }
@@ -399,7 +399,7 @@ final class MeetingAsks {
                 request: submission.request,
                 scope: submission.scope,
                 meetings: Set(submission.meetings.map(\.id)),
-                content: .answer(answer),
+                content: result.noMeetingsFrom.map(MeetingLibraryAnswer.Content.noMeetingsFrom) ?? .answer(answer),
                 read: result.read,
                 lines: result.lines
             )

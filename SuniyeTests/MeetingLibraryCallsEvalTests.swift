@@ -7,10 +7,9 @@ import XCTest
 /// event's attendees, the saved summary of that model, and the segments of
 /// `<set folder>/../conversations/<name>.json`. It writes
 /// `<SUNIYE_SUMMARY_EVAL_OUT>/library-<model>.json` with the checked answers,
-/// and `swift.<model>.json` with each question's prompt, reply and meeting
-/// numbers in the rows of the lab (library_lab.py), so the lab's check can
-/// read them too. With SUNIYE_LIBRARY_EVAL_WORDS, a lab result file, each
-/// question uses the search words of that run.
+/// and `swift.<model>.json` with each question's search words and its answer
+/// requests with their replies. With SUNIYE_LIBRARY_EVAL_WORDS, the path of
+/// such a file, each question uses the search words of that run.
 final class MeetingLibraryCallsEvalTests: XCTestCase {
     private struct Attendee: Decodable {
         let name: String
@@ -65,19 +64,18 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
         let answers: [Answer]
     }
 
-    /// A row of the lab: the prompt, the reply and the meeting of each
-    /// number.
     private struct Row: Encodable {
         let id: String
-        let design = "swift"
         let searchWords: String?
-        let prompt: String?
-        let reply: String
-        /// The reply to the first of two answer requests.
-        let firstReply: String?
-        let numbered: [String: String]
-        let fixed: Bool
+        /// In their order. Each prompt numbers its own meetings. Empty when
+        /// the app answers without the model.
+        let answerRequests: [AnswerRequest]
         let seconds: Double
+    }
+
+    private struct AnswerRequest: Encodable {
+        let prompt: String
+        let reply: String?
     }
 
     private static let environment = ProcessInfo.processInfo.environment
@@ -152,10 +150,10 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             await model.setSearchWords(labWords[question.id])
             let started = ContinuousClock.now
             let dates = MeetingDateWords(in: question.text, now: set.now, calendar: calendar)
-            if let dates, MeetingQuestionScope.limits(question.text, to: dates, tagger: MeetingTerms.tagger()), !meetings.contains(where: { dates.holds($0.startedAt) }) {
+            if let dates, MeetingQuestionScope.namesNoSubject(question.text, tagger: MeetingTerms.tagger()), MeetingQuestionScope.limits(question.text, to: dates), !meetings.contains(where: { dates.holds($0.startedAt) }) {
                 let text = MeetingLibraryPrompt.noMeetings(from: dates.phrase)
                 answers.append(Answer(question: question.id, answer: text, error: nil, read: [], seconds: 0, sentences: []))
-                rows.append(Row(id: question.id, searchWords: nil, prompt: nil, reply: text, firstReply: nil, numbered: [:], fixed: true, seconds: 0))
+                rows.append(Row(id: question.id, searchWords: nil, answerRequests: [], seconds: 0))
                 continue
             }
             let result: MeetingLibraryResult
@@ -168,7 +166,11 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             }
             let seconds = (ContinuousClock.now - started) / .seconds(1)
             let checked = result.result.answer
-            let shown = checked.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : checked.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.label))" }
+            let shown = if let time = result.noMeetingsFrom {
+                MeetingLibraryPrompt.noMeetings(from: time)
+            } else {
+                checked.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : checked.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.label))" }
+            }
             answers.append(Answer(
                 question: question.id,
                 answer: shown,
@@ -187,16 +189,12 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
                 }
             ))
             let calls = await model.calls
-            let search = calls.first { $0.request.kind == .searchWords }?.reply
-            let answerCalls = calls.filter { $0.request.kind == .answer }
-            if let answer = answerCalls.last {
-                let numbered = Dictionary(uniqueKeysWithValues: result.numbered.enumerated().map { (String($0.offset + 1), nameOf[$0.element] ?? "?") })
-                let first = answerCalls.count > 1 ? answerCalls[0].reply : nil
-                rows.append(Row(id: question.id, searchWords: search, prompt: answer.request.text, reply: answer.reply ?? "", firstReply: first, numbered: numbered, fixed: false, seconds: seconds))
-            } else {
-                // No model answered: the row holds the app's own answer.
-                rows.append(Row(id: question.id, searchWords: search, prompt: nil, reply: shown, firstReply: nil, numbered: [:], fixed: true, seconds: seconds))
-            }
+            rows.append(Row(
+                id: question.id,
+                searchWords: calls.first { $0.request.kind == .searchWords }?.reply,
+                answerRequests: calls.filter { $0.request.kind == .answer }.map { AnswerRequest(prompt: $0.request.text, reply: $0.reply) },
+                seconds: seconds
+            ))
         }
         await stop()
         let encoder = JSONEncoder()
