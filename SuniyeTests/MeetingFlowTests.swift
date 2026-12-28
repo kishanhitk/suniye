@@ -2811,8 +2811,8 @@ final class MeetingFlowTests: XCTestCase {
                 [45]
             ),
             (
-                "The Android release ships on Thursday while the exact time is not mentioned in the provided transcript [00:45].",
-                ["The Android release ships on Thursday while the exact time is not mentioned in the provided transcript."],
+                "The Android release ships on Thursday whereas the exact time is not mentioned in the provided transcript [00:45].",
+                ["The Android release ships on Thursday whereas the exact time is not mentioned in the provided transcript."],
                 [45]
             ),
             (
