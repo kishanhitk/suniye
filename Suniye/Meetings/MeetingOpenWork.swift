@@ -260,21 +260,21 @@ struct MeetingOpenWork: Hashable, Sendable {
     private static let forms: [Regex<AnyRegexOutput>] = {
         let subject = #"(?:the )?(?:O(?: and O)*|G)"#
         let aux = #"(?:do|does|did|am|is|are|was|were|have|has|will|would|can|could|should|must)"#
-        let need = #"(?:have to|has to|have got to|need to|needs to|must|should|ought to|got to|gotta|supposed to|meant to|going to)"#
-        let doing = #"(?:do|finish|get done|handle|complete|wrap up|work on|be working on|tackle)"#
+        let need = #"(?:have to|has to|have got to|need to|needs to|must|should|ought to|got to|gotta|supposed to)"#
+        let doing = #"(?:do|finish|get done|handle|complete|wrap up|work on|be working on)"#
         // E: "the end of the week", which is no whole week.
         let due = #"(?:(?:due |due on |due at |due by |due before |by |before |until |till |on |for )D|(?:due by |due before |by |before |until |till )E|L)"#
         let dueTime = #"(?:(?:due |due on |due at |due by |due before |by |before |until |till |on |for )?D|(?:due by |due before |by |before |until |till )E|L)"#
         let meetings = #"(?: meetings?)"#
         // "at", "in" and "during" before a time pick meetings only before a meeting word.
         let meetingTime = #"(?:(?:from |of )?P(?: M)?"# + meetings + #"?|(?:in |at |during )P(?: M)?"# + meetings + ")"
-        let title = #"(?:from|in|of|during|at) (?:the |O's |G's |G )?M(?: meetings?| calls?| syncs?| summary| notes)?(?! (?:on )?D\b)"#
-        let tailWords = title + #"|(?:from|across) (?:G |O's |G's )?meetings|still|right now|please|now|so far|yet"#
+        let title = #"(?:from|in|of|during|at) (?:the |O's |G's |G )?M(?: meetings?| calls?| summary| notes)?(?! (?:on )?D\b)"#
+        let tailWords = title + #"|(?:from|across) (?:G |O's |G's )?meetings|still|right now|please|now|yet"#
         let tail = #"(?: (?:"# + dueTime + "|" + meetingTime + "|" + tailWords + "))*"
         // A time after "promise to do" can belong to either verb.
         let plainTail = "(?: (?:(?:by |before |until |till )[DE]|(?:from |of )P(?: M)?" + meetings + "?|(?:in |at |during )P(?: M)?" + meetings + "|" + tailWords + "))*"
-        let work = #"(?:(?:the|all|any|every|O's|G's)\s|"# + subject + #" (?:any )?)?(?:(?:open|remaining|outstanding|pending|unfinished|unchecked|current|L) )?(?:W(?: (?:list|items))?|items)"#
-        let show = #"(?:(?:show|list|what are|what're|what's|whats|wat r|which are|pull up|pull together)(?: G| all)? )"#
+        let work = #"(?:(?:the|any|every|O's|G's)\s|"# + subject + #" (?:any )?)?(?:(?:open|remaining|outstanding|pending|unfinished|unchecked|L) )?(?:W(?: (?:list|items))?|items)"#
+        let show = #"(?:(?:show|list|what are|what's|whats|wat r|which are|pull up|pull together)(?: G)? )"#
         let forms = [
             // "what does Tom have to do this week", "what must I finish today"
             #"(?:what|which W) (?:"# + aux + " )?" + subject + #" (?:still )?(?:"# + need + #" )?(?:still )?"# + doing + tail,
@@ -297,8 +297,8 @@ struct MeetingOpenWork: Hashable, Sendable {
             // "what's pending"
             #"(?:what's|whats|what is|anything|everything) (?:still )?(?:open|outstanding|pending|left|left to do)(?: on O's side)?"# + tail,
             // "what did I promise this week", "what did I promise to do"
-            #"what (?:did|have|has) "# + subject + #" (?:promise|promised|commit to|committed to|agree to|agreed to)(?: to)?"# + tail,
-            #"what (?:did|have|has) "# + subject + #" (?:promise|promised|commit to|committed to|agree to|agreed to)(?: to)? (?:do|doing)"# + plainTail,
+            #"what (?:did|have|has) "# + subject + #" (?:promise|promised|commit to|committed to|agree to)(?: to)?"# + tail,
+            #"what (?:did|have|has) "# + subject + #" (?:promise|promised|commit to|committed to|agree to)(?: to)? (?:do|doing)"# + plainTail,
             // "what am I on the hook for", "what am I behind on"
             #"(?:what (?:am|is|are) |what's |whats |anything )"# + subject + #" (?:L on|on the hook(?: for)?)"# + tail,
             // "what does Tom still owe from the standup"
