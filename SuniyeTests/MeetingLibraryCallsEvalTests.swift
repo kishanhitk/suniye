@@ -71,13 +71,15 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
         let id: String
         let design = "swift"
         let searchWords: String?
-        let prompt: String?
-        let reply: String
-        /// The reply to the first of two answer requests.
-        let firstReply: String?
-        let numbered: [String: String]
-        let fixed: Bool
+        /// In their order. Each prompt numbers its own meetings. Empty when
+        /// the app answers without the model.
+        let answerRequests: [AnswerRequest]
         let seconds: Double
+    }
+
+    private struct AnswerRequest: Encodable {
+        let prompt: String
+        let reply: String?
     }
 
     private static let environment = ProcessInfo.processInfo.environment
@@ -155,7 +157,7 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             if let dates, MeetingQuestionScope.namesNoSubject(question.text, tagger: MeetingTerms.tagger()), MeetingQuestionScope.limits(question.text, to: dates), !meetings.contains(where: { dates.holds($0.startedAt) }) {
                 let text = MeetingLibraryPrompt.noMeetings(from: dates.phrase)
                 answers.append(Answer(question: question.id, answer: text, error: nil, read: [], seconds: 0, sentences: []))
-                rows.append(Row(id: question.id, searchWords: nil, prompt: nil, reply: text, firstReply: nil, numbered: [:], fixed: true, seconds: 0))
+                rows.append(Row(id: question.id, searchWords: nil, answerRequests: [], seconds: 0))
                 continue
             }
             let result: MeetingLibraryResult
@@ -191,16 +193,12 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
                 }
             ))
             let calls = await model.calls
-            let search = calls.first { $0.request.kind == .searchWords }?.reply
-            let answerCalls = calls.filter { $0.request.kind == .answer }
-            if let answer = answerCalls.last {
-                let numbered = Dictionary(uniqueKeysWithValues: result.numbered.enumerated().map { (String($0.offset + 1), nameOf[$0.element] ?? "?") })
-                let first = answerCalls.count > 1 ? answerCalls[0].reply : nil
-                rows.append(Row(id: question.id, searchWords: search, prompt: answer.request.text, reply: answer.reply ?? "", firstReply: first, numbered: numbered, fixed: false, seconds: seconds))
-            } else {
-                // No model answered: the row holds the app's own answer.
-                rows.append(Row(id: question.id, searchWords: search, prompt: nil, reply: shown, firstReply: nil, numbered: [:], fixed: true, seconds: seconds))
-            }
+            rows.append(Row(
+                id: question.id,
+                searchWords: calls.first { $0.request.kind == .searchWords }?.reply,
+                answerRequests: calls.filter { $0.request.kind == .answer }.map { AnswerRequest(prompt: $0.request.text, reply: $0.reply) },
+                seconds: seconds
+            ))
         }
         await stop()
         let encoder = JSONEncoder()
