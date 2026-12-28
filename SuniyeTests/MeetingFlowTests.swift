@@ -1044,6 +1044,8 @@ final class MeetingFlowTests: XCTestCase {
             (refusal, "Line: \(line)\nAnswer: Okay, the transcript lines do not contain information about the Tallinn launch [00:15].", [], []),
             (refusal, "Line: \(line)", [], []),
             ("The transcript does not say who approves it.", "Line: \(line)\nAnswer: \(refusal)", ["The transcript does not say who approves it."], [nil]),
+            ("The release approver is not mentioned in the provided transcript.", "Line: \(line) [00:15]\nAnswer: Nobody knows who signs off [00:15].", ["Nobody knows who signs off."], [15]),
+            ("The approver was not explicitly stated in the transcript.", "Line: \(line)\nAnswer: \(refusal)", ["The approver was not explicitly stated in the transcript."], [nil]),
         ]
         let coordinator = makeCoordinator()
         await coordinator.start()

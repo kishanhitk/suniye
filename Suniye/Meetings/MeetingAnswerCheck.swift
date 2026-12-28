@@ -516,11 +516,17 @@ struct MeetingAnswerCheck {
     /// A match runs a further request, which can replace the answer. "They did
     /// not have approval.", "The fee was not specified in the contract." and
     /// "It ends on Friday, although the notes do not say the hour." are
-    /// answers. "Okay, the meeting does not say." is none.
+    /// answers. "Okay, the meeting does not say." is none. "The price is not
+    /// mentioned in the provided transcript." matches only at the end of the
+    /// sentence: "The fee was not discussed in the meeting with the vendor." is
+    /// an answer.
     private static let refusal = #/
         ^(?:\w+,\ )?(?:the|this|these|your)(?:\ provided)?(?:\ (?:meetings?|transcripts?|conversation|notes|minutes|lines|parts|summary|summaries))+(?:\ provided)?
             \ (?:does|do|did)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?
             \ (?:say|mention|specify|state|(?:contain|provide|include|give)(?:\ (?:any|an|the|specific|enough))*\ (?:information|details?|answer))\b
         | ^it\ (?:is|was)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:said|mentioned|specified|stated)\b
+        | \ (?:is|was|are|were)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:mentioned|specified|stated|discussed)
+            \ in\ (?:the|this|these|your)(?:\ provided)?
+            (?:\ (?:meetings?|transcripts?|conversation|notes|minutes|lines|parts|summary|summaries|context|text|segments?))+(?:\ provided)?[.!]?$
         /#
 }
