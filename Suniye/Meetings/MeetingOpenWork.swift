@@ -291,7 +291,7 @@ struct MeetingOpenWork: Hashable, Sendable {
             #"what (?:should|must|has to|needs to|is supposed to) be (?:ready|done|finished) (?:(?:by |before |until |till |on |for )?D)"# + tail,
             // "what's on my plate this week"
             #"(?:what's|whats|what is|anything) (?:still |left )?on O's (?:plate|W(?: list)?)"# + tail,
-            // "what's still open"
+            // "what's pending"
             #"(?:what's|whats|what is|anything|everything) (?:still )?(?:open|outstanding|pending|left|left to do)(?: on O's side)?"# + tail,
             // "what did I promise to do this week"
             #"what (?:did|have|has) "# + subject + #" (?:promise|promised|commit to|committed to|agree to|agreed to)(?: to)?(?: do| doing)?"# + tail,
@@ -327,7 +327,7 @@ struct MeetingOpenWork: Hashable, Sendable {
     private static let groupNouns: Set<String> = ["team", "teams", "people", "group", "squad", "folks", "department", "reports"]
     private static let groupWords: Set<String> = ["we", "us", "our", "ours", "we're", "ourselves", "everyone", "everybody", "anyone", "anybody", "someone", "somebody", "team", "people", "each", "person", "who", "you", "your", "all"]
     /// "What does he have to do?": the list cannot tell who that is.
-    private static let pronouns: Set<String> = ["he", "she", "him", "her", "his", "hers", "they", "them", "their", "he's", "she's", "they're", "he'd", "she'd", "they'd"]
+    private static let pronouns: Set<String> = ["he", "she", "him", "her", "his", "hers", "they", "them", "their", "they're", "he'd", "she'd", "they'd"]
     private static let meetingWords: Set<String> = ["meeting", "meetings", "call", "calls", "session", "sessions", "conversation", "conversations", "chat", "chats", "notes", "summary", "summaries"]
     /// The words of a question for open work besides owners, times and titles.
     private static let frame: Set<String> = meetingWords.union([
