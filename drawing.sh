@@ -101,7 +101,7 @@ print(max(rows)[1])' "$SUPPORT/meetings")
 CURSOR_FAULTS=0
 cursor_fault() { CURSOR_FAULTS=$((CURSOR_FAULTS + 1)); note "!! $*"; }
 value() { echo "$1" | sed -nE "s/.* $2=([-0-9]+).*/\1/p"; } # <line of a text> <key>
-text_line() { grep -m1 -E "^text ([A-Za-z_]+\.)?$2 $3" "$OUT/texts-$1.txt"; } # <name> <class> [focus=1]
+text_line() { grep -m1 -E "^text ([A-Za-z_]+\.)?$2 ${3:-}" "$OUT/texts-$1.txt"; } # <name> <class> [focus=1]
 blinking() { # <name>
   local summary; summary=$(probe texts "$OUT/texts-$1.txt"); note "TEXTS $1: $summary"
   case $summary in *"focus: []"*) ;; *) cursor_fault "a cursor blinks in a text without the focus: $1" ;; esac
