@@ -517,7 +517,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - **Open action items** lists the open items of every meeting, by meeting, newest first, with the meeting's title and day. The search field searches the item text only.
 - A click on a checkbox checks the item in its summary. The row stays, struck through, until you leave the list; a second click opens the item again.
 - A click on a meeting's title or on an item's text opens the meeting on its Summary tab.
-- While a model writes a summary again, the list shows the items of the summary before it, without checkboxes.
+- While a model writes a summary again, and after a new summary failed, the list shows the items of the summary before it, without checkboxes.
 - The list keeps its choice while a meeting page is open.
 
 ### Reminders

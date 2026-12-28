@@ -1540,9 +1540,12 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
 
         let toms = try await openWork("What does Tom have to do?", in: coordinator)
+        let listed = await coordinator.actionItemGroups(of: coordinator.recordedMeetings)
 
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "the list needs no model")
+        XCTAssertEqual(listed.first { $0.meetingID == review.id }?.items.map(\.text), ["Tom will renew the certificate.", "Lena will book the audit."], "Open action items lists what the answer counts")
+        XCTAssertFalse(coordinator.canCheckActionItems(of: review.id))
         XCTAssertEqual(event("meeting_asked")?["outcome"], .label("open_items"))
         XCTAssertNil(event("meeting_asked")?["provider"])
         XCTAssertEqual(MeetingOpenWorkText.heading(toms.ask.work), "Tom’s open action items")

@@ -1298,10 +1298,10 @@ final class MeetingCoordinator {
 
     /// The action items of the finished meetings of `records`, newest
     /// meeting first, for Open action items. While a summary is written
-    /// again, its meeting shows the items of the summary before, which no one
-    /// can check.
+    /// again, and after a new summary failed, its meeting shows the items of
+    /// the summary before, which no one can check.
     func actionItemGroups(of records: [MeetingRecord]) async -> [MeetingActionItemGroup] {
-        await summaryItemGroups(of: records.filter { $0.status == .done || $0.status == .summarizing }).filter { !$0.items.isEmpty }
+        await summaryItemGroups(of: records.filter { [.done, .summarizing, .summaryFailed].contains($0.status) }).filter { !$0.items.isEmpty }
     }
 
     /// The action items of each meeting of `records` whose saved summary was
