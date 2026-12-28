@@ -96,12 +96,12 @@ struct MeetingAskSubmission: Identifiable, Sendable, MeetingAskReading {
     }
 
     /// The same request and input, asked again, on `engine`.
-    func again(on engine: MeetingSummaryEngine? = nil) -> MeetingAskSubmission {
+    func again(on engine: MeetingSummaryEngine) -> MeetingAskSubmission {
         MeetingAskSubmission(
             meetingID: meetingID,
             request: request,
             input: input,
-            engine: engine ?? self.engine,
+            engine: engine,
             notesDigest: notesDigest,
             transcriptDigest: transcriptDigest,
             cutoff: cutoff,

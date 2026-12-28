@@ -76,7 +76,7 @@ struct MeetingLibraryAsk: View {
                     hosted: !failure.submission.engine.isOnDevice,
                     canRunOnThisMac: asks.onThisMacEngine != nil,
                     appState: appState,
-                    tryAgain: meetings.tryAgainLibrary,
+                    tryAgain: { showsModelPanel = await !meetings.tryAgainLibrary() },
                     askOnThisMac: meetings.askLibraryOnThisMac
                 )
             }

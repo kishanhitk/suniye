@@ -3460,6 +3460,46 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(analytics.trackedEvents.contains { $0.name == "meeting_asked" && $0.props["reason"] == .label("not_ready") })
     }
 
+    func testTryAgainAfterAHostedAskFailedAsksTheModelThatTheSettingsNameNow() async throws {
+        let meeting = try await transcribedMeeting()
+        let question = "When do we ship the Android release?"
+        await hostedSummaryModel.fail(with: .network)
+        await summaryModel.answerQuestions(with: [
+            "We ship the Android release on Thursday [00:45].",
+            "We ship the Android release on Thursday [1 00:45].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        try await ask(question, about: meeting.id, in: coordinator)
+        let failed = await waitUntil { coordinator.asks.failures[meeting.id] != nil }
+        coordinator.updateSettings { $0.summaryModel = .automatic }
+        let sentBefore = await hostedSummaryModel.inputs.count
+        await coordinator.asks.tryAgain(meeting.id)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        let sentAfterRetry = await hostedSummaryModel.inputs.count
+
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+        let libraryFailed = await waitUntil { coordinator.asks.libraryFailure != nil }
+        coordinator.updateSettings { $0.summaryModel = .automatic }
+        let sentBeforeLibrary = await hostedSummaryModel.inputs.count
+        await coordinator.tryAgainLibrary()
+        let libraryAnswered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+        let sentAfter = await hostedSummaryModel.inputs.count
+        let local = await summaryModel.inputs
+
+        XCTAssertTrue(failed)
+        XCTAssertTrue(answered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.engine.isOnDevice, true, "Try Again of a meeting page asks the model of the settings")
+        XCTAssertTrue(libraryFailed)
+        XCTAssertTrue(libraryAnswered)
+        XCTAssertEqual(sentBefore, sentAfterRetry, "no request of the meeting's Try Again goes to the hosted service")
+        XCTAssertEqual(sentBeforeLibrary, sentAfter, "no request of Try Again in Ask your meetings goes to the hosted service")
+        XCTAssertEqual(local.filter { $0.contains(question) }.count, 2)
+    }
+
     func testAskYourMeetingsFindsTheLineByTheQuestionsWordsWhenTheTopicAndTheSearchWordsFail() async throws {
         let meeting = try await transcribedMeeting()
         _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])

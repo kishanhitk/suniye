@@ -149,7 +149,7 @@ struct MeetingAskPanel: View {
                 hosted: !submission.engine.isOnDevice,
                 canRunOnThisMac: asks.onThisMacEngine != nil,
                 appState: appState,
-                tryAgain: { await asks.tryAgain(record.id) },
+                tryAgain: { showsModelPanel = await !asks.tryAgain(record.id) },
                 askOnThisMac: { asks.askOnThisMac(record.id) }
             )
         }

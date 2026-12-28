@@ -130,12 +130,16 @@ final class MeetingAsks {
     }
 
     /// Try Again after a failed Ask: the same request and input, on the
-    /// same engine.
-    func tryAgain(_ id: UUID) async {
-        guard let failure = failures[id] else { return }
+    /// model that the settings name now. False when that model is not
+    /// ready: the failure stays.
+    @discardableResult
+    func tryAgain(_ id: UUID) async -> Bool {
+        guard let failure = failures[id] else { return true }
         await onAskedAgain?()
-        guard failures[id]?.submission.id == failure.submission.id else { return }
-        submit(failure.submission.again())
+        guard failures[id]?.submission.id == failure.submission.id else { return true }
+        guard case let .ready(engine) = availability(choice(id)) else { return false }
+        submit(failure.submission.again(on: engine))
+        return true
     }
 
     /// Ask on this Mac after a failed Ask on a hosted model.
