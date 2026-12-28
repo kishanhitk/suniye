@@ -48,6 +48,7 @@ jobs:
           STEPS: ${{ inputs.steps }}
         run: |
           swiftc -O ui.swift -o ui
+          swiftc -O space.swift -o space
           swiftc -O device.swift -o device
           swiftc -O noise.swift -o noise
           # The name of this program makes it a Zoom call for Suniye.
@@ -74,7 +75,10 @@ jobs:
         env:
           APP: ${{ inputs.app }}
           STEPS: ${{ inputs.steps }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          mkdir -p out
+          ./report.sh "${{ matrix.machine }}${{ inputs.name }}" &
           if [ "$APP" = new ]; then
             ditto -x -k Suniye.zip built
             APP=$PWD/built/Suniye.app

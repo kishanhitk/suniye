@@ -23,9 +23,11 @@ settings_page() { # <picture>: Settings, Meetings
 scope() { # <old scope> <new scope>
   ./ui press "$(app)" "$1" 3; sleep 1; ./ui press "$(app)" "$2" 3 || note "!! no scope $2"; sleep 1
 }
-open_meeting() { # <meeting folder>
-  local title; title=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1] + "/meeting.json"))["title"])' "$1")
-  ./ui press "$(app)" "*$title, *" 5 || note "!! the meeting $title does not open"; sleep 1
+open_meeting() { # <meeting folder>: by the time of its row, because two meetings can have the same title
+  local time; time=$(python3 -I -c 'import datetime, json, sys
+start = datetime.datetime.fromisoformat(json.load(open(sys.argv[1] + "/meeting.json"))["startedAt"].replace("Z", "+00:00"))
+print(start.astimezone().strftime("%-I:%M"))' "$1")
+  ./ui press "$(app)" "$time*" 5 || note "!! the meeting of $time does not open"; sleep 1
 }
 # A command to another app. macOS asks once if the shell may control it.
 script() { # <AppleScript>
