@@ -1815,6 +1815,46 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.first?.cite?.seconds, 30)
     }
 
+    func testAskYourMeetingsLinksASummaryInAnotherLanguageByItsMark() async throws {
+        let launch = try await transcribedMeeting()
+        try await store.saveSummary("## Action items\n- Rahul to update the pricing page by Wednesday.", for: launch.id)
+        let hiring = try await transcribedMeeting(daysAgo: 1)
+        try await store.saveSummary("## Action items\n- बजट मंजूर है।", for: hiring.id)
+        let pricing = try await transcribedMeeting(daysAgo: 2)
+        try await store.saveSummary("## Decisions\n- Budget: $400.", for: pricing.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, topic, reply, sentences, links) in [
+            ("Welche Aufgaben sind noch offen?", "none", "Diese Aufgaben sind offen:\n- The office moves in March.\n- Die Preisseite wird bis Mittwoch aktualisiert [1].",
+             ["Diese Aufgaben sind offen:", "Die Preisseite wird bis Mittwoch aktualisiert."], [nil, launch.id]),
+            ("Welche Punkte sind noch offen?", "none", "- Budget:\n- Das Geld ist genehmigt.\n- Webseite:\n- Die Preisseite wird bis Mittwoch aktualisiert [1].",
+             ["Webseite:", "Die Preisseite wird bis Mittwoch aktualisiert."], [nil, launch.id]),
+            ("Wer macht die Preisseite fertig?", "Preisseite", "Rahul macht sie bis zum 20. Januar fertig [1].", ["Rahul macht sie bis zum 20. Januar fertig."], [launch.id]),
+            ("Wann ist die Preisseite fertig?", "Preisseite", "- 20. Januar (Rahul) [1].", ["20. Januar (Rahul)."], [launch.id]),
+            ("Is the money approved?", "money", "The budget was approved [2].", ["The budget was approved."], [hiring.id]),
+            ("Which of the tasks are still open?", "none", "राहुल पेज बदलेंगे [1].", ["राहुल पेज बदलेंगे."], [launch.id]),
+            ("¿Qué tareas siguen abiertas?", "none", "Rahul updates the pricing page by Wednesday [1]. The office moves in March [1].", ["Rahul updates the pricing page by Wednesday."], [launch.id]),
+            ("What did we decide?", "none", "Decisions:\n- No agenda.\n- Rahul updates the pricing page by Wednesday [1].", ["Decisions:", "Rahul updates the pricing page by Wednesday."], [nil, launch.id]),
+            ("What did we decide?", "none", "The office moves in March [3].", [], []),
+            ("What does the office cost?", "none", "किराया ₹900 है [2].", [], []),
+            ("What did we decide?", "none", "Marta lease sign करेंगी [2].", [], []),
+            ("What did we decide?", "none", "Your meetings do not say who pays [2]. Rahul updates the pricing page by Wednesday [1].", ["Rahul updates the pricing page by Wednesday."], [launch.id]),
+            ("Budget?", "none", "$900 [1].", [], []),
+            ("Who attended?", "none", "José de la Cruz [1].\nMaría del Carmen [1].\nPedro de los Santos [1].", [], []),
+        ] as [(String, String, String, [String], [UUID?])] {
+            await summaryModel.nameTopic(topic)
+            await summaryModel.answerQuestions(with: [reply, "Your meetings do not say."])
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+
+            XCTAssertTrue(answered, question)
+            guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+            XCTAssertEqual(text.sentences.map(\.text), sentences, question)
+            XCTAssertEqual(text.sentences.map { $0.summaryOf ?? $0.cite?.meetingID }, links, question)
+        }
+    }
+
     func testAskYourMeetingsKeepsAHeadingWhenASentenceUnderItStays() async throws {
         _ = try await transcribedMeeting()
         _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The budget review moves to January.")])
