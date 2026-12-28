@@ -269,7 +269,10 @@ struct MeetingOpenWork: Hashable, Sendable {
         // "at", "in" and "during" before a time pick meetings only before a meeting word.
         let meetingTime = #"(?:(?:from |of )?P(?: M)?"# + meetings + #"?|(?:in |at |during )P(?: M)?"# + meetings + ")"
         let title = #"(?:from|in|of|during|at) (?:the |O's |G's |G )?M(?: meetings?| calls?| syncs?| summary| notes)?(?! (?:on )?D\b)"#
-        let tail = #"(?: (?:"# + dueTime + "|" + meetingTime + "|" + title + #"|(?:from|across) (?:G |O's |G's )?meetings|still|right now|please|now|so far|yet))*"#
+        let tailWords = title + #"|(?:from|across) (?:G |O's |G's )?meetings|still|right now|please|now|so far|yet"#
+        let tail = #"(?: (?:"# + dueTime + "|" + meetingTime + "|" + tailWords + "))*"
+        // A time after "promise to do" can belong to either verb.
+        let plainTail = "(?: (?:(?:by |before |until |till )[DE]|(?:from |of )P(?: M)?" + meetings + "?|(?:in |at |during )P(?: M)?" + meetings + "|" + tailWords + "))*"
         let work = #"(?:(?:the|all|any|every|O's|G's)\s|"# + subject + #" (?:any )?)?(?:(?:open|remaining|outstanding|pending|unfinished|unchecked|current|L) )?(?:W(?: (?:list|items))?|items)"#
         let show = #"(?:(?:show|list|what are|what're|what's|whats|wat r|which are|pull up|pull together)(?: G| all)? )"#
         let forms = [
@@ -293,8 +296,9 @@ struct MeetingOpenWork: Hashable, Sendable {
             #"(?:what's|whats|what is|anything) (?:still |left )?on O's (?:plate|W(?: list)?)"# + tail,
             // "what's pending"
             #"(?:what's|whats|what is|anything|everything) (?:still )?(?:open|outstanding|pending|left|left to do)(?: on O's side)?"# + tail,
-            // "what did I promise to do this week"
-            #"what (?:did|have|has) "# + subject + #" (?:promise|promised|commit to|committed to|agree to|agreed to)(?: to)?(?: do| doing)?"# + tail,
+            // "what did I promise this week", "what did I promise to do"
+            #"what (?:did|have|has) "# + subject + #" (?:promise|promised|commit to|committed to|agree to|agreed to)(?: to)?"# + tail,
+            #"what (?:did|have|has) "# + subject + #" (?:promise|promised|commit to|committed to|agree to|agreed to)(?: to)? (?:do|doing)"# + plainTail,
             // "what am I on the hook for", "what am I behind on"
             #"(?:what (?:am|is|are) |what's |whats |anything )"# + subject + #" (?:L on|on the hook(?: for)?)"# + tail,
             // "what does Tom still owe from the standup"
@@ -304,7 +308,9 @@ struct MeetingOpenWork: Hashable, Sendable {
             // "what tasks came out of the standup"
             #"what W came out of (?:(?:the |G |O's )?M"# + meetings + #"?|P(?: M)?"# + meetings + #"?)(?: that are still open)?"# + tail,
             // "everything I committed to", "what Tom has to do"
-            #"(?:everything|things|stuff|what) "# + subject + #" (?:committed to|promised|has to do|have to do|still need to do|still needs to do|still has to do|still have to do)(?: doing)?"# + tail,
+            #"(?:everything|things|stuff|what) "# + subject + #" (?:committed to|promised)"# + tail,
+            #"(?:everything|things|stuff|what) "# + subject + #" (?:committed to|promised)(?: to)? (?:do|doing)"# + plainTail,
+            #"(?:everything|things|stuff|what) "# + subject + #" (?:has to do|have to do|still need to do|still needs to do|still has to do|still have to do)"# + tail,
             // "do I have any tasks"
             #"(?:do|does) "# + subject + #" (?:still )?have any (?:open )?W"# + tail,
             // "Tom still has open tasks"

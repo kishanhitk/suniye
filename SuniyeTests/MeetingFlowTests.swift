@@ -1701,7 +1701,8 @@ final class MeetingFlowTests: XCTestCase {
                               "What did Tom promise me?", "What's due?", "What are the action items from my release sync?", "Which tasks are done and which are not done?",
                               "What do we need to do for Tom?", "What do I need to do at the end of the day?",
                               "Get me all open tasks.", "Which of Tom's tasks haven't I done yet?", "What are my action items from today's calls?", "What is due at the end of the week?",
-                              "What are my action items from the release syncs this week?", "What do I need to take care of this week?"]
+                              "What are my action items from the release syncs this week?", "What do I need to take care of this week?",
+                              "What did I promise to do today?", "What did I agree to do this week?"]
         await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: modelQuestions.count))
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -1733,6 +1734,10 @@ final class MeetingFlowTests: XCTestCase {
         let nextWeek = try await openWork("What is due next week?", in: coordinator)
         XCTAssertEqual(nextWeek.list.rows.map(\.row.item.text), ["Priya will send the report on Friday next week."])
 
+        let promisedToday = try await openWork("What did I promise today?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(promisedToday.ask.work), "Your open action items from today’s meetings", "a time after \"promise\" picks the meetings")
+        let promisedByFriday = try await openWork("What did I promise to do by Friday?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(promisedByFriday.ask.work), "Your open action items due by Friday", "\"by\" names a due day")
         let lastWeek = try await openWork("What are my action items from last week?", in: coordinator)
         XCTAssertEqual(lastWeek.list.meetingCount, 0)
         XCTAssertEqual(MeetingOpenWorkText.noMeetings(lastWeek.ask.work, list: lastWeek.list), "You have no meetings from last week.")
