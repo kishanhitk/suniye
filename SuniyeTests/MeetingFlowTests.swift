@@ -1533,6 +1533,7 @@ final class MeetingFlowTests: XCTestCase {
             ("Is anything still open from last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("Did anything slip?", ["Your meetings do not say.", "The Android release 1 ships [1 00:15]."], 0 ..< 11),
             ("What did we decide in December?", ["Tom tests phone 1 [1]."], 0 ..< 11),
+            ("What did we decide during May?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("What did we decide since last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("Was haben wir beschlossen?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("What is next after the break?", ["Tom tests phone 1 [1]."], 0 ..< 8),

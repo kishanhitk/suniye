@@ -345,7 +345,7 @@ struct MeetingDateWords {
     }
 
     private static let olderTimes = "\\b(?:" + (timesOfYear + [
-        "(?:in|of|since|before|last|early|mid|late)\\s+may", "may\\s+\\d+", "\\d+\\s+may", "(?:last|the)\\s+fall",
+        "(?:in|of|for|from|since|before|after|by|until|till|during|throughout|last|early|mid|late)[\\s-]+may", "may\\s+\\d+", "\\d+\\s+may", "(?:last|the)\\s+fall",
         "\\d{2,3}\\s+days", "weeks", "week\\s+\\d+", "before\\s+(?:this|last)\\s+week", "months?", "quarters?", "years?", "q[1-4]", "h[12]", "(?:19|20)\\d\\d",
         "\\d{1,2}(?:st|nd|rd|th)", "\\d{1,2}/\\d{1,2}",
     ]).joined(separator: "|") + ")\\b"
