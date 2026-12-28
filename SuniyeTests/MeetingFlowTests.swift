@@ -1673,6 +1673,8 @@ final class MeetingFlowTests: XCTestCase {
              ["It starts in March.", "Since then:", "It starts in June now."], [lease.id, nil, change.id]),
             ("From when is the Tallinn lease?", [.success("It starts in March [00:15]."), .success("It starts in June now.")],
              ["It starts in March.", "Since then:", "It starts in June now."], [lease.id, change.id, nil]),
+            ("What is the start of the Tallinn lease?", [.success("It starts in March, not in June [00:15]."), .success("It starts in June [1 00:15].")],
+             ["It starts in March, not in June.", "Since then:", "It starts in June."], [lease.id, nil, change.id]),
             ("Which month does the Tallinn lease start?", [.success("It starts in March [00:15]."), .success("Your meetings do not say.")],
              ["It starts in March."], [lease.id]),
             ("What is the first month of the Tallinn lease?", [.success("It starts in March [00:15]."), .success("It starts in March [1 00:15].")],
@@ -1693,7 +1695,7 @@ final class MeetingFlowTests: XCTestCase {
             XCTAssertEqual(coordinator.asks.libraryAnswer?.read, Set(meetings.compactMap { $0 }), question)
         }
         let kinds = await summaryModel.kinds
-        XCTAssertEqual(kinds, Array(repeating: [.topic, .answer, .answer], count: 5).flatMap { $0 } + [.topic, .answer], "a later meeting that shares only the lease gets no request")
+        XCTAssertEqual(kinds, Array(repeating: [.topic, .answer, .answer], count: 6).flatMap { $0 } + [.topic, .answer], "a later meeting that shares only the lease gets no request")
     }
 
     func testAskYourMeetingsReadsTheLinesOfAllMeetingsWhenTheMeetingOfTheTopicDoesNotAnswer() async throws {

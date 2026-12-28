@@ -468,12 +468,14 @@ actor MeetingLibraryWriter {
         }
     }
 
-    /// If `change` has no sentence of its own: a small model can copy the
-    /// answer.
+    /// If `answer` holds each sentence of `change` word for word: a small
+    /// model can copy the answer. The same words in another order can be a
+    /// change: "It is approved" after "It is not approved".
     private static func repeats(_ answer: MeetingAnswerResult, in change: MeetingAnswerResult) -> Bool {
-        let said = answer.sentences.map { Set(MeetingTerms.words(in: $0.text)) }
+        let said = answer.sentences.map { MeetingTerms.words(in: $0.text) }
         return change.sentences.allSatisfy { sentence in
-            said.contains { $0.isSuperset(of: MeetingTerms.words(in: sentence.text)) }
+            let words = MeetingTerms.words(in: sentence.text)
+            return said.contains { $0.contains(words) }
         }
     }
 
