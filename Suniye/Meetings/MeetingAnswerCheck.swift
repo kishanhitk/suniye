@@ -434,9 +434,10 @@ struct MeetingAnswerCheck {
 
     /// The model says that the meeting does not answer the question, with the
     /// phrase or in its own words: "The transcript does not say who owns it."
-    /// A sentence with "and", "but", "although" or "though" can hold a fact
-    /// too, and so can a clause before "is not mentioned": "It ships on
-    /// Friday, while the hour is not mentioned in the transcript."
+    /// A sentence with "and", "but", "although" or "though", when that is not
+    /// its last word, can hold a fact too, and so can a clause before "is not
+    /// mentioned": "It ships on Friday, while the hour is not mentioned in the
+    /// transcript."
     static func isRefusal(_ result: MeetingAnswerResult) -> Bool {
         isRefusal(result.sentences.map(\.text))
     }
@@ -444,7 +445,7 @@ struct MeetingAnswerCheck {
     static func isRefusal(_ sentences: [String]) -> Bool {
         guard sentences.count == 1 else { return sentences.isEmpty }
         let text = sentences[0].lowercased()
-        guard !text.contains(/\b(?:and|but|although|though)\b/) else { return false }
+        guard !text.contains(/\b(?:and|but|although|though(?!\W*$))\b/) else { return false }
         if let match = text.firstMatch(of: notMentioned) {
             return !text[..<match.range.lowerBound].contains(/[,;:—–]| - |\b(?:while|whereas)\b/)
         }
