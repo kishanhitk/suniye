@@ -102,7 +102,7 @@ struct MeetingLibraryCheck {
     }
 
     func result(of reply: String) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply, numbered: true)
+        let reply = try MeetingReply(reply, to: question, numbered: true)
         let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
         let marks = Self.listMarks(of: reply.sentences)
         let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], replyLanguage: language) })

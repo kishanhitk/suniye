@@ -48,13 +48,15 @@ struct MeetingReply {
     /// and a reply of marks alone has no sentence. Throws for a reply with
     /// no sentence (and with `numbered`, no mark): that is a failure of the
     /// model, not an answer.
-    init(_ reply: String, numbered: Bool = false) throws {
+    init(_ reply: String, to question: String, numbered: Bool = false) throws {
+        // With the question: "28. Januar." alone reads as Danish.
+        let isGerman = NLLanguageRecognizer.dominantLanguage(for: question + "\n" + reply) == .german
         var sentences: [Sentence] = []
         var unreadable = 0
         var carried: [Mark] = []
         var marked = false
         for line in reply.components(separatedBy: .newlines) {
-            let parsed = Self.parse(line, numbered: numbered)
+            let parsed = Self.parse(line, numbered: numbered, isGerman: isGerman)
             unreadable += parsed.unreadable
             guard let first = parsed.sentences.first else {
                 marked = marked || !parsed.loose.isEmpty
@@ -82,8 +84,9 @@ struct MeetingReply {
 
     /// `loose`: the marks of a line with no sentence. `isItem`: the line is
     /// a list item.
-    private static func parse(_ line: String, numbered: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool) {
-        var rest = Substring(line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "").trimmingCharacters(in: .whitespaces))
+    private static func parse(_ line: String, numbered: Bool, isGerman: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool) {
+        let text = line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "")
+        var rest = Substring((isGerman ? text.replacing(germanDay) { $0.output.1 + dayPeriod } : text).trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
         if let mark {
             rest = rest[mark.range.upperBound...]
@@ -114,7 +117,7 @@ struct MeetingReply {
         for (index, range) in ranges.enumerated() {
             let start = index == 0 ? 0 : plain.distance(from: plain.startIndex, to: range.lowerBound)
             let end = index == ranges.count - 1 ? Int.max : plain.distance(from: plain.startIndex, to: range.upperBound)
-            let text = plain[range].trimmingCharacters(in: .whitespaces)
+            let text = plain[range].replacing(dayPeriod, with: ".").trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
             sentences.append((text, marks.filter { $0.offset >= start && $0.offset < end }.map(\.mark), brackets.contains { $0 >= start && $0 < end }))
         }
@@ -212,6 +215,14 @@ struct MeetingReply {
     /// prompt writes them, and the tokenizer finds no sentence that starts in
     /// lower case.
     private static let lowercaseStart = /(^\s*|[.!?]\s+)(you|they|this)\b/
+
+    /// The day of a German date, "27. Januar". Its period ends no sentence and
+    /// makes no list mark, but the tokenizer ends a sentence before the capital
+    /// letter of the month. So `parse` puts `dayPeriod` in its place. In
+    /// English, "We chose option 2. April sales doubled." is two sentences.
+    private static let germanDay = /\b(0?[1-9]|[12]\d|3[01])\.(?=\s+(?:Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Jan|Feb|Mär|Apr|Jun|Jul|Aug|Sept?|Okt|Nov|Dez)\b)/
+    /// A private character: no reply holds it.
+    private static let dayPeriod = "\u{E000}"
     private static let listMark = /(?:[-*•]|\d+[.)])\s+/
     /// The colon after a time that starts a line: "[00:10]: Thursday."
     private static let leadingTimeColon = /\s*:\s*/
@@ -386,7 +397,7 @@ struct MeetingAnswerCheck {
 
     /// `read`: the transcript lines that the model read.
     func result(of reply: String, read: [Int]) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply)
+        let reply = try MeetingReply(reply, to: question)
         let sources = sources(of: reply, read: read)
         // Some models write the phrase before a good answer, and some write
         // it before facts beside the question.
@@ -401,7 +412,7 @@ struct MeetingAnswerCheck {
     /// the question. So the text behind the answer must be about the question
     /// too, and hold what the answer adds to it.
     func resultAfterRefusal(of answers: String, read: [Int]) throws -> MeetingAnswerResult? {
-        let reply = try MeetingReply(answers)
+        let reply = try MeetingReply(answers, to: question)
         let sources = sources(of: reply, read: read)
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
         let result = MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in sources[index]?.outcome }

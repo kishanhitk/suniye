@@ -2745,6 +2745,13 @@ final class MeetingFlowTests: XCTestCase {
                 ["You ship the Android release on Thursday.", "They approved 400 dollars for the video."],
                 [45, 15]
             ),
+            ("Das Android-Release kommt am 28. Januar [00:45].", ["Das Android-Release kommt am 28. Januar."], [45]),
+            ("28. Januar: Das Android-Release kommt [00:45].", ["28. Januar: Das Android-Release kommt."], [45]),
+            (
+                "The Android release ships with option 2. Jan owns the pricing page copy [01:00].",
+                ["The Android release ships with option 2.", "Jan owns the pricing page copy."],
+                [45, 60]
+            ),
         ]
         let coordinator = makeCoordinator()
         await coordinator.start()
