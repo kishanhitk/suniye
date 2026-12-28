@@ -50,9 +50,12 @@ struct MeetingOpenWork: Hashable, Sendable {
             guard before != "since", !joined, !isMeetingPhrase || !["due", "by", "before", "until", "till"].contains(before ?? "") else { return nil }
             // "due at the end of the week" and "due on Friday" name the due day.
             let dueAt = ["on", "at"].contains(before) && previous == "due"
+            // "my tasks today" with a meeting named "Weekly Tasks": the work noun, not the title.
+            let head = s[..<match.range.lowerBound]
+            let afterWork = head.matches(of: Self.workNoun).last.map { head[$0.range.upperBound...].allSatisfy(\.isWhitespace) } == true
             let forDue = before.map(["due", "by", "before", "until", "till", "for"].contains) == true || dueAt
             let picksMeetings = !dueAt && (before.map(["from", "in", "during", "at", "of"].contains) == true || isMeetingPhrase)
-                || !forDue && (isPast || offset < 0 && kind != .weekday || previous.map { Self.meetingWords.contains($0) || titleWords.contains($0) } == true)
+                || !forDue && (isPast || offset < 0 && kind != .weekday || previous.map { Self.meetingWords.contains($0) || titleWords.contains($0) && !afterWork } == true)
             if picksMeetings {
                 guard meetings == nil, offset <= 0 || kind == .weekday else { return nil }
                 meetings = Time(kind: kind, offset: offset)

@@ -1726,6 +1726,12 @@ final class MeetingFlowTests: XCTestCase {
         }
         kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, Array(repeating: .answer, count: modelQuestions.count))
+
+        try await coordinator.rename(standup.id, to: "Weekly Tasks")
+        let arjunToday = try await openWork("What are Arjun's tasks today?", in: coordinator)
+        XCTAssertEqual(arjunToday.list.rows.map(\.row.item.text), ["Arjun will add the retry test today."], "a work noun in a title does not make today a meeting day")
+        let tomThisWeek = try await openWork("What are Tom's tasks this week?", in: coordinator)
+        XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), thisWeek.list.rows.map(\.row.item.text))
     }
 
     func testAskYourMeetingsAboutNoSubjectReadsTheSummariesOfTheNewestMeetings() async throws {
