@@ -428,10 +428,17 @@ extension MeetingOpenWork {
         if text.contains("after ") || text.contains("before ") || text.contains("from ") || text.contains("since "), text.contains(beforeOrAfterDay) {
             return nil
         }
-        // "January 15" is "January 15th".
+        // "the December 31st numbers" names no due day; "on December 31" does.
+        guard text.matches(of: monthDate).allSatisfy({ text[..<$0.range.lowerBound].contains(dateLead) }) else { return nil }
         if text.contains(where: \.isNumber) {
+            // "January 15" is "January 15th".
             text = text.replacing(monthNumber) { "\($0.output.1) \($0.output.2)th" }
-            guard !text.contains(bareMonthNumber) else { return nil }
+        }
+        // "today or next week", "Friday or next week": two due days.
+        guard !text.contains(" or ") || !text.contains(alternativeTimes) else { return nil }
+        // "reduce the backlog by 10" gives an amount, not a time.
+        while let amount = text.firstMatch(of: amountBy) {
+            text.replaceSubrange(amount.range, with: String(amount.output.1))
         }
         if text.contains("'s") || text.contains("’s") {
             text = text.replacing(possessiveDay) { match in
@@ -439,8 +446,8 @@ extension MeetingOpenWork {
             }
         }
         let matching = itemTimes.filter { $0.hints.contains(where: text.contains) && text.contains($0.pattern) }
-        // "today or tomorrow" names two due days.
-        guard matching.filter(\.namesDay).count < 2 else { return nil }
+        // "today, then next week" names two due days. A clock time names no day.
+        guard Set(matching.filter { $0.namesDay || $0.kind == .week }.map { "\($0.kind) \($0.offset)" }).count < 2 else { return nil }
         let relative = matching.first
         let relativeDays = relative.flatMap { days(of: Time(kind: $0.kind, offset: $0.offset), now: said, calendar: calendar) }
         // "February 30th, or tomorrow" is due tomorrow.
@@ -496,11 +503,12 @@ extension MeetingOpenWork {
         (["tomorrow"], /\btomorrow\b/.wordBoundaryKind(.simple), .day, 1, true), (["today", "tonight", "this ", "end of", "eod"], /\b(?:today|tonight|this (?:morning|afternoon|evening)|end of (?:the )?day|eod)\b/.wordBoundaryKind(.simple), .day, 0, true),
         (["next week"], nextWeek, .week, 1, false), (["week"], /\b(?:this |end of (?:the )?)week\b/.wordBoundaryKind(.simple), .week, 0, false), (clockHints, clockTime, .day, 0, false),
     ]
-    /// A month date counts only after a word such as "on": "Tom may 3D print
-    /// it". Any other month date ("the December 31 numbers", "or January 5")
-    /// gives no due day.
-    private static let monthNumber = /\b((?:(?:on|by|due|before|until|till),? |, )(?:january|february|march|april|may|june|july|august|september|october|november|december)) (\d{1,2})\b(?![:.]?\d)/.wordBoundaryKind(.simple)
-    private static let bareMonthNumber = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}\b(?![:.]?\d)/.wordBoundaryKind(.simple)
+    private static let monthNumber = /\b(january|february|march|april|may|june|july|august|september|october|november|december) (\d{1,2})\b(?![:.]?\d)/.wordBoundaryKind(.simple)
+    /// "Tom may 3D print it" holds no date.
+    private static let monthDate = /\b(?:(?:january|february|march|april|may|june|july|august|september|october|november|december) (?:the )?(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))|(?:the )?(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)) (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b(?![:.]?\d)/.wordBoundaryKind(.simple)
+    private static let dateLead = /(?:\b(?:on|by|due|before|until|till),? |, )$/.wordBoundaryKind(.simple)
+    private static let amountBy = /\b((?:reduc|rais|cut|grow|grew|increas|decreas|lower|boost|shrink|shrank|expand|trim|lift|bump|slash|extend|improv)\w*\b[^.,;]*?) by (?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/.wordBoundaryKind(.simple)
+    private static let alternativeTimes = /\b(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b,? or (?:(?:on|by|at|before|the|early|late|later|mid|sometime) )*(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b/.wordBoundaryKind(.simple)
     private static let beforeOrAfterDay = /\b(?:after|before|from|since) (?:this |next |the )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|tonight|week|weekend|\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty|thirtieth|thirty)\b/.wordBoundaryKind(.simple)
     /// A numbered day with its month: "march 5th" and "april 5th" are two days.
     private static let numberedDay = /\b(?:(?:january|february|march|april|may|june|july|august|september|october|november|december) )?\d{1,2}(?:st|nd|rd|th)\b/.wordBoundaryKind(.simple)

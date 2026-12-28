@@ -1641,6 +1641,8 @@ final class MeetingFlowTests: XCTestCase {
         let laterFridayDay = dateFormat.string(from: laterFridayDate)
         let todayDay = dateFormat.string(from: clock)
         let nextMonthDay = dateFormat.string(from: try XCTUnwrap(Calendar.current.date(byAdding: .month, value: 1, to: clock)))
+        dateFormat.dateFormat = "d'th of' MMMM"
+        let todayDayFirst = dateFormat.string(from: clock)
         try await store.saveSummary("""
         ## Action items
         - [ ] Arjun will add the retry test today.
@@ -1666,6 +1668,13 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Tom will review the notes from Friday.
         - [ ] Lena will check the \(nextMonthDay) numbers.
         - [ ] Priya will submit the application on \(todayDay) or \(nextMonthDay).
+        - [ ] Priya cuts the price by 10 and tells the client.
+        - [ ] Tom will send the report today or next week.
+        - [ ] Lena will review the \(todayDay)th numbers.
+        - [ ] Tom will reduce the backlog by ten.
+        - [ ] Tom will send the report today, then follow up next week.
+        - [ ] Priya will send the report on Friday or next week.
+        - [ ] Lena will check the \(todayDayFirst) figures.
         """, for: standup.id)
         let modelQuestions = ["What do we have to do about the retry test?", "What are my action items from yesterday and today?", "What did I promise Tom and Priya?", "What follow-ups does Tom need from me?",
                               "Which of the tasks I promised are completed?", "Which of my tasks are complete?", "What have I assigned to Tom?", "What tasks has Tom assigned to me?",
@@ -1691,7 +1700,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(today.list.rows.first?.due?.start, Calendar.current.startOfDay(for: clock))
         XCTAssertEqual(MeetingOpenWorkText.lines(today.ask.work, list: today.list, shownRows: 20), [
             "From the summary of 1 meeting.",
-            "17 open items do not give a due day. They can be due today.",
+            "24 open items do not give a due day. They can be due today.",
         ])
 
         let thisWeek = try await openWork("What does Tom have to do this week?", in: coordinator)
