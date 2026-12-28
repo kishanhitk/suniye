@@ -1547,13 +1547,14 @@ final class MeetingFlowTests: XCTestCase {
             XCTAssertEqual(input.components(separatedBy: mark).count - 1, marks, question)
             XCTAssertEqual(input.contains(" marks the meetings of "), hasRule, question)
         }
-        for (question, picked) in [
-            ("What are the action items from yesterday?", yesterday),
-            ("What did I commit to for today?", all),
-            ("Summarize my tasks for today.", all),
+        for (question, picked, heading) in [
+            ("What are the action items from yesterday?", yesterday, "Open action items from yesterday’s meetings"),
+            ("What did I commit to for today?", all, "Your open action items due today"),
+            ("Summarize my tasks for today.", all, "Your open action items due today"),
         ] {
-            let list = try await openWork(question, in: coordinator).list
+            let (ask, list) = try await openWork(question, in: coordinator)
             XCTAssertEqual(list.meetingCount, picked.count, question)
+            XCTAssertEqual(MeetingOpenWorkText.heading(ask.work), heading, question)
         }
     }
 
@@ -1609,7 +1610,9 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(MeetingOpenWorkText.noMeetings(saturday.ask.work, list: saturday.list), "You have no meetings named Release sync from Saturday.")
         let titled = "What does Tom have to do from the release sync?"
         _ = try await openWork(titled, in: coordinator)
+        let revision = coordinator.listTextRevision
         try await coordinator.rename(standup.id, to: "Phone order")
+        XCTAssertGreaterThan(coordinator.listTextRevision, revision, "the open answer reads its meetings again after a rename")
         let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
         guard answer.request == .question(titled), case let .openWork(titledAsk) = answer.content else { return XCTFail("the answer stays after a rename") }
         let renamed = await coordinator.openWorkSource(of: answer.meetings)
