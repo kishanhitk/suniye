@@ -1337,8 +1337,8 @@ enum MeetingSummaryText {
             "stated", "established", "specified",
             "in", "or", "and", "any", "the", "this", "yet",
             "specific", "further", "other", "formal", "important", "applicable", "explicit",
-            "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly", "discussion", "conversation",
-            "for", "of", "with", "deadline", "deadlines", "topic", "topics", "discussions", "agreements", "future",
+            "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly",
+            "for", "of", "topic", "topics", "agreements",
         ])
 
     /// The speaker labels of a call and the words that a model writes for them.
