@@ -2,6 +2,7 @@ import AVFoundation
 import SQLite3
 import SuniyeAnalytics
 import SwiftUI
+import Vision
 import XCTest
 @testable import Suniye
 
@@ -4065,6 +4066,28 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(summaryInput.contains("\"Priya\" is the other person on the call."))
         XCTAssertTrue(export.contains("Priya: Them speaks here."))
         XCTAssertTrue(export.contains("You: "))
+    }
+
+    func testTheReminderNamesNoMoreMinutesThanHavePassed() async throws {
+        // The card reads the time of the Mac, not the clock of the test.
+        clock = Date()
+        let coordinator = makeCoordinator()
+        var shown: [String] = []
+        for seconds in [125.0, 30, -30, -125] {
+            let event = calendarEvent("Weekly product sync", in: seconds, link: "https://us02web.zoom.us/j/8421", people: ["Priya Shah"])
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 160), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let host = NSHostingView(rootView: MeetingCallCardView(card: .reminder(event), meetings: coordinator, openSettings: {}).frame(width: 360))
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            host.layoutSubtreeIfNeeded()
+            let texts = try Self.renderedText(of: host)
+            // Vision reads the middle dot before the service as "•".
+            shown.append(texts.first { $0.hasSuffix(" Zoom") }.map { String($0.dropLast(" · Zoom".count)) } ?? "none in \(texts)")
+        }
+
+        XCTAssertEqual(shown, ["Starts in 3 min", "Starts in 1 min", "Starts now", "Started 2 min ago"], "2 min 5 s after the start names 2 min")
     }
 
     func testTheReminderJoinsAndRecordsAndDuringARecordingStopsItFirst() async throws {
@@ -9686,6 +9709,16 @@ final class MeetingFlowTests: XCTestCase {
     private static func buttons(in view: NSView?) -> [NSButton] {
         guard let view else { return [] }
         return ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
+    }
+
+    /// The lines of text that `view` draws, as the screen shows them.
+    private static func renderedText(of view: NSView) throws -> [String] {
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let request = VNRecognizeTextRequest()
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: try XCTUnwrap(bitmap.cgImage)).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
     }
 
     private static func textViews(in view: NSView?) -> [NSTextView] {
