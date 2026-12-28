@@ -469,8 +469,8 @@ actor MeetingLibraryWriter {
     }
 
     /// If `answer` holds each sentence of `change` word for word: a small
-    /// model can copy the answer. The same words in another order can be a
-    /// change: "It is approved" after "It is not approved".
+    /// model can copy the answer. A comparison of word sets would hide "It is
+    /// approved" after "It is not approved".
     private static func repeats(_ answer: MeetingAnswerResult, in change: MeetingAnswerResult) -> Bool {
         let said = answer.sentences.map { MeetingTerms.words(in: $0.text) }
         return change.sentences.allSatisfy { sentence in
