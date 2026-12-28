@@ -1,0 +1,34 @@
+{
+ "name": "07-end-of-track",
+ "chunks": [
+  {
+   "start": 0,
+   "end": 10
+  },
+  {
+   "start": 10,
+   "end": 13
+  }
+ ],
+ "turns": [
+  {
+   "start": 0,
+   "end": 13,
+   "speaker": "A"
+  }
+ ],
+ "expect": {
+  "lines": [
+   [
+    0,
+    10,
+    "A"
+   ],
+   [
+    10,
+    13,
+    "A"
+   ]
+  ]
+ }
+}
