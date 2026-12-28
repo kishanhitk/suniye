@@ -14,7 +14,11 @@ jobs:
       - uses: actions/checkout@v5
       - run: |
           sw_vers; swiftc --version 2>&1 | head -1
-          for fix in NONE FIX1 FIX2 FIX3 FIX4; do swiftc -swift-version 5 -target arm64-apple-macos14.0 -D $fix -o caret-$fix main.swift MeetingTitleField.swift MeetingTextView.swift 2>&1 | grep error: || true; done
+          build() { for fix in NONE FIX1 FIX2 FIX3 FIX4; do swiftc -swift-version 5 -target arm64-apple-macos14.0 -D $fix -o caret-$fix main.swift MeetingTitleField.swift MeetingTextView.swift 2>&1 | grep error: || true; done; }
+          build
+          if [ ! -f caret-NONE ]; then
+            ls -d /Applications/Xcode*; export DEVELOPER_DIR="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)/Contents/Developer"; swiftc --version 2>&1 | head -1; build
+          fi
           ls -la caret-*
       - run: |
           server=$(pgrep -x WindowServer)
