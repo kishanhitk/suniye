@@ -90,14 +90,17 @@ struct MeetingReply {
     /// that start with a time under a heading: "Conducted by:" then
     /// "[00:13] Tom".
     func withoutSourceLines(of speakers: Set<String>) -> MeetingReply {
-        let marked = sentences.reversed().prefix { $0.start == .line && $0.startsWithMark && !$0.times.isEmpty }
+        let marked = sentences.reversed().prefix { $0.start == .line && $0.startsWithMark && !$0.times.isEmpty && !Self.isHeading($0.text) }
         let count = marked.prefix { sentence in speakers.contains { Self.says($0, sentence.text) } }.count
         guard count > 0, count < sentences.count else { return self }
-        if marked.count < sentences.count {
-            let heading = sentences[sentences.count - marked.count - 1].text
-            guard !heading.hasSuffix(":"), !heading.hasSuffix("：") else { return self }
+        if marked.count < sentences.count, Self.isHeading(sentences[sentences.count - marked.count - 1].text) {
+            return self
         }
         return MeetingReply(sentences: Array(sentences.dropLast(count)), unreadableTimes: unreadableTimes)
+    }
+
+    private static func isHeading(_ text: String) -> Bool {
+        text.hasSuffix(":") || text.hasSuffix("：")
     }
 
     /// `text` is `phrase`, with other marks or cases.

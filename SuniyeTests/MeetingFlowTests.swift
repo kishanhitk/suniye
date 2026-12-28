@@ -3612,11 +3612,11 @@ final class MeetingFlowTests: XCTestCase {
         let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
         let inputs = await hostedSummaryModel.inputs
         let input = try XCTUnwrap(inputs.last)
+        XCTAssertFalse(inputs.contains { $0.contains("140k") }, "no hosted request holds the deleted notes")
 
         XCTAssertTrue(failed)
         XCTAssertTrue(asked)
         XCTAssertTrue(answered)
-        XCTAssertFalse(input.contains("140k"), "notes that the user deleted after the failure do not go to the hosted model")
         XCTAssertTrue(input.contains("Ship on Thursday."))
         XCTAssertTrue(input.contains("Question: \(question)\n"))
     }
@@ -3676,6 +3676,7 @@ final class MeetingFlowTests: XCTestCase {
             "Tom [00:15].\nPriya [00:30].",
             "Interviewers:\n[00:15] Tom\n[00:30] Priya",
             "Tom [00:15].\n[00:20]\nPriya [00:30].",
+            "[00:05] Interviewers:\n[00:15] Dana\n[00:30] Priya",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -3701,7 +3702,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(dashed)
         XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Tom.", "Priya."], "a name with its time after it is an answer")
 
-        for question in ["Who are the interviewers?", "Who sits in the interview?"] {
+        for question in ["Who are the interviewers?", "Who sits in the interview?", "Who interviews?"] {
             try await ask(question, about: meeting.id, in: coordinator)
             let listed = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question(question) }
             XCTAssertTrue(listed)
