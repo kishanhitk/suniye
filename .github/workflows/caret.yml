@@ -1,20 +1,20 @@
 name: Check the text cursor
 on:
   push:
-    branches: [check-caret]
+    branches: [check-caret-intel]
 jobs:
   caret:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-15, macos-26]
+        machine: [macos-15-intel]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - run: |
           sw_vers; swiftc --version 2>&1 | head -1
-          swiftc -swift-version 5 -target arm64-apple-macos14.0 -o caret2 main.swift 2>&1 | grep error: || true
+          swiftc -swift-version 5 -target $(uname -m)-apple-macos14.0 -o caret2 main.swift 2>&1 | grep error: || true
           ls -la caret2
       - run: |
           server=$(pgrep -x WindowServer)
