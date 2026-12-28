@@ -12,7 +12,8 @@ import NaturalLanguage
 /// with one meeting of the prompt, and it, or a line of that meeting that
 /// shares two of them, with the lines near it, or such a line of the
 /// meeting's summary, is about the question; else it goes. Each fact is
-/// about a question with no subject.
+/// about a question with no subject. A German sentence shares no words with
+/// an English summary, so there the mark alone tells its source.
 struct MeetingLibraryCheck {
     /// The lines on each side of a cited line that also support it.
     private static let nearLines = 3
@@ -47,6 +48,9 @@ struct MeetingLibraryCheck {
         let isAskedAbout: Bool
         /// Of the lines that the prompt shows.
         let language: NLLanguage?
+        /// Of the saved summary with no headings: a Hindi summary has them in
+        /// English.
+        let summaryLanguages: [NLLanguage: Double]
     }
 
     private let meetings: [Meeting]
@@ -55,6 +59,7 @@ struct MeetingLibraryCheck {
     /// Of the meetings in prompt order.
     private let titles: [String]
     private let question: String
+    private let questionLanguages: [NLLanguage: Double]
     private let asked: Set<String>
     /// The first names of the attendees of the prompt's meetings, as
     /// `MeetingLibraryMeeting.nameWords` gives them.
@@ -66,6 +71,7 @@ struct MeetingLibraryCheck {
         self.tagger = tagger
         self.relevance = relevance
         question = prompt.searchText
+        questionLanguages = Self.languages(of: question)
         asked = Self.terms(in: question, tagger: tagger)
         names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.nameWords(in: $0).first })
         titles = groups.map(\.meeting.title)
@@ -101,13 +107,14 @@ struct MeetingLibraryCheck {
                 header: header,
                 headerWords: headerWords,
                 isAskedAbout: Self.terms(in: prompt.searchText, except: headerWords, tagger: tagger).subtracting(Self.meetingWords).isSubset(of: header),
-                language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n"))
+                language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n")),
+                summaryLanguages: Self.languages(of: (group.summary ?? "").replacing(/(?m)^\s*#.*/, with: ""))
             )
         }
     }
 
     func result(of reply: String) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply, numbered: true).withoutSourceLine(of: speakers)
+        let reply = try MeetingReply(reply, to: question, numbered: true).withoutSourceLine(of: speakers)
         let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
         let marks = Self.listMarks(of: reply.sentences)
         let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], replyLanguage: language) })
@@ -161,10 +168,10 @@ struct MeetingLibraryCheck {
     }
 
     /// The marks that check each sentence: its own, or for a list item with
-    /// no bracket, those of the next item of its list that has marks, else
-    /// those of the line before the list. A model can mark only the last
-    /// item: "* Corvel / * Ostra / * Pinewood [1 01:00]". An item with a
-    /// bracket that holds no mark keeps none.
+    /// no bracket, those of the next item that has marks before the next
+    /// heading of its list, else those of the line before the list. A model
+    /// can mark only the last item: "* Corvel / * Ostra / * Pinewood [1
+    /// 01:00]". An item with a bracket that holds no mark keeps none.
     private static func listMarks(of sentences: [MeetingReply.Sentence]) -> [[MeetingReply.Mark]] {
         var marks = sentences.map(\.marks)
         var inList = false
@@ -181,7 +188,7 @@ struct MeetingLibraryCheck {
                 continue
             }
             guard !sentence.isMarked else { continue }
-            let rest = sentences.indices.dropFirst(index + 1).prefix { sentences[$0].start != .line }
+            let rest = sentences.indices.dropFirst(index + 1).prefix { sentences[$0].start != .line && !sentences[$0].text.hasSuffix(":") }
             marks[index] = rest.lazy.map { sentences[$0].marks }.first { !$0.isEmpty } ?? lead
         }
         return marks
@@ -210,11 +217,13 @@ struct MeetingLibraryCheck {
         let wanted = added.isEmpty ? terms : added
         guard !wanted.isEmpty else { return nil }
         let shown = titled(sentence.text)
+        // No mark alone proves "Your meetings do not say who owns it [2]."
+        let languages = Self.startsNotSaid(sentence.text) ? [:] : Self.languages(of: sentence.text)
         let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: sentence.text))
         for mark in marks {
             switch mark {
             case let .summary(number):
-                if let link = summaryLink(number, shown: shown, where: { !$0.isDisjoint(with: wanted) }) {
+                if let link = summaryLink(number, shown: shown, languages: languages, where: { !$0.isDisjoint(with: wanted) }) {
                     return link
                 }
             case let .time(time):
@@ -268,14 +277,49 @@ struct MeetingLibraryCheck {
     }
 
     /// The link to the summary of meeting `number` of the prompt when one of
-    /// its lines is about the question and `holds` is true for its terms.
-    private func summaryLink(_ number: Int, shown: String, where holds: (Set<String>) -> Bool) -> MeetingAnswerResult.Outcome? {
+    /// its lines is about the question and `holds` is true for its terms. A
+    /// summary in another language than the question, or than a sentence of
+    /// `languages`, shares no words with it, so there each line will do.
+    private func summaryLink(_ number: Int, shown: String, languages: [NLLanguage: Double] = [:], where holds: (Set<String>) -> Bool) -> MeetingAnswerResult.Outcome? {
         guard meetings.indices.contains(number - 1) else { return nil }
         let meeting = meetings[number - 1]
+        let isForeign = Self.areForeign(languages, meeting.summaryLanguages)
+        let isForeignToQuestion = Self.areForeign(questionLanguages, meeting.summaryLanguages)
         guard meeting.summary != nil,
-              sources(in: meeting, shown: shown).contains(where: { holds($0) && relevance.isShared(by: $0) }) else { return nil }
+              sources(in: meeting, shown: shown).contains(where: { (isForeign || holds($0)) && (isForeignToQuestion || relevance.isShared(by: $0)) }) else { return nil }
         return .summary(meeting.id)
     }
+
+    /// True when it is almost certain that two texts are in different
+    /// languages: the chance that both are in one is less than 1 in 1,000. A
+    /// short text gives no clear answer: "No agenda." reads as Portuguese.
+    /// False when one of the texts tells no language.
+    private static func areForeign(_ first: [NLLanguage: Double], _ second: [NLLanguage: Double]) -> Bool {
+        guard !first.isEmpty, !second.isEmpty else { return false }
+        return first.reduce(0) { $0 + $1.value * (second[$1.key] ?? 0) } < 0.001
+    }
+
+    /// The chance of each language for the text; empty for a text that holds
+    /// only names and numbers, such as "José de la Cruz" and "$900."
+    private static func languages(of text: String) -> [NLLanguage: Double] {
+        guard text.contains(plainWord) else { return [:] }
+        let recognizer = NLLanguageRecognizer()
+        // The recognizer takes each Hindi text with "₹" in it for Marathi.
+        recognizer.processString(text.replacing("₹", with: ""))
+        var languages = recognizer.languageHypotheses(withMaximum: 30)
+        // It reads one script: "Marta lease sign करेंगी." is English to it. So
+        // two texts that both hold letters of another script than Latin have
+        // this language in common.
+        if text.contains(/[\p{L}--\p{Script=Latin}]/) {
+            languages[.undetermined] = 1
+        }
+        return languages
+    }
+
+    /// The start of a word that is no part of a name: four small letters, as
+    /// "de", "von" and "los" have fewer, or any word in a script with no
+    /// capital letters, where a name looks like every other word.
+    private static let plainWord = /\b(?:\p{Ll}{4}|\p{Lo})/
 
     /// The terms of each line of the meeting's summary, and of its header
     /// when the question asks only about the meeting and the sentence, as
