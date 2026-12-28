@@ -9658,7 +9658,9 @@ final class MeetingFlowTests: XCTestCase {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
+        let texts: [MeetingTab: String] = [.summary: "The team agreed to ship on Friday.", .notes: "Ask Priya about the budget.", .transcript: releaseLines[releaseLines.count - 1].1]
         for tab in [MeetingTab.summary, .notes, .transcript] {
+            let expected = try XCTUnwrap(texts[tab])
             coordinator.openMeetingTab = tab
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
@@ -9667,16 +9669,16 @@ final class MeetingFlowTests: XCTestCase {
             window.makeKeyAndOrderFront(nil)
             let shown = await waitUntil {
                 window.contentView?.layoutSubtreeIfNeeded()
-                return window.isKeyWindow && Self.textViews(in: window.contentView).filter(\.isEditable).count >= 2
+                return window.isKeyWindow && Self.textViews(in: window.contentView).contains { $0.isEditable && $0.string.contains(expected) }
             }
             XCTAssertTrue(shown, "\(tab)")
             // Time for AppKit to start a cursor in a text without the focus.
             try await Task.sleep(for: .seconds(1))
-            let texts = Self.textViews(in: window.contentView).filter(\.isEditable)
-            let title = try XCTUnwrap(texts.first { $0 is TitleTextView }, "\(tab)")
-            let body = try XCTUnwrap(texts.first { !($0 is TitleTextView) }, "\(tab)")
+            let editable = Self.textViews(in: window.contentView).filter(\.isEditable)
+            let title = try XCTUnwrap(editable.first { $0 is TitleTextView }, "\(tab)")
+            let body = try XCTUnwrap(editable.first { $0.string.contains(expected) }, "\(tab)")
 
-            XCTAssertEqual(Self.blinkingCursors(in: texts).filter { $0.window?.firstResponder !== $0 }.map { "\(type(of: $0))" }, [], "no cursor blinks in a text without the focus: \(tab)")
+            XCTAssertEqual(Self.blinkingCursors(in: editable).filter { $0.window?.firstResponder !== $0 }.map { "\(type(of: $0))" }, [], "no cursor blinks in a text without the focus: \(tab)")
 
             for text in [title, body] {
                 window.makeFirstResponder(text)
