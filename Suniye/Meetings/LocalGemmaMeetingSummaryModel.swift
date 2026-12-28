@@ -46,7 +46,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
         // Search words that the output limit cut are still search words.
         case .searchWords: result.text
         case .answer: try result.wholeSentences
-        case .part: try result.completeItems
+        case .part: try result.completeItems(of: request)
         default: try result.untruncatedText
         }
         let text = LocalGemmaPostProcessor.sanitize(reply)
@@ -84,14 +84,12 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
 private extension ChatCompletionResult {
     /// `text`, or a cut reply of its complete items when the output limit
     /// cut it. Throws `outputTruncated` when no item is complete.
-    var completeItems: String {
-        get throws {
-            guard finishReason == Self.lengthStop else { return text }
-            guard let complete = MeetingSummaryCutReply.complete(text) else {
-                return try untruncatedText
-            }
-            throw MeetingSummaryCutReply(text: LocalGemmaPostProcessor.sanitize(complete))
+    func completeItems(of request: MeetingSummaryRequest) throws -> String {
+        guard finishReason == Self.lengthStop else { return text }
+        guard let complete = MeetingSummaryCutReply.complete(text, of: request) else {
+            return try untruncatedText
         }
+        throw MeetingSummaryCutReply(text: LocalGemmaPostProcessor.sanitize(complete))
     }
 
     /// `text` without the sentence that the output limit cut. Throws when

@@ -64,6 +64,8 @@ struct MeetingSummaryRequest: Hashable, Sendable {
     let kind: Kind
     let instructions: String
     let input: String
+    /// The reply has one item on each line.
+    var factLines = false
 
     var maxOutputTokens: Int {
         switch kind {
@@ -214,11 +216,12 @@ enum MeetingSummaryError: Error, Equatable {
 struct MeetingSummaryCutReply: Error {
     let text: String
 
-    /// The text of `reply` before its last line break or ";", nil when it
-    /// has neither. Read before any trim: a reply cut right after a line
-    /// break keeps its last line.
-    static func complete(_ reply: String) -> String? {
-        reply.lastIndex { $0.isNewline || $0 == ";" }.map { String(reply[..<$0]) }
+    /// The text of `reply` to `request` before the end of its last complete
+    /// item, nil when it has none. A line break ends an item, and so does a
+    /// ";" when the request has no fact lines. Read before any trim: a reply
+    /// cut right after a line break keeps its last line.
+    static func complete(_ reply: String, of request: MeetingSummaryRequest) -> String? {
+        reply.lastIndex { $0.isNewline || (!request.factLines && $0 == ";") }.map { String(reply[..<$0]) }
     }
 }
 
@@ -806,7 +809,8 @@ enum MeetingSummaryPrompt {
 
             Rules:
             \(rules.joined(separator: "\n"))
-            """
+            """,
+            factLines: factLines
         )
     }
 

@@ -7217,6 +7217,22 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.record(empty.id)?.summaryFailure, .truncated, "the cut line goes, and a cut reply with no item left after the question check fails, also when other parts gave items")
     }
 
+    func testACutFactLineEndsOnlyAtALineBreak() async throws {
+        summaryModel = GatedSummaryModel(listsFactsByLine: true)
+        let meeting = try await transcribedMeeting((1 ... 400).map { number in
+            (MeetingTrack.them, "Point \(number). We checked the release plan with the support team and agreed to send the notes on Friday.")
+        })
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await summaryModel.cutPart(2, after: "Decisions: Launch Friday; only if QA appro")
+        await coordinator.regenerate(meeting.id)
+        let failed = await waitUntil { coordinator.record(meeting.id)?.status == .summaryFailed }
+
+        XCTAssertTrue(failed)
+        XCTAssertEqual(coordinator.record(meeting.id)?.summaryFailure, .truncated, "a \";\" does not end a fact line, so \"Launch Friday\" does not stand without its condition")
+    }
+
     func testAPartInAnotherLanguageGetsItemsOnOneLineAlsoInAnEnglishCall() async throws {
         summaryModel = GatedSummaryModel(listsFactsByLine: true)
         let english = (1 ... 220).map { number in
@@ -9593,7 +9609,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             return request.input.contains("\nDone:") ? "Done: - we ship on friday; if QA passes" : "Decisions: - we ship on friday; if QA passes"
         case let .part(number, _):
             if let cut, cut.part == number {
-                guard let complete = MeetingSummaryCutReply.complete(cut.reply) else { throw MeetingSummaryError.failed(.truncated) }
+                guard let complete = MeetingSummaryCutReply.complete(cut.reply, of: request) else { throw MeetingSummaryError.failed(.truncated) }
                 throw MeetingSummaryCutReply(text: complete)
             }
             if let partItems {
