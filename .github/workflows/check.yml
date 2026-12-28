@@ -1,0 +1,23 @@
+name: Check the language recognizer
+on:
+  push:
+    branches: [check-recognizer]
+permissions:
+  contents: read
+jobs:
+  languages:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: swiftc -O -swift-version 5 -enable-bare-slash-regex -target arm64-apple-macos14.0 main.swift -o probe
+      - run: ./probe texts.json languages.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: languages-${{ matrix.machine }}
+          path: languages.json
+          retention-days: 7
