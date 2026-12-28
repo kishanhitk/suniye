@@ -6911,6 +6911,38 @@ final class MeetingFlowTests: XCTestCase {
         """, "a typed line stays; another item needs a transcript sentence that asks it, with a \"?\" or as \"do not know if\", also when a remark has more of its words")
     }
 
+    func testAnOpenQuestionStaysWhenMoreThanThreeLinesShareItsWordsEqually() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "The Berlin rollout owner is missing from the sheet.",
+            0.5: "The Berlin rollout owner needs access.",
+            0.6: "The Berlin rollout owner should join us.",
+            0.7: "Who is the Berlin rollout owner?",
+            0.8: "The budget review moves to Thursday. Marketing sent the new banner. Lunch is at noon today. The printer on the second floor works again.",
+        ])
+        await summaryModel.answerItems(part: "Open questions: Who is the Berlin rollout owner?", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Open questions
+        - Who is the Berlin rollout owner?
+        """, "the line that asks it shares as many words as three remarks before it")
+    }
+
     func testTheOverviewParagraphDropsItsHeadingWord() async throws {
         await summaryModel.answerOverview(with: "Title: Release plan\n\nOverview The team agreed that the\nSummary page ships on Friday.\n\nDecisions Ship on Friday.")
         let (coordinator, id) = try await summarizedMeeting()

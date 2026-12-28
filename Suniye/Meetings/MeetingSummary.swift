@@ -1052,8 +1052,7 @@ enum MeetingSummaryItems {
 
     /// A transcript sentence that the text match finds for `item` asks a
     /// question: with a question mark, or in English with "whether",
-    /// "wonder", "the question is" or "know if". The question can be second
-    /// or third, after a remark with more of its words.
+    /// "wonder", "the question is" or "know if".
     static func isAsked(_ item: String, by matcher: MeetingLineMatcher) -> Bool {
         matcher.matches(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) || $0.text.contains(indirectQuestion) }
     }

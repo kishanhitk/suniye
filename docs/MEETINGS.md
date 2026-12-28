@@ -475,7 +475,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - When the local model stops at its output limit in the items reply for a part, the items before the cut stay and the cut last item goes: the text up to the last line break or ";". A cut reply that keeps no item fails the summary with "The model stopped before it finished.", also when the other parts gave items. An item that says its section has nothing and an open question that no transcript sentence asks are not kept.
 - The built-in sections (Decisions, Action items, Dates and numbers, Open questions) have fixed rules for what goes in them. A template that you wrote or edited goes to each part as a guide to its sections.
 - On the Mac, an item under **Open questions** stays only when a transcript sentence asks it. The lines of your notes stay. A hosted model's open questions are not checked.
-  - The check looks at the 3 transcript sentences that share the most words with the item. One of them must hold a "?", or in English "whether", "wonder", "the question is" or "know if".
+  - The check looks at the 3 transcript sentences that share the most words with the item, and at each other sentence that shares as many as the first. One of them must hold a "?", or in English "whether", "wonder", "the question is" or "know if".
   - "We still do not know if the Osaka office needs its own instance." asks a question. "Do we give the release to everyone, or Coolair first?" asks one also when a later remark has more of its words.
   - A question that speech to text writes without "?" and without these words does not show under Open questions.
 - The built-in templates have a **Dates and numbers** section for the dates and numbers that fit no other section.
