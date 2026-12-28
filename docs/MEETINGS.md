@@ -781,7 +781,7 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 - A link or a web address in the summary or the notes opens in the browser when you click it, also while you edit. A click at its first or last letter puts the caret next to it.
 - While a transcript or a summary is written, the transcript and the summary cannot be edited.
 - The Notes tab puts the caret in the notes when it opens, also while the meeting records. The notes can be edited at all times. An empty Notes tab shows the empty editor.
-- The editor is MarkdownEngine `0.15.0` from the fork `kishanhitk/swift-markdown-engine` (commit `c80c69c`). The fork adds one change: a closed editor removes its view observers, so it does not stay in memory.
+- The editor is MarkdownEngine `0.15.0` from the fork `kishanhitk/swift-markdown-engine` (commit `91bffa2`). The fork adds two changes: a closed editor removes its view observers, so it does not stay in memory, and an editor without the focus starts no cursor.
 - Copy, Export as Markdown, Search and Regenerate use the edited text.
 - When Suniye cannot read the summary or the notes, **Export as Markdown** shows the cause and writes no file, and `suniye meetings show` gives `unreadable`.
 - When Suniye cannot read the summary, the Summary tab shows "Couldn’t read the summary.". When it cannot read the notes, the Notes tab shows "Couldn’t read the notes." and Ask is off. Search does not match lines of a file that Suniye cannot read.

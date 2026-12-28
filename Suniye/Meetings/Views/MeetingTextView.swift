@@ -11,6 +11,15 @@ class MeetingTextView: NSTextView {
         super.viewWillMove(toWindow: newWindow)
     }
 
+    /// AppKit starts a blinking cursor of no size when the text or the
+    /// selection of a text view without the focus changes, and it blinks
+    /// until the view gets the focus. The window names the view as its first
+    /// responder during the focus change in both directions.
+    override func updateInsertionPointStateAndRestartTimer(_ restartFlag: Bool) {
+        guard window?.firstResponder === self else { return }
+        super.updateInsertionPointStateAndRestartTimer(restartFlag)
+    }
+
     /// `textView` in a scroll view that grows down with its text, as
     /// `NSTextView.scrollableTextView()` builds it.
     static func scrollable(_ textView: MeetingTextView) -> NSScrollView {
