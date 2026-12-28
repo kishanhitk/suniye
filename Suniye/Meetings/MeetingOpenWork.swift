@@ -412,7 +412,8 @@ extension MeetingOpenWork {
     private static func startsWithName(_ names: Substring, beforeTo: Bool) -> Bool {
         let word = names.prefix { $0.isLetter }.lowercased()
         guard word != "you" else { return true }
-        guard !frame.contains(word), !itemLabels.contains(word) else { return false }
+        // "Will: send the deck" and "Will will send it" name Will.
+        guard !frame.contains(word) || word == "will" && !beforeTo, !itemLabels.contains(word) else { return false }
         guard beforeTo else { return true }
         let sentence = "We want to \(word) it."
         let lemma = lemmaTagger.withLockUnchecked { tagger in

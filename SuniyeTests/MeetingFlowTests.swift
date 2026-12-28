@@ -1569,6 +1569,8 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Need to check the SIM cards.
         - [ ] Send the minutes to Meera, Tom and Priya.
         - [ ] Send the deck to Meera, Tom.
+        - [ ] Will: Send the release notes.
+        - [ ] Will will check the crash reports.
         """, attendees: [me, MeetingAttendee(name: "Tom Lee", email: "tom@acme.co.uk", isMe: false)])
         _ = try await transcribedMeeting(daysAgo: 1)
         // Keep transcripts deleted the transcript and a new summary failed:
@@ -1606,6 +1608,8 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(mine.list.rows.map(\.row.item.text), ["Kishan will ask Meera for the models."], "the user's first name is the user")
         let byName = try await openWork("What does Kishan have to do?", in: coordinator)
         XCTAssertEqual(byName.list.rows.map(\.row.item.text), ["Kishan will ask Meera for the models."])
+        let will = try await openWork("What does Will have to do?", in: coordinator)
+        XCTAssertEqual(will.list.rows.map(\.row.item.text), ["Will: Send the release notes.", "Will will check the crash reports."], "a name that is also a word")
         let lena = try await openWork("What does Lena have to do?", in: coordinator)
         XCTAssertEqual(lena.list.rows.map(\.row.item.text), ["Lena will book the audit."], "a name only in a summary that stayed after a failed one")
         let saturday = try await openWork("What are my action items from Saturday's release sync?", in: coordinator)
