@@ -139,6 +139,13 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable, MeetingAskReading {
         readCount = submission.readCount
     }
 
+    /// The question that "Ask All Meetings" sends: the answer says that this
+    /// meeting does not answer it, with the phrase or in the model's words.
+    var questionForAllMeetings: String? {
+        guard MeetingAnswerCheck.isRefusal(answer.sentences.map(\.text)), case let .question(question) = request else { return nil }
+        return question
+    }
+
     /// What the page shows for an answer with no sentence. An Ask while the
     /// meeting records can come before the first transcript line.
     var emptyText: String {

@@ -45,9 +45,12 @@ struct MeetingReply {
     /// the next sentence, and so does a line of marks alone when `numbered`
     /// is false. `numbered`: the prompt numbers its meetings, as Ask your
     /// meetings does: "[2]" is a summary mark, a line of marks alone goes,
-    /// and a reply of marks alone has no sentence. Throws for a reply with
-    /// no sentence (and with `numbered`, no mark): that is a failure of the
-    /// model, not an answer.
+    /// and a reply of marks alone has no sentence. Three or more lines of
+    /// only a time and a label such as "Others" that end the reply, below a
+    /// complete sentence, go: a small model lists the lines that it used.
+    /// Fewer can be a list of people. Throws for a reply with no sentence
+    /// (and with `numbered`, no mark): that is a failure of the model, not
+    /// an answer.
     init(_ reply: String, to question: String, numbered: Bool = false) throws {
         // With the question: "28. Januar." alone reads as Danish.
         let isGerman = NLLanguageRecognizer.dominantLanguage(for: question + "\n" + reply) == .german
@@ -55,6 +58,7 @@ struct MeetingReply {
         var unreadable = 0
         var carried: [Mark] = []
         var marked = false
+        var sources = 0
         for line in reply.components(separatedBy: .newlines) {
             let parsed = Self.parse(line, numbered: numbered, isGerman: isGerman)
             unreadable += parsed.unreadable
@@ -68,28 +72,16 @@ struct MeetingReply {
             sentences.append(Sentence(text: first.text, marks: carried + first.marks, isMarked: !carried.isEmpty || first.isMarked, start: parsed.isItem ? .item : .line))
             sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, isMarked: $0.isMarked, start: .sameLine) }
             carried = []
+            sources = parsed.isSource ? sources + 1 : 0
+        }
+        if sources > 2, let end = sentences.dropLast(sources).last?.text.last, ".!?…।。！？".contains(end) {
+            sentences.removeLast(sources)
         }
         guard !sentences.isEmpty || numbered && marked else {
             throw MeetingSummaryError.failed(.empty)
         }
         self.sentences = sentences
         unreadableTimes = unreadable
-    }
-
-    private init(sentences: [Sentence], unreadableTimes: Int) {
-        self.sentences = sentences
-        self.unreadableTimes = unreadableTimes
-    }
-
-    /// Without a last line that holds only a mark and one of `speakers`, as
-    /// a model lists its source after the answer: "[00:13] Others". A list
-    /// item stays, such as "- Tom [00:13]" in a list of names, and so does
-    /// the line after a heading: "Conducted by:" then "[00:13] Tom".
-    func withoutSourceLine(of speakers: Set<String>) -> MeetingReply {
-        guard sentences.count > 1, let last = sentences.last, last.start == .line, last.isMarked,
-              !sentences[sentences.count - 2].text.hasSuffix(":"),
-              speakers.contains(where: { Self.says($0, last.text) }) else { return self }
-        return MeetingReply(sentences: Array(sentences.dropLast()), unreadableTimes: unreadableTimes)
     }
 
     /// `text` is `phrase`, with other marks or cases.
@@ -99,8 +91,9 @@ struct MeetingReply {
     }
 
     /// `loose`: the marks of a line with no sentence. `isItem`: the line is
-    /// a list item.
-    private static func parse(_ line: String, numbered: Bool, isGerman: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool) {
+    /// a list item. `isSource`: it holds only a time and one of
+    /// `sourceLabels`.
+    private static func parse(_ line: String, numbered: Bool, isGerman: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool, isSource: Bool) {
         let text = line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "")
         var rest = Substring((isGerman ? text.replacing(germanDay) { $0.output.1 + dayPeriod } : text).trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
@@ -137,7 +130,8 @@ struct MeetingReply {
             guard !text.isEmpty else { continue }
             sentences.append((text, marks.filter { $0.offset >= start && $0.offset < end }.map(\.mark), brackets.contains { $0 >= start && $0 < end }))
         }
-        return (sentences, sentences.isEmpty ? marks.map(\.mark) : [], unreadable, mark != nil)
+        let isSource = mark == nil && marks.contains { $0.offset == 0 && $0.mark.time != nil } && sourceLabels.contains { says($0, plain) }
+        return (sentences, sentences.isEmpty ? marks.map(\.mark) : [], unreadable, mark != nil, isSource)
     }
 
     /// The times in a bracket: "00:47", "00:47, 01:12", "00:47-00:52", or
@@ -240,6 +234,9 @@ struct MeetingReply {
     /// A private character: no reply holds it.
     private static let dayPeriod = "\u{E000}"
     private static let listMark = /(?:[-*•]|\d+[.)])\s+/
+    /// The labels of a call that name nobody, with the words that
+    /// `MeetingAskUser` writes for them.
+    private static let sourceLabels = [MeetingAnswerPrompt.userLabel, "You", MeetingAnswerPrompt.others(nil), "They"]
     /// The colon after a time that starts a line: "[00:10]: Thursday."
     private static let leadingTimeColon = /\s*:\s*/
 }
@@ -380,7 +377,6 @@ extension MeetingAnswerResult {
 /// `MeetingAnswerPrompt.notSaid`.
 struct MeetingAnswerCheck {
     private let lines: [MeetingAskLine]
-    private let speakers: Set<String>
     private let question: String
     private let transcript: MeetingTerms
     private let notes: MeetingTerms
@@ -395,10 +391,8 @@ struct MeetingAnswerCheck {
     private static let quoteLead = 0.3
 
     /// `searchWords`: "" when the Ask did not need them.
-    init(_ prompt: MeetingAnswerPrompt, question: String, searchWords: String) {
-        let input = prompt.input
+    init(_ input: MeetingAskInput, question: String, searchWords: String) {
         lines = input.lines
-        speakers = prompt.speakers
         self.question = question
         transcript = MeetingTerms(lines: input.lines.map(\.text))
         notes = MeetingTerms(lines: input.notes)
@@ -416,7 +410,7 @@ struct MeetingAnswerCheck {
 
     /// `read`: the transcript lines that the model read.
     func result(of reply: String, read: [Int]) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply, to: question).withoutSourceLine(of: speakers)
+        let reply = try MeetingReply(reply, to: question)
         let sources = sources(of: reply, read: read)
         // Some models write the phrase before a good answer, and some write
         // it before facts beside the question.
@@ -431,7 +425,7 @@ struct MeetingAnswerCheck {
     /// the question. So the text behind the answer must be about the question
     /// too, and hold what the answer adds to it.
     func resultAfterRefusal(of answers: String, read: [Int]) throws -> MeetingAnswerResult? {
-        let reply = try MeetingReply(answers, to: question).withoutSourceLine(of: speakers)
+        let reply = try MeetingReply(answers, to: question)
         let sources = sources(of: reply, read: read)
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
         let result = MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in sources[index]?.outcome }
@@ -440,11 +434,23 @@ struct MeetingAnswerCheck {
 
     /// The model says that the meeting does not answer the question, with the
     /// phrase or in its own words: "The transcript does not say who owns it."
-    /// A sentence with "and", "but" or "although" can hold a fact too.
+    /// A sentence with "and", "but", "although" or "though", when that is not
+    /// its last word, can hold a fact too, and so can a clause before "is not
+    /// mentioned": "It ships on Friday, while the hour is not mentioned in the
+    /// transcript."
     static func isRefusal(_ result: MeetingAnswerResult) -> Bool {
-        guard result.sentences.count == 1 else { return result.sentences.isEmpty }
-        let text = result.sentences[0].text.lowercased()
-        return text.contains(refusal) && !text.contains(/\b(?:and|but|although)\b/)
+        isRefusal(result.sentences.map(\.text))
+    }
+
+    static func isRefusal(_ sentences: [String]) -> Bool {
+        guard sentences.count == 1 else { return sentences.isEmpty }
+        let text = sentences[0].lowercased()
+        guard !text.contains(/\b(?:and|but|although|though(?!\W*$))\b/) else { return false }
+        if let match = text.firstMatch(of: notMentioned),
+           !text[..<match.range.lowerBound].contains(/[,:](?!\d)|[;—–]| - |\b(?:while|whereas)\b/) {
+            return true
+        }
+        return text.contains(refusal)
     }
 
     /// The phrase of the prompt, also as a small model varies it. It must be
@@ -527,16 +533,19 @@ struct MeetingAnswerCheck {
     /// A match runs a further request, which can replace the answer. "They did
     /// not have approval.", "The fee was not specified in the contract." and
     /// "It ends on Friday, although the notes do not say the hour." are
-    /// answers. "Okay, the meeting does not say." is none. "The price is not
-    /// mentioned in the provided transcript." matches only at the end of the
-    /// sentence: "The fee was not discussed in the meeting with the vendor." is
-    /// an answer.
+    /// answers. "Okay, the meeting does not say." is none.
     private static let refusal = #/
         ^(?:\w+,\ )?(?:the|this|these|your)(?:\ provided)?(?:\ (?:meetings?|transcripts?|conversation|notes|minutes|lines|parts|summary|summaries))+(?:\ provided)?
             \ (?:does|do|did)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?
             \ (?:say|mention|specify|state|(?:contain|provide|include|give)(?:\ (?:any|an|the|specific|enough))*\ (?:information|details?|answer))\b
         | ^it\ (?:is|was)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:said|mentioned|specified|stated)\b
-        | \ (?:is|was|are|were)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:mentioned|specified|stated|discussed)
+        /#
+
+    /// "The price is not mentioned in the provided transcript." It matches
+    /// only at the end of the sentence: "The fee was not discussed in the
+    /// meeting with the vendor." is an answer.
+    private static let notMentioned = #/
+        \ (?:is|was|are|were)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:mentioned|specified|stated|discussed)
             \ in\ (?:the|this|these|your)(?:\ provided)?
             (?:\ (?:meetings?|transcripts?|conversation|notes|minutes|lines|parts|summary|summaries|context|text|segments?))+(?:\ provided)?[.!]?$
         /#
