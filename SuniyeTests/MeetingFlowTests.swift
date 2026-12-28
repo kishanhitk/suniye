@@ -3496,7 +3496,7 @@ final class MeetingFlowTests: XCTestCase {
         try await ask("When do we ship the Android release?", about: other.id, in: coordinator)
         _ = await waitUntil { coordinator.asks.answers[other.id] != nil }
         let keptFailure = coordinator.asks.failures[meeting.id] != nil
-        await coordinator.asks.tryAgain(meeting.id)
+        try await tryAgain(meeting.id, in: coordinator)
         let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
 
         XCTAssertTrue(working, "the page shows \"Reading the transcript…\" while the model starts")
@@ -3525,7 +3525,7 @@ final class MeetingFlowTests: XCTestCase {
         let failed = await waitUntil { coordinator.asks.failures[meeting.id] != nil }
         coordinator.updateSettings { $0.summaryModel = .automatic }
         let sentBefore = await hostedSummaryModel.inputs.count
-        await coordinator.asks.tryAgain(meeting.id)
+        try await tryAgain(meeting.id, in: coordinator)
         let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
         let sentAfterRetry = await hostedSummaryModel.inputs.count
 
@@ -3547,6 +3547,32 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(sentBefore, sentAfterRetry, "no request of the meeting's Try Again goes to the hosted service")
         XCTAssertEqual(sentBeforeLibrary, sentAfter, "no request of Try Again in Ask your meetings goes to the hosted service")
         XCTAssertEqual(local.filter { $0.contains(question) }.count, 2)
+    }
+
+    func testTryAgainAsksOverTheNotesAsTheyAreNow() async throws {
+        let meeting = try await transcribedMeeting()
+        let question = "When do we ship the Android release?"
+        try await store.saveNotes("Offer Dana 140k.", for: meeting.id)
+        await summaryModel.fail(with: .notReady)
+        await hostedSummaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask(question, about: meeting.id, in: coordinator)
+        let failed = await waitUntil { coordinator.asks.failures[meeting.id] != nil }
+        try await store.saveNotes("Ship on Thursday.", for: meeting.id)
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        let asked = try await tryAgain(meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        let inputs = await hostedSummaryModel.inputs
+        let input = try XCTUnwrap(inputs.last)
+
+        XCTAssertTrue(failed)
+        XCTAssertTrue(asked)
+        XCTAssertTrue(answered)
+        XCTAssertFalse(input.contains("140k"), "notes that the user deleted after the failure do not go to the hosted model")
+        XCTAssertTrue(input.contains("Ship on Thursday."))
+        XCTAssertTrue(input.contains("Question: \(question)\n"))
     }
 
     func testALastLineOfASpeakerAndATimeDoesNotShowAndNamesInAnAnswerStay() async throws {
@@ -9379,6 +9405,15 @@ final class MeetingFlowTests: XCTestCase {
             segments: try await coordinator.transcript(of: id),
             notes: try await coordinator.notes(of: id)
         )
+    }
+
+    /// Try Again of the meeting page, which asks over the meeting as it is now.
+    @discardableResult
+    private func tryAgain(_ id: UUID, in coordinator: MeetingCoordinator) async throws -> Bool {
+        let record = try XCTUnwrap(coordinator.record(id))
+        let segments = try await coordinator.transcript(of: id)
+        let notes = try await coordinator.notes(of: id)
+        return await coordinator.asks.tryAgain(id) { coordinator.asks.ask($0, about: record, segments: segments, notes: notes) }
     }
 
     /// The question in the request of an Ask.
