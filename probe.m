@@ -5,6 +5,7 @@
 //   show <number>...        shows them again
 //   strip <number>... | all removes the animations of these layers
 //   focus                   takes the focus from every view
+//   texts <file>            writes each text view of the key window: focus, length, selection, place on the screen, cursor
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -67,10 +68,56 @@ static NSString *list(NSString *file) {
     return [NSString stringWithFormat:@"%lu layers, %lu with an animation; app active=%d, focus %@", (unsigned long)layers.count, (unsigned long)moving, NSApp.active, text(NSApp.keyWindow.firstResponder, 100)];
 }
 
+static void textViews(NSView *view, NSMutableArray<NSTextView *> *found) {
+    if ([view isKindOfClass:NSTextView.class]) { [found addObject:(NSTextView *)view]; }
+    for (NSView *kid in view.subviews) { textViews(kid, found); }
+}
+
+static NSArray<NSView *> *cursorsOf(NSView *view) {
+    NSMutableArray<NSView *> *found = [NSMutableArray array];
+    for (NSView *kid in view.subviews) {
+        if ([kid isKindOfClass:NSClassFromString(@"NSTextInsertionIndicator")]) { [found addObject:kid]; }
+        else if (![kid isKindOfClass:NSTextView.class]) { [found addObjectsFromArray:cursorsOf(kid)]; }
+    }
+    return found;
+}
+
+static BOOL animates(CALayer *layer) {
+    if (layer.animationKeys.count) { return YES; }
+    for (CALayer *kid in layer.sublayers) { if (animates(kid)) { return YES; } }
+    return NO;
+}
+
+// The place on the screen with the origin at the top left, as CGEvent takes it.
+static NSString *texts(NSString *file) {
+    NSWindow *window = NSApp.keyWindow;
+    NSMutableArray<NSTextView *> *found = [NSMutableArray array];
+    if (window.contentView) { textViews(window.contentView, found); }
+    CGFloat top = NSScreen.screens.firstObject.frame.size.height;
+    NSMutableString *out = [NSMutableString string];
+    NSMutableArray<NSString *> *blinking = [NSMutableArray array];
+    for (NSTextView *view in found) {
+        if (!view.isEditable || view.isHiddenOrHasHiddenAncestor) { continue; }
+        NSRect visible = [window convertRectToScreen:[view convertRect:view.visibleRect toView:nil]];
+        BOOL focus = window.firstResponder == view;
+        NSMutableString *cursors = [NSMutableString string];
+        for (NSView *cursor in cursorsOf(view)) {
+            BOOL moving = animates(cursor.layer);
+            if (moving && !focus) { [blinking addObject:NSStringFromClass(view.class)]; }
+            [cursors appendFormat:@" cursor hidden=%d x=%.0f height=%.0f animated=%d", cursor.isHidden, cursor.frame.origin.x, cursor.frame.size.height, moving];
+        }
+        [out appendFormat:@"text %@ focus=%d length=%lu selection=%lu screen=%.0f,%.0f,%.0f,%.0f%@\n", view.class, focus, (unsigned long)view.string.length,
+             (unsigned long)view.selectedRange.location, visible.origin.x, top - NSMaxY(visible), visible.size.width, visible.size.height, cursors];
+    }
+    [out writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    return [NSString stringWithFormat:@"%lu texts, blinking without the focus: [%@]", (unsigned long)found.count, [blinking componentsJoinedByString:@", "]];
+}
+
 static NSString *answer(NSArray<NSString *> *words) {
     NSString *verb = words.firstObject;
     NSArray<NSString *> *rest = words.count > 1 ? [words subarrayWithRange:NSMakeRange(1, words.count - 1)] : @[];
     if ([verb isEqual:@"list"]) { return list(rest.firstObject); }
+    if ([verb isEqual:@"texts"]) { return texts(rest.firstObject); }
     if ([verb isEqual:@"focus"]) {
         for (NSWindow *window in NSApp.windows) { if (window.visible) { [window makeFirstResponder:nil]; } }
         return @"no focus";

@@ -294,6 +294,11 @@ case "card":
           let copy = frame(all[index]) else { print("no answer card"); break }
     let right = text.minY >= close.minY && text.maxY <= copy.minY + 1
     print("\(right ? "right" : "!! WRONG"): the text is \(Int(text.height)) high, starts \(Int(text.minY - close.maxY)) below the close button and ends \(Int(copy.minY - text.maxY)) above Copy")
+case "at":
+    guard let x = Double(argument(1)), let y = Double(argument(2)) else { fail("no place") }
+    let place = CGPoint(x: x, y: y)
+    printPoint(place)
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(type, place) }
 case "area":
     guard let area = elements(pid()).first(where: { role($0) == "AXTextArea" }), let frame = frame(area) else { fail("no text area") }
     let place = CGPoint(x: frame.minX + min(60, frame.width / 2), y: frame.minY + min(14, frame.height / 2))

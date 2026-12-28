@@ -67,5 +67,5 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: new
-      steps: first drawing model
+      steps: first drawing cursor model
       name: -cursor

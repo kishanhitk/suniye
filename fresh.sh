@@ -472,6 +472,7 @@ if step first; then
   ask_field
 fi
 step drawing && drawing
+step cursor && cursor
 step offline && offline
 step model && model
 step library && library

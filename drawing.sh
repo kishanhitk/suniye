@@ -95,3 +95,50 @@ print(max(rows)[1])' "$SUPPORT/meetings")
   quit_app; defaults delete -g AppleShowScrollBars; start_probed && page; load "as before, Transcript"
   tab Summary "the second search"; [ $LOAD -lt 30 ] || search summary
 }
+
+# The text cursor of the page. No cursor blinks in a text without the focus. After a click into a text, its cursor shows,
+# and a key types at the cursor and moves it. Two rounds over the tabs: the second one after a return to the page from the list.
+CURSOR_FAULTS=0
+cursor_fault() { CURSOR_FAULTS=$((CURSOR_FAULTS + 1)); note "!! $*"; }
+value() { echo "$1" | sed -nE "s/.* $2=([-0-9]+).*/\1/p"; } # <line of a text> <key>
+text_line() { grep -m1 -E "^text ([A-Za-z_]+\.)?$2 $3" "$OUT/texts-$1.txt"; } # <name> <class> [focus=1]
+blinking() { # <name>
+  local summary; summary=$(probe texts "$OUT/texts-$1.txt"); note "TEXTS $1: $summary"
+  case $summary in *"focus: []"*) ;; *) cursor_fault "a cursor blinks in a text without the focus: $1" ;; esac
+}
+write_in() { # <name> <class>: clicks into the text, goes to the end of the line and types W
+  local line before after
+  probe texts "$OUT/texts-$1-a.txt" > /dev/null
+  line=$(text_line "$1-a" "$2") || { cursor_fault "no text $2: $1"; return; }
+  set -- "$1" "$2" $(echo "$line" | sed -E 's/.* screen=([-0-9]+),([-0-9]+),([0-9]+),([0-9]+).*/\1 \2 \3 \4/')
+  ./ui at $(($3 + $5 / 2)) $(($4 + 10)) > /dev/null; sleep 1
+  ./ui key 124 command; sleep 1
+  probe texts "$OUT/texts-$1-b.txt" > /dev/null
+  before=$(text_line "$1-b" "$2" "focus=1") || { cursor_fault "a click gives $2 no focus: $1"; return; }
+  ./ui type W; sleep 1
+  probe texts "$OUT/texts-$1-c.txt" > /dev/null
+  after=$(text_line "$1-c" "$2" "focus=1") || { cursor_fault "$2 lost the focus after a key: $1"; return; }
+  note "  $1 before the key: ${before#* focus=1 } | after: ${after#* focus=1 }"
+  [ "$(value "$before" hidden)" = 0 ] && [ "$(value "$before" height)" -gt 0 ] 2>/dev/null || cursor_fault "no visible cursor after a click: $1"
+  [ "$(value "$after" length)" = $(($(value "$before" length) + 1)) ] || cursor_fault "the key typed nothing: $1"
+  [ "$(value "$after" x)" -gt "$(value "$before" x)" ] 2>/dev/null || cursor_fault "the cursor did not move after a key: $1"
+}
+cursor() {
+  local round tab body
+  note "=== cursor"
+  again || return 1
+  blinking opened
+  for round in 1 2; do
+    for tab in Summary Notes Transcript; do
+      ./ui press "$(app)" "$tab" 3 > /dev/null || cursor_fault "no tab $tab"; sleep 2
+      blinking "$round-$tab"
+      body=NativeTextView; [ "$tab" = Transcript ] && body=MeetingTranscriptTextView
+      write_in "$round-$tab-title" TitleTextView
+      write_in "$round-$tab-body" "$body"
+      probe focus > /dev/null; sleep 1
+    done
+    note "--- back to the list, and to the page again"
+    to_list; sleep 2; open_meeting "$MEETING"; sleep 2; blinking "$round-reopened"
+  done
+  note "CURSOR: $CURSOR_FAULTS faults"
+}
