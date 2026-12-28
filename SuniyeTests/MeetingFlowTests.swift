@@ -2009,7 +2009,7 @@ final class MeetingFlowTests: XCTestCase {
             ("Wer macht die Preisseite fertig?", "Preisseite", "Rahul macht sie bis zum 20. Januar fertig [1].", ["Rahul macht sie bis zum 20. Januar fertig."], [launch.id]),
             ("Wann ist die Preisseite fertig?", "Preisseite", "- 20. Januar (Rahul) [1].", ["20. Januar (Rahul)."], [launch.id]),
             ("Is the money approved?", "money", "The budget was approved [2].", ["The budget was approved."], [hiring.id]),
-            ("What is still open?", "none", "राहुल पेज बदलेंगे [1].", ["राहुल पेज बदलेंगे."], [launch.id]),
+            ("Which of the tasks are still open?", "none", "राहुल पेज बदलेंगे [1].", ["राहुल पेज बदलेंगे."], [launch.id]),
             ("¿Qué tareas siguen abiertas?", "none", "Rahul updates the pricing page by Wednesday [1]. The office moves in March [1].", ["Rahul updates the pricing page by Wednesday."], [launch.id]),
             ("What did we decide?", "none", "Decisions:\n- No agenda.\n- Rahul updates the pricing page by Wednesday [1].", ["Decisions:", "Rahul updates the pricing page by Wednesday."], [nil, launch.id]),
             ("What did we decide?", "none", "The office moves in March [3].", [], []),
