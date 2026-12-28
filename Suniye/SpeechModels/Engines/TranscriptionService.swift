@@ -254,6 +254,10 @@ actor TranscriptionService: TranscriptionServiceProtocol {
     /// Parakeet drops the last word or the closing punctuation of a clip that
     /// ends at speech; silence after the clip lets it emit them.
     private static let parakeetTrailingSilenceSeconds = 0.4
+    /// Parakeet has "$", "€" and "£" only as tokens inside a word, so a price
+    /// joins the word before it: "is$15". A sign after a word of one to three
+    /// capitals stays joined: "US$15", "A$15".
+    private static let joinedCurrencySign = try! NSRegularExpression(pattern: #"(?<=[\p{L}.,;:!?])(?<!(?:^|[^\p{L}])\p{Lu}{1,3})(?=[$€£]\d)"#)
 
     /// A decode of half a second runs every layer of the model once.
     private static let warmUpSamples = [Float](repeating: 0, count: 8_000)
@@ -363,11 +367,16 @@ actor TranscriptionService: TranscriptionServiceProtocol {
             AppLogger.shared.log(.warning, "transcribe result text pointer was nil")
             return ""
         }
-        let text = String(cString: cText).trimmingCharacters(in: .whitespacesAndNewlines)
+        let decoded = String(cString: cText).trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = loadedConfig?.family == .nemoTransducer ? Self.spacingCurrencySigns(decoded) : decoded
         if purpose.writesDecodeLog {
             AppLogger.shared.log(.info, "transcribe done chars=\(text.count)")
         }
         return text
+    }
+
+    private static func spacingCurrencySigns(_ text: String) -> String {
+        joinedCurrencySign.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: " ")
     }
 
     func unloadModel() async {
