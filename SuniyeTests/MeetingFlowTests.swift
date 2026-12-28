@@ -1493,6 +1493,7 @@ final class MeetingFlowTests: XCTestCase {
             ("Who orders the badges, as we said yesterday?", all, "\(day(1)) (yesterday).", 2, true),
             ("Who was on leave yesterday?", all, "\(day(1)) (yesterday).", 2, true),
             ("Are yesterday's tasks done?", all, "\(day(1)) (yesterday).", 2, true),
+            ("Which tasks from yesterday are open?", all, "\(day(1)) (yesterday).", 2, true),
             ("What is still open as of today?", all, "(today)", 0, false),
             ("What did we decide since yesterday?", all, "(yesterday)", 0, false),
             ("What did we decide yesterday and today?", all, "day)", 0, false),
@@ -1507,7 +1508,6 @@ final class MeetingFlowTests: XCTestCase {
         }
         for (question, picked) in [
             ("What are the action items from yesterday?", yesterday),
-            ("Which tasks from yesterday are open?", yesterday),
             ("What did I commit to for today?", all),
             ("Summarize my tasks for today.", all),
         ] {
@@ -1637,7 +1637,7 @@ final class MeetingFlowTests: XCTestCase {
                               "What tasks does Tom need me to handle?", "What tasks are due by this Friday?", "What tasks are due after today's meeting?", "Which tasks haven't I started yet?",
                               "What did Tom promise me?", "What's due?", "What are the action items from my release sync?", "Which tasks are done and which are not done?",
                               "What do we need to do for Tom?", "What do I need to do at the end of the day?",
-                              "Get me all open tasks.", "Which of Tom's tasks haven't I done yet?", "What are my action items from yesterday's calls?", "What is due at the end of the week?",
+                              "Get me all open tasks.", "Which of Tom's tasks haven't I done yet?", "What are my action items from today's calls?", "What is due at the end of the week?",
                               "What are my action items from the release syncs this week?", "What do I need to take care of this week?"]
         await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: modelQuestions.count))
         let coordinator = makeCoordinator()
