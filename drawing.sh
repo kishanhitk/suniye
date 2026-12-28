@@ -1,76 +1,97 @@
 # What macOS draws for the app while nothing changes on the page: the use of the processor by WindowServer and by the app, and the
-# layers of the app that hold an animation. fresh.sh reads this file.
+# layers that cause it. The app runs with probe.dylib in it, so it gets a signature of this machine. fresh.sh reads this file.
 
 hundredths() { ps -o time= -p "$1" | awk -F'[:.]' '{ s = 0; for (i = 1; i < NF; i++) s = s * 60 + $i; print s * 100 + $NF }'; }
+LOAD=0
 load() { # <what the user sees>
-  local server a was_server was_app seconds=6
-  server=$(pgrep -x WindowServer); a=$(app); was_server=$(hundredths "$server"); was_app=$(hundredths "$a"); sleep $seconds
-  note "LOAD $1: WindowServer $((($(hundredths "$server") - was_server) / seconds))%, Suniye $((($(hundredths "$a") - was_app) / seconds))%"
+  local server a was_server was_app seconds=5
+  server=$(pgrep -x WindowServer); a=$(app); sleep 1; was_server=$(hundredths "$server"); was_app=$(hundredths "$a"); sleep $seconds
+  LOAD=$((($(hundredths "$server") - was_server) / seconds))
+  note "LOAD $1: WindowServer $LOAD%, Suniye $((($(hundredths "$a") - was_app) / seconds))%"
 }
-layers() { # <name>
-  local code from; code=$(tr '\n' ' ' < layers.m); from=$(date +%s)
-  sudo lldb --batch -p "$(app)" -o "expression -l objc -O -- $code" -o detach > "$OUT/layers-$1.txt" 2>&1
-  note "LAYERS $1, $(($(date +%s) - from)) s: $(grep -c '^LAYER' "$OUT/layers-$1.txt") with an animation; $(grep -m2 -iE 'error|layers in all' "$OUT/layers-$1.txt" | cut -c1-200 | tr '\n' ' ')"
+probe() { python3 -I probe.py ask "$@"; }
+listing() { # <name>
+  note "LIST $1: $(probe list "$OUT/list-$1.txt"); $(grep '^window' "$OUT/list-$1.txt" | grep 'key=1' | cut -c1-300)"
+  grep -h ANIMATION "$OUT/list-$1.txt" | cut -c1-400 | while IFS= read -r line; do note "  $line"; done
+}
+search() { # <name>
+  note "SEARCH $1"
+  python3 -I probe.py search "$OUT/before-$1.txt" "$(pgrep -x WindowServer)" > "$OUT/search-$1.txt" 2>&1
+  grep -A3 -E '^(FOUND|the load|with all|window|!!|Traceback)|Error' "$OUT/search-$1.txt" | cut -c1-330 | while IFS= read -r line; do note "  $line"; done
 }
 tab() { # <tab> <state>
-  ./ui press "$(app)" "$1" 3 || note "!! no tab $1"; sleep 3; load "$2, $1"
-}
-summary_end() { # <seconds>: waits for the end of the summary of the last recording
-  local from state; from=$(date +%s)
-  while [ $(($(date +%s) - from)) -lt "$1" ]; do
-    state=$(grep -oE '"status" *: *"[a-zA-Z]+"' "$MEETING/meeting.json"); case $state in *done* | *summaryFailed*) break ;; esac
-    sleep 2
-  done
-  note "the summary: $state after $(($(date +%s) - from)) s"
+  ./ui press "$(app)" "$1" 3 || note "!! no tab $1"; sleep 2; load "$2, $1"
 }
 
-# The debugger may read an app only when macOS allows it. Else the app gets a signature of this machine that allows it.
-readable() {
-  local from; from=$(date +%s)
-  sudo lldb --batch -p "$(app)" -o "expression -- 1 + 1" -o detach > "$OUT/attach.txt" 2>&1
-  note "$(csrutil status); the debugger: $(grep -m1 -E '= 2|error' "$OUT/attach.txt"), $(($(date +%s) - from)) s"
-  grep -q '= 2' "$OUT/attach.txt" && return 0
-  quit_app
+signed_here() {
+  quit_app; sleep 1
   /usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" -c "Add :com.apple.security.device.audio-input bool true" \
-    -c "Add :com.apple.security.cs.disable-library-validation bool true" debug.plist > /dev/null
-  codesign --force --deep --sign - --entitlements debug.plist /Applications/Suniye.app 2>&1 | tail -1
-  start_app
-  sudo lldb --batch -p "$(app)" -o "expression -- 1 + 1" -o detach > "$OUT/attach-2.txt" 2>&1
-  note "with a signature of this machine: $(grep -m1 -E '= 2|error' "$OUT/attach-2.txt")"
+    -c "Add :com.apple.security.personal-information.calendars bool true" "$PWD/debug.plist" > /dev/null
+  ditto /Applications/Suniye.app "$PWD/probed/Suniye.app" && xattr -cr "$PWD/probed/Suniye.app"
+  codesign --force --deep --sign - --entitlements debug.plist "$PWD/probed/Suniye.app" 2>&1 | tail -1
+  sudo rm -rf /Applications/Suniye.app && ditto "$PWD/probed/Suniye.app" /Applications/Suniye.app || note "!! the app stays as it was"
+  note "$(codesign -dv /Applications/Suniye.app 2>&1 | grep -E 'flags|Signature' | tr '\n' ' ')"
+  # The answers of the user hold for the old signature. Without it, they hold for this one too.
+  sudo sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "UPDATE access SET csreq = NULL WHERE client = '$ID';" 2>&1 | tail -1
+  sudo killall tccd; sleep 1
+}
+start_probed() {
+  local _; rm -f /tmp/probe/loaded
+  open --env "DYLD_INSERT_LIBRARIES=$PWD/probe.dylib" /Applications/Suniye.app
+  for _ in $(seq 40); do [ -e /tmp/probe/loaded ] && break; sleep 0.5; done
+  if [ ! -e /tmp/probe/loaded ]; then
+    note "the probe did not come with the start, so the debugger loads it"
+    sudo lldb --batch -p "$(app)" -o "expression -l objc -- (void *)dlopen(\"$PWD/probe.dylib\", 2)" -o "expression -l objc -- (char *)dlerror()" -o detach > "$OUT/attach.txt" 2>&1
+    sleep 2; [ -e /tmp/probe/loaded ] || { note "!! no probe: $(tail -5 "$OUT/attach.txt" | tr '\n' ' ')"; return 1; }
+  fi
+  question 4 && answer Allow
+  sleep 2; note "the app runs with the probe: $(probe list "$OUT/list-start.txt")"
+}
+# The page of the newest meeting, on the Transcript tab.
+page() { to_list; open_meeting "$MEETING"; ./ui press "$(app)" Transcript 3 || note "!! no Transcript tab"; sleep 2; }
+again() { quit_app; start_probed && page; }
+# Tries what gave a high load in earlier runs.
+busy() {
+  [ $LOAD -lt 30 ] || return 0
+  again; load "after a new start, Transcript"; [ $LOAD -lt 30 ] || return 0
+  ./ui click "$(app)" "Ask about this meeting" 3 > /dev/null; ./ui key 53; tab Summary "after a click into the Ask field"; [ $LOAD -lt 30 ] || return 0
+  note "--- a saved meeting gives no high load, so a recording"
+  call one "by hand" 1 Allow 8 0; load "a recorded meeting, Transcript"; listing recorded; [ $LOAD -ge 30 ]
 }
 
 drawing() {
   note "=== drawing. Scroll bars: $(defaults read -g AppleShowScrollBars 2>&1 | tail -1)"
-  readable; to_list; load "the empty list"
+  signed_here
+  note "$(python3 -I library.py library.json "$SUPPORT/meetings" 2>&1 | tail -1)"
+  MEETING=$SUPPORT/meetings/$(python3 -I -c 'import json, pathlib, sys
+rows = [(json.loads((f / "meeting.json").read_text())["startedAt"], f.name) for f in pathlib.Path(sys.argv[1]).iterdir()
+        if (f / "segments.jsonl").exists() and 15 <= len((f / "segments.jsonl").read_text().splitlines()) <= 100]
+print(max(rows)[1])' "$SUPPORT/meetings")
+  start_probed || return 1
+  to_list; load "the list"; listing list
+  open_meeting "$MEETING"; load "the page as it opens"; listing opened; shot opened
+  tab Notes "a saved meeting"; tab Summary "a saved meeting"; tab Transcript "a saved meeting"; listing transcript; shot transcript
+  if busy; then
+    search first; load "after the search"
+    note "$(probe strip all)"; load "with no animation in any layer"; listing stripped
+    again; load "after a new start, Transcript"
+  fi
 
-  note "--- a finished transcript, no model, no answer"
-  call one "by hand" 1 Allow 8 0
-  load "no model, no answer, Transcript"; layers one-transcript; load "no model, no answer, Transcript, after the debugger"
-  tab Notes "no model, no answer"; tab Summary "no model, no answer"
+  note "--- the focus"
+  ./ui click "$(app)" Title 3 > /dev/null || ./ui area "$(app)"; load "a click into the title"; listing title; shot title
+  ./ui key 36; load "after Return in the title"; listing after-title
+  ./ui click "$(app)" "Ask about this meeting" 3 > /dev/null; load "a click into the Ask field"; listing ask; shot ask
+  ./ui key 53; load "after Escape"
+  probe focus; load "no view has the focus"; listing no-focus
+  open -a Finder; load "Finder in front"; listing finder; open /Applications/Suniye.app; load "Suniye in front again"
 
-  note "--- the model"
-  ./ui press "$(app)" "Download*" 5 || note "!! no Download button"
-  sleep 5; load "the download, Summary"
-  summary_end 900; sleep 2; shot drawing-summary; load "the summary is done, no answer, Summary"
-  tab Transcript "the summary is done, no answer"
+  note "--- other pages"
+  ./ui press "$(app)" main-window-section-dashboard 3; load "the page Transcripts"
+  ./ui press "$(app)" main-window-section-settings 3; load "Settings"; ./ui press "$(app)" "Back to *" 2
+  to_list; load "the list again"
 
-  note "--- a finished transcript with an answer"
-  ask drawing-answer "Ask about this meeting" "What did we decide?"
-  load "an answer, Transcript"; layers answer-transcript; load "an answer, Transcript, after the debugger"
-  tab Summary "an answer"; tab Transcript "an answer, again"
-  ./ui press "$(app)" Close 3 || note "!! no Close button"; sleep 3; shot drawing-closed; load "the answer is closed, Transcript"
-
-  note "--- a recording with a question in it"
-  call two "by hand" 1 none 0 0 "70:ask"
-  load "the summary is written, live answer, Transcript"; layers two-writing; load "the summary is written, live answer, Transcript, after the debugger"
-  summary_end 300; sleep 2; shot drawing-two; load "after the summary, live answer, Transcript"; layers two-after
-  tab Summary "after the summary, live answer"; tab Notes "after the summary, live answer"; tab Transcript "after the summary, live answer, again"
-  layers two-again
-  ./ui press "$(app)" Close 3 || note "!! no Close button"; sleep 3; load "after the summary, the answer is closed, Transcript"
-  to_list; sleep 2; load "the list"
-
-  note "--- a new start"
-  quit_app; start_app; to_list; open_meeting "$MEETING"; tab Transcript "a new start, no answer"
-  ask drawing-again "Ask about this meeting" "tldr"; load "a new start, an answer, Transcript"
-  quit_app; start_app; to_list; open_meeting "$MEETING"; tab Transcript "a new start, the saved answer"; layers new-start
+  note "--- scroll bars that show only while the user scrolls"
+  quit_app; defaults write -g AppleShowScrollBars -string WhenScrolling; start_probed && page; load "scroll bars when scrolling, Transcript"; listing thin
+  quit_app; defaults delete -g AppleShowScrollBars; start_probed && page; load "as before, Transcript"
+  tab Summary "the second search"; [ $LOAD -lt 30 ] || search summary
 }

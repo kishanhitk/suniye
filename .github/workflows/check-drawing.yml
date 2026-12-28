@@ -13,5 +13,5 @@ jobs:
     with:
       app: tip
       steps: drawing
-      machines: '["macos-15"]'
+      machines: '["macos-15", "macos-26", "xcode-27"]'
       name: -drawing
