@@ -430,6 +430,7 @@ forget_answer() { # the next recording asks again
 . ./library.sh
 . ./update.sh
 . ./space.sh
+. ./login.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -471,6 +472,7 @@ step files && files
 step stores && stores
 step disk && disk
 step hour && hour
+step login && login
 step channel && tip_channel
 step update && update
 note "=== done"

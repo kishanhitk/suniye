@@ -1,0 +1,16 @@
+name: Check the switch Launch at login
+
+on:
+  push:
+    branches: [check-login]
+
+permissions:
+  contents: read
+
+jobs:
+  login:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: login
+      name: -login
