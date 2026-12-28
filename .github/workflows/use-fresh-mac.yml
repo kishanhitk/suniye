@@ -79,6 +79,8 @@ jobs:
         run: |
           mkdir -p out
           ./report.sh "${{ matrix.machine }}${{ inputs.name }}" &
+          launchctl setenv LLAMA_SERVER_SLOTS_DEBUG 1
+          ./watch-server.sh &
           if [ "$APP" = new ]; then
             ditto -x -k Suniye.zip built
             APP=$PWD/built/Suniye.app

@@ -1,0 +1,43 @@
+name: Check the second summary on macOS 15
+
+on:
+  push:
+    branches: [check-summary]
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get the server of the test build and the model
+        run: |
+          curl -sSfL --retry 5 -o Suniye.app.zip https://github.com/kishanhitk/suniye/releases/download/tip/Suniye.app.zip
+          ditto -x -k Suniye.app.zip built
+          defaults read "$PWD/built/Suniye.app/Contents/Info" CFBundleVersion
+          find built -name llama-server
+          mkdir model
+          get() { curl -sSfL --retry 5 --retry-all-errors -o "model/$1" "https://huggingface.co/$2" && echo "$3  model/$1" | shasum -a 256 -c; }
+          get gemma.gguf dahus/gemma-4-e2b-it-Q4_K_M-GGUF/resolve/4f3551c3ccd2cb0c06bd09ac57ad0539392a0d5c/gemma-4-e2b-Q4_K_M.gguf d075ddeea9b056b6488af98e4c3776604c7c3196f1e55155c88a085027ab6d31
+          get drafter.gguf ggml-org/gemma-4-E2B-it-GGUF/resolve/2a8538c2e2d4687953a86c422c7c623cfd022880/mtp-gemma-4-E2B-it-Q4_0.gguf 718d3a44057924d5840c65a0aeedf7929366adeeda92a2006955ccabaf645ef4
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+      - name: Send the requests
+        env:
+          LLAMA_SERVER_SLOTS_DEBUG: '1'
+        run: python3 server.py "$(find built -name llama-server | head -1)" out app one nocache nodraft
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: server
+          path: out
+          retention-days: 7
+  app:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: first model
+      machines: '["macos-15"]'
+      name: -summary

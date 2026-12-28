@@ -339,6 +339,25 @@ model() {
   ./ui press "$(app)" "Back to Meetings" 3; sleep 1
   ask answer-library "Ask your meetings" "What did we decide about the price?"
   call live "by hand" 1 none 0 0 "70:ask"
+  summary_ends live
+  call again "by hand" 1 none 0 0 "70:ask"
+  summary_ends again
+  call plain "by hand" 1 none 0 0
+  summary_ends plain
+}
+# The end of the summary of the last recording. When it fails, the user presses Try Again.
+summary_ends() { # <name>
+  local from try state
+  for try in 1 2 3; do
+    from=$(date +%s); state=
+    while [ $(($(date +%s) - from)) -lt 420 ]; do
+      state=$(grep -oE '"status" *: *"[a-zA-Z]+"' "$MEETING/meeting.json"); case $state in *done* | *summaryFailed*) break ;; esac
+      sleep 2
+    done
+    ./ui press "$(app)" Summary 3; sleep 1; shot "$1-summary-$try"
+    note "$1: the summary, try $try: $state after $(($(date +%s) - from)) s; $(pgrep -l llama-server | tr '\n' ' ')"
+    case $state in *summaryFailed*) ./ui press "$(app)" "Try Again" 5 || note "!! no Try Again button"; sleep 3 ;; *) return 0 ;; esac
+  done
 }
 
 quit_while_macos_asks() {
