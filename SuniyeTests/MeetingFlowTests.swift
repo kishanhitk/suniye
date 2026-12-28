@@ -6917,13 +6917,15 @@ final class MeetingFlowTests: XCTestCase {
             0.5: "Who owns the Berlin rollout?",
             0.6: "Maya owns it.",
             0.7: "The budget review moves to Thursday. Marketing sent the new banner. Lunch is at noon today.",
+            0.8: "We will ship the app whether or not legal approves.",
+            0.9: "We do not know whether or not the vendor renews the contract.",
         ])
-        await summaryModel.answerItems(part: "Open questions: Is the Berlin rollout scheduled for Friday?; Who owns the Berlin rollout?", notes: "")
+        await summaryModel.answerItems(part: "Open questions: Is the Berlin rollout scheduled for Friday?; Who owns the Berlin rollout?; Will we ship the app?; Will the vendor renew the contract?", notes: "")
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         try await coordinator.startMeeting(source: .manual)
         let id = try XCTUnwrap(coordinator.live?.id)
-        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7] {
+        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9] {
             you.push(tone(2.5, level: level) + silence(3.5))
         }
 
@@ -6938,7 +6940,8 @@ final class MeetingFlowTests: XCTestCase {
 
         ## Open questions
         - Who owns the Berlin rollout?
-        """, "the sentence with the most words of the item states the date; a question with fewer of its words does not make it open")
+        - Will the vendor renew the contract?
+        """, "the sentence with the most words of the item states the date, and \"whether or not\" settles the ship but not after \"know\"; a question with fewer of the words does not make an item open")
     }
 
     func testAnOpenQuestionStaysWhenMoreThanThreeLinesShareItsWordsEqually() async throws {

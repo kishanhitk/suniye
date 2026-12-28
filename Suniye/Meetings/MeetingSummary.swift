@@ -1055,8 +1055,9 @@ enum MeetingSummaryItems {
     }
 
     /// A transcript sentence that the text match finds for `item` asks a
-    /// question: with a question mark, or in English with "whether",
-    /// "wonder", "the question is" or "know if".
+    /// question: with a question mark, or in English with "whether" (not
+    /// "whether or not"), "wonder", "the question is", "know if" or "know
+    /// whether".
     static func isAsked(_ item: String, by matcher: MeetingLineMatcher) -> Bool {
         matcher.best(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) || $0.text.contains(indirectQuestion) }
     }
@@ -1075,7 +1076,7 @@ enum MeetingSummaryItems {
     }
 
     private static let questionMarks: Set<Character> = ["?", "？", "؟"]
-    private static let indirectQuestion = /(?i)\b(whether|wonder(s|ed|ing)?|the question is|know if)\b/
+    private static let indirectQuestion = /(?i)\b(whether(?! or not\b)|wonder(s|ed|ing)?|the question is|know (if|whether))\b/
 
     /// The text of a "- ", "* ", "• ", "1. " or "1) " line.
     private static func listItem(_ line: String) -> String? {
