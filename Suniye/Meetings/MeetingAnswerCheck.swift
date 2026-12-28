@@ -445,7 +445,7 @@ struct MeetingAnswerCheck {
 
     /// The model says that the meeting does not answer the question, with the
     /// phrase or in its own words: "The transcript does not say who owns it."
-    /// A sentence with "and", "but" or "although" can hold a fact too.
+    /// A sentence with "and", "but", "although" or "though" can hold a fact too.
     static func isRefusal(_ result: MeetingAnswerResult) -> Bool {
         isRefusal(result.sentences.map(\.text))
     }
@@ -453,7 +453,7 @@ struct MeetingAnswerCheck {
     static func isRefusal(_ sentences: [String]) -> Bool {
         guard sentences.count == 1 else { return sentences.isEmpty }
         let text = sentences[0].lowercased()
-        return text.contains(refusal) && !text.contains(/\b(?:and|but|although)\b/)
+        return text.contains(refusal) && !text.contains(/\b(?:and|but|although|though)\b/)
     }
 
     /// The phrase of the prompt, also as a small model varies it. It must be
