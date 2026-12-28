@@ -1,0 +1,54 @@
+{
+  "now": "2026-12-23T14:02:39Z",
+  "timeZone": "GMT",
+  "meetings": [
+    {
+      "name": "F1",
+      "title": "Product Launch and Pricing Decisions",
+      "startedAt": "2026-12-23T13:54:11Z",
+      "seconds": 111.25,
+      "attendees": [],
+      "summaries": {
+        "local": "## Overview\nThe meeting focused on decisions regarding payment placement, pricing, and initial launch plans. It was decided that the payment button will move to the top, the price will be nine euros a month with the first month free, and the launch will begin in Germany and Spain.\n\n## Decisions\n- The payment button will be moved to the top of the page\n- The price will be 9 euros a month with the first month free\n- Launch in Germany and Spain first.\n\n## Action items\n- [ ] Them will move the payment button by Thursday\n- [ ] Daniel will update the price page tomorrow\n- [ ] Maria will write the help page and send it on Monday.\n\n## Dates and numbers\n- Thursday: Payment button move deadline\n- 17 March: Proposed launch date\n- Monday: Help page delivery.\n\n## Open questions\n- What went wrong for the other four people?"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "p1",
+      "kind": "fact",
+      "text": "What did we decide about the price?",
+      "reference": "9 euros a month, and the first month is free [00:40]. Nobody in the test group wanted to pay 12. The price page is updated tomorrow."
+    },
+    {
+      "id": "p2",
+      "kind": "fact",
+      "text": "When do we launch?",
+      "reference": "On 17 March (a Tuesday, the support team is complete), in Germany and Spain first. Portugal follows in April, because its translation is not ready."
+    },
+    {
+      "id": "p3",
+      "kind": "fact",
+      "text": "Who writes the help page?",
+      "reference": "Maria writes the help page for the free month and sends it on Monday."
+    },
+    {
+      "id": "p4",
+      "kind": "fact",
+      "text": "How many people booked without help?",
+      "reference": "38 of the test group made a booking without help in one week. The other four did not find the payment button."
+    },
+    {
+      "id": "pb1",
+      "kind": "broad",
+      "text": "What did we decide?",
+      "reference": "The payment button moves to the top of the page (by Thursday). The price is 9 euros a month with the first month free. Launch on 17 March in Germany and Spain, Portugal in April. Maria writes the help page by Monday. Next call on Friday at 10."
+    },
+    {
+      "id": "pa1",
+      "kind": "absent",
+      "text": "What is the marketing budget?",
+      "reference": "The meeting does not say: it gives no budget. It says only that marketing needs two weeks after the payment fix."
+    }
+  ]
+}
