@@ -3637,7 +3637,7 @@ final class MeetingFlowTests: XCTestCase {
         let interviews = try await transcribedMeeting(daysAgo: 1, [(.them, "You and Tom conduct the interviews.")])
         await summaryModel.answerQuestions(with: [
             "Priya owns the pricing page copy [01:00].\n[00:15] Others\n[00:45] User\n[01:00] Others",
-            "There are two interviewers.\n[00:15] Tom\n[00:15] You",
+            "There are two interviewers.\n[00:15] You\n[00:15] Others",
             "The interviewers:\nTom [00:15]\n[00:15] You",
         ])
         let coordinator = makeCoordinator()
@@ -3653,7 +3653,7 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertTrue(answered && named && listed)
         XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Priya owns the pricing page copy."])
-        XCTAssertEqual(people, ["There are two interviewers.", "Tom", "You"])
+        XCTAssertEqual(people, ["There are two interviewers.", "You", "They"])
         XCTAssertEqual(coordinator.asks.answers[interviews.id]?.answer.sentences.map(\.text), ["The interviewers:", "Tom", "You"])
     }
 

@@ -74,7 +74,7 @@ struct MeetingReply {
             carried = []
             sources = parsed.isSource ? sources + 1 : 0
         }
-        if sources > 2, let end = sentences.dropLast(sources).last?.text.last, ".!?…।".contains(end) {
+        if sources > 2, let end = sentences.dropLast(sources).last?.text.last, ".!?…।。！？".contains(end) {
             sentences.removeLast(sources)
         }
         guard !sentences.isEmpty || numbered && marked else {
