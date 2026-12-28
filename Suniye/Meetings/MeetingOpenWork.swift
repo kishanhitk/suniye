@@ -394,7 +394,9 @@ extension MeetingOpenWork {
     static func owners(of item: String, selfNames: Set<String>, other: String? = nil) -> Set<Owner> {
         guard item.prefixMatch(of: theUser) == nil else { return [.user] }
         let first = item.prefixMatch(of: itemOwner).flatMap { startsWithName($0.output.1, beforeTo: item[$0.range.upperBound...].hasPrefix(" to ")) ? $0.output.1 : nil }
-        guard let names = first ?? item.firstMatch(of: lastOwner)?.output.1 else { return [] }
+        // "Send the minutes to Alice, Bob and Carol": the names get the work.
+        let last = item.firstMatch(of: lastOwner).flatMap { $0.output.1.contains(nameSeparator) && item[..<$0.range.lowerBound].contains(receiverList) ? nil : $0.output.1 }
+        guard let names = first ?? last else { return [] }
         let owners = names.split(separator: nameSeparator).compactMap { $0.split(separator: " ").first?.lowercased() }
         if owners == ["they"] || owners == ["them"], let other {
             return [.person(other)]
@@ -502,6 +504,7 @@ extension MeetingOpenWork {
 
     private static let itemOwner = /\s*([A-Z][\p{L}'’-]*(?: [A-Z][\p{L}'’-]*)?(?:\s*(?:,|&|\band\b)\s*[A-Z][\p{L}'’-]*(?: [A-Z][\p{L}'’-]*)?)*)(?:\s*:|(?=\s+(?:will|to|should|must|needs? to|ha(?:s|ve) to|(?:is|are) (?:going )?to|can|shall)\b)|(?=['’]ll\b))/.wordBoundaryKind(.simple)
     private static let lastOwner = /,\s*([A-Z][\p{L}'’-]*(?:\s*(?:&|\band\b)\s*[A-Z][\p{L}'’-]*)*)(?=\s+(?:to|by|will|should|must|decides?|on)\b|\s*\.?\s*$)/.wordBoundaryKind(.simple)
+    private static let receiverList = /\b(?:to|with|for|from|between) [A-Z][\p{L}'’-]*(?: [A-Z][\p{L}'’-]*)?(?:\s*,\s*[A-Z][\p{L}'’-]*(?: [A-Z][\p{L}'’-]*)?)*$/.wordBoundaryKind(.simple)
     private static let itemLabels: Set<String> = ["action", "actions", "todo", "task", "tasks", "next", "note", "owner"]
     private static let notOwners = Set(["they", "them", "we", "us", "the", "everyone", "everybody", "someone", "somebody", "anyone", "nobody", "both", "all", "each",
         "team", "people", "today", "tomorrow", "tonight", "eod"] + weekdayNames + monthNames)

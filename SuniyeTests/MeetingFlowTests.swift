@@ -1567,6 +1567,8 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Priya will order the two Samsung phones.
         - [ ] Kishan will ask Meera for the models.
         - [ ] Need to check the SIM cards.
+        - [ ] Send the minutes to Meera, Tom and Priya.
+        - [ ] Send the deck to Meera, Tom.
         """, attendees: [me, MeetingAttendee(name: "Tom Lee", email: "tom@acme.co.uk", isMe: false)])
         _ = try await transcribedMeeting(daysAgo: 1)
         // Keep transcripts deleted the transcript and a new summary failed:
@@ -1591,12 +1593,12 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(event("meeting_asked")?["outcome"], .label("open_items"))
         XCTAssertNil(event("meeting_asked")?["provider"])
         XCTAssertEqual(MeetingOpenWorkText.heading(toms.ask.work), "Tom’s open action items")
-        XCTAssertEqual(toms.list.rows.map(\.row.item.text), ["Tom will send the phone models.", "Tom will renew the certificate."], "no done item, and no item of another person")
+        XCTAssertEqual(toms.list.rows.map(\.row.item.text), ["Tom will send the phone models.", "Send the deck to Meera, Tom.", "Tom will renew the certificate."], "no done item, and no item of another person")
         XCTAssertEqual(MeetingOpenWorkText.lines(toms.ask.work, list: toms.list, shownRows: 20), [
             "From the summaries of 2 meetings.",
             "No summary was read for 1 meeting.",
-            "1 open item does not say who does it. It can be Tom’s.",
-        ])
+            "2 open items do not say who does them. They can be Tom’s.",
+        ], "the people that get the minutes do not send them")
 
         let mine = try await openWork("What do I have to do?", in: coordinator)
         XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask.work), "Your open action items")
@@ -1617,7 +1619,7 @@ final class MeetingFlowTests: XCTestCase {
         guard answer.request == .question(titled), case let .openWork(titledAsk) = answer.content else { return XCTFail("the answer stays after a rename") }
         let renamed = await coordinator.openWorkSource(of: answer.meetings)
         let again = MeetingOpenWorkList(titledAsk, groups: renamed.groups, meetings: renamed.meetings, checkedHere: [], calendar: .current)
-        XCTAssertEqual(again.rows.map(\.row.item.text), ["Tom will send the phone models.", "Tom will renew the certificate."], "a rename after the question keeps its meetings")
+        XCTAssertEqual(again.rows.map(\.row.item.text), ["Tom will send the phone models.", "Send the deck to Meera, Tom.", "Tom will renew the certificate."], "a rename after the question keeps its meetings")
 
         let checked = await coordinator.setActionItem(standup.id, key: ask.row.item.key, done: true, from: .ask)
         XCTAssertTrue(checked)
@@ -1627,7 +1629,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(MeetingOpenWorkText.lines(done.ask.work, list: done.list, shownRows: 20), [
             "No open action item in the summaries of 2 meetings names you.",
             "No summary was read for 1 meeting.",
-            "1 open item does not say who does it. It can be yours.",
+            "2 open items do not say who does them. They can be yours.",
         ], "the list tells what the summaries do not hold, not that the user has nothing to do")
     }
 
