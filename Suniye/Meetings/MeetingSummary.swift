@@ -1278,9 +1278,9 @@ enum MeetingSummaryText {
     /// segment.": after the speaker labels and a colon, if any, and after
     /// "There is", "There are", "There was" or "There were", its first word
     /// is one of `emptyLeads`, and each other word is a word of the section's
-    /// name or of `emptyWords`, also with one more "s". "No decision about
-    /// the budget yet" and "Pricing: no decision yet" say something. So does
-    /// "No decision was made, but ...".
+    /// name or of `emptyWords`. "No decision about the budget yet" and
+    /// "Pricing: no decision yet" say something. So does "No decision was
+    /// made, but ...".
     static func saysNothing(_ item: String, about section: String) -> Bool {
         if let colon = item.firstIndex(of: ":"), checkWords(String(item[..<colon])).allSatisfy(speakerWords.contains),
            saysNothing(String(item[item.index(after: colon)...]), about: section) {
@@ -1293,9 +1293,7 @@ enum MeetingSummaryText {
         guard let first = words.first else { return true }
         guard emptyLeads.contains(first) else { return false }
         let topic = Set(checkWords(section))
-        return words.dropFirst().allSatisfy { word in
-            (word.hasSuffix("s") ? [word, String(word.dropLast())] : [word]).contains { emptyWords.contains($0) || topic.contains($0) }
-        }
+        return words.dropFirst().allSatisfy { emptyWords.contains($0) || topic.contains($0) }
     }
 
     /// Lowercased words; "n/a" reads as "none", and "follow-up" is one word.
@@ -1322,7 +1320,7 @@ enum MeetingSummaryText {
             "in", "or", "and", "any", "the", "this", "yet",
             "specific", "further", "other", "formal", "important", "applicable", "explicit",
             "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly", "discussion", "conversation",
-            "for", "of", "with", "deadline", "topic", "future",
+            "for", "of", "with", "deadline", "deadlines", "topic", "topics", "discussions", "agreements", "future",
         ])
 
     /// The speaker labels of a call and the words that a model writes for them.

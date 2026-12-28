@@ -7003,7 +7003,7 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAnItemThatSaysASectionHasNothingIsNoItem() async throws {
         await summaryModel.answerItems(part: """
-        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates; No explicit decisions were made in this part of the transcript.; No decision was made, but the team meets on Monday; There is no explicit decision made in this part.; No agreements were explicitly stated.; No agreement was reached on recording all meetings; No decisions other than moving the launch to May.; Beyond the launch date, the team agreed to hire two engineers.
+        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates; No explicit decisions were made in this part of the transcript.; No decision was made, but the team meets on Monday; There is no explicit decision made in this part.; No agreements were explicitly stated.; No agreement was reached on recording all meetings; No decisions other than moving the launch to May.; Beyond the launch date, the team agreed to hire two engineers.; No further meetings.; No future meetings.
         Action items: No tasks were assigned.; None: none; No action items were specified in this conversation.; No specific tasks were established in the discussion.; No specific action items were assigned in this part of the transcript, other than ongoing work.; No tasks were assigned in this part of the transcript, except Priya will send the signed contract to legal tomorrow.; No specific action items were assigned with deadlines in this section.
         Dates and numbers: no; No blockers or concerns were raised.; No dates/numbers were mentioned.
         """, notes: "")
@@ -7021,11 +7021,13 @@ final class MeetingFlowTests: XCTestCase {
         - No agreement was reached on recording all meetings
         - No decisions other than moving the launch to May.
         - Beyond the launch date, the team agreed to hire two engineers.
+        - No further meetings.
+        - No future meetings.
 
         ## Action items
         - [ ] No specific action items were assigned in this part of the transcript, other than ongoing work.
         - [ ] No tasks were assigned in this part of the transcript, except Priya will send the signed contract to legal tomorrow.
-        """, "an item of empty words goes with its section, also after \"There is\"; an item with a fact stays, also after \"other than\" or \"except\"")
+        """, "an item of empty words goes with its section, also after \"There is\"; an item with a fact stays, also after \"other than\" or \"except\", and \"meetings\" is a fact")
     }
 
     func testATaskShowsOnceOnlyWhenAnEarlierTaskHasItsWordsInOrder() async throws {
