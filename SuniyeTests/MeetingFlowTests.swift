@@ -1636,7 +1636,8 @@ final class MeetingFlowTests: XCTestCase {
                               "What tasks does Tom need me to handle?", "What tasks are due by this Friday?", "What tasks are due after today's meeting?", "Which tasks haven't I started yet?",
                               "What did Tom promise me?", "What's due?", "What are the action items from my release sync?", "Which tasks are done and which are not done?",
                               "What do we need to do for Tom?", "What do I need to do at the end of the day?",
-                              "Get me all open tasks.", "Which of Tom's tasks haven't I done yet?", "What are my action items from yesterday's calls?", "What is due at the end of the week?"]
+                              "Get me all open tasks.", "Which of Tom's tasks haven't I done yet?", "What are my action items from yesterday's calls?", "What is due at the end of the week?",
+                              "What are my action items from the release syncs this week?", "What do I need to take care of this week?"]
         await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: modelQuestions.count))
         let coordinator = makeCoordinator()
         await coordinator.start()
