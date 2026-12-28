@@ -3,7 +3,7 @@ import SwiftUI
 /// The answer of Ask your meetings to a question for a list of open work:
 /// the open action items of the meetings that it picks, read again at each
 /// change of a summary. A row that the user checks here stays, struck
-/// through, until the answer closes.
+/// through, while this view shows.
 struct MeetingOpenWorkAnswer: View {
     static let shownRows = 20
 
