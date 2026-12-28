@@ -74,6 +74,22 @@ struct MeetingReply {
         unreadableTimes = unreadable
     }
 
+    private init(sentences: [Sentence], unreadableTimes: Int) {
+        self.sentences = sentences
+        self.unreadableTimes = unreadableTimes
+    }
+
+    /// Without a last line that holds only a mark and one of `speakers`, as
+    /// a model lists its source after the answer: "[00:13] Others". A list
+    /// item stays, such as "- Tom [00:13]" in a list of names, and so does
+    /// the line after a heading: "Conducted by:" then "[00:13] Tom".
+    func withoutSourceLine(of speakers: Set<String>) -> MeetingReply {
+        guard sentences.count > 1, let last = sentences.last, last.start == .line, last.isMarked,
+              !sentences[sentences.count - 2].text.hasSuffix(":"),
+              speakers.contains(where: { Self.says($0, last.text) }) else { return self }
+        return MeetingReply(sentences: Array(sentences.dropLast()), unreadableTimes: unreadableTimes)
+    }
+
     /// `text` is `phrase`, with other marks or cases.
     static func says(_ phrase: String, _ text: String) -> Bool {
         let marks = CharacterSet.whitespaces.union(.punctuationCharacters)
@@ -353,6 +369,7 @@ extension MeetingAnswerResult {
 /// `MeetingAnswerPrompt.notSaid`.
 struct MeetingAnswerCheck {
     private let lines: [MeetingAskLine]
+    private let speakers: Set<String>
     private let question: String
     private let transcript: MeetingTerms
     private let notes: MeetingTerms
@@ -367,8 +384,10 @@ struct MeetingAnswerCheck {
     private static let quoteLead = 0.3
 
     /// `searchWords`: "" when the Ask did not need them.
-    init(_ input: MeetingAskInput, question: String, searchWords: String) {
+    init(_ prompt: MeetingAnswerPrompt, question: String, searchWords: String) {
+        let input = prompt.input
         lines = input.lines
+        speakers = prompt.speakers
         self.question = question
         transcript = MeetingTerms(lines: input.lines.map(\.text))
         notes = MeetingTerms(lines: input.notes)
@@ -386,7 +405,7 @@ struct MeetingAnswerCheck {
 
     /// `read`: the transcript lines that the model read.
     func result(of reply: String, read: [Int]) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply)
+        let reply = try MeetingReply(reply).withoutSourceLine(of: speakers)
         let sources = sources(of: reply, read: read)
         // Some models write the phrase before a good answer, and some write
         // it before facts beside the question.
@@ -401,7 +420,7 @@ struct MeetingAnswerCheck {
     /// the question. So the text behind the answer must be about the question
     /// too, and hold what the answer adds to it.
     func resultAfterRefusal(of answers: String, read: [Int]) throws -> MeetingAnswerResult? {
-        let reply = try MeetingReply(answers)
+        let reply = try MeetingReply(answers).withoutSourceLine(of: speakers)
         let sources = sources(of: reply, read: read)
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
         let result = MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in sources[index]?.outcome }

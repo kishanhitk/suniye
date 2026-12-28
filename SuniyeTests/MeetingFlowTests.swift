@@ -3500,6 +3500,36 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(local.filter { $0.contains(question) }.count, 2)
     }
 
+    func testALastLineOfASpeakerAndATimeDoesNotShowAndNamesInAnAnswerStay() async throws {
+        let meeting = try await transcribedMeeting()
+        let interviews = try await transcribedMeeting(daysAgo: 1, [(.them, "The interviews will be conducted by you and Tom.")])
+        await summaryModel.answerQuestions(with: [
+            "Priya owns the pricing page copy [01:00].\n[01:00] Others",
+            "The interviews will be conducted by: You, Tom [00:15].\n[00:15] Others",
+            "The interviews will be conducted by:\n[00:15] Others",
+            "Priya owns the pricing page copy [1 01:00].\n[1 01:00] Others",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("Who owns the pricing page copy?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        try await ask("Who will conduct the interviews?", about: interviews.id, in: coordinator)
+        let named = await waitUntil { coordinator.asks.answers[interviews.id] != nil }
+        let inOneLine = coordinator.asks.answers[interviews.id]?.answer.sentences.map(\.text)
+        try await ask("Who conducts the interviews?", about: interviews.id, in: coordinator)
+        let afterHeading = await waitUntil { coordinator.asks.answers[interviews.id]?.request == .question("Who conducts the interviews?") }
+        XCTAssertTrue(coordinator.askLibrary(.question("Who owns the pricing page copy?"), in: .all))
+        let libraryAnswered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered && named && afterHeading && libraryAnswered)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Priya owns the pricing page copy."])
+        XCTAssertEqual(inOneLine, ["The interviews will be conducted by: You, Tom."])
+        XCTAssertEqual(coordinator.asks.answers[interviews.id]?.answer.sentences.count, 2, "the line after a heading is the answer")
+        guard case let .answer(answer)? = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(answer.sentences.map(\.text), ["Priya owns the pricing page copy."])
+    }
+
     func testAskYourMeetingsFindsTheLineByTheQuestionsWordsWhenTheTopicAndTheSearchWordsFail() async throws {
         let meeting = try await transcribedMeeting()
         _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The office move is in March.")])

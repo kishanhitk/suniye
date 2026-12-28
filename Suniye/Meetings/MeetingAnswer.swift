@@ -284,7 +284,7 @@ actor MeetingAnswerWriter {
         let prompt = MeetingAnswerPrompt(question: question, input: input, user: nil, addsToAnswers: model.addsToAnswers).withoutNotes
         let part = MeetingAnswerPrompt.Part.end(justNow)
         guard !justNow.isEmpty, try await model.tokens(in: prompt.answer(from: part).text) <= budget() else { return nil }
-        let result = try await checkedReply(to: prompt, part: part, check: MeetingAnswerCheck(prompt.input, question: question, searchWords: ""))
+        let result = try await checkedReply(to: prompt, part: part, check: MeetingAnswerCheck(prompt, question: question, searchWords: ""))
         return MeetingAnswerCheck.isRefusal(result) ? nil : result
     }
 
@@ -293,7 +293,7 @@ actor MeetingAnswerWriter {
         let prompt = MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: model.addsToAnswers, justNow: justNow)
         let budget = await budget()
         let selection = try await select(prompt, budget: budget)
-        let check = MeetingAnswerCheck(input, question: question, searchWords: selection.searchWords)
+        let check = MeetingAnswerCheck(prompt, question: question, searchWords: selection.searchWords)
         let first = try await checkedReply(to: prompt, part: selection.part, check: check)
         // A refusal of a large model is right too often for one more request.
         guard MeetingAnswerCheck.isRefusal(first), !model.readsWholeTranscript, check.asksAgain(about: selection.part) else { return first }
@@ -542,6 +542,13 @@ struct MeetingAnswerPrompt {
     /// A reply with "you" for the user.
     func shown(_ reply: String) -> String {
         user?.answer(reply) ?? reply
+    }
+
+    /// The speakers of the lines as the prompt names them, and as `shown`
+    /// writes those names.
+    var speakers: Set<String> {
+        let named = Set(input.lines.compactMap { Self.speaker(of: $0, speakerLabels: input.speakerLabels, user: user) })
+        return named.union(named.map(shown))
     }
 
     private func text(of part: Part) -> String {

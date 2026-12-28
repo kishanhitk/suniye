@@ -50,6 +50,8 @@ struct MeetingLibraryCheck {
     }
 
     private let meetings: [Meeting]
+    /// The speakers of the lines as the prompt names them.
+    private let speakers: Set<String>
     /// Of the meetings in prompt order.
     private let titles: [String]
     private let question: String
@@ -67,7 +69,11 @@ struct MeetingLibraryCheck {
         asked = Self.terms(in: question, tagger: tagger)
         names = Set(groups.flatMap(\.meeting.attendees).compactMap { MeetingLibraryMeeting.nameWords(in: $0).first })
         titles = groups.map(\.meeting.title)
-        meetings = groups.map { group in
+        let groupSpeakers = groups.map { group in
+            Set(group.askLines.compactMap { MeetingAnswerPrompt.speaker(of: $0, speakerLabels: group.meeting.speakerLabels, user: nil) })
+        }
+        speakers = groupSpeakers.reduce(into: []) { $0.formUnion($1) }
+        meetings = zip(groups, groupSpeakers).map { group, labels in
             let others: Bool = if case .call = group.meeting.speakerLabels {
                 MeetingAnswerPrompt.otherPerson(group.meeting.speakerLabels) == nil
             } else {
@@ -80,8 +86,7 @@ struct MeetingLibraryCheck {
             // A speaker is no source of a line, but of the meeting, as an
             // attendee of the header is: "Priya owns the contract." with no
             // mark, of a transcript whose lines Priya speaks.
-            let speakers = Set(group.askLines.compactMap { MeetingAnswerPrompt.speaker(of: $0, speakerLabels: group.meeting.speakerLabels, user: nil) })
-                .reduce(into: Set<String>()) { $0.formUnion(Self.terms(in: $1, tagger: tagger)) }
+            let speakerTerms = labels.reduce(into: Set<String>()) { $0.formUnion(Self.terms(in: $1, tagger: tagger)) }
             let summary = group.summary.map { Self.lineTerms(of: $0, tagger: tagger) }
             // "The meeting was on Tue 16 Dec 2025." has its source in the
             // header of the meeting.
@@ -92,7 +97,7 @@ struct MeetingLibraryCheck {
                 id: group.meeting.id,
                 summary: summary,
                 lines: lines,
-                terms: (lines.map(\.terms) + (summary ?? [])).reduce(header.subtracting(Self.plainWords).union(speakers)) { $0.union($1) },
+                terms: (lines.map(\.terms) + (summary ?? [])).reduce(header.subtracting(Self.plainWords).union(speakerTerms)) { $0.union($1) },
                 header: header,
                 headerWords: headerWords,
                 isAskedAbout: Self.terms(in: prompt.searchText, except: headerWords, tagger: tagger).subtracting(Self.meetingWords).isSubset(of: header),
@@ -102,7 +107,7 @@ struct MeetingLibraryCheck {
     }
 
     func result(of reply: String) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply, numbered: true)
+        let reply = try MeetingReply(reply, numbered: true).withoutSourceLine(of: speakers)
         let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
         let marks = Self.listMarks(of: reply.sentences)
         let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], replyLanguage: language) })
