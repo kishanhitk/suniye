@@ -338,11 +338,14 @@ model() {
   ask answer-absent "Ask about this meeting" "What did they say about the office party?"
   ./ui press "$(app)" "Back to Meetings" 3; sleep 1
   ask answer-library "Ask your meetings" "What did we decide about the price?"
+  # The page that is open while the model writes: the transcript, the summary, the list.
   call live "by hand" 1 none 0 0 "70:ask"
   summary_ends live
   call again "by hand" 1 none 0 0 "70:ask"
+  ./ui press "$(app)" Summary 3 || note "!! no Summary tab"
   summary_ends again
-  call plain "by hand" 1 none 0 0
+  call plain "by hand" 1 none 0 0 "70:ask"
+  ./ui press "$(app)" main-window-section-meetings 5 || note "!! no Meetings section"
   summary_ends plain
 }
 # The end of the summary of the last recording. When it fails, the user presses Try Again.
