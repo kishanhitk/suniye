@@ -86,6 +86,7 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         self.unnamed = unnamed
         self.overdue = overdue
     }
+
     /// The list, built off the main actor: a library can hold thousands of
     /// items.
     @concurrent
@@ -174,8 +175,12 @@ enum MeetingOpenWorkText {
     }
 
     private static func dueTime(_ due: MeetingOpenWork.Due) -> String {
-        guard case let .within(time, onOrBefore) = due else { return "before today" }
-        return (onOrBefore ? "by " : "") + MeetingOpenWork.phrase(of: time)
+        switch due {
+        case let .within(time): MeetingOpenWork.phrase(of: time)
+        case let .by(time): "by " + MeetingOpenWork.phrase(of: time)
+        case let .before(time): "before " + MeetingOpenWork.phrase(of: time)
+        case .overdue: "before today"
+        }
     }
 
     private static func summaries(_ count: Int) -> String {

@@ -1588,8 +1588,18 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testAskYourMeetingsListsTheOpenActionItemsDueOnADayAndSendsOtherWorkQuestionsToTheModel() async throws {
-        clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
+        let week = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock))
+        clock = try XCTUnwrap(Calendar.current.nextDate(after: week.start, matching: DateComponents(hour: 12, weekday: 4), matchingPolicy: .nextTime))
         let standup = try await transcribedMeeting([(.them, "Arjun adds the retry test today.")])
+        let dateFormat = DateFormatter()
+        dateFormat.locale = Locale(identifier: "en_US_POSIX")
+        dateFormat.dateFormat = "EEEE, MMMM d"
+        let laterFridayDate = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 16, to: clock))
+        let laterFriday = dateFormat.string(from: laterFridayDate)
+        dateFormat.dateFormat = "MMMM d"
+        let laterFridayDay = dateFormat.string(from: laterFridayDate)
+        let todayDay = dateFormat.string(from: clock)
+        let nextMonthDay = dateFormat.string(from: try XCTUnwrap(Calendar.current.date(byAdding: .month, value: 1, to: clock)))
         try await store.saveSummary("""
         ## Action items
         - [ ] Arjun will add the retry test today.
@@ -1599,23 +1609,61 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Priya will send the report on Friday next week.
         - [ ] Tom will cut the build time by 20%.
         - [ ] Tom will review today's numbers.
+        - [ ] Tom will send Friday's report tomorrow.
+        - [ ] Priya will prepare the deck for Friday's review.
+        - [ ] Arjun will send the notes today for Friday's review.
+        - [ ] Priya will send the contract today or tomorrow.
+        - [ ] Arjun will send the slides on Thursday or Friday.
+        - [ ] Tom will increase the order by 10 units.
+        - [ ] Tom will reduce the backlog by 30.
+        - [ ] Priya will send the slides on Thursday the 7th or Friday the 8th.
+        - [ ] Priya will send the invoice after Friday.
+        - [ ] Tom will send the slides on \(laterFriday).
+        - [ ] Tom will send the contract before Friday.
+        - [ ] Priya will send the invoice after the 15th.
+        - [ ] Arjun will send the plan on Monday or \(laterFridayDay).
+        - [ ] Tom will review the notes from Friday.
+        - [ ] Priya will submit the application on \(todayDay) or \(nextMonthDay).
         """, for: standup.id)
-        await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: 5))
+        let modelQuestions = ["What do we have to do about the retry test?", "What are my action items from yesterday and today?", "What did I promise Tom and Priya?", "What follow-ups does Tom need from me?",
+                              "Which of the tasks I promised are completed?", "Which of my tasks are complete?", "What have I assigned to Tom?", "What tasks has Tom assigned to me?",
+                              "Which open tasks are not mine?", "What does everyone but Priya have to do?", "What are my action items from this meeting?", "What should I do about shipping?",
+                              "What is still pending for the release?", "Which tasks are not assigned to me?", "What is not due today?", "What do I need to send today?",
+                              "What is due tomorrow morning?", "What tasks have I assigned?", "What are my action items from the team meeting?",
+                              "Which tasks are not due yet?", "What are the action items from Tom's meeting?", "What do I need to sign today?", "Which tasks are assigned to my team?",
+                              "Which tasks are not yet due?", "What do I need to do for Tom?", "What are the action items from Tom's release sync?",
+                              "Which tasks has nobody picked up yet?", "What does Tom need to do for me?", "What do Tom and I have to do together?", "What do I need to do before Friday's meeting?",
+                              "What tasks does Tom need me to handle?", "What tasks are due by this Friday?", "What tasks are due after today's meeting?", "Which tasks haven't I started yet?",
+                              "What did Tom promise me?", "What's due?", "What are the action items from my release sync?", "Which tasks are done and which are not done?",
+                              "What do we need to do for Tom?", "What do I need to do at the end of the day?",
+                              "Get me all open tasks.", "Which of Tom's tasks haven't I done yet?", "What are my action items from yesterday's calls?", "What is due at the end of the week?"]
+        await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: modelQuestions.count))
         let coordinator = makeCoordinator()
         await coordinator.start()
 
         let today = try await openWork("What is due today?", in: coordinator)
 
         XCTAssertEqual(MeetingOpenWorkText.heading(today.ask.work), "Open action items due today")
-        XCTAssertEqual(today.list.rows.map(\.row.item.text), ["Arjun will add the retry test today.", "Tom will review today's numbers."], "not the item due tomorrow")
+        XCTAssertEqual(today.list.rows.map(\.row.item.text), ["Arjun will add the retry test today."], "not the item due tomorrow; today's numbers, the items with two due days, 10 units, 30, before Friday, after or from a day, a weekday with another date and two dates give no due day")
         XCTAssertEqual(today.list.rows.first?.due?.start, Calendar.current.startOfDay(for: clock))
         XCTAssertEqual(MeetingOpenWorkText.lines(today.ask.work, list: today.list, shownRows: 20), [
             "From the summary of 1 meeting.",
-            "3 open items do not give a due day. They can be due today.",
+            "16 open items do not give a due day. They can be due today.",
         ])
 
-        let week = try await openWork("What does Tom have to do this week?", in: coordinator)
-        XCTAssertEqual(week.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build this week.", "Tom will review today's numbers."])
+        let thisWeek = try await openWork("What does Tom have to do this week?", in: coordinator)
+        XCTAssertEqual(thisWeek.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build this week.", "Tom will send Friday's report tomorrow."])
+        let byFriday = try await openWork("What is due by Friday?", in: coordinator)
+        let beforeFriday = try await openWork("What is due before Friday?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(beforeFriday.ask.work), "Open action items due before Friday")
+        XCTAssertEqual(byFriday.list.rows.map(\.row.item.text), beforeFriday.list.rows.map(\.row.item.text) + ["Priya will prepare the deck for Friday's review."], "before Friday leaves out Friday")
+        let assignedDue = try await openWork("What was assigned to Priya that is due on Friday?", in: coordinator)
+        XCTAssertEqual(assignedDue.list.rows.map(\.row.item.text), ["Priya will prepare the deck for Friday's review."], "due on Friday is a due day, not the meetings of last Friday")
+        let notDone = try await openWork("Which tasks haven't I done yet?", in: coordinator)
+        XCTAssertEqual(notDone.list.rows, [], "the user's open items, not everyone's")
+        let endOfWeek = try await openWork("What is due by the end of the week?", in: coordinator)
+        XCTAssertEqual(endOfWeek.list.rows.map(\.row.item.text), ["Arjun will add the retry test today.", "Tom will send the phone models tomorrow.", "Tom will ship the build this week.", "Tom will send Friday's report tomorrow.", "Priya will prepare the deck for Friday's review."],
+                       "a due day, not the meetings of this week")
         let nextWeek = try await openWork("What is due next week?", in: coordinator)
         XCTAssertEqual(nextWeek.list.rows.map(\.row.item.text), ["Priya will send the report on Friday next week."])
 
@@ -1625,8 +1673,7 @@ final class MeetingFlowTests: XCTestCase {
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [])
 
-        for question in ["What do we have to do about the retry test?", "What are my action items from yesterday and today?", "What did I promise Tom and Priya?", "What follow-ups does Tom need from me?",
-                         "Which of the tasks I promised are completed?"] {
+        for question in modelQuestions {
             XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
             let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
 
@@ -1635,7 +1682,7 @@ final class MeetingFlowTests: XCTestCase {
             XCTAssertEqual(text.sentences.map(\.text), ["Arjun adds the retry test today."])
         }
         kinds = await summaryModel.kinds
-        XCTAssertEqual(kinds, Array(repeating: .answer, count: 5))
+        XCTAssertEqual(kinds, Array(repeating: .answer, count: modelQuestions.count))
     }
 
     func testAskYourMeetingsAboutNoSubjectReadsTheSummariesOfTheNewestMeetings() async throws {
