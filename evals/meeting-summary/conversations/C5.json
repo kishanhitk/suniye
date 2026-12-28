@@ -1,0 +1,399 @@
+{
+ "name": "C5",
+ "title": "Coolair pilot",
+ "start": "2025-12-19 15:00",
+ "invited": [
+  "Marcus Weber",
+  "Lena Hoffmann"
+ ],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "b0",
+   "kind": "broad",
+   "text": "What was this call about?",
+   "reference": "The Coolair pilot: the offline sync bug and its fix, going from 25 to 40 technicians in January, the price, and single sign-on with Microsoft."
+  },
+  {
+   "id": "b1",
+   "kind": "broad",
+   "text": "What did we decide?",
+   "reference": "Watch the sync for two weeks from the fix; if it holds, 40 technicians in mid-January at 13 dollars per technician per month for the first year. Marcus sends a contract draft by 9 January. Lena sends the two job numbers today and asks her IT about single sign-on."
+  },
+  {
+   "id": "b2",
+   "kind": "broad",
+   "text": "What do I have to do?",
+   "reference": "When Lena sends the two job numbers, have Arjun look at their logs."
+  },
+  {
+   "id": "f3",
+   "kind": "fact",
+   "text": "What problem do Coolair's technicians have?",
+   "reference": "A job marked done with no signal (a boiler room or basement) disappears, then later shows twice."
+  },
+  {
+   "id": "f4",
+   "kind": "fact",
+   "text": "When did the fix ship?",
+   "reference": "Yesterday afternoon."
+  },
+  {
+   "id": "f5",
+   "kind": "fact",
+   "text": "Which jobs were lost?",
+   "reference": "Jobs 4471 and 4479."
+  },
+  {
+   "id": "f6",
+   "kind": "fact",
+   "text": "How many technicians are on the pilot, and how many in January?",
+   "reference": "25 now; 40 in January, the whole north team."
+  },
+  {
+   "id": "f7",
+   "kind": "fact",
+   "text": "What price did we agree?",
+   "reference": "13 dollars per technician per month for the first year, then the normal price. The normal price is 15; Lena asked for 12."
+  },
+  {
+   "id": "f8",
+   "kind": "fact",
+   "text": "When does the contract draft go out, and who sends it?",
+   "reference": "Marcus, by 9 January."
+  },
+  {
+   "id": "f9",
+   "kind": "fact",
+   "text": "Does Fieldbook have single sign-on?",
+   "reference": "No: email and password today. It is on the list but not built. Lena asks her IT whether it is required."
+  },
+  {
+   "id": "n10",
+   "kind": "absent",
+   "text": "When will single sign-on be built?",
+   "reference": "Not said or decided."
+  },
+  {
+   "id": "n11",
+   "kind": "absent",
+   "text": "How many technicians does Coolair have in other teams?",
+   "reference": "Not said."
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "Who was in this meeting?",
+   "reference": "You, Marcus, and Lena of Coolair."
+  },
+  {
+   "id": "r1",
+   "kind": "request",
+   "text": "How did the call go?",
+   "reference": "Well: Lena wants 40 technicians in January if the sync holds for two weeks. The sync problem was painful for her team, and single sign-on is open."
+  },
+  {
+   "id": "r2",
+   "kind": "request",
+   "text": "Write a follow-up email to Lena.",
+   "reference": "An email to Lena: she sends the two job numbers, both sides watch the sync for two weeks, then 40 technicians in mid-January at 13 dollars for the first year, the contract draft comes by 9 January, and she asks her IT about single sign-on."
+  }
+ ],
+ "segments": [
+  {
+   "track": "them",
+   "audioStart": 8000,
+   "audioEnd": 87360,
+   "text": "Lena, hi, thanks for making time on a Friday. Rohan's on as well."
+  },
+  {
+   "track": "them",
+   "audioStart": 91360,
+   "audioEnd": 182560,
+   "text": "Hi both. Yeah, no worries. End of the year, everyone's a bit, you know."
+  },
+  {
+   "track": "you",
+   "audioStart": 188160,
+   "audioEnd": 310560,
+   "text": "Hi Lena. So, I wanted to start with the sync problem, because I know that's been the painful one for your team."
+  },
+  {
+   "track": "them",
+   "audioStart": 316160,
+   "audioEnd": 587040,
+   "text": "It has, honestly. The techs like the app, the scheduling part, they really like it. But the basement thing. They go down to a boiler room, no signal, they mark the job done, and then when they come up, the job's just gone. And then later it's there twice."
+  },
+  {
+   "track": "you",
+   "audioStart": 592640,
+   "audioEnd": 657920,
+   "text": "Yeah. That's exactly the bug. We shipped a fix yesterday."
+  },
+  {
+   "track": "them",
+   "audioStart": 663520,
+   "audioEnd": 687680,
+   "text": "Yesterday? Okay."
+  },
+  {
+   "track": "you",
+   "audioStart": 693280,
+   "audioEnd": 924800,
+   "text": "Yesterday afternoon. What happened was, when the phone comes back online, it retried the save, and the first save had actually gone through. So you got two. The fix makes the second one, it recognizes it's the same job."
+  },
+  {
+   "track": "them",
+   "audioStart": 930400,
+   "audioEnd": 1044800,
+   "text": "Right. And the gone part? Because that's worse, to be honest. Twice is annoying, gone is a problem."
+  },
+  {
+   "track": "you",
+   "audioStart": 1050400,
+   "audioEnd": 1260160,
+   "text": "The gone part is the same thing, it's in between. The job is saved on the phone but the list shows the server copy, and the server doesn't have it yet. With the fix the phone shows its own copy until the server has it."
+  },
+  {
+   "track": "them",
+   "audioStart": 1265760,
+   "audioEnd": 1408640,
+   "text": "Okay. That makes sense. Because last week we actually lost two. Like, really lost. The tech had to call the customer back."
+  },
+  {
+   "track": "them",
+   "audioStart": 1412640,
+   "audioEnd": 1424640,
+   "text": "Oh no."
+  },
+  {
+   "track": "them",
+   "audioStart": 1428640,
+   "audioEnd": 1523680,
+   "text": "Yeah. Job forty four seventy one and forty four seventy nine. I can send you those."
+  },
+  {
+   "track": "you",
+   "audioStart": 1529280,
+   "audioEnd": 1667680,
+   "text": "Please, yeah. If you send me those two numbers I'll have Arjun look at the logs. I want to know if it's the same bug or something else."
+  },
+  {
+   "track": "them",
+   "audioStart": 1673280,
+   "audioEnd": 1697120,
+   "text": "I'll email them today."
+  },
+  {
+   "track": "you",
+   "audioStart": 1702720,
+   "audioEnd": 1824640,
+   "text": "Thanks. And if your techs see it again after this week, anything, even once, tell us. Don't wait."
+  },
+  {
+   "track": "them",
+   "audioStart": 1830240,
+   "audioEnd": 1841280,
+   "text": "Will do."
+  },
+  {
+   "track": "them",
+   "audioStart": 1845280,
+   "audioEnd": 1943360,
+   "text": "So, Lena, the other thing, and you mentioned this last time. Going bigger after the pilot."
+  },
+  {
+   "track": "them",
+   "audioStart": 1947360,
+   "audioEnd": 2082719,
+   "text": "Yes. So, we're at twenty five technicians now. My boss wants to go to forty in January. That's the whole north team."
+  },
+  {
+   "track": "them",
+   "audioStart": 2086719,
+   "audioEnd": 2102720,
+   "text": "That's great."
+  },
+  {
+   "track": "them",
+   "audioStart": 2106720,
+   "audioEnd": 2236800,
+   "text": "But, and I told him this, only if the sync thing holds. I'm not putting fifteen more people on it if jobs disappear."
+  },
+  {
+   "track": "you",
+   "audioStart": 2242400,
+   "audioEnd": 2303040,
+   "text": "That's fair. How long do you want to see it stable?"
+  },
+  {
+   "track": "them",
+   "audioStart": 2308640,
+   "audioEnd": 2375200,
+   "text": "Two weeks? If two weeks go by with nothing, I'm comfortable."
+  },
+  {
+   "track": "you",
+   "audioStart": 2380800,
+   "audioEnd": 2432960,
+   "text": "Two weeks from the fix. So, early January."
+  },
+  {
+   "track": "them",
+   "audioStart": 2438560,
+   "audioEnd": 2513760,
+   "text": "Early January, yeah. And then we'd roll out the forty mid January."
+  },
+  {
+   "track": "them",
+   "audioStart": 2517760,
+   "audioEnd": 2681440,
+   "text": "Okay. Then pricing, because that comes up with forty. The pilot price was free, obviously. Our normal price is fifteen dollars per technician per month."
+  },
+  {
+   "track": "them",
+   "audioStart": 2685440,
+   "audioEnd": 2812640,
+   "text": "Yeah, I saw that. Look, for forty people, fifteen is a lot for us. I was going to ask for twelve."
+  },
+  {
+   "track": "them",
+   "audioStart": 2816640,
+   "audioEnd": 2860160,
+   "text": "Twelve is, hmm, that's hard for me."
+  },
+  {
+   "track": "them",
+   "audioStart": 2864160,
+   "audioEnd": 2875360,
+   "text": "I know."
+  },
+  {
+   "track": "them",
+   "audioStart": 2879360,
+   "audioEnd": 2991680,
+   "text": "What I can do, and I'd have to check this, is thirteen. For the first year. And then the normal price after."
+  },
+  {
+   "track": "them",
+   "audioStart": 2995680,
+   "audioEnd": 3057280,
+   "text": "Thirteen for the first year. I can probably sell that."
+  },
+  {
+   "track": "you",
+   "audioStart": 3062880,
+   "audioEnd": 3157920,
+   "text": "Marcus, you're fine with thirteen? I don't want us to promise something and take it back."
+  },
+  {
+   "track": "them",
+   "audioStart": 3163520,
+   "audioEnd": 3230240,
+   "text": "Thirteen I can do for forty seats. I'll confirm it in writing."
+  },
+  {
+   "track": "them",
+   "audioStart": 3234240,
+   "audioEnd": 3279040,
+   "text": "Okay, thirteen then, first year."
+  },
+  {
+   "track": "them",
+   "audioStart": 3283040,
+   "audioEnd": 3320800,
+   "text": "Good. I'll put that in the contract."
+  },
+  {
+   "track": "them",
+   "audioStart": 3324800,
+   "audioEnd": 3527200,
+   "text": "One more thing before I forget. Our IT team asked about login. Everyone here signs in with Microsoft, the work accounts. They want to know if Fieldbook can do that. Single sign on."
+  },
+  {
+   "track": "you",
+   "audioStart": 3532800,
+   "audioEnd": 3653280,
+   "text": "Hmm. Today it's email and password. Single sign on with Microsoft is on our list, but it's not built."
+  },
+  {
+   "track": "them",
+   "audioStart": 3658880,
+   "audioEnd": 3689600,
+   "text": "Is that a problem for forty?"
+  },
+  {
+   "track": "you",
+   "audioStart": 3695200,
+   "audioEnd": 3765440,
+   "text": "I don't know yet. Is it a must for your IT, or a nice to have?"
+  },
+  {
+   "track": "them",
+   "audioStart": 3771040,
+   "audioEnd": 3884480,
+   "text": "I honestly don't know. I'll ask them. They might say it's required for anything over a certain number of people."
+  },
+  {
+   "track": "you",
+   "audioStart": 3890080,
+   "audioEnd": 3972160,
+   "text": "Okay. Let us know, because that changes what we put in the January release."
+  },
+  {
+   "track": "them",
+   "audioStart": 3977760,
+   "audioEnd": 4039680,
+   "text": "I'll ask, but it's holidays, so it might be a while."
+  },
+  {
+   "track": "you",
+   "audioStart": 4045280,
+   "audioEnd": 4058720,
+   "text": "Understood."
+  },
+  {
+   "track": "them",
+   "audioStart": 4064320,
+   "audioEnd": 4295200,
+   "text": "So, to wrap up. Lena sends the two job numbers today. We watch the sync for two weeks. If it holds, forty technicians mid January, at thirteen dollars the first year. And the login question, Lena asks IT."
+  },
+  {
+   "track": "them",
+   "audioStart": 4299200,
+   "audioEnd": 4312160,
+   "text": "That's it."
+  },
+  {
+   "track": "you",
+   "audioStart": 4317760,
+   "audioEnd": 4350720,
+   "text": "And who's sending the contract?"
+  },
+  {
+   "track": "them",
+   "audioStart": 4356320,
+   "audioEnd": 4457440,
+   "text": "That's me. I'll send a draft by the ninth of January, so after the two weeks, once we know."
+  },
+  {
+   "track": "them",
+   "audioStart": 4461440,
+   "audioEnd": 4504160,
+   "text": "Perfect. Ninth of January works."
+  },
+  {
+   "track": "you",
+   "audioStart": 4509760,
+   "audioEnd": 4546720,
+   "text": "Thanks Lena. Have a good break."
+  },
+  {
+   "track": "them",
+   "audioStart": 4552320,
+   "audioEnd": 4572960,
+   "text": "You too. Bye."
+  }
+ ]
+}
