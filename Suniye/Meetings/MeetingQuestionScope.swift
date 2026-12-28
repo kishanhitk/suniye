@@ -166,7 +166,7 @@ struct MeetingQuestionScope {
         let doubled = word.wholeMatch(of: /[^aeiou]*[aeiou][^aeiouwxy]/) == nil ? "\(last)?" : last
         let end = switch last {
         case _ where word.count < 3: "\(last)(?:['’]?s)?"
-        case "e": "(?:e(?:['’]?s|d)?|ing)"
+        case "e": "(?:e(?:['’]?s|d|ing)?|ing)"
         case "y": "(?:y(?:['’]?s|ed|ing)?|ies|ied)"
         default: "\(last)(?:['’]?s|es|\(doubled)(?:ed|ing))?"
         }

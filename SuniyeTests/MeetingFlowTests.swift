@@ -1617,7 +1617,7 @@ final class MeetingFlowTests: XCTestCase {
         let warehouse = try await transcribedMeeting(daysAgo: 16, [(.them, "गोदाम अगले हफ्ते बंद है."), (.them, "पैसा सोमवार को आएगा.")])
         let price = try await transcribedMeeting(daysAgo: 7, [(.them, "The van costs 800 dollars now.")])
         var summarized = [lease, freezer, badge, warehouse]
-        for (meeting, overview) in zip(summarized, ["Priya signs the Tallinn lease.", "The freezer arrives on Monday.", "The badge stays blue.", "The warehouse is closed next week. The policies stay."]) {
+        for (meeting, overview) in zip(summarized, ["Priya signs the Tallinn lease.", "The freezer arrives on Monday.", "The badge stays blue.", "The warehouse is closed next week. Tom is overseeing the policies."]) {
             try await store.saveSummary("## Overview\n\(overview)", for: meeting.id)
         }
         for daysAgo in 1 ... 3 {
@@ -1633,6 +1633,7 @@ final class MeetingFlowTests: XCTestCase {
             ("Tallinn ki lease kab se hai?", "Tallinn lease", "The Tallinn lease starts in March [00:15].", [lease.id]),
             ("Is the warehouse open?", "Topic: warehouse", "गोदाम बंद है [00:15].", [warehouse.id]),
             ("Does the policy change?", "policy", "गोदाम बंद है [00:15].", [warehouse.id]),
+            ("Does anyone oversee it?", "oversee", "गोदाम बंद है [00:15].", [warehouse.id]),
             ("पैसा कब आएगा?", "पैसा", "पैसा सोमवार को आएगा [00:30].", [warehouse.id]),
             ("What did Priya say about the lease?", "Priya, lease", "Priya signs the lease [00:30].", [lease.id]),
             ("why couldnt rohit take the parcel on his way back", "Rohit, parcel", "मैं सीधे हब जाऊँगा [00:15].", [parcel.id]),
