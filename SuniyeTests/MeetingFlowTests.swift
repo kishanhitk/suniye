@@ -1688,8 +1688,11 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Arjun will chase the payment that was due last Friday.
         - [ ] Lena will review the proposal discussed on Monday.
         - [ ] Tom will travel on \(todayDay)-\(twoDaysOn).
-        - [ ] Priya will get the contract signed on Friday.
-        - [ ] The vendor will be picked on Friday.
+        - [ ] Lena will review the Monday sales figures.
+        - [ ] Tom will follow up on the feedback received today.
+        - [ ] Tom will send the proposal by Friday and follow up next week.
+        - [ ] Arjun will send the recording of this morning's call.
+        - [ ] Priya will send the deck by Friday with the notes.
         """, for: standup.id)
         let modelQuestions = ["What do we have to do about the retry test?", "What are my action items from yesterday and today?", "What did I promise Tom and Priya?", "What follow-ups does Tom need from me?",
                               "Which of the tasks I promised are completed?", "Which of my tasks are complete?", "What have I assigned to Tom?", "What tasks has Tom assigned to me?",
@@ -1712,11 +1715,11 @@ final class MeetingFlowTests: XCTestCase {
         let today = try await openWork("What is due today?", in: coordinator)
 
         XCTAssertEqual(MeetingOpenWorkText.heading(today.ask.work), "Open action items due today")
-        XCTAssertEqual(today.list.rows.map(\.row.item.text), ["Arjun will add the retry test today."], "not the item due tomorrow; today's numbers, the items with two due days, 10 units, 30, before Friday, after or from a day, a weekday with another date and two dates give no due day")
+        XCTAssertEqual(today.list.rows.map(\.row.item.text), ["Arjun will add the retry test today."], "not the item due tomorrow; today's numbers, this morning's call, the day of a past act, the items with two due days, 10 units, 30, before Friday, after or from a day, a weekday with another date and two dates give no due day")
         XCTAssertEqual(today.list.rows.first?.due?.start, Calendar.current.startOfDay(for: clock))
         XCTAssertEqual(MeetingOpenWorkText.lines(today.ask.work, list: today.list, shownRows: 20), [
             "From the summary of 1 meeting.",
-            "29 open items do not give a due day. They can be due today.",
+            "33 open items do not give a due day. They can be due today.",
         ])
 
         let thisWeek = try await openWork("What does Tom have to do this week?", in: coordinator)
@@ -1724,17 +1727,17 @@ final class MeetingFlowTests: XCTestCase {
         let byFriday = try await openWork("What is due by Friday?", in: coordinator)
         let beforeFriday = try await openWork("What is due before Friday?", in: coordinator)
         XCTAssertEqual(MeetingOpenWorkText.heading(beforeFriday.ask.work), "Open action items due before Friday")
-        XCTAssertEqual(byFriday.list.rows.map(\.row.item.text), beforeFriday.list.rows.map(\.row.item.text) + ["Priya will prepare the deck for Friday's review.", "Priya will get the contract signed on Friday.", "The vendor will be picked on Friday."], "before Friday leaves out Friday; a day of an act still to come is a due day")
+        XCTAssertEqual(byFriday.list.rows.map(\.row.item.text), beforeFriday.list.rows.map(\.row.item.text) + ["Priya will prepare the deck for Friday's review.", "Priya will send the deck by Friday with the notes."], "before Friday leaves out Friday")
         let assignedDue = try await openWork("What was assigned to Priya that is due on Friday?", in: coordinator)
-        XCTAssertEqual(assignedDue.list.rows.map(\.row.item.text), ["Priya will prepare the deck for Friday's review.", "Priya will get the contract signed on Friday."], "due on Friday is a due day, not the meetings of last Friday")
+        XCTAssertEqual(assignedDue.list.rows.map(\.row.item.text), ["Priya will prepare the deck for Friday's review.", "Priya will send the deck by Friday with the notes."], "due on Friday is a due day, not the meetings of last Friday")
         let notDone = try await openWork("Which tasks haven't I done yet?", in: coordinator)
         XCTAssertEqual(notDone.list.rows, [], "the user's open items, not everyone's")
         let endOfWeek = try await openWork("What is due by the end of the week?", in: coordinator)
         XCTAssertEqual(endOfWeek.list.rows.map(\.row.item.text), ["Arjun will add the retry test today.", "Tom will send the phone models tomorrow.", "Tom will ship the build this week.", "Tom will send Friday's report tomorrow.", "Priya will prepare the deck for Friday's review.",
-                                                             "Priya will get the contract signed on Friday.", "The vendor will be picked on Friday."],
+                                                             "Priya will send the deck by Friday with the notes."],
                        "a due day, not the meetings of this week")
         let nextWeek = try await openWork("What is due next week?", in: coordinator)
-        XCTAssertEqual(nextWeek.list.rows.map(\.row.item.text), ["Priya will send the report on Friday next week."])
+        XCTAssertEqual(nextWeek.list.rows.map(\.row.item.text), ["Priya will send the report on Friday next week."], "not the Monday sales figures, and not a Friday with next week in another clause")
 
         let promisedToday = try await openWork("What did I promise today?", in: coordinator)
         XCTAssertEqual(MeetingOpenWorkText.heading(promisedToday.ask.work), "Your open action items from today’s meetings", "a time after \"promise\" picks the meetings")

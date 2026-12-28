@@ -450,12 +450,8 @@ extension MeetingOpenWork {
                 match.output.1.map { dueWords.contains(String($0)) } == true ? match.output.0 : "\(match.output.1.map { "\($0) " } ?? "")it"
             }
         }
-        guard !text.contains(lastDay) else { return nil }
-        // "the report sent on Monday" names the day of a past act; "will be
-        // decided on Friday" names a due day.
-        if text.contains(" on "), item.matches(of: pastActOn).contains(where: { !["be", "being"].contains(String($0.output.1 ?? "").lowercased()) && !notPast.contains(String($0.output.2)) && item[..<$0.output.2.startIndex].firstMatch(of: causative) == nil }) {
-            return nil
-        }
+        // "the report sent on Monday", "the feedback received today", "last Friday": a past day.
+        guard !text.contains(pastDay) else { return nil }
         let matching = itemTimes.filter { $0.hints.contains(where: text.contains) && text.contains($0.pattern) }
         // "today, then next week" names two due days. A clock time names no day.
         guard Set(matching.filter { $0.namesDay || $0.kind == .week }.map { "\($0.kind) \($0.offset)" }).count < 2 else { return nil }
@@ -471,7 +467,11 @@ extension MeetingOpenWork {
                 return nil
             }
             named = calendar.dateInterval(of: .day, for: day)
-        } else if text.contains("day"), let match = text.firstMatch(of: weekdayPattern), let weekday = weekdayNames.firstIndex(of: String(match.output.1)) {
+        } else if text.contains("day"), let match = text.firstMatch(of: weekdayPattern), let weekday = weekdayNames.firstIndex(of: String(match.output.1)),
+                  // "the Monday sales figures" names no due day.
+                  text[match.range.upperBound...].contains(clauseEnd) {
+            // "by Friday and follow up next week" names two times.
+            guard text.contains(weekdayOfNextWeek) == text.contains(nextWeek) else { return nil }
             // "by Monday" said on a Monday is the next Monday.
             let from = text.contains(nextWeek) ? calendar.dateInterval(of: .weekOfYear, for: said)?.end : meetingDay.end
             named = from.flatMap { days(of: Time(kind: .weekday, offset: weekday + 1), now: $0, calendar: calendar) }
@@ -520,11 +520,8 @@ extension MeetingOpenWork {
     private static let monthDate = /\b(?:(?:january|february|march|april|may|june|july|august|september|october|november|december) (?:the )?(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))|(?:the )?(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)) (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b(?![:.]?\d)/.wordBoundaryKind(.simple)
     private static let dateLead = /(?:\b(?:on|by|due|before|until|till),? |, )$/.wordBoundaryKind(.simple)
     private static let yearOrRange = /,? (?:19|20)\d{2}\b| ?(?:-|–|to |through |thru ) ?\d/.wordBoundaryKind(.simple)
-    private static let lastDay = /\b(?:last|past|previous) (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.wordBoundaryKind(.simple)
-    private static let pastActOn = /\b(?:(\w+) )?([a-z]\w*ed|sent|held|met|said|told|done|written|given|taken|seen|shown|built|made|found|lost|put|set|ran|came|went|wrote|gave|took|saw|spoke|brought|bought|caught|thought|read|heard|had|broke) on (?i:the \d{1,2}(?:st|nd|rd|th)|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december)\b/.wordBoundaryKind(.simple)
-    private static let causative = /\b(?i:get|gets|getting|have|has|having)(?: \w+){0,2} $/.wordBoundaryKind(.simple)
-    /// Words that end in "ed" and name no past act.
-    private static let notPast: Set<String> = ["need", "feed", "proceed", "succeed", "exceed", "speed", "seed", "bleed", "breed", "embed", "shed", "red", "wed", "heed", "needed", "required", "planned", "scheduled", "expected", "slated"]
+    private static let pastDay = /\b(?:last|past|previous|[a-z]+ed|sent|held|met|said|told|done|written|given|taken|seen|shown|built|made|found|lost|ran|came|went|wrote|gave|took|saw|spoke|brought|bought|caught|thought|heard|had|broke) (?:on )?(?:today|yesterday|tonight|this (?:morning|afternoon|evening|week)|the \d{1,2}(?:st|nd|rd|th)|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december)\b/.wordBoundaryKind(.simple)
+    private static let weekdayOfNextWeek = /\b(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday),? next week\b|\bnext week,? (?:on )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.wordBoundaryKind(.simple)
     private static let alternativeTimes = /\b(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b,? or (?:(?:on|by|at|before|the|early|late|later|mid|sometime) )*(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b/.wordBoundaryKind(.simple)
     private static let beforeOrAfterDay = /\b(?:after|before|from|since) (?:this |next |the )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|tonight|week|weekend|\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty|thirtieth|thirty)\b/.wordBoundaryKind(.simple)
     /// A numbered day with its month: "march 5th" and "april 5th" are two days.
@@ -534,9 +531,10 @@ extension MeetingOpenWork {
     private static let theUser = /\s*the user\b/.ignoresCase().wordBoundaryKind(.simple)
     private static let nameSeparator = /\s*(?:,|&|\band\b)\s*/
     private static let weekdayPattern = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.wordBoundaryKind(.simple)
-    private static let possessiveDay = /(?:\b(\w+) )?\b(?:today|tomorrow|tonight|sunday|monday|tuesday|wednesday|thursday|friday|saturday)['’]s\b/.wordBoundaryKind(.simple)
+    private static let possessiveDay = /(?:\b(\w+) )?\b(?:today|tomorrow|tonight|this (?:morning|afternoon|evening|week)|next week|sunday|monday|tuesday|wednesday|thursday|friday|saturday)['’]s\b/.wordBoundaryKind(.simple)
     private static let dueWords: Set<String> = ["for", "before", "by", "until", "till", "on", "at", "in"]
-    private static let clauseEnd = /^ ?(?:[^\w\s-]|$)|^ (?:of|at|by|and|or|so|to|when|then|for|in|before|after|next|this)\b/
+    /// Also a part of the day, a clock time and a Hindi postposition: "Monday तक".
+    private static let clauseEnd = /^ ?(?:[^\w\s-]|$)|^ (?:of|at|by|and|or|so|to|when|then|for|in|with|regarding|about|before|after|next|this|morning|afternoon|evening|night|noon|eod|tak|tk|ko|se|तक|को|से|\d)\b/
     /// Text that each spelled day of the month holds.
     private static let ordinalStems = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "teenth", "twentieth", "thirtieth"]
     /// A clock time with no day: the day of the meeting.
