@@ -424,7 +424,7 @@ actor MeetingSummaryWriter {
             }
             found.append(items)
         }
-        let items = MeetingSummaryItems.join(found, sections: lists, keeping: kept)
+        let items = MeetingSummaryItems.join(found, sections: lists)
         guard items.values.contains(where: { !$0.isEmpty }) else { return nil }
         let overview = try await overview(of: items, sections: lists, layout: layout, context: context)
         var blocks: [String] = []
@@ -1029,37 +1029,15 @@ enum MeetingSummaryItems {
 
     /// The items of each section in the order of `answers`, each once: an
     /// item goes when an earlier item of the section has the same words in
-    /// the same order. Under a task heading, a task also goes when an
-    /// earlier task starts with the same word, its owner, and holds each of
-    /// its terms. A task that holds each term of an earlier task of its owner
-    /// takes the place of that task. A line of `kept` neither goes nor is
-    /// replaced.
-    static func join(_ answers: [[String: [String]]], sections: [String], keeping kept: Set<String>) -> [String: [String]] {
-        let tagger = MeetingTerms.tagger()
+    /// the same order.
+    static func join(_ answers: [[String: [String]]], sections: [String]) -> [String: [String]] {
         var joined: [String: [String]] = [:]
         for section in sections {
-            let isTasks = MeetingActionItems.sectionNames.contains(section.lowercased())
             var seen: Set<[String]> = []
-            var items: [(text: String, owner: String, terms: Set<String>)] = []
-            for item in answers.flatMap({ $0[section] ?? [] }) {
+            joined[section] = answers.flatMap { $0[section] ?? [] }.filter { item in
                 let words = MeetingTranscript.words(in: item)
-                guard let owner = words.first, seen.insert(words).inserted else { continue }
-                let terms = isTasks ? MeetingTerms.terms(in: item, tagger: tagger, keepsAuxiliaries: false).subtracting([owner]) : []
-                guard isTasks, !terms.isEmpty, !kept.contains(item) else {
-                    items.append((item, owner, terms))
-                    continue
-                }
-                let sameOwner = items.indices.filter { items[$0].owner == owner }
-                if sameOwner.contains(where: { terms.isSubset(of: items[$0].terms) }) {
-                    continue
-                }
-                if let shorter = sameOwner.first(where: { !kept.contains(items[$0].text) && items[$0].terms.isSubset(of: terms) }) {
-                    items[shorter] = (item, owner, terms)
-                } else {
-                    items.append((item, owner, terms))
-                }
+                return !words.isEmpty && seen.insert(words).inserted
             }
-            joined[section] = items.map(\.text)
         }
         return joined
     }

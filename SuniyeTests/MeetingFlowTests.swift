@@ -7024,9 +7024,9 @@ final class MeetingFlowTests: XCTestCase {
         """, "an item of empty words goes with its section, also after \"There is\" and with an \"other than\" tail after a part of the request; an item with a fact stays")
     }
 
-    func testATaskThatAnEarlierTaskOfItsOwnerSaysShowsOnce() async throws {
+    func testATaskShowsOnceOnlyWhenAnEarlierTaskHasItsWordsInOrder() async throws {
         await summaryModel.answerItems(part: """
-        Action items: Arjun will check with Jo about moving the network call and let them know today; Tom will add the revert test to the release checklist; Lena will get the boxes up; Arjun will check with Jo about moving the network call; Lena will get the boxes up by Friday; Arjun will update the iOS docs; Arjun will update the Android docs
+        Action items: Maya will inspect building B; Maya will inspect building C; Maya will inspect building B; Maya will transfer funds from London to Berlin; Maya will transfer funds from Berlin to London; Arjun will check with Jo about moving the network call and let them know today; Arjun will check with Jo about moving the network call
         """, notes: "")
         let (coordinator, id) = try await summarizedMeeting()
 
@@ -7036,12 +7036,13 @@ final class MeetingFlowTests: XCTestCase {
         The team agreed to ship on Friday.
 
         ## Action items
+        - [ ] Maya will inspect building B
+        - [ ] Maya will inspect building C
+        - [ ] Maya will transfer funds from London to Berlin
+        - [ ] Maya will transfer funds from Berlin to London
         - [ ] Arjun will check with Jo about moving the network call and let them know today
-        - [ ] Tom will add the revert test to the release checklist
-        - [ ] Lena will get the boxes up by Friday
-        - [ ] Arjun will update the iOS docs
-        - [ ] Arjun will update the Android docs
-        """, "a task whose words an earlier task of its owner holds goes, a task that holds the words of an earlier one takes its place, and two tasks that differ in one word stay")
+        - [ ] Arjun will check with Jo about moving the network call
+        """, "only a task with the same words in the same order goes")
     }
 
     func testAHostedSummaryLeavesOutAnItemThatSaysASectionHasNothing() async throws {
