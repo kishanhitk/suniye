@@ -461,6 +461,7 @@ struct MeetingPage: View {
                 show: showLines,
                 cancelled: { askFocused = true },
                 askAgain: { request in ask(request, about: record) },
+                send: canAsk ? { request in send(request, about: record) } : nil,
                 addedToNotes: { tab = .notes },
                 askAllMeetings: meetings.asks.canAskLibrary ? { question in
                     if meetings.askAllMeetings(.question(question)) {
@@ -529,15 +530,17 @@ struct MeetingPage: View {
 
     @discardableResult
     private func ask(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
-        guard canAsk, let notes else { return false }
-        let asked: Bool
-        if live != nil {
-            asked = meetings.askLive(request, notes: notes)
-        } else {
-            asked = meetings.asks.ask(request, about: record, segments: segments, notes: notes)
-        }
+        let asked = send(request, about: record)
         showsModelPanel = !asked
         return asked
+    }
+
+    private func send(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
+        guard canAsk, let notes else { return false }
+        if live != nil {
+            return meetings.askLive(request, notes: notes)
+        }
+        return meetings.asks.ask(request, about: record, segments: segments, notes: notes)
     }
 
     /// Nil notes are not read yet, and a summary that an older build wrote

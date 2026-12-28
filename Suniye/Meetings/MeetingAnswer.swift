@@ -640,7 +640,7 @@ struct MeetingAnswerPrompt {
     /// The labels of a call in the prompt. With the page's "You" and "Them",
     /// a small model gives the user's tasks to the wrong person and writes
     /// "Them will".
-    private static let userLabel = "User"
+    static let userLabel = "User"
     static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
         otherPerson(speakerLabels) ?? "Others"
     }

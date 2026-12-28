@@ -96,12 +96,12 @@ struct MeetingAskSubmission: Identifiable, Sendable, MeetingAskReading {
     }
 
     /// The same request and input, asked again, on `engine`.
-    func again(on engine: MeetingSummaryEngine? = nil) -> MeetingAskSubmission {
+    func again(on engine: MeetingSummaryEngine) -> MeetingAskSubmission {
         MeetingAskSubmission(
             meetingID: meetingID,
             request: request,
             input: input,
-            engine: engine ?? self.engine,
+            engine: engine,
             notesDigest: notesDigest,
             transcriptDigest: transcriptDigest,
             cutoff: cutoff,
@@ -137,6 +137,13 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable, MeetingAskReading {
         cutoff = submission.cutoff
         readThrough = submission.readThrough
         readCount = submission.readCount
+    }
+
+    /// The question that "Ask All Meetings" sends: the answer says that this
+    /// meeting does not answer it, with the phrase or in the model's words.
+    var questionForAllMeetings: String? {
+        guard MeetingAnswerCheck.isRefusal(answer.sentences.map(\.text)), case let .question(question) = request else { return nil }
+        return question
     }
 
     /// What the page shows for an answer with no sentence. An Ask while the
