@@ -1,0 +1,147 @@
+{
+ "name": "T-hinglish",
+ "title": "Google Meet call",
+ "start": "2025-12-09 18:30",
+ "invited": [],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "u-about",
+   "kind": "broad",
+   "text": "What was this meeting about?"
+  },
+  {
+   "id": "u-decide",
+   "kind": "broad",
+   "text": "What did we decide?"
+  },
+  {
+   "id": "u-actions",
+   "kind": "broad",
+   "text": "What are the action items?"
+  },
+  {
+   "id": "u-next",
+   "kind": "broad",
+   "text": "What are my next steps?"
+  },
+  {
+   "id": "u-open",
+   "kind": "broad",
+   "text": "What questions are still open?"
+  },
+  {
+   "id": "u-them",
+   "kind": "broad",
+   "text": "What did the other person say?"
+  },
+  {
+   "id": "f-problem",
+   "kind": "fact",
+   "text": "What is the payment problem?",
+   "reference": "UPI payments fail since yesterday, about 30% of orders, probably a webhook timeout on our side."
+  },
+  {
+   "id": "f-refund",
+   "kind": "fact",
+   "text": "What did we decide about refunds?",
+   "reference": "No refunds now; see how many orders a retry fixes, decide on Friday."
+  },
+  {
+   "id": "f-who",
+   "kind": "fact",
+   "text": "Who will handle support until Monday?",
+   "reference": "You (the user)."
+  },
+  {
+   "id": "f-list",
+   "kind": "fact",
+   "text": "Who sends the list of failed orders?",
+   "reference": "The other person, by the evening."
+  },
+  {
+   "id": "f-hi",
+   "kind": "fact",
+   "text": "Refund ka kya decide hua?",
+   "reference": "Abhi refund nahi; Friday ko decide karenge."
+  },
+  {
+   "id": "absent-0",
+   "kind": "absent",
+   "text": "What did we decide about the office lease?"
+  },
+  {
+   "id": "absent-1",
+   "kind": "absent",
+   "text": "When is the product launch?"
+  },
+  {
+   "id": "absent-2",
+   "kind": "absent",
+   "text": "Who presents at the board meeting?"
+  }
+ ],
+ "segments": [
+  {
+   "track": "them",
+   "audioStart": 0,
+   "audioEnd": 86153,
+   "text": "Haan bhai, sun raha hai? Aaj mujhe payment wale issue pe baat karni thi."
+  },
+  {
+   "track": "you",
+   "audioStart": 90953,
+   "audioEnd": 146338,
+   "text": "Haan bol, payment mein kya problem aa rahi hai?"
+  },
+  {
+   "track": "them",
+   "audioStart": 151138,
+   "audioEnd": 280369,
+   "text": "Kal se UPI payment fail ho raha hai, almost tees percent orders fail ho gaye. Customers bahut complain kar rahe hain."
+  },
+  {
+   "track": "you",
+   "audioStart": 285169,
+   "audioEnd": 383630,
+   "text": "Tees percent to bahut zyada hai. Razorpay ki taraf se issue hai ya humare server se?"
+  },
+  {
+   "track": "them",
+   "audioStart": 388430,
+   "audioEnd": 505353,
+   "text": "Mujhe lagta hai humara webhook timeout ho raha hai. Razorpay wale bol rahe hain unki side sab theek hai."
+  },
+  {
+   "track": "you",
+   "audioStart": 510153,
+   "audioEnd": 627076,
+   "text": "Theek hai, main aaj raat ko webhook ka timeout badha deta hoon. Tu failed orders ki list nikal de."
+  },
+  {
+   "track": "them",
+   "audioStart": 631876,
+   "audioEnd": 711876,
+   "text": "Done, main shaam tak list bhej dunga. Aur refund ka kya karna hai?"
+  },
+  {
+   "track": "you",
+   "audioStart": 716676,
+   "audioEnd": 845907,
+   "text": "Refund abhi mat kar. Pehle dekhte hain kitne orders retry se theek ho jate hain, phir Friday ko refund decide karenge."
+  },
+  {
+   "track": "them",
+   "audioStart": 850707,
+   "audioEnd": 943015,
+   "text": "Theek hai. Aur ek baat, Amit chhutti pe hai Monday tak, to support kaun dekhega?"
+  },
+  {
+   "track": "you",
+   "audioStart": 947815,
+   "audioEnd": 1015507,
+   "text": "Support main dekh lunga Monday tak. Chal, phir baat karte hain."
+  }
+ ]
+}
