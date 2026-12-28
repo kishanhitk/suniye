@@ -460,7 +460,7 @@ struct MeetingAnswerCheck {
         let text = sentences[0].lowercased()
         guard !text.contains(/\b(?:and|but|although|though)\b/) else { return false }
         if let match = text.firstMatch(of: notMentioned) {
-            return !text[..<match.range.lowerBound].contains(/[,;:]/)
+            return !text[..<match.range.lowerBound].contains(/[,;:]|\bwhile\b/)
         }
         return text.contains(refusal)
     }
