@@ -1,0 +1,23 @@
+name: Check the date rule
+on:
+  push:
+    branches: [check-dates]
+permissions:
+  contents: read
+jobs:
+  dates:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: swiftc -O -swift-version 5 -enable-bare-slash-regex -target arm64-apple-macos14.0 MeetingReportTime.swift MeetingTime.swift main.swift -o report
+      - run: sw_vers -productVersion && bash run.sh ./report out && bash compare.sh expected out
+      - uses: actions/upload-artifact@v6
+        with:
+          name: dates-${{ matrix.machine }}
+          path: out
+          retention-days: 7
