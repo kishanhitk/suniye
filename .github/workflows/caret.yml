@@ -1,0 +1,22 @@
+name: Check the text cursor
+on:
+  push:
+    branches: [check-caret]
+jobs:
+  caret:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sw_vers; swiftc --version 2>&1 | head -1
+          for fix in NONE FIX1 FIX2 FIX3 FIX4; do swiftc -swift-version 5 -target arm64-apple-macos14.0 -D $fix -o caret-$fix main.swift MeetingTitleField.swift MeetingTextView.swift 2>&1 | grep error: ; done
+          ls -la caret-*
+      - run: |
+          server=$(pgrep -x WindowServer)
+          for view in nothing plain plain2 readonly attributed title transcript editor; do ./caret-NONE $server $view 2>&1 | grep -v "^20"; done
+          for fix in FIX1 FIX2 FIX3 FIX4; do echo "=== $fix"; for view in title transcript; do ./caret-$fix $server $view 2>&1 | grep -v "^20"; done; done
