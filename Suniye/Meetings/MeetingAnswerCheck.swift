@@ -30,8 +30,6 @@ struct MeetingReply {
         /// The sentence holds a bracket, also one with no readable mark.
         let isMarked: Bool
         let start: MeetingAnswer.Sentence.Start
-        /// Its line starts with a bracket: "[00:13] Others".
-        let startsWithMark: Bool
 
         var times: [Time] {
             marks.compactMap(\.time)
@@ -47,9 +45,11 @@ struct MeetingReply {
     /// the next sentence, and so does a line of marks alone when `numbered`
     /// is false. `numbered`: the prompt numbers its meetings, as Ask your
     /// meetings does: "[2]" is a summary mark, a line of marks alone goes,
-    /// and a reply of marks alone has no sentence. Throws for a reply with
-    /// no sentence (and with `numbered`, no mark): that is a failure of the
-    /// model, not an answer.
+    /// and a reply of marks alone has no sentence. Lines of only a time and
+    /// "Others" or "User" that end the reply go, unless a heading stands above
+    /// them: a small model lists the lines that it used. Throws for a reply
+    /// with no sentence (and with `numbered`, no mark): that is a failure of
+    /// the model, not an answer.
     init(_ reply: String, to question: String, numbered: Bool = false) throws {
         // With the question: "28. Januar." alone reads as Danish.
         let isGerman = NLLanguageRecognizer.dominantLanguage(for: question + "\n" + reply) == .german
@@ -57,6 +57,7 @@ struct MeetingReply {
         var unreadable = 0
         var carried: [Mark] = []
         var marked = false
+        var sources = 0
         for line in reply.components(separatedBy: .newlines) {
             let parsed = Self.parse(line, numbered: numbered, isGerman: isGerman)
             unreadable += parsed.unreadable
@@ -67,37 +68,19 @@ struct MeetingReply {
                 }
                 continue
             }
-            sentences.append(Sentence(text: first.text, marks: carried + first.marks, isMarked: !carried.isEmpty || first.isMarked, start: parsed.isItem ? .item : .line, startsWithMark: parsed.startsWithMark))
-            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, isMarked: $0.isMarked, start: .sameLine, startsWithMark: false) }
+            sentences.append(Sentence(text: first.text, marks: carried + first.marks, isMarked: !carried.isEmpty || first.isMarked, start: parsed.isItem ? .item : .line))
+            sentences += parsed.sentences.dropFirst().map { Sentence(text: $0.text, marks: $0.marks, isMarked: $0.isMarked, start: .sameLine) }
             carried = []
+            sources = parsed.isSource ? sources + 1 : 0
+        }
+        if sources > 0, sources < sentences.count, ![":", "："].contains(where: sentences[sentences.count - sources - 1].text.hasSuffix) {
+            sentences.removeLast(sources)
         }
         guard !sentences.isEmpty || numbered && marked else {
             throw MeetingSummaryError.failed(.empty)
         }
         self.sentences = sentences
         unreadableTimes = unreadable
-    }
-
-    private init(sentences: [Sentence], unreadableTimes: Int) {
-        self.sentences = sentences
-        self.unreadableTimes = unreadableTimes
-    }
-
-    /// Without the lines of a time and one of `speakers` alone that end the
-    /// reply, as a model lists its sources after the answer: "[00:13] Others"
-    /// on each line. A name with its time after it is an answer: "Dana
-    /// [00:15]." and "- Tom [00:13]" in a list of names. So are the lines
-    /// that start with a time under a heading, "Conducted by:" then
-    /// "[00:13] Tom", or with no other line before them.
-    func withoutSourceLines(of speakers: Set<String>) -> MeetingReply {
-        let marked = sentences.reversed().prefix { $0.start == .line && $0.startsWithMark && !$0.times.isEmpty && !Self.isHeading($0.text) }
-        let count = marked.prefix { sentence in speakers.contains { Self.says($0, sentence.text) } }.count
-        guard count > 0, marked.count < sentences.count, !Self.isHeading(sentences[sentences.count - marked.count - 1].text) else { return self }
-        return MeetingReply(sentences: Array(sentences.dropLast(count)), unreadableTimes: unreadableTimes)
-    }
-
-    private static func isHeading(_ text: String) -> Bool {
-        text.hasSuffix(":") || text.hasSuffix("：")
     }
 
     /// `text` is `phrase`, with other marks or cases.
@@ -107,8 +90,9 @@ struct MeetingReply {
     }
 
     /// `loose`: the marks of a line with no sentence. `isItem`: the line is
-    /// a list item. `startsWithMark`: a bracket starts its text.
-    private static func parse(_ line: String, numbered: Bool, isGerman: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool, startsWithMark: Bool) {
+    /// a list item. `isSource`: it holds only a time and one of
+    /// `sourceLabels`.
+    private static func parse(_ line: String, numbered: Bool, isGerman: Bool) -> (sentences: [(text: String, marks: [Mark], isMarked: Bool)], loose: [Mark], unreadable: Int, isItem: Bool, isSource: Bool) {
         let text = line.replacingOccurrences(of: "**", with: "").replacing(copiedMark, with: "")
         var rest = Substring((isGerman ? text.replacing(germanDay) { $0.output.1 + dayPeriod } : text).trimmingCharacters(in: .whitespaces))
         let mark = rest.prefixMatch(of: listMark)
@@ -145,7 +129,8 @@ struct MeetingReply {
             guard !text.isEmpty else { continue }
             sentences.append((text, marks.filter { $0.offset >= start && $0.offset < end }.map(\.mark), brackets.contains { $0 >= start && $0 < end }))
         }
-        return (sentences, sentences.isEmpty ? marks.map(\.mark) : [], unreadable, mark != nil, brackets.first == 0)
+        let isSource = mark == nil && brackets.first == 0 && marks.contains { $0.mark.time != nil } && sourceLabels.contains { says($0, plain) }
+        return (sentences, sentences.isEmpty ? marks.map(\.mark) : [], unreadable, mark != nil, isSource)
     }
 
     /// The times in a bracket: "00:47", "00:47, 01:12", "00:47-00:52", or
@@ -248,6 +233,9 @@ struct MeetingReply {
     /// A private character: no reply holds it.
     private static let dayPeriod = "\u{E000}"
     private static let listMark = /(?:[-*•]|\d+[.)])\s+/
+    /// The labels of a call that name nobody, with "You" for the user's own
+    /// name in the prompt. The name of a person can be the answer.
+    private static let sourceLabels = [MeetingAnswerPrompt.userLabel, "You", MeetingAnswerPrompt.others(nil)]
     /// The colon after a time that starts a line: "[00:10]: Thursday."
     private static let leadingTimeColon = /\s*:\s*/
 }
@@ -388,7 +376,6 @@ extension MeetingAnswerResult {
 /// `MeetingAnswerPrompt.notSaid`.
 struct MeetingAnswerCheck {
     private let lines: [MeetingAskLine]
-    private let speakers: Set<String>
     private let question: String
     private let transcript: MeetingTerms
     private let notes: MeetingTerms
@@ -403,10 +390,8 @@ struct MeetingAnswerCheck {
     private static let quoteLead = 0.3
 
     /// `searchWords`: "" when the Ask did not need them.
-    init(_ prompt: MeetingAnswerPrompt, question: String, searchWords: String) {
-        let input = prompt.input
+    init(_ input: MeetingAskInput, question: String, searchWords: String) {
         lines = input.lines
-        speakers = prompt.speakers
         self.question = question
         transcript = MeetingTerms(lines: input.lines.map(\.text))
         notes = MeetingTerms(lines: input.notes)
@@ -424,7 +409,7 @@ struct MeetingAnswerCheck {
 
     /// `read`: the transcript lines that the model read.
     func result(of reply: String, read: [Int]) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply, to: question).withoutSourceLines(of: speakers)
+        let reply = try MeetingReply(reply, to: question)
         let sources = sources(of: reply, read: read)
         // Some models write the phrase before a good answer, and some write
         // it before facts beside the question.
@@ -439,7 +424,7 @@ struct MeetingAnswerCheck {
     /// the question. So the text behind the answer must be about the question
     /// too, and hold what the answer adds to it.
     func resultAfterRefusal(of answers: String, read: [Int]) throws -> MeetingAnswerResult? {
-        let reply = try MeetingReply(answers, to: question).withoutSourceLines(of: speakers)
+        let reply = try MeetingReply(answers, to: question)
         let sources = sources(of: reply, read: read)
         let isAnswered = sources.compactMap { $0 }.contains { $0.isSupported && $0.isAnswer }
         let result = MeetingAnswerResult(reply, isFromPart: read.count < lines.count) { index, _ in sources[index]?.outcome }
