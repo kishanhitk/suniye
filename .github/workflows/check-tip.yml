@@ -8,10 +8,25 @@ permissions:
   contents: read
 
 jobs:
-  tip:
+  user:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: tip
       steps: first model library
-      machines: '["macos-26"]'
-      name: -library
+      name: -user
+  calendar:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: calendar later
+      machines: '["macos-26", "xcode-27"]'
+      name: -calendar
+  # A full main disk can stop a macOS 26 machine.
+  disk:
+    needs: user
+    if: always()
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: othervolume nospace first
+      name: -disk
