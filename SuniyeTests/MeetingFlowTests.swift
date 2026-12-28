@@ -3666,9 +3666,9 @@ final class MeetingFlowTests: XCTestCase {
         }
         await summaryModel.answerQuestions(with: [
             "Dana [00:15].\nPriya [00:30].",
-            "Dana interviews the candidate on Monday [00:15].\n[00:15] Dana",
-            "面试官：\nPriya [00:30].",
-            "– Ann [00:15].\n– Priya [00:30].",
+            "Dana interviews the candidate on Monday [00:15].\n[00:15] Dana\n[00:30] Priya",
+            "面试官：\n[00:30] Priya",
+            "Tom [00:15].\nPriya [00:30].",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -3685,14 +3685,14 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(listed)
         XCTAssertEqual(names, ["Dana.", "Priya."], "a line of a speaker after another such line is a list")
         XCTAssertTrue(answered)
-        XCTAssertEqual(answer, ["Dana interviews the candidate on Monday."])
+        XCTAssertEqual(answer, ["Dana interviews the candidate on Monday."], "the lines of the sources go")
         XCTAssertTrue(afterHeading)
         XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.last?.text, "Priya.", "the line after a heading with a full-width colon")
 
         try await ask("Who joins the interview?", about: meeting.id, in: coordinator)
         let dashed = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question("Who joins the interview?") }
         XCTAssertTrue(dashed)
-        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Ann.", "Priya."], "an item of a list with an en dash")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.text), ["Tom.", "Priya."], "a name with its time after it is an answer")
     }
 
     func testAskYourMeetingsFindsTheLineByTheQuestionsWordsWhenTheTopicAndTheSearchWordsFail() async throws {
