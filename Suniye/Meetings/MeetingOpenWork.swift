@@ -428,6 +428,7 @@ extension MeetingOpenWork {
         // "January 15" is "January 15th".
         if text.contains(where: \.isNumber) {
             text = text.replacing(monthNumber) { "\($0.output.1) \($0.output.2)th" }
+            guard !text.contains(bareMonthNumber) else { return nil }
         }
         if text.contains("'s") || text.contains("’s") {
             text = text.replacing(possessiveDay) { match in
@@ -492,8 +493,11 @@ extension MeetingOpenWork {
         (["tomorrow"], /\btomorrow\b/.wordBoundaryKind(.simple), .day, 1, true), (["today", "tonight", "this ", "end of", "eod"], /\b(?:today|tonight|this (?:morning|afternoon|evening)|end of (?:the )?day|eod)\b/.wordBoundaryKind(.simple), .day, 0, true),
         (["next week"], nextWeek, .week, 1, false), (["week"], /\b(?:this |end of (?:the )?)week\b/.wordBoundaryKind(.simple), .week, 0, false), (clockHints, clockTime, .day, 0, false),
     ]
-    /// "may 3" is May 3 only after a word such as "on": "Tom may 3D print it".
-    private static let monthNumber = /\b(january|february|march|april|(?:(?:on|by|due|before|until|till),? |, )may|june|july|august|september|october|november|december) (\d{1,2})\b(?![:.]?\d)/.wordBoundaryKind(.simple)
+    /// A month date counts only after a word such as "on": "Tom may 3D print
+    /// it". Any other month date ("the December 31 numbers", "or January 5")
+    /// gives no due day.
+    private static let monthNumber = /\b((?:(?:on|by|due|before|until|till),? |, )(?:january|february|march|april|may|june|july|august|september|october|november|december)) (\d{1,2})\b(?![:.]?\d)/.wordBoundaryKind(.simple)
+    private static let bareMonthNumber = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}\b(?![:.]?\d)/.wordBoundaryKind(.simple)
     private static let beforeOrAfterDay = /\b(?:after|before|from|since) (?:this |next |the )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|tonight|week|weekend|\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty|thirtieth|thirty)\b/.wordBoundaryKind(.simple)
     /// A numbered day with its month: "march 5th" and "april 5th" are two days.
     private static let numberedDay = /\b(?:(?:january|february|march|april|may|june|july|august|september|october|november|december) )?\d{1,2}(?:st|nd|rd|th)\b/.wordBoundaryKind(.simple)

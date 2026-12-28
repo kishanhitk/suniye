@@ -1623,6 +1623,7 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Priya will send the invoice after the 15th.
         - [ ] Arjun will send the plan on Monday or \(laterFridayDay).
         - [ ] Tom will review the notes from Friday.
+        - [ ] Lena will check the \(nextMonthDay) numbers.
         - [ ] Priya will submit the application on \(todayDay) or \(nextMonthDay).
         """, for: standup.id)
         let modelQuestions = ["What do we have to do about the retry test?", "What are my action items from yesterday and today?", "What did I promise Tom and Priya?", "What follow-ups does Tom need from me?",
@@ -1649,7 +1650,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(today.list.rows.first?.due?.start, Calendar.current.startOfDay(for: clock))
         XCTAssertEqual(MeetingOpenWorkText.lines(today.ask.work, list: today.list, shownRows: 20), [
             "From the summary of 1 meeting.",
-            "16 open items do not give a due day. They can be due today.",
+            "17 open items do not give a due day. They can be due today.",
         ])
 
         let thisWeek = try await openWork("What does Tom have to do this week?", in: coordinator)
