@@ -1579,6 +1579,7 @@ final class MeetingFlowTests: XCTestCase {
         try await store.saveSummary("## Action items\n- [ ] Tom will renew the certificate.\n- [ ] Lena will book the audit.", for: review.id)
         let deleted = clock
         _ = try await store.update(review.id) {
+            $0.title = "Certificate review"
             $0.transcriptDeletedAt = deleted
             $0.status = .summaryFailed
         }
@@ -1615,7 +1616,8 @@ final class MeetingFlowTests: XCTestCase {
         let saturday = try await openWork("What are my action items from Saturday's release sync?", in: coordinator)
         XCTAssertEqual(MeetingOpenWorkText.noMeetings(saturday.ask.work, list: saturday.list), "You have no meetings named Release sync from Saturday.")
         let titled = "What does Tom have to do from the release sync?"
-        _ = try await openWork(titled, in: coordinator)
+        let titledToms = try await openWork(titled, in: coordinator)
+        XCTAssertEqual(titledToms.list.rows.map(\.row.item.text), ["Tom will send the phone models.", "Send the deck to Meera, Tom."], "not the item of the certificate review")
         let revision = coordinator.listTextRevision
         try await coordinator.rename(standup.id, to: "Phone order")
         XCTAssertGreaterThan(coordinator.listTextRevision, revision, "the open answer reads its meetings again after a rename")
@@ -1623,7 +1625,7 @@ final class MeetingFlowTests: XCTestCase {
         guard answer.request == .question(titled), case let .openWork(titledAsk) = answer.content else { return XCTFail("the answer stays after a rename") }
         let renamed = await coordinator.openWorkSource(of: answer.meetings)
         let again = MeetingOpenWorkList(titledAsk, groups: renamed.groups, meetings: renamed.meetings, checkedHere: [], calendar: .current)
-        XCTAssertEqual(again.rows.map(\.row.item.text), ["Tom will send the phone models.", "Send the deck to Meera, Tom.", "Tom will renew the certificate."], "a rename after the question keeps its meetings")
+        XCTAssertEqual(again.rows.map(\.row.item.text), ["Tom will send the phone models.", "Send the deck to Meera, Tom."], "a rename after the question keeps its meetings")
 
         let checked = await coordinator.setActionItem(standup.id, key: ask.row.item.key, done: true, from: .ask)
         XCTAssertTrue(checked)
