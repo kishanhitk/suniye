@@ -364,8 +364,13 @@ private struct MeetingReminderCard: View {
     /// "Starts in 1 min · Zoom", and during another recording ". This stops
     /// the recording of Weekly product sync."
     private func detail(at date: Date) -> String {
-        let minutes = Int((abs(event.start.timeIntervalSince(date)) / 60).rounded(.up))
-        let time = event.start > date ? "Starts in \(max(1, minutes)) min" : minutes == 0 ? "Starts now" : "Started \(minutes) min ago"
+        let time: String
+        if event.start > date {
+            time = "Starts in \(Int((event.start.timeIntervalSince(date) / 60).rounded(.up))) min"
+        } else {
+            let passed = Int(date.timeIntervalSince(event.start) / 60)
+            time = passed == 0 ? "Starts now" : "Started \(passed) min ago"
+        }
         let line = [time, event.callLink?.service.name ?? event.location].compactMap { $0 }.joined(separator: " · ")
         guard let recording else { return line }
         return "\(line). This stops the recording of \(recording)."

@@ -141,13 +141,15 @@ final class MeetingAsks {
         return true
     }
 
-    /// Try Again after a failed Ask: the same request and input, on the
-    /// same engine.
-    func tryAgain(_ id: UUID) async {
-        guard let failure = failures[id] else { return }
+    /// Try Again after a failed Ask: `ask` sends its request again, over
+    /// the meeting as the page shows it now, as a new question does. False
+    /// when `ask` is: the failure stays.
+    @discardableResult
+    func tryAgain(_ id: UUID, ask: (MeetingAskRequest) -> Bool) async -> Bool {
+        guard let failure = failures[id] else { return true }
         await onAskedAgain?()
-        guard failures[id]?.submission.id == failure.submission.id else { return }
-        submit(failure.submission.again())
+        guard failures[id]?.submission.id == failure.submission.id else { return true }
+        return ask(failure.submission.request)
     }
 
     /// Ask on this Mac after a failed Ask on a hosted model.

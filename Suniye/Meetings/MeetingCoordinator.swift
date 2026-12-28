@@ -1079,12 +1079,14 @@ final class MeetingCoordinator {
     }
 
     /// Asks the failed question of Ask your meetings again, on the current
-    /// meetings of its scope. After a failed search, the index first writes again the
-    /// meetings whose last write or read failed.
-    func tryAgainLibrary() async {
-        guard let failure = asks.libraryFailure else { return }
+    /// meetings of its scope and on the model that the settings name now. After a
+    /// failed search, the index first writes again the meetings whose last write or
+    /// read failed. False when the model is not ready: the failure stays.
+    @discardableResult
+    func tryAgainLibrary() async -> Bool {
+        guard let failure = asks.libraryFailure else { return true }
         await asks.onAskedAgain?()
-        guard asks.libraryFailure?.submission.id == failure.submission.id else { return }
+        guard asks.libraryFailure?.submission.id == failure.submission.id else { return true }
         if failure.error == .searchFailed {
             writeIndex { coordinator in
                 for id in await coordinator.index.unusable {
@@ -1092,7 +1094,7 @@ final class MeetingCoordinator {
                 }
             }
         }
-        askAgain(failure.submission, on: failure.submission.engine)
+        return askAgain(failure.submission)
     }
 
     func askLibraryOnThisMac() {
@@ -1100,9 +1102,10 @@ final class MeetingCoordinator {
         askAgain(failure.submission, on: engine)
     }
 
-    private func askAgain(_ submission: MeetingLibrarySubmission, on engine: MeetingSummaryEngine) {
+    @discardableResult
+    private func askAgain(_ submission: MeetingLibrarySubmission, on engine: MeetingSummaryEngine? = nil) -> Bool {
         let scope = submission.scope
-        _ = asks.askLibrary(submission.request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite, on: engine)
+        return asks.askLibrary(submission.request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite, on: engine)
     }
 
     /// Opens the cited meeting at its line.
