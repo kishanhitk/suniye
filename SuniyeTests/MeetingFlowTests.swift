@@ -9502,6 +9502,45 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testClosingTheFindBarOfTheTranscriptKeepsTheFocusInTheTranscript() async throws {
+        let meeting = try await transcribedMeeting()
+        let app = try FlowApp(self)
+        await app.launch()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        coordinator.openMeetingTab = .transcript
+        let find = try XCTUnwrap(Self.menuItem(in: NSApp.mainMenu, key: "f", modifiers: .command))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(width: 640, height: 620))
+        window.makeKeyAndOrderFront(nil)
+        let ready = await waitUntil {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return Self.textViews(in: window.contentView).contains { $0 is MeetingTranscriptTextView && $0.usesFindBar }
+        }
+        XCTAssertTrue(ready, "the transcript shows")
+        let transcript = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0 is MeetingTranscriptTextView })
+        let container = try XCTUnwrap(transcript.enclosingScrollView)
+
+        for close in ["Done", "Esc"] {
+            XCTAssertTrue(window.makeFirstResponder(transcript))
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(find.action), to: transcript, from: find))
+            let shown = await waitUntil { container.isFindBarVisible && window.firstResponder !== transcript }
+            XCTAssertTrue(shown, "the find field has the focus")
+            if close == "Done" {
+                let done = try XCTUnwrap(Self.buttons(in: container.findBarView).first { $0.title == "Done" }, "the find bar has a Done button")
+                done.performClick(nil)
+            } else {
+                window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            }
+            let closed = await waitUntil { !container.isFindBarVisible }
+
+            XCTAssertTrue(closed, close)
+            XCTAssertTrue(window.firstResponder === transcript, "\(close) gives the focus to \(String(describing: window.firstResponder))")
+        }
+    }
+
     /// The page is open when the answer comes, in a window with a minimum size as the main window has.
     func testAnAnswerThatThePageHasRoomForShowsWhole() async throws {
         let meeting = try await transcribedMeeting()
@@ -9640,6 +9679,11 @@ final class MeetingFlowTests: XCTestCase {
             }
         }
         return nil
+    }
+
+    private static func buttons(in view: NSView?) -> [NSButton] {
+        guard let view else { return [] }
+        return ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
     }
 
     private static func textViews(in view: NSView?) -> [NSTextView] {

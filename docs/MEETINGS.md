@@ -776,7 +776,7 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.
 - A transcript line: click its text to edit it; its time and speaker stay. Return or Esc ends the edit. A line that you empty goes when the edit ends. ⌘Z undoes typing while the page is open.
 - The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists, `- [ ]` tasks. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list.
-- With the caret or a selection in the summary, the notes or the transcript, **Edit → Find** (⌘F) opens its find bar. ⌘G and ⇧⌘G go to the next and the previous match.
+- With the caret or a selection in the summary, the notes or the transcript, **Edit → Find** (⌘F) opens its find bar. ⌘G and ⇧⌘G go to the next and the previous match. When the find bar of the transcript closes, the caret goes back to the transcript.
 - A link or a web address in the summary or the notes opens in the browser when you click it, also while you edit. A click at its first or last letter puts the caret next to it.
 - While a transcript or a summary is written, the transcript and the summary cannot be edited.
 - The Notes tab puts the caret in the notes when it opens, also while the meeting records. The notes can be edited at all times. An empty Notes tab shows the empty editor.
