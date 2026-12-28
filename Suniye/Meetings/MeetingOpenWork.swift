@@ -428,8 +428,9 @@ extension MeetingOpenWork {
         if text.contains("after ") || text.contains("before ") || text.contains("from ") || text.contains("since "), text.contains(beforeOrAfterDay) {
             return nil
         }
-        // "the December 31st numbers" names no due day; "on December 31" does.
-        guard text.matches(of: monthDate).allSatisfy({ text[..<$0.range.lowerBound].contains(dateLead) }) else { return nil }
+        // "the December 31st numbers", "due on March 3, 2026" and "on March
+        // 3-5" name no due day; "on December 31" does.
+        guard text.matches(of: monthDate).allSatisfy({ text[..<$0.range.lowerBound].contains(dateLead) && text[$0.range.upperBound...].prefixMatch(of: yearOrRange) == nil }) else { return nil }
         if text.contains(where: \.isNumber) {
             // "January 15" is "January 15th".
             text = text.replacing(monthNumber) { "\($0.output.1) \($0.output.2)th" }
@@ -440,6 +441,12 @@ extension MeetingOpenWork {
             text = text.replacing(possessiveDay) { match in
                 match.output.1.map { dueWords.contains(String($0)) } == true ? match.output.0 : "\(match.output.1.map { "\($0) " } ?? "")it"
             }
+        }
+        guard !text.contains(lastDay) else { return nil }
+        // "the report sent on Monday" names the day of a past act; "will be
+        // decided on Friday" names a due day.
+        if text.contains(" on "), item.matches(of: pastActOn).contains(where: { !["be", "being"].contains(String($0.output.1 ?? "").lowercased()) && !notPast.contains(String($0.output.2)) && item[..<$0.output.2.startIndex].firstMatch(of: causative) == nil }) {
+            return nil
         }
         let matching = itemTimes.filter { $0.hints.contains(where: text.contains) && text.contains($0.pattern) }
         // "today, then next week" names two due days. A clock time names no day.
@@ -503,6 +510,12 @@ extension MeetingOpenWork {
     /// "Tom may 3D print it" holds no date.
     private static let monthDate = /\b(?:(?:january|february|march|april|may|june|july|august|september|october|november|december) (?:the )?(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))|(?:the )?(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)) (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b(?![:.]?\d)/.wordBoundaryKind(.simple)
     private static let dateLead = /(?:\b(?:on|by|due|before|until|till),? |, )$/.wordBoundaryKind(.simple)
+    private static let yearOrRange = /,? (?:19|20)\d{2}\b| ?(?:-|–|to |through |thru ) ?\d/.wordBoundaryKind(.simple)
+    private static let lastDay = /\b(?:last|past|previous) (?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.wordBoundaryKind(.simple)
+    private static let pastActOn = /\b(?:(\w+) )?([a-z]\w*ed|sent|held|met|said|told|done|written|given|taken|seen|shown|built|made|found|lost|put|set|ran|came|went|wrote|gave|took|saw|spoke|brought|bought|caught|thought|read|heard|had|broke) on (?i:the \d{1,2}(?:st|nd|rd|th)|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december)\b/.wordBoundaryKind(.simple)
+    private static let causative = /\b(?i:get|gets|getting|have|has|having)(?: \w+){0,2} $/.wordBoundaryKind(.simple)
+    /// Words that end in "ed" and name no past act.
+    private static let notPast: Set<String> = ["need", "feed", "proceed", "succeed", "exceed", "speed", "seed", "bleed", "breed", "embed", "shed", "red", "wed", "heed", "needed", "required", "planned", "scheduled", "expected", "slated"]
     private static let alternativeTimes = /\b(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b,? or (?:(?:on|by|at|before|the|early|late|later|mid|sometime) )*(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b/.wordBoundaryKind(.simple)
     private static let beforeOrAfterDay = /\b(?:after|before|from|since) (?:this |next |the )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|tonight|week|weekend|\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty|thirtieth|thirty)\b/.wordBoundaryKind(.simple)
     /// A numbered day with its month: "march 5th" and "april 5th" are two days.
