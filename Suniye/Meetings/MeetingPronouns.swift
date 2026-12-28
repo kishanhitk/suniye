@@ -296,6 +296,7 @@ enum MeetingPronouns {
         tagger.string = reply
         tagger.setLanguage(.english, range: reply.startIndex ..< reply.endIndex)
         var words: [String] = []
+        var isAfterColon = false
         /// Nil at the start of a sentence.
         var last: (word: String, tag: NLTag)?
         /// The classes that a verb has here, after a word of `user` or
@@ -313,16 +314,22 @@ enum MeetingPronouns {
                 } else if word.contains(where: { !" *_".contains($0) }) {
                     // "Alex: Sales deck" has no verb, "Alex [00:15] needs" has.
                     verbs.remove(.noun)
+                    isAfterColon = word == ":"
                 }
                 return true
             }
+            defer { isAfterColon = false }
             let afterUser = last.map { user.contains($0.word) } ?? false
             let afterOthers = last.map { others.contains($0.word) } ?? false
             switch word {
             case _ where user.contains(word):
                 words.append(last == nil ? "You" : "you")
             case _ where others.contains(word):
-                let isObject = last.map { [.verb, .preposition, .particle].contains($0.tag) && !Self.conjunctions.contains($0.word.lowercased()) }
+                // `last` skips the colon: in "The next steps are: Them will
+                // send it.", it is "are".
+                let next = reply[range.upperBound...].prefixMatch(of: /\ (\w+)/).map { $0.1.lowercased() }
+                let isSubject = isAfterColon && next.map { Self.modals.contains($0) || ["was", "were", "is", "are", "has", "have"].contains($0) || $0.hasSuffix("ed") } ?? false
+                let isObject = last.map { !isSubject && [.verb, .preposition, .particle].contains($0.tag) && !Self.conjunctions.contains($0.word.lowercased()) }
                 words.append(isObject.map { $0 ? "them" : "they" } ?? "They")
             case "'s" where afterUser, "’s" where afterUser:
                 words[words.count - 1] += "r"
