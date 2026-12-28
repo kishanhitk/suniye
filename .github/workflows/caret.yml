@@ -7,20 +7,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-15, macos-26, xcode-27]
+        machine: [macos-15, macos-26]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - run: |
           sw_vers; swiftc --version 2>&1 | head -1
-          build() { for fix in NONE FIX1 FIX2 FIX3 FIX4; do swiftc -swift-version 5 -target arm64-apple-macos14.0 -D $fix -o caret-$fix main.swift MeetingTitleField.swift MeetingTextView.swift 2>&1 | grep error: || true; done; }
-          build
-          if [ ! -f caret-NONE ]; then
-            ls -d /Applications/Xcode*; export DEVELOPER_DIR="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)/Contents/Developer"; swiftc --version 2>&1 | head -1; build
-          fi
-          ls -la caret-*
+          swiftc -swift-version 5 -target arm64-apple-macos14.0 -o caret2 main.swift 2>&1 | grep error: || true
+          ls -la caret2
       - run: |
           server=$(pgrep -x WindowServer)
-          for view in nothing plain plain2 readonly attributed title transcript editor; do ./caret-NONE $server $view 2>&1 | grep -v "^20" || true; done
-          for fix in FIX1 FIX2 FIX3 FIX4; do echo "=== $fix"; for view in title transcript; do ./caret-$fix $server $view 2>&1 | grep -v "^20" || true; done; done
+          top -l 2 -o cpu -n 6 -stats command,cpu | tail -7
+          for row in plain/none field/none swiftfield/none editor/none plain/gone field/gone plain/detach plain/animations plain/mode plain/resize plain/redraw plain/layout plain/timer plain/options plain/button plain/reader field/detach field/animations field/resize swiftfield/gone editor/detach editor/animations editor/gone; do
+            ./caret2 $server ${row%/*} ${row#*/} 2>&1 | grep -v "^20" || true
+          done
