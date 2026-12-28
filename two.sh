@@ -500,7 +500,7 @@ transcript_checks() {
   local name=transcript out=$OUT/transcript player p failed=0 b1 b2 t1 t2 n1 n2 s1 s2 typed=0
   pass() { note "ok: $*"; }
   miss() { note "!! $*"; failed=1; }
-  view() { ./ui scrolled "$(app)"; }                # below <pt> top <character> lines <count>
+  view() { ./ui scrolled "$(app)"; }                # below <pt> top <character> first <character> above <pt> lines <count>
   field() { view | awk -v k="$1" '{for (i = 1; i < NF; i++) if ($i == k) print $(i + 1)}'; }
   edited() { ./ui text "$(app)" | grep -c "$1"; }
   note "=== $name: the transcript view during and after a call"
@@ -520,8 +520,9 @@ transcript_checks() {
   if [ "$n2" -gt "$n1" ] && [ "$b2" -le 8 ]; then pass "the live text follows the end: $n1 -> $n2 lines, end $b1 -> $b2 pt below"; else miss "no follow: $n1 -> $n2 lines, end $b1 -> $b2 pt below"; fi
   shot "$name-live-end"
 
-  ./ui wheel "$p" 30 > /dev/null; sleep 2; n1=$(field lines); b1=$(field below); t1=$(field top); sleep 25; n2=$(field lines); t2=$(field top)
-  if [ "$n2" -gt "$n1" ] && [ "$b1" -gt 8 ] && [ "$t1" -gt 0 ] && [ "$t1" = "$t2" ]; then pass "after a scroll up the text stays: $n1 -> $n2 lines, top character $t1 -> $t2"; else miss "after a scroll up: $n1 -> $n2 lines, end $b1 pt below, top character $t1 -> $t2"; fi
+  ./ui wheel "$p" 30 > /dev/null; sleep 2; v1=$(view); n1=$(field lines); b1=$(field below); f1=$(field first); a1=$(field above); sleep 25; v2=$(view); n2=$(field lines); f2=$(field first); a2=$(field above)
+  note "after the scroll up: $v1; 25 s later: $v2"
+  if [ "$n2" -gt "$n1" ] && [ "$b1" -gt 8 ] && [ "$f1" -gt 0 ] && [ "$f1" = "$f2" ] && [ "$a1" -gt 0 ] && [ "$a1" = "$a2" ]; then pass "after a scroll up the text stays: $n1 -> $n2 lines, first character $f1 -> $f2, start $a1 -> $a2 pt above"; else miss "after a scroll up: $n1 -> $n2 lines, end $b1 pt below, first character $f1 -> $f2, start $a1 -> $a2 pt above"; fi
   shot "$name-live-scrolled-up"
 
   ./ui wheel "$p" -400 > /dev/null; sleep 2; note "after the scroll back: $(view)"; n1=$(field lines); sleep 25; n2=$(field lines); b2=$(field below)

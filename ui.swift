@@ -401,10 +401,15 @@ case "links":
     wrong.prefix(5).forEach { print("!! \($0)") }
     if links.count != lines.count || checked.isEmpty || !wrong.isEmpty { exit(1) }
 case "scrolled":
-    // How far the end of the text is below the part in sight (the app follows at 8 pt or less), the character at the top left, and the lines.
+    // How far the end of the text is below the part in sight (the app follows at 8 pt or less), the character at the top left,
+    // the first character in sight, how far the start of the text is above the part in sight, and the lines.
     guard let area = transcript(pid()), let whole = frame(area), let shown = shownFrame(of: area) else { fail("no transcript") }
     let top = characterIndex(in: area, at: CGPoint(x: shown.minX + 12, y: shown.minY + 8)) ?? -1
-    print("below \(Int((whole.maxY - shown.maxY).rounded())) top \(top) lines \(timedLines(of: area).count)")
+    var visible: AnyObject?, range = CFRange(location: -1, length: 0)
+    if AXUIElementCopyAttributeValue(area, kAXVisibleCharacterRangeAttribute as CFString, &visible) == .success, let visible {
+        AXValueGetValue(visible as! AXValue, .cfRange, &range)
+    }
+    print("below \(Int((whole.maxY - shown.maxY).rounded())) top \(top) first \(range.location) above \(Int((shown.minY - whole.minY).rounded())) lines \(timedLines(of: area).count)")
 case "wheel":
     // Lines to scroll: above 0 moves the text down, to its start.
     guard let area = transcript(pid()), let box = shownFrame(of: area) else { fail("no transcript") }
