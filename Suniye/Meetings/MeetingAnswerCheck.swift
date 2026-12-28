@@ -446,8 +446,9 @@ struct MeetingAnswerCheck {
         guard sentences.count == 1 else { return sentences.isEmpty }
         let text = sentences[0].lowercased()
         guard !text.contains(/\b(?:and|but|although|though(?!\W*$))\b/) else { return false }
-        if let match = text.firstMatch(of: notMentioned) {
-            return !text[..<match.range.lowerBound].contains(/[,:](?!\d)|[;—–]| - |\b(?:while|whereas)\b/)
+        if let match = text.firstMatch(of: notMentioned),
+           !text[..<match.range.lowerBound].contains(/[,:](?!\d)|[;—–]| - |\b(?:while|whereas)\b/) {
+            return true
         }
         return text.contains(refusal)
     }
