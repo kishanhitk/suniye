@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: check-view
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # The app of the branch kis-475-long-transcripts (fix) and of its base on main (main), with their symbol tables kept.
@@ -78,10 +78,13 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         include:
-          - machine: xcode-27
+          - machine: macos-26
+            steps: transcript
+            app: fix
+          - machine: macos-15
             steps: transcript
             app: fix
     runs-on: ${{ matrix.machine }}
