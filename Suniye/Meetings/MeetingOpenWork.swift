@@ -436,10 +436,6 @@ extension MeetingOpenWork {
         }
         // "today or next week", "Friday or next week": two due days.
         guard !text.contains(" or ") || !text.contains(alternativeTimes) else { return nil }
-        // "reduce the backlog by 10" gives an amount, not a time.
-        while let amount = text.firstMatch(of: amountBy) {
-            text.replaceSubrange(amount.range, with: String(amount.output.1))
-        }
         if text.contains("'s") || text.contains("’s") {
             text = text.replacing(possessiveDay) { match in
                 match.output.1.map { dueWords.contains(String($0)) } == true ? match.output.0 : "\(match.output.1.map { "\($0) " } ?? "")it"
@@ -507,7 +503,6 @@ extension MeetingOpenWork {
     /// "Tom may 3D print it" holds no date.
     private static let monthDate = /\b(?:(?:january|february|march|april|may|june|july|august|september|october|november|december) (?:the )?(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))|(?:the )?(?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)) (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b(?![:.]?\d)/.wordBoundaryKind(.simple)
     private static let dateLead = /(?:\b(?:on|by|due|before|until|till),? |, )$/.wordBoundaryKind(.simple)
-    private static let amountBy = /\b((?:reduc|rais|cut|grow|grew|increas|decreas|lower|boost|shrink|shrank|expand|trim|lift|bump|slash|extend|improv)\w*\b[^.,;]*?) by (?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/.wordBoundaryKind(.simple)
     private static let alternativeTimes = /\b(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b,? or (?:(?:on|by|at|before|the|early|late|later|mid|sometime) )*(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b/.wordBoundaryKind(.simple)
     private static let beforeOrAfterDay = /\b(?:after|before|from|since) (?:this |next |the )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|tonight|week|weekend|\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty|thirtieth|thirty)\b/.wordBoundaryKind(.simple)
     /// A numbered day with its month: "march 5th" and "april 5th" are two days.
@@ -523,8 +518,8 @@ extension MeetingOpenWork {
     /// Text that each spelled day of the month holds.
     private static let ordinalStems = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "teenth", "twentieth", "thirtieth"]
     /// A clock time with no day: the day of the meeting.
-    /// A bare number is a clock time only before the end of a clause or a time word: "by 5", not "by 10 units".
-    private static let clockTime = /\b(?:by|at|before|until|till) (?:(?:1[0-2]|0?[1-9])(?::[0-5]\d)? ?[ap]\.?m\b\.?|(?:[01]?\d|2[0-3]):[0-5]\d\b|(?:1[0-2]|0?[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: o'clock\b|(?=\s*(?:[.,;!?)](?!\d)|$)|\s+(?:and|so|then|today|tomorrow|tonight|on|this|next|sharp)\b))|noon\b|lunch(?:time)?\b|half (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)|\b(?:after this|in a minute)\b/.wordBoundaryKind(.simple)
+    /// A number needs a mark: "by 5pm", "at 10 o'clock"; "at 10" is no time.
+    private static let clockTime = /\b(?:by|at|before|until|till) (?:(?:1[0-2]|0?[1-9])(?::[0-5]\d)? ?[ap]\.?m\b\.?|(?:[01]?\d|2[0-3]):[0-5]\d\b|(?:1[0-2]|0?[1-9]|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:o'clock|sharp)\b|noon\b|lunch(?:time)?\b|half (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)|\b(?:after this|in a minute)\b/.wordBoundaryKind(.simple)
     private static let monthNames = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
     private static let ordinalWords = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth"]
         + ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"].map { "twenty \($0)" } + ["thirtieth", "thirty first"]
