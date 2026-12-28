@@ -78,9 +78,6 @@ struct MeetingAskPanel: View {
         MeetingAskCard(title: saved.request.title, close: { asks.close(record.id) }) {
             if saved.answer.sentences.isEmpty {
                 Text(saved.emptyText)
-                if case let .question(question) = saved.request, let askAllMeetings {
-                    Button("Ask All Meetings") { askAllMeetings(question) }
-                }
             } else {
                 MeetingAnswerScroll {
                     MeetingAnswerText(sentences: saved.answer.sentences, source: source) { target in
@@ -92,6 +89,9 @@ struct MeetingAskPanel: View {
                         }
                     }
                 }
+            }
+            if let question = saved.questionForAllMeetings, let askAllMeetings {
+                Button("Ask All Meetings") { askAllMeetings(question) }
             }
             if showsChanges, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
                 notice(message, action: "Ask Again") { askAgain(saved.request) }

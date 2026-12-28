@@ -1066,6 +1066,42 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(kinds, replies.flatMap { _ in [.answer, .answer] })
     }
 
+    func testARefusalInTheModelsOwnWordsOffersAskAllMeetings() async throws {
+        let question = "When is the deadline?"
+        let refusal = "The deadline is not mentioned in the provided transcript."
+        let meeting = try await transcribedMeeting()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await summaryModel.answerQuestions(with: [refusal, "Line: [00:15] Others\nAnswer: This meeting does not say."])
+        try await ask(question, about: meeting.id, in: coordinator)
+        let refusedTwice = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+        let local = coordinator.asks.answers[meeting.id]
+        let localKinds = await summaryModel.kinds
+
+        coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
+        await hostedSummaryModel.answerQuestions(with: [refusal])
+        try await ask(question, about: meeting.id, in: coordinator)
+        let refused = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.engine.isOnDevice == false }
+        let hosted = coordinator.asks.answers[meeting.id]
+        let hostedKinds = await hostedSummaryModel.kinds
+
+        await hostedSummaryModel.answerQuestions(with: ["We ship the Android release on Thursday [00:45]."])
+        try await ask("When do we ship the Android release?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question("When do we ship the Android release?") }
+
+        XCTAssertTrue(refusedTwice)
+        XCTAssertEqual(local?.answer.sentences.map(\.text), [refusal], "the page keeps the words of the model")
+        XCTAssertEqual(localKinds, [.answer, .answer], "the local model gets a second request after a refusal")
+        XCTAssertEqual(local?.questionForAllMeetings, question, "a local model that refuses two times")
+        XCTAssertTrue(refused)
+        XCTAssertEqual(hosted?.answer.sentences.map(\.text), [refusal])
+        XCTAssertEqual(hostedKinds, [.answer])
+        XCTAssertEqual(hosted?.questionForAllMeetings, question, "a hosted model that refuses in its own words")
+        XCTAssertTrue(answered)
+        XCTAssertNil(coordinator.asks.answers[meeting.id]?.questionForAllMeetings, "an answer gets no Ask All Meetings")
+    }
+
     func testAnAskThatTheModelRefusesTwiceReadsTheOtherLinesOfTheQuestion() async throws {
         let talk = Self.longTalk(242, saying: "Falcon goes with the release.", at: 122).enumerated().map { index, line in
             index.isMultiple(of: 3) ? (line.0, line.1 + " The release.") : line

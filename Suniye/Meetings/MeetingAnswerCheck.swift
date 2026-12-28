@@ -442,8 +442,12 @@ struct MeetingAnswerCheck {
     /// phrase or in its own words: "The transcript does not say who owns it."
     /// A sentence with "and", "but" or "although" can hold a fact too.
     static func isRefusal(_ result: MeetingAnswerResult) -> Bool {
-        guard result.sentences.count == 1 else { return result.sentences.isEmpty }
-        let text = result.sentences[0].text.lowercased()
+        isRefusal(result.sentences.map(\.text))
+    }
+
+    static func isRefusal(_ sentences: [String]) -> Bool {
+        guard sentences.count == 1 else { return sentences.isEmpty }
+        let text = sentences[0].lowercased()
         return text.contains(refusal) && !text.contains(/\b(?:and|but|although)\b/)
     }
 
