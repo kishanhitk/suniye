@@ -406,15 +406,23 @@ actor MeetingSummaryWriter {
         let questions = layout.lists.first(where: MeetingSummaryLayout.isOpenQuestions)
         let matcher = questions.map { _ in MeetingSummaryItems.questionMatcher(input.segments) }
         // A model can copy the name of its part from the request, alone or
-        // before ": " at the start of an item.
+        // before ":" at the start of an item.
         let partLabels = Set(parts.indices.map { MeetingSummaryPrompt.partLabel($0 + 1, of: parts.count) })
+        let withoutPartLabel = { (item: String, section: String) -> String? in
+            let label = item.components(separatedBy: ":")[0]
+            guard partLabels.contains(label) else { return item }
+            let fact = String(item.dropFirst(label.count)).trimmingCharacters(in: CharacterSet(charactersIn: ": "))
+            return MeetingSummaryText.namesOnlyTheRequest(fact) || MeetingSummaryText.saysNothing(fact, about: section) ? nil : fact
+        }
         var found = [notes]
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
             let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels, factLines: model.listsFactsByLine && Self.isEnglish(part))
             let reply = try await answer(to: request)
-            var items = MeetingSummaryItems.parse(reply.text, sections: layout.lists)
-                .mapValues { items in items.filter { !partLabels.contains($0.components(separatedBy: ": ")[0]) } }
+            var items: [String: [String]] = [:]
+            for (section, list) in MeetingSummaryItems.parse(reply.text, sections: layout.lists) {
+                items[section] = list.compactMap { withoutPartLabel($0, section) }
+            }
             if let questions, let matcher {
                 items[questions] = items[questions]?.filter { MeetingSummaryItems.isAsked($0, by: matcher) }
             }
@@ -1296,6 +1304,12 @@ enum MeetingSummaryText {
         return words.dropFirst().allSatisfy { emptyWords.contains($0) || topic.contains($0) }
     }
 
+    /// `text` has no word but the words that name a part of the request, such
+    /// as "Transcript part reference".
+    static func namesOnlyTheRequest(_ text: String) -> Bool {
+        checkWords(text).allSatisfy(requestWords.contains)
+    }
+
     /// Lowercased words; "n/a" reads as "none", and "follow-up" is one word.
     private static func checkWords(_ text: String) -> [String] {
         text.lowercased()
@@ -1306,6 +1320,7 @@ enum MeetingSummaryText {
     }
 
     private static let emptyLeads: Set<String> = ["no", "none", "nothing", "not"]
+    private static let requestWords: Set<String> = ["part", "transcript", "segment", "section", "conversation", "reference", "of", "the", "this"]
     /// `emptyLeads`, the words of the built-in section names and the other
     /// words that models use for a section, verbs that report nothing, and
     /// words that add no fact.
