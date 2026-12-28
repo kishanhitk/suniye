@@ -7,10 +7,9 @@ import XCTest
 /// event's attendees, the saved summary of that model, and the segments of
 /// `<set folder>/../conversations/<name>.json`. It writes
 /// `<SUNIYE_SUMMARY_EVAL_OUT>/library-<model>.json` with the checked answers,
-/// and `swift.<model>.json` with each question's prompt, reply and meeting
-/// numbers in the rows of the lab (library_lab.py), so the lab's check can
-/// read them too. With SUNIYE_LIBRARY_EVAL_WORDS, a lab result file, each
-/// question uses the search words of that run.
+/// and `swift.<model>.json` with each question's search words and its answer
+/// requests with their replies. With SUNIYE_LIBRARY_EVAL_WORDS, the path of
+/// such a file, each question uses the search words of that run.
 final class MeetingLibraryCallsEvalTests: XCTestCase {
     private struct Attendee: Decodable {
         let name: String
@@ -65,11 +64,8 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
         let answers: [Answer]
     }
 
-    /// A row of the lab: the prompt, the reply and the meeting of each
-    /// number.
     private struct Row: Encodable {
         let id: String
-        let design = "swift"
         let searchWords: String?
         /// In their order. Each prompt numbers its own meetings. Empty when
         /// the app answers without the model.
