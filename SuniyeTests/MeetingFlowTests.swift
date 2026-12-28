@@ -6907,8 +6907,38 @@ final class MeetingFlowTests: XCTestCase {
         - Does the Osaka office need its own instance?
         - We still do not know if the Osaka office needs its own instance
         - Are the release notes ready?
-        - Whether the rollout is Coolair first or everyone
-        """, "a typed line stays; another item needs a transcript sentence that asks it, with a \"?\" or as \"do not know if\", also when a remark has more of its words")
+        """, "a typed line stays; another item needs a transcript sentence that asks it, with a \"?\" or as \"do not know if\"; a remark with more of its words decides")
+    }
+
+    func testAnOpenQuestionThatAnotherQuestionSharesSomeWordsOfIsNoItem() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "The Berlin rollout is scheduled for Friday.",
+            0.5: "Who owns the Berlin rollout?",
+            0.6: "Maya owns it.",
+            0.7: "The budget review moves to Thursday. Marketing sent the new banner. Lunch is at noon today.",
+        ])
+        await summaryModel.answerItems(part: "Open questions: Is the Berlin rollout scheduled for Friday?; Who owns the Berlin rollout?", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Open questions
+        - Who owns the Berlin rollout?
+        """, "the sentence with the most words of the item states the date; a question with fewer of its words does not make it open")
     }
 
     func testAnOpenQuestionStaysWhenMoreThanThreeLinesShareItsWordsEqually() async throws {

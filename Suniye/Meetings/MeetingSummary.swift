@@ -1058,7 +1058,7 @@ enum MeetingSummaryItems {
     /// question: with a question mark, or in English with "whether",
     /// "wonder", "the question is" or "know if".
     static func isAsked(_ item: String, by matcher: MeetingLineMatcher) -> Bool {
-        matcher.matches(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) || $0.text.contains(indirectQuestion) }
+        matcher.best(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) || $0.text.contains(indirectQuestion) }
     }
 
     /// A text match over each sentence of the turns of `segments`: a segment

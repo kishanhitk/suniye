@@ -26,23 +26,21 @@ struct MeetingLineMatcher: Sendable {
         return found
     }
 
-    /// The segments with the largest shares of the words of the question
-    /// `line`, in time order: up to `limit`, and each one that ties with the
-    /// largest share.
-    func matches(forQuestion line: String) -> [MeetingSegment] {
-        let shares = ranked(MeetingTerms.terms(in: line, tagger: MeetingTerms.tagger(), keepsAuxiliaries: false))
-        guard let top = shares.first?.share else { return [] }
-        let best = shares.prefix(Self.limit).map(\.index) + shares.dropFirst(Self.limit).prefix { $0.share == top }.map(\.index)
-        return best.sorted().map { segments[$0] }
+    /// The segments with the largest share of the words of the question
+    /// `line`: more than one on a tie.
+    func best(forQuestion line: String) -> [MeetingSegment] {
+        let wanted = MeetingTerms.terms(in: line, tagger: MeetingTerms.tagger(), keepsAuxiliaries: false)
+        let shares = terms.shares(of: wanted, in: segments.indices)
+        guard let top = shares.map(\.share).max() else { return [] }
+        return shares.filter { $0.share == top }.map { segments[$0.index] }
     }
 
     /// Up to `limit` segments with the largest shares, in time order.
     private func matches(for wanted: Set<String>) -> [MeetingSegment] {
-        ranked(wanted).prefix(Self.limit).map(\.index).sorted().map { segments[$0] }
-    }
-
-    private func ranked(_ wanted: Set<String>) -> [(index: Int, share: Double)] {
-        terms.shares(of: wanted, in: segments.indices)
+        let best = terms.shares(of: wanted, in: segments.indices)
             .sorted { $0.share != $1.share ? $0.share > $1.share : $0.index < $1.index }
+            .prefix(Self.limit)
+            .map(\.index)
+        return best.sorted().map { segments[$0] }
     }
 }
