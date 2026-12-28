@@ -447,7 +447,9 @@ struct MeetingAnswerCheck {
 
     /// The model says that the meeting does not answer the question, with the
     /// phrase or in its own words: "The transcript does not say who owns it."
-    /// A sentence with "and", "but", "although" or "though" can hold a fact too.
+    /// A sentence with "and", "but", "although" or "though" can hold a fact
+    /// too, and so can a clause before "is not mentioned": "It ships on
+    /// Friday, while the hour is not mentioned in the transcript."
     static func isRefusal(_ result: MeetingAnswerResult) -> Bool {
         isRefusal(result.sentences.map(\.text))
     }
@@ -455,7 +457,11 @@ struct MeetingAnswerCheck {
     static func isRefusal(_ sentences: [String]) -> Bool {
         guard sentences.count == 1 else { return sentences.isEmpty }
         let text = sentences[0].lowercased()
-        return text.contains(refusal) && !text.contains(/\b(?:and|but|although|though)\b/)
+        guard !text.contains(/\b(?:and|but|although|though)\b/) else { return false }
+        if let match = text.firstMatch(of: notMentioned) {
+            return !text[..<match.range.lowerBound].contains(/[,;:]/)
+        }
+        return text.contains(refusal)
     }
 
     /// The phrase of the prompt, also as a small model varies it. It must be
@@ -538,16 +544,19 @@ struct MeetingAnswerCheck {
     /// A match runs a further request, which can replace the answer. "They did
     /// not have approval.", "The fee was not specified in the contract." and
     /// "It ends on Friday, although the notes do not say the hour." are
-    /// answers. "Okay, the meeting does not say." is none. "The price is not
-    /// mentioned in the provided transcript." matches only at the end of the
-    /// sentence: "The fee was not discussed in the meeting with the vendor." is
-    /// an answer.
+    /// answers. "Okay, the meeting does not say." is none.
     private static let refusal = #/
         ^(?:\w+,\ )?(?:the|this|these|your)(?:\ provided)?(?:\ (?:meetings?|transcripts?|conversation|notes|minutes|lines|parts|summary|summaries))+(?:\ provided)?
             \ (?:does|do|did)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?
             \ (?:say|mention|specify|state|(?:contain|provide|include|give)(?:\ (?:any|an|the|specific|enough))*\ (?:information|details?|answer))\b
         | ^it\ (?:is|was)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:said|mentioned|specified|stated)\b
-        | \ (?:is|was|are|were)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:mentioned|specified|stated|discussed)
+        /#
+
+    /// "The price is not mentioned in the provided transcript." It matches
+    /// only at the end of the sentence: "The fee was not discussed in the
+    /// meeting with the vendor." is an answer.
+    private static let notMentioned = #/
+        \ (?:is|was|are|were)(?:\ not|n['\u{2019}]t)(?:\ \w+ly)?\ (?:mentioned|specified|stated|discussed)
             \ in\ (?:the|this|these|your)(?:\ provided)?
             (?:\ (?:meetings?|transcripts?|conversation|notes|minutes|lines|parts|summary|summaries|context|text|segments?))+(?:\ provided)?[.!]?$
         /#
