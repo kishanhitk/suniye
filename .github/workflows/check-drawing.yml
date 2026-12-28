@@ -1,0 +1,17 @@
+name: Check what macOS draws for the page after a recording
+
+on:
+  push:
+    branches: [check-drawing]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: drawing
+      machines: '["macos-15"]'
+      name: -drawing

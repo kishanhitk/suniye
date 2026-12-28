@@ -452,6 +452,7 @@ forget_answer() { # the next recording asks again
 . ./library.sh
 . ./update.sh
 . ./space.sh
+. ./drawing.sh
 
 step() { case $STEPS in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -470,6 +471,7 @@ if step first; then
   ./ui press "$(app)" Summary 3; sleep 1; shot no-model-summary
   ask_field
 fi
+step drawing && drawing
 step offline && offline
 step model && model
 step library && library
