@@ -153,7 +153,7 @@ struct MeetingOpenWork: Hashable, Sendable {
             let qualifier = words[index - 1].replacing(Self.possessive, with: "")
             // "Tom's meeting": the list cannot pick the meetings of a person.
             guard !names.contains(qualifier) else { return nil }
-            if !Self.qualifiesNoMeeting.contains(qualifier), !Self.meetingWords.contains(qualifier), !Self.userWords.contains(qualifier), !rest.contains(qualifier) {
+            if !Self.qualifiesNoMeeting.contains(qualifier), !Self.meetingWords.contains(qualifier), !Self.userWords.contains(qualifier) {
                 rest.append(qualifier)
             }
         }
@@ -394,7 +394,7 @@ extension MeetingOpenWork {
     static func owners(of item: String, selfNames: Set<String>, other: String? = nil) -> Set<Owner> {
         guard item.prefixMatch(of: theUser) == nil else { return [.user] }
         let first = item.prefixMatch(of: itemOwner).flatMap { startsWithName($0.output.1, beforeTo: item[$0.range.upperBound...].hasPrefix(" to ")) ? $0.output.1 : nil }
-        // "Send the minutes to Alice, Bob and Carol": the names get the work.
+        // "Send the minutes to Alice, Bob and Carol": the names get the minutes, so they own nothing.
         let last = item.firstMatch(of: lastOwner).flatMap { $0.output.1.contains(nameSeparator) && item[..<$0.range.lowerBound].contains(receiverList) ? nil : $0.output.1 }
         guard let names = first ?? last else { return [] }
         let owners = names.split(separator: nameSeparator).compactMap { $0.split(separator: " ").first?.lowercased() }
