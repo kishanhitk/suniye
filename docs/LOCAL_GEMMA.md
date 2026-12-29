@@ -25,7 +25,7 @@ A small drafter model proposes the next 3 tokens, and Gemma checks them in one p
 - SHA-256: `718d3a44057924d5840c65a0aeedf7929366adeeda92a2006955ccabaf645ef4`
 - Installed path: `~/Library/Application Support/Suniye/llm/mtp-gemma-4-E2B-it-Q4_0.gguf`
 
-The app downloads the drafter after the model, with the same checks. At launch it downloads the drafter for an installed model that does not have it. The model runs without the drafter, so a failed download only waits for the next launch. Deleting the model deletes the drafter.
+The app downloads the drafter after the model, with the same checks. The Download button and the progress count both files, and the model works when its own file is checked, so the progress ends before 100%. At launch it downloads the drafter for an installed model that does not have it. The model runs without the drafter, so a failed download only waits for the next launch. Deleting the model deletes the drafter.
 
 ## Runtime
 
