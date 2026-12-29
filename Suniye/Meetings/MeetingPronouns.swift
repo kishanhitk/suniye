@@ -296,6 +296,7 @@ enum MeetingPronouns {
         tagger.string = reply
         tagger.setLanguage(.english, range: reply.startIndex ..< reply.endIndex)
         var words: [String] = []
+        var isAfterColon = false
         /// Nil at the start of a sentence.
         var last: (word: String, tag: NLTag)?
         /// The classes that a verb has here, after a word of `user` or
@@ -313,8 +314,17 @@ enum MeetingPronouns {
                 } else if word.contains(where: { !" *_".contains($0) }) {
                     // "Alex: Sales deck" has no verb, "Alex [00:15] needs" has.
                     verbs.remove(.noun)
+                    isAfterColon = word == ":"
                 }
                 return true
+            }
+            defer { isAfterColon = false }
+            if isAfterColon, user.contains(word) || others.contains(word),
+               let next = reply[range.upperBound...].prefixMatch(of: /\ (\w+)/)?.1.lowercased(),
+               Self.modals.contains(next) || ["was", "were", "is", "are", "has", "have"].contains(next) {
+                // A subject: `last` skips the colon, and in "The task was
+                // assigned to: Them has to send it.", it is "to".
+                last = (":", .otherPunctuation)
             }
             let afterUser = last.map { user.contains($0.word) } ?? false
             let afterOthers = last.map { others.contains($0.word) } ?? false

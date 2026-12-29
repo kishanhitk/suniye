@@ -24,6 +24,10 @@ struct MeetingAskPanel: View {
     let show: ([UUID]) -> Void
     let cancelled: () -> Void
     let askAgain: (MeetingAskRequest) -> Void
+    /// Sends a request over the meeting as the page shows it now. False
+    /// when no model can answer. Nil until the page has read what an Ask
+    /// reads, such as the final transcript after the recording stops.
+    let send: ((MeetingAskRequest) -> Bool)?
     let addedToNotes: () -> Void
     /// "Ask All Meetings": the question goes to Ask your meetings. Nil while
     /// no model can answer it.
@@ -74,9 +78,6 @@ struct MeetingAskPanel: View {
         MeetingAskCard(title: saved.request.title, close: { asks.close(record.id) }) {
             if saved.answer.sentences.isEmpty {
                 Text(saved.emptyText)
-                if case let .question(question) = saved.request, let askAllMeetings {
-                    Button("Ask All Meetings") { askAllMeetings(question) }
-                }
             } else {
                 MeetingAnswerScroll {
                     MeetingAnswerText(sentences: saved.answer.sentences, source: source) { target in
@@ -88,6 +89,9 @@ struct MeetingAskPanel: View {
                         }
                     }
                 }
+            }
+            if let question = saved.questionForAllMeetings, let askAllMeetings {
+                Button("Ask All Meetings") { askAllMeetings(question) }
             }
             if showsChanges, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
                 notice(message, action: "Ask Again") { askAgain(saved.request) }
@@ -149,7 +153,13 @@ struct MeetingAskPanel: View {
                 hosted: !submission.engine.isOnDevice,
                 canRunOnThisMac: asks.onThisMacEngine != nil,
                 appState: appState,
-                tryAgain: { await asks.tryAgain(record.id) },
+                tryAgain: send.map { send in
+                    {
+                        if await !asks.tryAgain(record.id, ask: send) {
+                            showsModelPanel = true
+                        }
+                    }
+                },
                 askOnThisMac: { asks.askOnThisMac(record.id) }
             )
         }
@@ -224,7 +234,8 @@ struct MeetingAskFailureContent: View {
     let hosted: Bool
     let canRunOnThisMac: Bool
     let appState: AppState
-    let tryAgain: () async -> Void
+    /// Nil while Try Again cannot ask: its button is off.
+    let tryAgain: (() async -> Void)?
     let askOnThisMac: () -> Void
 
     var body: some View {
@@ -243,12 +254,14 @@ struct MeetingAskFailureContent: View {
         }
     }
 
+    @ViewBuilder
     private func button(_ action: MeetingSummaryFailureAction) -> some View {
         switch action {
         case .tryAgain:
             Button("Try Again") {
-                Task { await tryAgain() }
+                Task { await tryAgain?() }
             }
+            .disabled(tryAgain == nil)
         case .meetingSettings:
             Button("Meeting Settings…") { appState.openMainWindow(at: .row(.summaryModel)) }
         case .onThisMac:
@@ -336,7 +349,8 @@ struct MeetingAnswerText: NSViewRepresentable {
     let open: (MeetingAnswer.Sentence.Target) -> Void
 
     func makeNSView(context: Context) -> NSTextView {
-        let textView = NSTextView()
+        let textView = NSTextView(usingTextLayoutManager: false)
+        textView.textContainer?.replaceLayoutManager(MeetingAnswerLayoutManager())
         textView.isEditable = false
         textView.isSelectable = true
         // SwiftUI sets the frame. A resizable text view also changes its own
@@ -444,5 +458,23 @@ struct MeetingAnswerText: NSViewRepresentable {
             open(targets[index])
             return true
         }
+    }
+}
+
+/// Keeps the box of a link behind its words. A plain layout manager fills the
+/// rest of the row at which a link wraps, and the indent of the next row.
+private final class MeetingAnswerLayoutManager: NSLayoutManager {
+    override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange characters: NSRange, color: NSColor) {
+        // The selection also comes here, and keeps its full rows.
+        guard textStorage?.attribute(.backgroundColor, at: characters.location, effectiveRange: nil) as? NSColor == color else {
+            return super.fillBackgroundRectArray(rects, count: count, forCharacterRange: characters, color: color)
+        }
+        let origin = firstTextView?.textContainerOrigin ?? .zero
+        var boxes: [NSRect] = []
+        enumerateLineFragments(forGlyphRange: glyphRange(forCharacterRange: characters, actualCharacterRange: nil)) { _, used, _, _, _ in
+            let row = used.offsetBy(dx: origin.x, dy: origin.y)
+            boxes += UnsafeBufferPointer(start: rects, count: count).map { $0.intersection(row) }.filter { !$0.isEmpty }
+        }
+        super.fillBackgroundRectArray(boxes, count: boxes.count, forCharacterRange: characters, color: color)
     }
 }

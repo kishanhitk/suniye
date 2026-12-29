@@ -28,6 +28,14 @@ struct MeetingLibraryMeeting: Equatable, Sendable {
         companies = Set(others.compactMap(\.email).compactMap { MeetingPeople.company(ofAddress: $0)?.name.lowercased() }).subtracting(own)
     }
 
+    /// The ones of `words` that are the first or the last name of an attendee,
+    /// or in the name of a company of which `words` hold each word.
+    func names(in words: Set<String>) -> Set<String> {
+        let people = attendees.map(Self.nameWords).flatMap { [$0.first, $0.last].compactMap { $0 } }
+        let named = companies.map(Self.nameWords).filter(words.isSuperset)
+        return words.intersection(people + named.joined())
+    }
+
     /// The lowercased words of `text`. A hyphen or an apostrophe inside a
     /// word keeps it one word: "Anne-Marie" is "anne-marie". A possessive
     /// "'s" goes: "Dana's" is "dana".
@@ -44,21 +52,24 @@ struct MeetingLibraryMeeting: Equatable, Sendable {
 struct MeetingLibraryResult: Sendable {
     let result: MeetingAnswerResult
     /// The meetings of the request in the order of their numbers; of the
-    /// page's request, its one meeting.
+    /// page's request, its one meeting. Then the later meeting that adds to
+    /// the answer.
     let numbered: [UUID]
     var lines: [UUID: String] = [:]
+    /// The time that the question names, when no meeting is from it.
+    var noMeetingsFrom: String?
 
     var read: Set<UUID> {
         Set(numbered)
     }
 }
 
-/// Answers a question across the finished meetings. Code keeps the meetings
-/// that the question names by time or person, and puts the meetings whose
-/// title it names first. The model reads their saved summaries, newest
-/// first, and the lines that share the question's terms or its search
-/// words, with the lines around them. Each cite names its meeting by its
-/// number in the prompt.
+/// Answers a question across the finished meetings. The model names the topic
+/// of the question, and code keeps the meetings that hold it; without a topic,
+/// those of the person that the question names, or the newest ones. The model
+/// reads their saved summaries and the lines that share the words of the
+/// question, of its topic or of a search that the model wrote, with the lines
+/// around them. Each cite names its meeting by its number in the prompt.
 actor MeetingLibraryWriter {
     /// Lines before and after a found line that the model also reads.
     static let linesBefore = 2
@@ -66,12 +77,18 @@ actor MeetingLibraryWriter {
     /// The request holds at most this many tokens, also when the context
     /// holds more: the eval answered as well from this much.
     static let maximumRequestTokens = 9_000
+    static let topicOutputTokens = 40
     /// Summaries fill at most this share of the room for meetings; the
     /// found lines get the rest.
     static let summaryShare = 0.6
     /// Each summary that the loop reads costs a token count, so a library of
     /// hundreds of meetings reads only this many.
     static let summaryReads = 30
+    /// A question that names no subject, such as "What should I focus on
+    /// today?", reads the meetings of this many days, and at least this many
+    /// of the newest ones: older ones make old items look current.
+    static let recentDays = 14.0
+    static let newestReads = 8
 
     private let model: MeetingSummaryModel
     private let index: MeetingIndex
@@ -123,76 +140,164 @@ actor MeetingLibraryWriter {
         guard required <= budget else { throw MeetingAnswerError.questionTooLong }
 
         let tagger = MeetingTerms.tagger()
-        let dates = MeetingDateWords(in: prompt.searchText, now: now, calendar: calendar)
-        let question = dates?.removed(from: prompt.searchText) ?? prompt.searchText
-        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: dates, tagger: tagger)
-        let first: MeetingLibraryResult?
-        var asking: Asking?
-        var retry = scope.unnamed
-        if let meeting = scope.meetings.first, scope.meetings.count == 1 {
-            // The page of the meeting answers better than the parts of it
-            // that a library request has room for.
-            first = try await answerAsOnPage(meeting, question: prompt.searchText, namesAttendees: namesAttendees, selected: selected)
-        } else {
-            let made = try await self.asking(prompt, question: question, dates: dates, tagger: tagger, budget: budget, required: required)
-            asking = made
-            let found = try await answerFromSummariesAndLines(scope.meetings, of: meetings.count, asking: made, selected: selected)
-            first = found.result
-            // With summaries beside the lines, a small model can say that the
-            // meetings do not answer a fact that a line holds.
-            if retry == nil, found.summariesBesideLines {
-                retry = scope.meetings
+        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: prompt.dates, tagger: tagger)
+        // Nil when the model was not asked, and when it gave no reply.
+        let topic = scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : nil
+        let subject = scope.subject(of: topic ?? "", in: prompt.searchText, tagger: tagger)
+        let isGeneral = subject == nil && scope.unnamed == nil && (topic != nil || !scope.namesSubject)
+        let holders: MeetingQuestionScope.Holders? = if let subject { try await holders(of: subject, in: scope) } else { nil }
+        var all = scope.all
+        var about = holders?.meetings ?? scope.meetings
+        if isGeneral {
+            // Any meeting can answer "Any updates?": the title "Weekly update"
+            // puts no meeting first.
+            all.sort { $0.startedAt > $1.startedAt }
+            if let dates = prompt.dates, MeetingQuestionScope.limits(prompt.searchText, to: dates) {
+                all.removeAll { !dates.holds($0.startedAt) }
+                guard !all.isEmpty else {
+                    guard await selected([]) else { throw CancellationError() }
+                    return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: dates.phrase)
+                }
             }
+            // "In October" and "since last month" are times that Suniye does
+            // not know, and it knows such words only in English: then the
+            // newest meetings can be the wrong ones.
+            let otherWords = prompt.dates == nil ? prompt.searchText : MeetingDateWords.removed(from: prompt.searchText)
+            let isRecent = NLLanguageRecognizer.dominantLanguage(for: prompt.searchText) == .english && !MeetingDateWords.namesOlderTime(otherWords)
+            let recent = isRecent ? now.addingTimeInterval(-Self.recentDays * 86_400) : .distantPast
+            // A meeting after last month can tell what became of its tasks.
+            let start = min(recent, prompt.dates?.interval.start ?? recent)
+            about = all.enumerated().filter { $0.offset < Self.newestReads || $0.element.startedAt >= start }.map(\.element)
         }
-        if let first, !first.result.sentences.isEmpty {
+
+        var asking = Asking(
+            prompt: prompt,
+            question: MeetingDateWords.removed(from: prompt.searchText),
+            isGeneral: isGeneral,
+            topic: MeetingDateWords.removed(from: topic ?? ""),
+            searchesByTopic: holders != nil,
+            tagger: tagger,
+            budget: budget,
+            required: required
+        )
+        let answer = try await answer(from: about, orAll: all, of: meetings.count, question: scope.pageQuestion, asking: &asking, selected: selected)
+        guard let holders else { return answer }
+        return try await adding(laterThan: answer, from: holders.telling, of: all, asking: asking, selected: selected)
+    }
+
+    /// The answer of `about`. After a refusal, and after a reply that is not
+    /// complete, that of the found lines of `all`. `question`: for the page
+    /// of the only meeting in `about`. `count`: of the meetings of the
+    /// library, for the log.
+    private func answer(
+        from about: [MeetingLibraryMeeting],
+        orAll all: [MeetingLibraryMeeting],
+        of count: Int,
+        question: String,
+        asking: inout Asking,
+        selected: @Sendable (Set<UUID>) async -> Bool
+    ) async throws -> MeetingLibraryResult {
+        var first: MeetingLibraryResult?
+        var failure: MeetingAnswerError?
+        do {
+            // The page of a meeting answers better than the parts of it that a
+            // library request has room for.
+            if let meeting = about.first, about.count == 1,
+               let page = try await answerAsOnPage(meeting, question: question, namesAttendees: asking.prompt.namesAttendees, selected: selected) {
+                first = page
+            } else {
+                first = try await answerFromSummariesAndLines(about, of: count, asking: &asking, selected: selected)
+            }
+        } catch let MeetingSummaryError.failed(cause) where all.count > 1 && [.truncated, .empty].contains(cause) {
+            AppLogger.shared.log(.info, "meeting library ask asks again: its first answer is not complete")
+            failure = .failed(cause)
+        } catch MeetingAnswerError.meetingTooLong where all.count > 1 {
+            // The notes of one meeting can leave no room for its transcript.
+            AppLogger.shared.log(.info, "meeting library ask asks again: its first request is too long")
+            failure = .meetingTooLong
+        }
+        if let first, !MeetingAnswerCheck.isRefusal(first.result) {
             return first
         }
-        // A question about a person can have its answer in a meeting without
-        // that person.
-        if let retry {
-            let linesAsking: Asking
-            if let asking {
-                linesAsking = asking
-            } else {
-                linesAsking = try await self.asking(prompt, question: question, dates: dates, tagger: tagger, budget: budget, required: required)
-            }
-            if let again = try await answerFromLines(retry, asking: linesAsking, read: first?.read ?? [], selected: selected), first == nil || !again.result.sentences.isEmpty {
-                return again
+        // The answer can stand in a meeting that was not chosen: one without
+        // the person of the question, or one that says the subject in other
+        // words, "contract" for "agreement". It can also stand in a line that
+        // no summary holds: with summaries beside it, a small model can say
+        // that the meetings do not answer the question.
+        if all.count > 1 {
+            asking.searchesByTopic = false
+            do {
+                if let again = try await answerFromLines(all, asking: &asking, read: first?.read ?? [], selected: selected), first == nil || !MeetingAnswerCheck.isRefusal(again.result) {
+                    return again
+                }
+            } catch let MeetingSummaryError.failed(cause) where first != nil && [.truncated, .empty].contains(cause) {
+                AppLogger.shared.log(.info, "meeting library ask keeps its first answer: the second one is not complete")
             }
         }
         if let first {
             return first
         }
+        if let failure {
+            throw failure
+        }
         guard await selected([]) else { throw CancellationError() }
-        AppLogger.shared.log(.info, "meeting library ask found nothing meetings=\(meetings.count) scope=\(scope.meetings.count)")
+        AppLogger.shared.log(.info, "meeting library ask found nothing meetings=\(count) scope=\(about.count)")
         return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [])
     }
 
-    /// Asks the model for the search words of the question.
-    private func asking(
-        _ prompt: MeetingLibraryPrompt,
-        question: String,
-        dates: MeetingDateWords?,
-        tagger: NLTagger,
-        budget: Int,
-        required: Int
-    ) async throws -> Asking {
-        let modelWords = try await MeetingAnswerWriter.searchWords(for: prompt.searchText, model: model).joined(separator: " ")
-        let searchWords = dates?.removed(from: modelWords) ?? modelWords
-        let relevance = MeetingQuestionScope.namesNoSubject(question, tagger: tagger) ? nil : MeetingAnswerRelevance(question: question, searchWords: searchWords, tagger: tagger)
-        return Asking(prompt: prompt, question: question, searchWords: searchWords, relevance: relevance, tagger: tagger, budget: budget, required: required)
+    /// The words that name what the question is about, as the model writes
+    /// them. "" when it names nothing: any meeting can answer "What should I
+    /// focus on today?". Nil when the model gives no reply.
+    private func topic(of question: String) async throws -> String? {
+        guard let reply = try await MeetingAnswerWriter.words(for: MeetingLibraryPrompt.topic(question), model: model) else { return nil }
+        // The model can repeat the question before the topic, on a line of its
+        // own or as "Who called: none".
+        var topic = reply.split(whereSeparator: \.isNewline).last ?? ""
+        for lead in [question, "Topic"] {
+            if let range = topic.range(of: lead + ":", options: [.anchored, .caseInsensitive]) {
+                topic = topic[range.upperBound...]
+            }
+        }
+        return topic.split(separator: ",").filter { !MeetingReply.says("none", String($0)) }.joined(separator: ",")
+    }
+
+    /// Nil when no meeting of `scope` holds a word of `subject`, and when
+    /// Suniye cannot read the index.
+    private func holders(of subject: MeetingQuestionScope.Subject, in scope: MeetingQuestionScope) async throws -> MeetingQuestionScope.Holders? {
+        let lines: [String: [UUID: Int]]
+        do {
+            lines = try await index.lineCounts(of: subject.words, in: Set(scope.all.map(\.id)))
+        } catch is MeetingIndex.SearchError {
+            AppLogger.shared.log(.error, "meeting library ask chooses no meetings by the topic: no line counts")
+            return nil
+        }
+        var summaries: [UUID: String] = [:]
+        for meeting in scope.all {
+            try Task.checkCancellation()
+            summaries[meeting.id] = await savedSummary(of: meeting)
+        }
+        return scope.holding(subject, lines: lines, summaries: summaries)
+    }
+
+    /// Nil when `meeting` has none, and when Suniye cannot read it.
+    private func savedSummary(of meeting: MeetingLibraryMeeting) async -> String? {
+        do {
+            return try await store.savedSummary(of: meeting.id)
+        } catch {
+            AppLogger.shared.log(.error, "meeting library ask skips an unreadable summary: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     /// The request of the saved summaries of `meetings` with their found
     /// lines, as many as fit. Nil when nothing fits. `count`: of the
-    /// meetings of the library, for the log. `summariesBesideLines`: the
-    /// request held both.
+    /// meetings of the library, for the log.
     private func answerFromSummariesAndLines(
         _ meetings: [MeetingLibraryMeeting],
         of count: Int,
-        asking: Asking,
+        asking: inout Asking,
         selected: @Sendable (Set<UUID>) async -> Bool
-    ) async throws -> (result: MeetingLibraryResult?, summariesBesideLines: Bool) {
+    ) async throws -> MeetingLibraryResult? {
         let prompt = asking.prompt
         let room = asking.budget - asking.required
         var summaries: [MeetingLibraryPrompt.Group] = []
@@ -200,15 +305,8 @@ actor MeetingLibraryWriter {
         var summariesRead = 0
         for meeting in meetings where summariesRead < Self.summaryReads {
             try Task.checkCancellation()
-            let text: String
-            do {
-                guard let saved = try await store.savedSummary(of: meeting.id), !saved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-                text = saved
-                summariesRead += 1
-            } catch {
-                AppLogger.shared.log(.error, "meeting library ask skips an unreadable summary: \(error.localizedDescription)")
-                continue
-            }
+            guard let text = await savedSummary(of: meeting), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            summariesRead += 1
             let group = MeetingLibraryPrompt.Group(meeting: meeting, summary: text, lines: [])
             let cost = try await model.tokens(in: prompt.summaryBlock(group, number: summaries.count + 1))
             guard Double(used + cost) <= Double(room) * Self.summaryShare else { continue }
@@ -218,7 +316,9 @@ actor MeetingLibraryWriter {
 
         var windows: [[MeetingIndexLine]] = []
         do {
-            let ranked = try await search(meetings, asking: asking)
+            let summarized = Set(summaries.map(\.meeting.id))
+            let searched = asking.isGeneral ? meetings.filter { !summarized.contains($0.id) } : meetings
+            let ranked = searched.isEmpty ? [] : try await search(searched, asking: &asking)
             if !ranked.isEmpty {
                 let used = try await model.tokens(in: prompt.request(summaries).text) - asking.required
                 windows = try await fit(ranked, room: room - used)
@@ -240,35 +340,53 @@ actor MeetingLibraryWriter {
             groups = Self.groups(summaries, windows: windows, meetings: meetings)
         }
         if groups.isEmpty, found { throw MeetingAnswerError.meetingTooLong }
-        let summariesBesideLines = groups.contains { $0.summary != nil } && groups.contains { !$0.lines.isEmpty }
-        guard !groups.isEmpty else { return (nil, summariesBesideLines) }
+        guard !groups.isEmpty else { return nil }
         guard await selected(Set(groups.map(\.meeting.id))) else { throw CancellationError() }
-        let result = try await answer(from: groups, asking: asking)
+        let result = try await answer(from: groups, asking: &asking)
         AppLogger.shared.log(.info, "meeting library ask answered meetings=\(groups.count) of=\(count) scope=\(meetings.count) summaries=\(summaries.count) windows=\(windows.count) kept=\(result.result.answer.sentences.count)")
-        return (result, summariesBesideLines)
+        return result
     }
 
     /// What finds the lines of a question and checks a reply about them.
     private struct Asking {
-        let prompt: MeetingLibraryPrompt
+        var prompt: MeetingLibraryPrompt
         /// Without its time words.
         let question: String
-        let searchWords: String
-        let relevance: MeetingAnswerRelevance?
+        /// The question names no subject: a saved summary answers it better
+        /// than the lines that share its words.
+        let isGeneral: Bool
+        /// "" without one.
+        let topic: String
+        /// The topic chose the meetings, so its words find their lines. For
+        /// any other search, the model writes more words.
+        var searchesByTopic: Bool
+        /// The words of the model, once a search needed them.
+        var modelWords: String?
+        /// The newest request for an answer.
+        var sent: MeetingSummaryRequest?
         let tagger: NLTagger
         let budget: Int
         /// The tokens of the request with no meeting.
         let required: Int
+
+        var searchWords: String {
+            [topic, modelWords ?? ""].joined(separator: "\n")
+        }
+
+        var relevance: MeetingAnswerRelevance {
+            MeetingAnswerRelevance(question: question, searchWords: searchWords, isBroad: isGeneral, tagger: tagger)
+        }
     }
 
     /// The Ask of the page of `meeting`, with its whole transcript when it
-    /// fits, its notes and its facts, and the page's check.
+    /// fits, its notes and its facts, and the page's check. Nil when Suniye
+    /// cannot read the transcript: the saved summary can answer.
     private func answerAsOnPage(
         _ meeting: MeetingLibraryMeeting,
         question: String,
         namesAttendees: Bool,
         selected: @Sendable (Set<UUID>) async -> Bool
-    ) async throws -> MeetingLibraryResult {
+    ) async throws -> MeetingLibraryResult? {
         guard let record = await store.record(meeting.id) else {
             guard await selected([]) else { throw CancellationError() }
             return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [])
@@ -285,11 +403,11 @@ actor MeetingLibraryWriter {
             segments = MeetingTranscript.final(try await store.savedSegments(of: meeting.id), of: record)
         } catch {
             AppLogger.shared.log(.error, "meeting library ask reads no transcript: \(error.localizedDescription)")
-            throw MeetingAnswerError.searchFailed
+            return nil
         }
         let input = MeetingAskInput(segments: segments, record: record, notes: notes).shown(namesAttendees: namesAttendees)
         guard await selected([meeting.id]) else { throw CancellationError() }
-        let result = try await MeetingAnswerWriter(model: model).answer(question, from: input)
+        let result = try await MeetingAnswerWriter(model: model).write(question, from: input)
         AppLogger.shared.log(.info, "meeting library ask answered as on the page lines=\(input.lines.count) kept=\(result.answer.sentences.count)")
         return MeetingLibraryResult(
             result: result,
@@ -298,7 +416,74 @@ actor MeetingLibraryWriter {
         )
     }
 
-    private func search(_ meetings: [MeetingLibraryMeeting], asking: Asking) async throws -> [MeetingIndexLine] {
+    /// `answer`, and below it what a later meeting says now. That meeting can
+    /// name less of the subject: "The lease starts in May now." And of two
+    /// meetings in one request, a small model takes the one that says the words
+    /// of the question. So the one of `telling` that is closest to the answer
+    /// gets a request of its own.
+    private func adding(
+        laterThan answer: MeetingLibraryResult,
+        from telling: [MeetingLibraryMeeting],
+        of all: [MeetingLibraryMeeting],
+        asking: Asking,
+        selected: @Sendable (Set<UUID>) async -> Bool
+    ) async throws -> MeetingLibraryResult {
+        let cited = Set(answer.result.sentences.compactMap { $0.cite?.meetingID ?? $0.summaryOf })
+        guard !MeetingAnswerCheck.isRefusal(answer.result), let day = all.filter({ cited.contains($0.id) }).map(\.startedAt).max() else { return answer }
+        let later = telling.filter { $0.startedAt > day && asking.prompt.dates?.holds($0.startedAt) ?? true }.sorted { $0.startedAt > $1.startedAt }
+        guard !later.isEmpty else { return answer }
+        let text = answer.result.sentences.map(\.text).joined(separator: " ")
+        var asking = asking
+        asking.prompt.earlier = (text, day)
+        do {
+            let found = try await index.closest(
+                to: MeetingTerms.terms(in: [asking.question, asking.topic, text].joined(separator: "\n"), tagger: asking.tagger, keepsAuxiliaries: false),
+                among: Dictionary(uniqueKeysWithValues: later.enumerated().map { ($0.element.id, $0.offset) }),
+                of: Set(all.map(\.id))
+            )
+            let ranked = Self.rank(found, places: [:])
+            let lines = try await linesOnly(ranked, prompt: asking.prompt, room: asking.budget - asking.required, budget: asking.budget, meetings: later)
+            guard !lines.isEmpty else { return answer }
+            guard await selected(answer.read.union(lines.map(\.meeting.id))) else { throw CancellationError() }
+            let change = try await self.answer(from: lines, asking: &asking)
+            AppLogger.shared.log(.info, "meeting library ask asked a later meeting kept=\(change.result.answer.sentences.count)")
+            guard !MeetingAnswerCheck.isRefusal(change.result), !Self.repeats(answer.result, in: change.result) else { return answer }
+            // With no link in the change, the heading says which meeting it is from.
+            let isLinked = change.result.sentences.contains { $0.cite != nil }
+            let closest = isLinked ? nil : lines.flatMap(\.askLines).first { $0.id == ranked.first?.segmentID }
+            let heading = MeetingAnswerResult.Sentence(text: "Since then:", outcome: closest.map { .placedByWords(MeetingAnswer.Cite($0)) } ?? .noLine, start: .line)
+            return MeetingLibraryResult(
+                result: MeetingAnswerResult(
+                    sentences: answer.result.sentences + [heading] + change.result.sentences,
+                    unreadableTimes: answer.result.unreadableTimes + change.result.unreadableTimes
+                ),
+                numbered: answer.numbered + change.numbered,
+                lines: answer.lines.merging(change.lines) { first, _ in first }
+            )
+        } catch where !(error is CancellationError) {
+            // The answer holds without the later meeting.
+            try Task.checkCancellation()
+            AppLogger.shared.log(.info, "meeting library ask leaves out a later meeting: \(error)")
+            return answer
+        }
+    }
+
+    /// If `answer` holds each sentence of `change` word for word: a small
+    /// model can copy the answer. A comparison of word sets would hide "It is
+    /// approved" after "It is not approved".
+    private static func repeats(_ answer: MeetingAnswerResult, in change: MeetingAnswerResult) -> Bool {
+        let said = answer.sentences.map { MeetingTerms.words(in: $0.text) }
+        return change.sentences.allSatisfy { sentence in
+            let words = MeetingTerms.words(in: sentence.text)
+            return said.contains { $0.contains(words) }
+        }
+    }
+
+    private func search(_ meetings: [MeetingLibraryMeeting], asking: inout Asking) async throws -> [MeetingIndexLine] {
+        if !asking.searchesByTopic, asking.modelWords == nil {
+            let words = try await MeetingAnswerWriter.searchWords(for: asking.prompt.searchText, model: model).joined(separator: " ")
+            asking.modelWords = MeetingDateWords.removed(from: words)
+        }
         let places = Dictionary(uniqueKeysWithValues: meetings.enumerated().map { ($0.element.id, $0.offset) })
         let found = try await index.candidates(
             question: MeetingTerms.terms(in: asking.question, tagger: asking.tagger),
@@ -308,8 +493,10 @@ actor MeetingLibraryWriter {
         return Self.rank(found, places: places)
     }
 
-    private func answer(from groups: [MeetingLibraryPrompt.Group], asking: Asking) async throws -> MeetingLibraryResult {
-        let reply = try await model.reply(to: asking.prompt.request(groups))
+    private func answer(from groups: [MeetingLibraryPrompt.Group], asking: inout Asking) async throws -> MeetingLibraryResult {
+        let request = asking.prompt.request(groups)
+        asking.sent = request
+        let reply = try await model.reply(to: request)
         let result = try MeetingLibraryCheck(groups: groups, prompt: asking.prompt, relevance: asking.relevance, tagger: asking.tagger).result(of: reply)
         return MeetingLibraryResult(
             result: result,
@@ -318,25 +505,26 @@ actor MeetingLibraryWriter {
         )
     }
 
-    /// The found lines of `meetings` alone. Nil when none fits.
+    /// The found lines of `meetings` alone. Nil when none fits, and when the
+    /// model has just read the same ones.
     private func answerFromLines(
         _ meetings: [MeetingLibraryMeeting],
-        asking: Asking,
+        asking: inout Asking,
         read: Set<UUID>,
         selected: @Sendable (Set<UUID>) async -> Bool
     ) async throws -> MeetingLibraryResult? {
         try Task.checkCancellation()
         let ranked: [MeetingIndexLine]
         do {
-            ranked = try await search(meetings, asking: asking)
+            ranked = try await search(meetings, asking: &asking)
         } catch is MeetingIndex.SearchError {
             AppLogger.shared.log(.error, "meeting library ask search of all meetings failed")
             return nil
         }
         let lines = try await linesOnly(ranked, prompt: asking.prompt, room: asking.budget - asking.required, budget: asking.budget, meetings: meetings)
-        guard !lines.isEmpty else { return nil }
+        guard !lines.isEmpty, asking.prompt.request(lines) != asking.sent else { return nil }
         guard await selected(read.union(lines.map(\.meeting.id))) else { throw CancellationError() }
-        let again = try await answer(from: lines, asking: asking)
+        let again = try await answer(from: lines, asking: &asking)
         AppLogger.shared.log(.info, "meeting library ask asked the lines alone meetings=\(lines.count) kept=\(again.result.answer.sentences.count)")
         return again
     }
@@ -444,12 +632,90 @@ struct MeetingLibraryPrompt {
     let now: Date
     let calendar: Calendar
     let namesAttendees: Bool
+    /// The time that the question names.
+    let dates: MeetingDateWords?
+    /// The answer of earlier meetings, and the day of the newest of them:
+    /// the request asks what its meetings change.
+    var earlier: (answer: String, day: Date)?
+
+    init(request: MeetingAskRequest, now: Date, calendar: Calendar, namesAttendees: Bool) {
+        self.request = request
+        self.now = now
+        self.calendar = calendar
+        self.namesAttendees = namesAttendees
+        dates = MeetingDateWords(in: Self.searchText(of: request), now: now, calendar: calendar)
+    }
 
     /// The words that find the lines.
     var searchText: String {
+        Self.searchText(of: request)
+    }
+
+    private static func searchText(of request: MeetingAskRequest) -> String {
         switch request {
         case let .question(question): question
         }
+    }
+
+    /// The examples name things that hardly any meeting holds: a small model
+    /// can copy one, and a topic that no meeting holds keeps all meetings.
+    static func topic(_ question: String) -> MeetingSummaryRequest {
+        MeetingSummaryRequest(
+            kind: .topic,
+            instructions: "You write the topic of a question that a user asks about their recorded meetings: the things, projects, products, people or companies that it names, separated by commas. When the question is not in English, you write them in its language and in English. For a question that names none of them you write: none. Meetings, calls, tasks, decisions, questions, problems, deadlines and days are in every meeting, so they are no topic.",
+            input: """
+            Question: What did we decide?
+            Topic: none
+
+            Question: When does the trombone museum open?
+            Topic: trombone museum
+
+            Question: my todos for this week
+            Topic: none
+
+            Question: Did Oswin send the gondola to Brindlewick?
+            Topic: Oswin, gondola, Brindlewick
+
+            Question: Are there any problems or deadlines that I should know?
+            Topic: none
+
+            Question: marzipan recipe
+            Topic: marzipan recipe
+
+            Question: Who talked the most last week?
+            Topic: none
+
+            Question: What did Isolde say about the saffron harvest?
+            Topic: Isolde, saffron harvest
+
+            Question: Koi naya update hai kya?
+            Topic: none
+
+            Question: Patang kab udegi?
+            Topic: patang, kite
+
+            Question: ¿Qué me falta por hacer?
+            Topic: none
+
+            Question: ¿Cuándo abre el faro?
+            Topic: faro, lighthouse
+
+            Question: इस हफ़्ते क्या तय हुआ?
+            Topic: none
+
+            Question: सर्कस का तंबू किसके पास है?
+            Topic: सर्कस, तंबू, circus tent
+
+            Question: Was müssen wir noch klären?
+            Topic: none
+
+            Question: Wer kümmert sich um den Dudelsack?
+            Topic: Dudelsack, bagpipes
+
+            Question: \(question)
+            Topic:
+            """
+        )
     }
 
     /// Of `groups` in their order: the summary blocks, the headers of the
@@ -460,6 +726,12 @@ struct MeetingLibraryPrompt {
         let lines = numbered.filter { !$0.group.lines.isEmpty }.map { Self.lines($0.group, number: $0.number) }
         let block = heads.joined(separator: "\n\n") + (lines.isEmpty ? "" : "\n\n" + lines.joined(separator: "\n\n"))
         let summaryCite = groups.contains { $0.summary != nil } ? " For a fact from the summary of meeting 2, write [2]." : ""
+        let inTime = groups.filter { timeMark($0) != nil }.count
+        let timeRule = dates.flatMap { dates in
+            inTime == 0 || inTime == groups.count ? nil : "\n- \"(\(dates.phrase))\" marks the meetings of \(dates.phrase). When the question asks what was said, decided or given as a task \(dates.phrase), answer only from them."
+        } ?? ""
+        let earlierAnswer = earlier.map { "\n\nThe answer from the earlier meetings, of \(Self.day($0.day, calendar: calendar)): \($0.answer)" } ?? ""
+        let changeRule = earlier == nil ? "" : "\n- The meetings above are newer than this answer. Write what they say now about the same thing, when it changes or adds to the answer: the date, the price, the place or the person that holds now. They can name it in fewer words."
         switch request {
         case let .question(question):
             return MeetingSummaryRequest(
@@ -472,15 +744,15 @@ struct MeetingLibraryPrompt {
 
                 Today is \(Self.day(now, calendar: calendar)).
 
-                Question: \(question)
+                Question: \(question)\(earlierAnswer)
 
-                Rules:
+                Rules:\(changeRule)
                 - Answer only from the meetings. Do not guess.
                 - Answer the question directly and stop. Write at most 6 short sentences. Use a list when the answer has more than 2 items.
                 - When the meetings do not answer the question, write only: \(Self.notSaid)
                 - After each fact, write the bracket of its line as the line shows it: the meeting's number and the time, such as [2 04:05], or [2 1:04:05] after one hour.\(summaryCite)
                 - "User" is the user, who asks the question. In a line of "User", "I" is the user. In the lines of another speaker, "I" is that person. A summary calls the user "You". In the answer, write "you" for the user and the name for another person.
-                - A meeting's "today", "yesterday" and "tomorrow" count from the day of that meeting, not from today.
+                - A meeting's "today", "yesterday" and "tomorrow" count from the day of that meeting, not from today.\(timeRule)
                 - Write the answer in the language of the question.
                 """
             )
@@ -492,11 +764,16 @@ struct MeetingLibraryPrompt {
         "Meeting \(number): \(facts(group))"
     }
 
-    /// The header after its number: "2.4 planning, Tue 23 Dec 2025. With
-    /// Priya Nair."
+    /// The header after its number: "2.4 planning, Tue 23 Dec 2025
+    /// (yesterday). With Priya Nair."
     func facts(_ group: Group) -> String {
         let with = namesAttendees && !group.meeting.attendees.isEmpty ? " With \(group.meeting.attendees.joined(separator: ", "))." : ""
-        return "\(group.meeting.title), \(Self.day(group.meeting.startedAt, calendar: calendar)).\(with)"
+        return "\(group.meeting.title), \(Self.day(group.meeting.startedAt, calendar: calendar))\(timeMark(group) ?? "").\(with)"
+    }
+
+    /// " (yesterday)" for a meeting of the time that the question names.
+    private func timeMark(_ group: Group) -> String? {
+        dates.flatMap { $0.holds(group.meeting.startedAt) ? " (\($0.phrase))" : nil }
     }
 
     func summaryBlock(_ group: Group, number: Int) -> String {

@@ -96,12 +96,12 @@ struct MeetingAskSubmission: Identifiable, Sendable, MeetingAskReading {
     }
 
     /// The same request and input, asked again, on `engine`.
-    func again(on engine: MeetingSummaryEngine? = nil) -> MeetingAskSubmission {
+    func again(on engine: MeetingSummaryEngine) -> MeetingAskSubmission {
         MeetingAskSubmission(
             meetingID: meetingID,
             request: request,
             input: input,
-            engine: engine ?? self.engine,
+            engine: engine,
             notesDigest: notesDigest,
             transcriptDigest: transcriptDigest,
             cutoff: cutoff,
@@ -137,6 +137,13 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable, MeetingAskReading {
         cutoff = submission.cutoff
         readThrough = submission.readThrough
         readCount = submission.readCount
+    }
+
+    /// The question that "Ask All Meetings" sends: the answer says that this
+    /// meeting does not answer it, with the phrase or in the model's words.
+    var questionForAllMeetings: String? {
+        guard MeetingAnswerCheck.isRefusal(answer.sentences.map(\.text)), case let .question(question) = request else { return nil }
+        return question
     }
 
     /// What the page shows for an answer with no sentence. An Ask while the
@@ -254,6 +261,9 @@ struct MeetingLibraryAnswer {
         case noMeetingsFrom(String)
         /// Empty when the meetings do not say.
         case answer(MeetingAnswer)
+        /// The question asks for a list of open work: the open action items
+        /// answer it, and no model ran.
+        case openWork(MeetingOpenWorkAsk)
     }
 
     let request: MeetingAskRequest
@@ -265,6 +275,12 @@ struct MeetingLibraryAnswer {
     /// The lines that the model read, as "Speaker: text" by ID: the
     /// tooltips of the cites.
     var lines: [UUID: String] = [:]
+
+    /// For a list of open work, `meetings` are the finished meetings whose
+    /// summaries it reads, also those with no transcript.
+    var isOpenWork: Bool {
+        if case .openWork = content { true } else { false }
+    }
 }
 
 /// A failed Ask of Ask your meetings.

@@ -11,10 +11,18 @@ class MeetingTextView: NSTextView {
         super.viewWillMove(toWindow: newWindow)
     }
 
+    /// Starts no cursor in a text view without the focus: AppKit starts one
+    /// at a change of the text or the selection, and it blinks until the
+    /// view gets the focus.
+    override func updateInsertionPointStateAndRestartTimer(_ restartFlag: Bool) {
+        guard window?.firstResponder === self else { return }
+        super.updateInsertionPointStateAndRestartTimer(restartFlag)
+    }
+
     /// `textView` in a scroll view that grows down with its text, as
     /// `NSTextView.scrollableTextView()` builds it.
     static func scrollable(_ textView: MeetingTextView) -> NSScrollView {
-        let scrollView = NSScrollView()
+        let scrollView = FindBarScrollView()
         scrollView.hasVerticalScroller = true
         let size = scrollView.contentSize
         textView.frame = NSRect(origin: .zero, size: size)
@@ -27,5 +35,25 @@ class MeetingTextView: NSTextView {
         textView.textContainer?.containerSize = NSSize(width: size.width, height: CGFloat.greatestFiniteMagnitude)
         scrollView.documentView = textView
         return scrollView
+    }
+}
+
+/// When its find bar closes, AppKit gives the focus to the next view of the
+/// window's key view loop, such as the meeting title above the text. The
+/// focus goes back to the text view when the find bar opened from it.
+private final class FindBarScrollView: NSScrollView {
+    private var findOpenedFromText = false
+
+    override var isFindBarVisible: Bool {
+        willSet {
+            if newValue, !isFindBarVisible {
+                findOpenedFromText = window?.firstResponder === documentView
+            }
+        }
+        didSet {
+            guard oldValue, !isFindBarVisible, findOpenedFromText, let documentView else { return }
+            findOpenedFromText = false
+            window?.makeFirstResponder(documentView)
+        }
     }
 }

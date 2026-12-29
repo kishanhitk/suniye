@@ -221,6 +221,8 @@ enum MeetingAnswerError: Error, Equatable {
 /// Answers a question about one meeting. The model alone decides if the
 /// meeting answers it. A small model misses facts in a long text, so of a
 /// long transcript it reads the lines that share words with the question.
+/// A question that names no subject, such as "What did we decide?", is about
+/// the whole meeting: it reads the whole transcript when it fits.
 actor MeetingAnswerWriter {
     static let answerOutputTokens = 400
     static let searchWordsOutputTokens = 60
@@ -256,7 +258,8 @@ actor MeetingAnswerWriter {
         }
     }
 
-    private func write(_ question: String, from input: MeetingAskInput) async throws -> MeetingAnswerResult {
+    /// As `answer`, with the errors of the model as the model gives them.
+    func write(_ question: String, from input: MeetingAskInput) async throws -> MeetingAnswerResult {
         // An Ask before the first words of a recording.
         guard !input.lines.isEmpty || !input.notes.isEmpty else {
             return MeetingAnswerResult(sentences: [], unreadableTimes: 0)
@@ -331,10 +334,12 @@ actor MeetingAnswerWriter {
         return nil
     }
 
-    /// The whole transcript when the model reads it well, else a part of it.
+    /// The whole transcript when it fits and the model reads it well or the
+    /// question names no subject, else a part of it.
     private func select(_ prompt: MeetingAnswerPrompt, budget: Int) async throws -> Selection {
         let transcriptTokens = try await model.tokens(in: prompt.transcript)
-        if model.readsWholeTranscript || transcriptTokens <= Self.maximumWholeTokens {
+        if model.readsWholeTranscript || transcriptTokens <= Self.maximumWholeTokens
+            || MeetingQuestionScope.namesNoSubject(prompt.question, tagger: MeetingTerms.tagger()) {
             // Near the budget, the whole transcript is worth more than a
             // repeat of its last lines.
             for repeatsJustNow in prompt.justNow.isEmpty ? [false] : [true, false] {
@@ -404,20 +409,27 @@ actor MeetingAnswerWriter {
     }
 
     /// The search words of the model. Without them, the question's own words
-    /// search: a reply that the model did not finish or did not write does
-    /// not stop the Ask.
+    /// search.
     static func searchWords(for question: String, model: MeetingSummaryModel) async throws -> [String] {
-        let reply: String
-        do {
-            reply = try await model.reply(to: MeetingAnswerPrompt.searchWords(question))
-        } catch let MeetingSummaryError.failed(failure) where [.timeout, .truncated, .empty].contains(failure) {
-            AppLogger.shared.log(.info, "meeting ask search words failed failure=\(failure.rawValue)")
-            return []
-        }
+        guard let reply = try await words(for: MeetingAnswerPrompt.searchWords(question), model: model) else { return [] }
         return reply
             .components(separatedBy: CharacterSet(charactersIn: ",\n"))
             .map { $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-*•.\"'"))) }
             .filter { !$0.isEmpty && !$0.lowercased().contains(refusal) }
+    }
+
+    /// The reply to a request for words that only help an Ask. Nil when the
+    /// model did not finish it, did not write it, or refused it, as Apple's
+    /// model can: that does not stop the Ask.
+    static func words(for request: MeetingSummaryRequest, model: MeetingSummaryModel) async throws -> String? {
+        do {
+            let reply = try await model.reply(to: request)
+            guard !reply.isEmpty else { throw MeetingSummaryError.failed(.empty) }
+            return reply
+        } catch let MeetingSummaryError.failed(failure) where [.timeout, .truncated, .empty, .modelError].contains(failure) {
+            AppLogger.shared.log(.info, "meeting ask goes on without words kind=\(request.kind) failure=\(failure.rawValue)")
+            return nil
+        }
     }
 
     /// A model that finds no search words can write "The transcript does not
@@ -628,7 +640,7 @@ struct MeetingAnswerPrompt {
     /// The labels of a call in the prompt. With the page's "You" and "Them",
     /// a small model gives the user's tasks to the wrong person and writes
     /// "Them will".
-    private static let userLabel = "User"
+    static let userLabel = "User"
     static func others(_ speakerLabels: MeetingSpeakerLabels?) -> String {
         otherPerson(speakerLabels) ?? "Others"
     }
