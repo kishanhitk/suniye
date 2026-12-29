@@ -1,0 +1,208 @@
+import Foundation
+
+/// A question that asks for the follow-up email of the meeting: "Write a
+/// follow-up email.", "can you draft a quick recap email for the team?". The
+/// Follow-up Email sheet answers it. An email with its own receiver, topic,
+/// content, tone, length or language ("Write an email to Marcus about the
+/// battery", "Draft an email that says no") is no such request. English
+/// only.
+enum MeetingEmailRequest {
+    private static let maximumLength = 200
+
+    /// `onlyOther`: the name of the one other person of the meeting, whom
+    /// the email goes to. "Write a follow-up email to Lena" asks for the
+    /// follow-up email when Lena is that person.
+    static func matches(_ question: String, onlyOther: String?) -> Bool {
+        let otherScript = question.unicodeScalars.contains { !$0.isASCII && CharacterSet.letters.contains($0) }
+        guard question.count <= maximumLength, !otherScript else { return false }
+        let names = Set(onlyOther.map { $0.lowercased().split(separator: " ").map(String.init) } ?? [])
+        var words: [String] = []
+        let sentences = question
+            .replacing("’", with: "'")
+            .replacing(/\b[fF]\/[uU]\b/, with: "follow up")
+            .replacing(/\b[wW]\//, with: "with ")
+            .split { ".!?:;\n".contains($0) }
+        for sentence in sentences {
+            for (index, token) in sentence.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "'") }).enumerated() {
+                let word = token.lowercased()
+                // "Write Marcus a follow-up email", "to Will": a name is another receiver.
+                if index > 0, token.first?.isUppercase == true, !nouns.contains(word), !names.contains(word), !["i", "i'd", "i'm", "i'll"].contains(word) {
+                    return false
+                }
+                words += chatWords[word] ?? [token.first?.isUppercase == true ? word : spelled(word)]
+            }
+        }
+        // "Will the team send the follow-up email?", but "Will you write"
+        if let modal = words.first, ["can", "could", "will", "would", "shall"].contains(modal), !words.dropFirst().prefix(1).contains(where: ["you", "u"].contains) {
+            return false
+        }
+        let request = Array(words.drop { openingWords.contains($0) })
+        guard !isQuestion(request), asksForEmail(request) else { return false }
+        return !hasOwnContent(request, people: peopleWords.union(names))
+    }
+
+    /// Chat spelling: "evry1 in the mtg".
+    private static let chatWords: [String: [String]] = [
+        "evry1": ["everyone"], "every1": ["everyone"], "evryone": ["everyone"], "everyon": ["everyone"], "abt": ["about"], "attndees": ["attendees"],
+        "attendess": ["attendees"], "fu": ["follow", "up"], "ppl": ["people"], "fyi": [], "thnx": ["thanks"], "ty": ["thanks"],
+    ]
+
+    /// A word one typing error away from a word of the rules: "evryone",
+    /// "sumary", "meting". A word that the rules know stays, and so does a
+    /// name ("Emil" is no "email") and a short word ("main" is no "mail").
+    private static func spelled(_ word: String) -> String {
+        guard word.count >= 4, !known.contains(word) else { return word }
+        return corrections.first { isOneEdit(word, $0) } ?? word
+    }
+
+    private static let corrections: [String] = nouns.filter { $0.count >= 5 }.sorted()
+
+    /// The words of the email and its people: a typing error is corrected
+    /// to one of them, and one of them with a capital letter is no name.
+    private static let nouns: Set<String> = kindWords.union(partWords).union(peopleWords).union(meetingWords).union(determiners).union(allowedGerunds).union(mailWords)
+
+    /// One letter in, out, changed, or two letters swapped.
+    private static func isOneEdit(_ a: String, _ b: String) -> Bool {
+        let a = Array(a), b = Array(b)
+        guard abs(a.count - b.count) <= 1 else { return false }
+        guard let i = zip(a, b).enumerated().first(where: { $0.element.0 != $0.element.1 })?.offset else { return true }
+        if a.count == b.count {
+            return a[(i + 1)...] == b[(i + 1)...]
+                || i + 1 < a.count && a[i] == b[i + 1] && a[i + 1] == b[i] && a[(i + 2)...] == b[(i + 2)...]
+        }
+        return a.count > b.count ? a[(i + 1)...] == b[i...] : a[i...] == b[(i + 1)...]
+    }
+
+    // MARK: - An email
+
+    private static let mailWords: Set<String> = ["email", "emails", "emial", "emal", "emaill", "mail", "mails", "mial"]
+    private static let writingVerbs: Set<String> = ["write", "draft", "compose", "prepare", "create", "make", "type", "whip", "put", "do", "send", "turn", "generate", "shoot"]
+    private static let kindWords: Set<String> = ["follow", "folow", "followup", "recap", "summary", "wrap", "debrief", "post", "notes", "minutes"]
+    /// Mail words only after a kind word: "a follow-up note", "the recap
+    /// message"; "the key message" is no email.
+    private static let noteWords: Set<String> = ["note", "message", "msg"]
+    private static let sendingVerbs: Set<String> = ["send", "share", "circulate", "distribute"]
+    /// Verbs that ask about an email that exists: "Show me the follow-up
+    /// email", "Can you get my email?".
+    private static let findingVerbs: Set<String> = ["get", "give", "show", "find", "open", "read", "check", "see", "summarize", "summarise"]
+    private static let startWords: Set<String> = ["thank", "e"]
+
+    /// A mail word, "follow up" after a writing verb ("make the follow-up"),
+    /// "send everyone a summary", or "summarize the meeting in an email". A
+    /// request starts with a verb that makes the email, or with the email:
+    /// "Marcus will send the follow-up email" and "list the emails we need
+    /// to send" are other things.
+    private static func asksForEmail(_ words: [String]) -> Bool {
+        guard let verb = words.first else { return false }
+        let hasMail = words.contains(where: mailWords.contains)
+            || zip(words, words.dropFirst()).contains { (kindWords.contains($0) || $0 == "up") && noteWords.contains($1) }
+        // "Summarize the meeting in an email", but not "Summarize the meeting email"
+        if ["summarize", "summarise"].contains(verb) {
+            let rest = words.dropFirst().drop(while: determiners.contains)
+            guard let object = rest.first, meetingWords.contains(object) else { return false }
+            let output = rest.dropFirst().drop { peopleWords.contains($0) || determiners.contains($0) || ["for", "to"].contains($0) }
+            return output.first.map(["in", "as", "into", "via", "by"].contains) == true
+                && output.dropFirst().first { !determiners.contains($0) }.map(mailWords.contains) == true
+        }
+        if findingVerbs.contains(verb) {
+            return false
+        }
+        // "Next steps email", but not "action items from the email"
+        let named = words.first { !partWords.contains($0) && !determiners.contains($0) }.map(mailWords.contains) == true
+        let starts = [writingVerbs, sendingVerbs, startWords, mailWords, kindWords, determiners].contains { $0.contains(verb) }
+            || partWords.contains(verb) && named
+        guard starts else { return false }
+        if hasMail {
+            return true
+        }
+        guard writingVerbs.contains(verb) || sendingVerbs.contains(verb) else { return false }
+        let followUp = words.contains("followup") || zip(words, words.dropFirst()).contains { ["follow", "folow"].contains($0) && $1 == "up" }
+        return followUp || sendingVerbs.contains(verb) && words.contains(where: kindWords.contains)
+    }
+
+    // MARK: - A question
+
+    private static let questionWords: Set<String> = ["what", "whats", "what's", "who", "whom", "whose", "who's", "when", "where", "why", "how", "which", "did", "does", "do", "is", "are", "was", "were", "has", "have", "had", "should", "shall", "am", "isn't", "didn't", "doesn't", "wasn't"]
+
+    /// "What should I write in the email?", "Did anyone send it?"; but "Can
+    /// you write" and "Could I get" ask.
+    private static func isQuestion(_ words: [String]) -> Bool {
+        guard let first = words.first else { return true }
+        if first == "do", let next = words.dropFirst().first, ["the", "a", "an", "my", "our", "me", "us"].contains(next) {
+            return false
+        }
+        return questionWords.contains(first)
+    }
+
+    // MARK: - Own receiver, topic or content
+
+    /// Words before the request: "Hi, can you please help me to".
+    private static let openingWords: Set<String> = ["hi", "hey", "hello", "ok", "okay", "so", "now", "and", "also", "please", "pls", "plz", "kindly", "just", "can", "could", "would", "will", "you", "u", "i", "we", "i'd", "we'd", "want", "need", "like", "to", "help", "me", "us", "let's", "lets", "go", "ahead", "quick", "quickly", "appreciate", "it", "if"]
+    /// The follow-up email is short already, as its request says.
+    private static let determiners: Set<String> = ["the", "a", "an", "all", "my", "our", "your", "this", "that", "these", "those", "one", "of", "today's", "todays", "today", "yesterday", "yesterday's", "morning", "afternoon", "evening", "weekly", "daily", "monthly", "monday", "tuesday", "wednesday", "thursday", "friday", "whole", "entire", "full", "rest", "same", "usual", "normal", "standard", "proper", "short", "brief", "quick", "simple", "concise", "nice", "polite", "professional", "good"]
+    private static let peopleWords: Set<String> = ["everyone", "everybody", "all", "attendees", "attendee", "attendes", "participants", "participant", "team", "group", "folks", "members", "people", "them", "they", "invitees", "others", "guys", "us", "me", "everyone's", "anyone", "whoever", "those"]
+    private static let meetingWords: Set<String> = ["meeting", "meetings", "call", "session", "sync", "standup", "stand", "discussion", "chat", "conversation", "mtg", "meet", "today", "here", "joining", "attending", "coming", "time",
+        "huddle", "handover", "retro", "retrospective", "kickoff", "review", "demo", "workshop", "briefing", "catchup", "checkin", "interview", "tonight", "invite", "sprint", "planning"]
+    /// What a follow-up email holds anyway.
+    private static let partWords: Set<String> = ["follow", "folow", "followup", "up", "recap", "summary", "wrap", "debrief", "post", "after", "notes", "next", "steps", "action", "actions", "items", "decisions", "decision", "todos", "to", "do", "dos", "tasks", "owners", "points", "point", "key", "main", "highlights", "takeaways", "what", "who", "thanks", "thank", "you", "outcomes", "outcome", "results", "conclusions", "agreements", "minutes"]
+    private static let verbs: Set<String> = ["send", "write", "draft", "share", "make", "prepare", "go", "be", "sent"]
+    /// A message that the follow-up email is not, or a limit on it.
+    private static let contentWords: Set<String> = [
+        "say", "says", "said", "tell", "explain", "ask", "asks", "decline", "declines", "reject", "refuse", "apology", "apologize", "apologise", "sorry",
+        "remind", "reminder", "chase", "nudge", "intro", "introduce", "introduction", "connect", "escalate", "escalation", "request", "reply", "respond",
+        "response", "forward", "fwd", "confirm", "invite", "invitation", "complain", "complaint", "warn", "announce", "congratulate", "negotiate",
+        "propose", "proposal", "pitch", "only", "nothing", "except", "excluding", "exclude", "without", "don't", "dont", "not", "no", "never", "but",
+        "keep", "words", "word", "sentences", "sentence", "lines", "paragraph", "paragraphs", "bullet", "bullets", "characters", "missed", "absent",
+        "outside", "external", "formal", "informal", "casual", "funny", "humorous", "firm", "stern", "angry", "harsh", "cheerful", "enthusiastic",
+        "sarcastic", "apologetic", "urgent", "persuasive", "friendly", "warm", "cold", "rude", "strong", "tone", "style", "language", "translate",
+        "translated", "english", "hindi", "hinglish", "spanish", "french", "german", "italian", "portuguese", "japanese", "chinese", "mandarin",
+        "korean", "arabic", "russian", "dutch", "tamil", "telugu", "marathi", "bengali", "gujarati", "kannada", "urdu", "punjabi", "malayalam",
+        "turkish", "polish", "swedish", "politely", "nicely", "formally", "informally", "casually", "firmly", "gently", "strongly", "warmly",
+        "sternly", "harshly",
+    ]
+    private static let allowedGerunds: Set<String> = ["joining", "attending", "coming", "summarizing", "summarising", "covering", "including", "listing", "recapping", "thanking", "following", "meeting", "outlining", "highlighting", "morning", "evening", "everything", "writing", "drafting", "preparing", "making"]
+    /// Every word of a request is a word that the rules know: "to Priya and
+    /// Marcus" and "about next quarter" are other requests.
+    private static let receiverWords: Set<String> = ["to", "for", "cc", "bcc", "with", "about", "regarding", "re", "on", "from", "into"]
+    private static let linkWords: Set<String> = ["and", "or", "n", "who", "that", "which", "was", "were", "is", "are", "in", "at", "by", "as", "via", "out", "around", "w", "there", "joined", "attended", "came", "can", "agreed", "decided", "discussed", "covered", "talked", "went", "over", "reviewed", "we", "i", "it",
+        "like", "always", "usually", "normally", "usual", "format", "ready", "owns", "does", "deadlines", "deadline", "due", "when", "dates",
+        "thx", "cheers", "ton", "lot", "much", "so", "before", "end", "eod", "day", "tomorrow", "together", "include", "includes",
+        "cover", "covers", "content", "needful", "kind", "mind", "really", "present", "attend", "owes", "comes", "goes", "happens", "each", "person",
+        "asap", "advance", "decide", "stuff", "blockers", "pending"]
+
+    private static let known: Set<String> = mailWords.union(writingVerbs).union(kindWords).union(noteWords).union(sendingVerbs).union(findingVerbs)
+        .union(questionWords).union(openingWords).union(determiners).union(peopleWords).union(meetingWords).union(partWords).union(verbs)
+        .union(contentWords).union(allowedGerunds).union(receiverWords).union(linkWords).union(startWords)
+
+    /// A word of a message, tone, limit or language, a number, or a word
+    /// that the rules do not know: "email the client the recap", "about next
+    /// quarter", "a budget recap email". A word of the meeting's name is no
+    /// content: "the recap of today's quarterly budget review".
+    private static func hasOwnContent(_ words: [String], people: Set<String>) -> Bool {
+        words.indices.contains { index in
+            let word = words[index]
+            if contentWords.contains(word) || word.contains(where: \.isNumber) {
+                return true
+            }
+            return !known.contains(base(word)) && !people.contains(base(word)) && !namesTheMeeting(words, at: index)
+        }
+    }
+
+    /// The word stands in a run of at most three words before a meeting
+    /// word, after a determiner or a word that starts the meeting's name.
+    private static func namesTheMeeting(_ words: [String], at index: Int) -> Bool {
+        guard let head = words[index...].prefix(4).firstIndex(where: meetingWords.contains), head > index,
+              !words[index..<head].contains(where: { contentWords.contains($0) || mailWords.contains($0) || otherMeetingWords.contains($0) }) else { return false }
+        let before = words[..<index].reversed().drop { !meetingNameStarts.contains($0) && (!known.contains(base($0)) || determiners.contains($0)) }
+        return before.first.map(meetingNameStarts.contains) == true
+    }
+
+    private static let meetingNameStarts: Set<String> = ["from", "of", "after", "for", "at", "in"]
+    /// "for the upcoming review", "of last week's sync": another meeting.
+    private static let otherMeetingWords: Set<String> = ["upcoming", "next", "last", "previous", "future", "week's", "month's", "tomorrow's", "tomorrow"]
+
+    /// "team" of "team's".
+    private static func base(_ word: String) -> String {
+        word.hasSuffix("'s") ? String(word.dropLast(2)) : word
+    }
+}
