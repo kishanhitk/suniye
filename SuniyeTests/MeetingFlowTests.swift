@@ -1192,7 +1192,7 @@ final class MeetingFlowTests: XCTestCase {
         let coordinator = makeCoordinator()
         await coordinator.start()
 
-        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        try await ask("Who owns the budget?", about: meeting.id, in: coordinator)
         let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
 
         XCTAssertTrue(answered)
@@ -3161,23 +3161,113 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
-    func testABroadQuestionAboutALongMeetingGetsNoSecondRequest() async throws {
-        let meeting = try await transcribedMeeting(Self.longTalk(242, saying: "We ship the Android release on Thursday.", at: 20))
-        await summaryModel.answerQuestions(with: ["This meeting does not say.", "Line: …\nAnswer: We ship on Thursday."])
+    func testABroadQuestionAboutAMeetingThatDoesNotFitReadsEveryPart() async throws {
+        let release = "We ship the Android release on Thursday."
+        let meeting = try await transcribedMeeting(Self.longTalk(242, saying: release, at: 220))
+        await summaryModel.answerQuestions(with: [
+            "They made point 4 [01:00].",
+            "You ship the Android release on Thursday [55:00].",
+            "They made point 4 [01:00]. You ship the Android release on Thursday [55:00].",
+            "This meeting does not say.",
+            "This meeting does not say.",
+        ])
         let coordinator = makeCoordinator()
         await coordinator.start()
 
         try await ask("What did we decide?", about: meeting.id, in: coordinator)
-        let answered = await waitUntil { coordinator.asks.answers[meeting.id] != nil }
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
 
         XCTAssertTrue(answered)
-        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [])
-        XCTAssertEqual(
-            coordinator.asks.answers[meeting.id]?.emptyText,
-            "No answer found. Suniye read only part of the transcript. Try other words."
-        )
         let kinds = await summaryModel.kinds
-        XCTAssertEqual(kinds, [.searchWords, .answer])
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.answer, .answer, .answer], "a request for each part, then one that joins their answers")
+        guard inputs.count == 3 else { return XCTFail("three requests") }
+        XCTAssertTrue(inputs[0].contains("This is part 1 of the 2 parts of the transcript."))
+        XCTAssertTrue(inputs[1].contains("This is part 2 of the 2 parts of the transcript."))
+        XCTAssertTrue(inputs[1].contains("[55:00] User: \(release)"))
+        XCTAssertEqual(Self.points(in: inputs[0]) + Self.points(in: inputs[1]), Array(1 ... 219) + Array(221 ... 242), "each line is read once, in time order")
+        XCTAssertTrue(inputs[2].contains("Part 1:\nThey made point 4. [01:00]\n\nPart 2:\nYou ship the Android release on Thursday. [55:00]"), "each fact keeps its time")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences.map(\.cite?.seconds), [60, 3300])
+
+        try await ask("What questions are still open?", about: meeting.id, in: coordinator)
+        let refused = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id]?.request == .question("What questions are still open?") }
+
+        XCTAssertTrue(refused)
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.answer.sentences, [])
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.emptyText, MeetingAnswerPrompt.notSaid, "the model read the whole transcript")
+    }
+
+    func testABroadQuestionWithLongNotesGivesTheFirstPartMoreLines() async throws {
+        let meeting = try await transcribedMeeting(Self.longTalk(242))
+        try await store.saveNotes((1 ... 325).map { "Detail \($0)." }.joined(separator: " "), for: meeting.id)
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "This meeting does not say."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.answer, .answer], "two parts, with the notes in the second")
+        guard inputs.count == 2 else { return XCTFail("two requests") }
+        XCTAssertFalse(inputs[0].contains("Detail 1."))
+        XCTAssertTrue(inputs[1].contains("This is part 2 of the 2 parts of the transcript.") && inputs[1].contains("Detail 325."))
+        XCTAssertGreaterThan(Self.points(in: inputs[0]).count, Self.points(in: inputs[1]).count, "the part with the notes holds fewer lines")
+    }
+
+    func testABroadQuestionMovesThePartBoundaryUntilBothPartsFit() async throws {
+        // Lines of one length: the first half has 25 words each, the second 15.
+        let lines = (1 ... 240).map { number in
+            let words = number <= 120 ? Array(repeating: "ab", count: 24) : Array(repeating: "abcd", count: 13) + ["abcdef"]
+            return (MeetingTrack.them, ([String(format: "%03d", number)] + words).joined(separator: " "))
+        }
+        let meeting = try await transcribedMeeting(lines)
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "This meeting does not say."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, [.answer, .answer], "two parts, not the found lines")
+        guard inputs.count == 2 else { return XCTFail("two requests") }
+        XCTAssertTrue(inputs[0].contains("001 ab"))
+        XCTAssertTrue(inputs[1].contains("120 ab") && inputs[1].contains("240 abcd"), "the dense first half gives lines to the second part")
+    }
+
+    func testABroadQuestionAboutAMeetingOfMoreThanTwoPartsReadsFoundLines() async throws {
+        let meeting = try await transcribedMeeting(Self.longTalk(300))
+        await summaryModel.answerQuestions(with: ["This meeting does not say."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.searchWords, .answer], "three parts take too long: the lines that the question finds, as for other questions")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.emptyText, "No answer found. Suniye read only part of the transcript. Try other words.")
+    }
+
+    func testABroadQuestionReadsFoundLinesWhenTheModelCutsTheReplyOfAPart() async throws {
+        let meeting = try await transcribedMeeting(Self.longTalk(242))
+        await summaryModel.answerQuestions(with: [.failure(.failed(.truncated)), .success("This meeting does not say.")])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered, "not a failure: \(String(describing: coordinator.asks.failures[meeting.id]?.error))")
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.answer, .searchWords, .answer], "the first part, then the lines that the question finds")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.emptyText, "No answer found. Suniye read only part of the transcript. Try other words.")
     }
 
     func testAFactFromTheNotesShowsWithNoTime() async throws {

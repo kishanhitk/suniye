@@ -222,7 +222,8 @@ enum MeetingAnswerError: Error, Equatable {
 /// meeting answers it. A small model misses facts in a long text, so of a
 /// long transcript it reads the lines that share words with the question.
 /// A question that names no subject, such as "What did we decide?", is about
-/// the whole meeting: it reads the whole transcript when it fits.
+/// the whole meeting: it reads the whole transcript, in parts when it does not
+/// fit one request.
 actor MeetingAnswerWriter {
     static let answerOutputTokens = 400
     static let searchWordsOutputTokens = 60
@@ -235,7 +236,15 @@ actor MeetingAnswerWriter {
     /// A small model reads a transcript of at most this size as a whole.
     private static let maximumWholeTokens = 7_000
 
-    /// What an Ask reads.
+    /// What an Ask reads: one request, or the transcript in parts.
+    private enum Reading {
+        case one(Selection)
+        /// The question is about the whole meeting, and the whole
+        /// transcript does not fit one request.
+        case sections([MeetingAnswerPrompt.Part], transcriptTokens: Int)
+    }
+
+    /// What one request reads.
     private struct Selection {
         let part: MeetingAnswerPrompt.Part
         /// The found lines that did not fit into `part`.
@@ -292,7 +301,16 @@ actor MeetingAnswerWriter {
         let user = model.namesUser ? MeetingAskUser(question: question, input: input) : nil
         let prompt = MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: model.addsToAnswers, justNow: justNow)
         let budget = await budget()
-        let selection = try await select(prompt, budget: budget)
+        let selection: Selection
+        switch try await select(prompt, budget: budget) {
+        case let .one(one):
+            selection = one
+        case let .sections(parts, transcriptTokens):
+            if let result = try await answerFromSections(parts, prompt: prompt, budget: budget) {
+                return result
+            }
+            selection = try await selectFound(prompt, transcriptTokens: transcriptTokens, budget: budget)
+        }
         let check = MeetingAnswerCheck(input, question: question, searchWords: selection.searchWords)
         let first = try await checkedReply(to: prompt, part: selection.part, check: check)
         // A refusal of a large model is right too often for one more request.
@@ -335,30 +353,159 @@ actor MeetingAnswerWriter {
     }
 
     /// The whole transcript when it fits and the model reads it well or the
-    /// question names no subject, else a part of it.
-    private func select(_ prompt: MeetingAnswerPrompt, budget: Int) async throws -> Selection {
+    /// question names no subject, else a part of it, or all parts when the
+    /// question is about the whole meeting.
+    private func select(_ prompt: MeetingAnswerPrompt, budget: Int) async throws -> Reading {
         let transcriptTokens = try await model.tokens(in: prompt.transcript)
-        if model.readsWholeTranscript || transcriptTokens <= Self.maximumWholeTokens
-            || MeetingQuestionScope.namesNoSubject(prompt.question, tagger: MeetingTerms.tagger()) {
+        let isAboutWholeMeeting = MeetingQuestionScope.namesNoSubject(prompt.question, tagger: MeetingTerms.tagger())
+        if model.readsWholeTranscript || isAboutWholeMeeting || transcriptTokens <= Self.maximumWholeTokens {
             // Near the budget, the whole transcript is worth more than a
             // repeat of its last lines.
             for repeatsJustNow in prompt.justNow.isEmpty ? [false] : [true, false] {
                 let part = MeetingAnswerPrompt.Part.whole(repeatsJustNow: repeatsJustNow)
                 if try await model.tokens(in: prompt.answer(from: part).text) <= budget {
-                    return Selection(part: part)
+                    return .one(Selection(part: part))
                 }
             }
+            if isAboutWholeMeeting, let parts = try await sections(of: prompt, transcriptTokens: transcriptTokens, budget: budget) {
+                return .sections(parts, transcriptTokens: transcriptTokens)
+            }
         }
+        return .one(try await selectFound(prompt, transcriptTokens: transcriptTokens, budget: budget))
+    }
+
+    /// The found lines, in the room that a request has for them.
+    private func selectFound(_ prompt: MeetingAnswerPrompt, transcriptTokens: Int, budget: Int) async throws -> Selection {
         guard try await model.tokens(in: prompt.withoutNotes.answer(from: .found([])).text) + Self.minimumFoundTokens <= budget else {
             throw MeetingAnswerError.questionTooLong
         }
-        let tokensPerCharacter = Double(transcriptTokens) / Double(max(1, prompt.transcript.count))
-        let cost = { (line: Int) in
-            Int((Double(prompt.lines[line].count + 1) * tokensPerCharacter).rounded(.up))
-        }
+        let cost = Self.lineCost(prompt, transcriptTokens: transcriptTokens)
         let maximumTokens = Self.maximumFoundTokens + prompt.justNow.map(cost).reduce(0, +)
         let room = min(maximumTokens, budget - (try await model.tokens(in: prompt.answer(from: .found([])).text)))
         return try await selectPart(of: prompt, room: room, budget: budget, cost: cost)
+    }
+
+    /// The tokens of a line, estimated from the tokens of the whole
+    /// transcript.
+    private static func lineCost(_ prompt: MeetingAnswerPrompt, transcriptTokens: Int) -> (Int) -> Int {
+        let tokensPerCharacter = Double(transcriptTokens) / Double(max(1, prompt.transcript.count))
+        return { line in Int((Double(prompt.lines[line].count + 1) * tokensPerCharacter).rounded(.up)) }
+    }
+
+    /// The question about each part of the transcript, in time order, then
+    /// one answer from the answers of the parts. Nil when the model cuts or
+    /// leaves empty the reply of a part or of the join.
+    private func answerFromSections(_ sections: [MeetingAnswerPrompt.Part], prompt: MeetingAnswerPrompt, budget: Int) async throws -> MeetingAnswerResult? {
+        let check = MeetingAnswerCheck(prompt.input, question: prompt.question, searchWords: "")
+        do {
+            var answers: [MeetingAnswerResult] = []
+            var unreadableTimes = 0
+            for part in sections {
+                let result = try await checkedReply(to: prompt, part: part, check: check)
+                unreadableTimes += result.unreadableTimes
+                if !MeetingAnswerCheck.isRefusal(result) {
+                    answers.append(result)
+                }
+            }
+            guard answers.count > 1 else {
+                return MeetingAnswerResult(sentences: answers.first?.sentences ?? [], unreadableTimes: unreadableTimes)
+            }
+            let joined = try await join(answers, prompt: prompt, check: check, budget: budget)
+            return MeetingAnswerResult(sentences: joined.sentences, unreadableTimes: unreadableTimes + joined.unreadableTimes)
+        } catch let MeetingSummaryError.failed(failure) where [.truncated, .empty].contains(failure) {
+            AppLogger.shared.log(.info, "meeting ask reads found lines: a reply of the parts failed (\(failure))")
+            return nil
+        }
+    }
+
+    /// The transcript in two consecutive parts of about the same size, with
+    /// the notes in the second. Nil when no two parts fit: a longer meeting
+    /// gets found lines, as other questions do, since more parts take too
+    /// long for an answer.
+    private func sections(of prompt: MeetingAnswerPrompt, transcriptTokens: Int, budget: Int) async throws -> [MeetingAnswerPrompt.Part]? {
+        let count = prompt.lines.count
+        guard count >= 2 else { return nil }
+        func first(_ boundary: Int) -> MeetingAnswerPrompt.Part { .section(Array(0 ..< boundary), number: 1, of: 2) }
+        func second(_ boundary: Int) -> MeetingAnswerPrompt.Part { .section(Array(boundary ..< count), number: 2, of: 2) }
+        func fits(_ part: MeetingAnswerPrompt.Part) async throws -> Bool { try await model.tokens(in: prompt.answer(from: part).text) <= budget }
+        let empty = try await model.tokens(in: prompt.answer(from: first(0)).text)
+        let notes = max(0, try await model.tokens(in: prompt.answer(from: second(count)).text) - empty)
+        guard transcriptTokens + notes <= 2 * (budget - empty) else { return nil }
+        let costs = prompt.lines.indices.map(Self.lineCost(prompt, transcriptTokens: transcriptTokens))
+        let half = (costs.reduce(0, +) + notes) / 2
+        var boundary = 1
+        var used = costs[0]
+        while boundary < count - 1, used < half {
+            used += costs[boundary]
+            boundary += 1
+        }
+        if try await fits(first(boundary)), try await fits(second(boundary)) {
+            return [first(boundary), second(boundary)]
+        }
+        // The estimated costs of the lines can be off: the boundaries at
+        // which both parts fit, by the model's own count.
+        let lowest = try await firstBoundary(in: 1 ..< count) { try await fits(second($0)) }
+        let over = try await firstBoundary(in: 1 ..< count) { try await !fits(first($0)) } ?? count
+        guard let lowest, lowest < over else { return nil }
+        boundary = min(max(boundary, lowest), over - 1)
+        return [first(boundary), second(boundary)]
+    }
+
+    /// The first value of `range` for which `test` holds, when it holds for
+    /// each value after it too.
+    private func firstBoundary(in range: Range<Int>, where test: (Int) async throws -> Bool) async rethrows -> Int? {
+        var low = range.lowerBound
+        var high = range.upperBound
+        while low < high {
+            let middle = (low + high) / 2
+            if try await test(middle) {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        return low < range.upperBound ? low : nil
+    }
+
+    /// One answer from the answers of the parts. When their join does not
+    /// fit one request, runs of consecutive answers are joined first. The
+    /// unreadable times are those of the join requests.
+    private func join(_ answers: [MeetingAnswerResult], prompt: MeetingAnswerPrompt, check: MeetingAnswerCheck, budget: Int) async throws -> MeetingAnswerResult {
+        var answers = answers
+        var unreadableTimes = 0
+        while answers.count > 1 {
+            var runs: [MeetingAnswerResult] = []
+            var start = 0
+            while start < answers.count {
+                guard start + 1 < answers.count else {
+                    runs.append(answers[start])
+                    break
+                }
+                guard try await model.tokens(in: prompt.join(Array(answers[start ... start + 1])).text) <= budget else {
+                    throw MeetingAnswerError.questionTooLong
+                }
+                var end = start + 2
+                while end < answers.count, try await model.tokens(in: prompt.join(Array(answers[start ... end])).text) <= budget {
+                    end += 1
+                }
+                let joined = try await joinedReply(Array(answers[start ..< end]), prompt: prompt, check: check)
+                unreadableTimes += joined.unreadableTimes
+                runs.append(joined)
+                start = end
+            }
+            answers = runs
+        }
+        return MeetingAnswerResult(sentences: answers[0].sentences, unreadableTimes: unreadableTimes)
+    }
+
+    /// A joined answer can cite only the lines that the answers cite.
+    private func joinedReply(_ answers: [MeetingAnswerResult], prompt: MeetingAnswerPrompt, check: MeetingAnswerCheck) async throws -> MeetingAnswerResult {
+        let cited = Set(answers.flatMap { $0.sentences.compactMap(\.cite?.line) })
+        let read = prompt.input.lines.indices.filter { cited.contains(prompt.input.lines[$0].id) }
+        let reply = try await model.reply(to: prompt.join(answers))
+        let result = try check.result(of: prompt.shown(reply), read: read)
+        log(result, lines: read.count, of: prompt.lines.count)
+        return result
     }
 
     /// The lines that share words with the question, or the end of the
@@ -463,6 +610,10 @@ struct MeetingAnswerPrompt {
         case found([Int])
         /// The last lines.
         case end([Int])
+        /// Part `number` of the `count` consecutive parts of the transcript.
+        /// Only the last part shows the notes, so that a fact of the notes
+        /// shows once.
+        case section([Int], number: Int, of: Int)
     }
 
     static let notSaid = "This meeting does not say."
@@ -496,6 +647,40 @@ struct MeetingAnswerPrompt {
         lines.joined(separator: "\n")
     }
 
+    /// One answer from the checked answers of the parts of the transcript.
+    /// Each fact keeps the time of its line, so the check finds the line.
+    func join(_ answers: [MeetingAnswerResult]) -> MeetingSummaryRequest {
+        let parts = answers.enumerated().map { index, answer in
+            "Part \(index + 1):\n" + answer.sentences.map { sentence in
+                sentence.text + (sentence.cite.map { " " + Self.time($0.seconds) } ?? "")
+            }.joined(separator: "\n")
+        }
+        return MeetingSummaryRequest(
+            kind: .answer,
+            instructions: "You join the answers about the parts of a meeting into one answer.",
+            input: """
+            <meeting>
+            \(input.facts.text)
+            </meeting>
+
+            <answers>
+            \(parts.joined(separator: "\n\n"))
+            </answers>
+
+            Each answer above answers the question about one part of the transcript, in time order. In <answers>, "you" is the person who asks the question.
+
+            Question: \(question)
+
+            Rules:
+            - Answer only from the facts in <answers>. Do not add facts.
+            - Answer the question directly and stop. Write at most 5 short sentences. Use a list when the answer has more than 2 items.
+            - Leave out a fact that repeats another one. When a later part changes a fact, keep the later one.
+            - After each fact, write its time in square brackets as <answers> shows it: [mm:ss].
+            - Write the answer in the language of the question.
+            """
+        )
+    }
+
     static func searchWords(_ question: String) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .searchWords,
@@ -511,7 +696,7 @@ struct MeetingAnswerPrompt {
     func lines(of part: Part) -> [Int] {
         switch part {
         case .whole: Array(lines.indices)
-        case let .found(kept), let .end(kept): kept
+        case let .found(kept), let .end(kept), let .section(kept, _, _): kept
         }
     }
 
@@ -554,6 +739,8 @@ struct MeetingAnswerPrompt {
             what = "These are the parts of the transcript that share words with the question\(hasLastLines ? ", and the last lines" : "")."
         case .end:
             what = "This is the end of the transcript."
+        case let .section(_, number, count):
+            what = "This is part \(number) of the \(count) parts of the transcript."
         }
         let kept = lines(of: part)
         return """
@@ -566,8 +753,10 @@ struct MeetingAnswerPrompt {
     }
 
     private func request(_ part: Part, lastRules: String) -> MeetingSummaryRequest {
-        let hasNotes = !input.notes.isEmpty
-        let notes = hasNotes ? "\n\n<notes>\n\(input.notes.joined(separator: "\n"))\n</notes>" : ""
+        let isEarlierSection = if case let .section(_, number, count) = part { number < count } else { false }
+        let shownNotes = isEarlierSection ? [] : input.notes
+        let hasNotes = !shownNotes.isEmpty
+        let notes = hasNotes ? "\n\n<notes>\n\(shownNotes.joined(separator: "\n"))\n</notes>" : ""
         let repeatsJustNow = if case .whole(repeatsJustNow: true) = part { true } else { false }
         let lastLines = repeatsJustNow ? "\n\nThe meeting is still going on. This was said just now:\n<just_now>\n\(justNow.map { lines[$0] }.joined(separator: "\n"))\n</just_now>" : ""
         let liveRule = repeatsJustNow ? "\n- When the question is about what was just said, asks to repeat something, or asks what the talk is about now, answer only from <just_now>. When the user missed a part of the meeting and wants to catch up, give the main points of the whole transcript." : ""
@@ -619,7 +808,11 @@ struct MeetingAnswerPrompt {
     /// "[04:05] User: text", and "[63:14]" after one hour: a small model
     /// copies "1:03:14" as "103:14".
     private static func line(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
-        String(format: "[%02d:%02d] ", line.seconds / 60, line.seconds % 60) + spoken(line, speakerLabels: speakerLabels, user: user)
+        time(line.seconds) + " " + spoken(line, speakerLabels: speakerLabels, user: user)
+    }
+
+    private static func time(_ seconds: Int) -> String {
+        String(format: "[%02d:%02d]", seconds / 60, seconds % 60)
     }
 
     /// "User: text" for a line of a call, "Priya Shah: text" for an imported
