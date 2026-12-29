@@ -24,6 +24,8 @@ struct MeetingSummaryTab: View {
     var transcriptHasText: Bool?
     var notesHaveText: Bool?
     var edited: MarkdownTextEditor.Edited = { _, _, _ in }
+    @State private var visibleHeight = AppMetrics.emptyStateMinHeight
+    private static let statePadding: CGFloat = 4
 
     var body: some View {
         if record.status == .done, let summary {
@@ -41,8 +43,10 @@ struct MeetingSummaryTab: View {
                     state
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.vertical, 4)
+                .padding(.vertical, Self.statePadding)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
+            .environment(\.emptyStateMinHeight, min(AppMetrics.emptyStateMinHeight, max(visibleHeight - 2 * Self.statePadding, 0)))
         }
     }
 

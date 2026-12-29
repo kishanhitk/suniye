@@ -649,6 +649,7 @@ struct EmptyStateCard<Action: View>: View {
     let title: String
     let detail: String
     private let action: Action
+    @Environment(\.emptyStateMinHeight) private var minHeight
 
     /// `action` shows under the detail, inside the centered group.
     init(icon: String, title: String, detail: String, @ViewBuilder action: () -> Action) {
@@ -672,8 +673,14 @@ struct EmptyStateCard<Action: View>: View {
                 .frame(maxWidth: AppMetrics.emptyStateMaxWidth)
             action
         }
-        .frame(maxWidth: .infinity, minHeight: AppMetrics.emptyStateMinHeight)
+        .frame(maxWidth: .infinity, minHeight: minHeight)
     }
+}
+
+extension EnvironmentValues {
+    /// A page with less room than `AppMetrics.emptyStateMinHeight` sets its
+    /// own, so the card does not scroll.
+    @Entry var emptyStateMinHeight = AppMetrics.emptyStateMinHeight
 }
 
 extension EmptyStateCard where Action == EmptyView {
