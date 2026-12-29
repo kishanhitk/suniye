@@ -2510,6 +2510,72 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, release.id])
     }
 
+    func testAskYourMeetingsLinksTheSummaryThatASentenceNamesOrCites() async throws {
+        let van = try await transcribedMeeting(daysAgo: 1, [(.them, "The vendor demo was short."), (.them, "The van costs 400 dollars a week.")])
+        _ = try await store.update(van.id) { $0.title = "Van offer" }
+        try await store.saveSummary("## Overview\nThe meeting compared two vans.\n## Decisions\n- The van costs 400 dollars a week.\n## Action items\n- Priya books the van.", for: van.id)
+        let office = try await transcribedMeeting(daysAgo: 3, [(.them, "Nothing to add.")])
+        _ = try await store.update(office.id) { $0.title = "Office plan" }
+        try await store.saveSummary("## Action items\n- Dana calls the movers.\n- You order 2 desks.\n- The movers come on March ninth.", for: office.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let vanDate = MeetingLibraryPrompt.day(van.startedAt, calendar: .current)
+        let officeDate = MeetingLibraryPrompt.day(office.startedAt, calendar: .current)
+        let vanDay = MeetingDayText.text(van.startedAt, now: clock)
+        let officeDay = MeetingDayText.text(office.startedAt, now: clock)
+
+        for (question, topic, reply, links, copied) in [
+            ("What is open?", "none", "- Meeting 1: Van offer, \(vanDate). Priya books the van.\n- Dana calls the movers.",
+             [van.id, van.id, nil], "- Van offer, \(vanDate). Priya books the van (Summary).\n- Dana calls the movers."),
+            ("Who does what?", "none", "- Meeting 1 [1]: Van offer. Priya books the van and calls the driver.\n- Meeting 2 [2]: Dana calls the movers.",
+             [van.id, van.id, office.id], "- Van offer. Priya books the van and calls the driver (\(vanDay) · Summary).\n- Office plan: Dana calls the movers (\(officeDay) · Summary)."),
+            ("Is 500 dollars a week too much?", "none", "- The van costs 500 dollars a week.\n- Priya books the van [1].",
+             [nil, van.id], "- The van costs 500 dollars a week.\n- Priya books the van (Van offer · \(vanDay) · Summary)."),
+            ("What comes next?", "none", "Meeting 1 and Meeting 2 leave work open. Dana calls the movers.",
+             [nil], "Dana calls the movers."),
+            ("Who helps?", "none", "Meeting 1: Priya books the van. Dana calls the movers [2]. Priya calls the movers too.",
+             [van.id, office.id, nil], "Van offer: Priya books the van (\(vanDay) · Summary). Dana calls the movers (Office plan · \(officeDay) · Summary). Priya calls the movers too."),
+            ("Who goes where?", "none", "- Meeting 1: Priya books the van [1]. Dana books the office.\n- Meeting 2 [2]: You order 2 desks.",
+             [van.id, nil, office.id], "- Van offer: Priya books the van (\(vanDay) · Summary). Dana books the office.\n- Office plan: You order 2 desks (\(officeDay) · Summary)."),
+            ("Any updates?", "none", "- Meeting 2: You order 2 desks. Called.",
+             [office.id], "- Office plan: You order 2 desks (\(officeDay) · Summary)."),
+            ("Who drives?", "none", "- Meeting 1: Your meetings do not say.\n- Meeting 2 [2]: Dana calls the movers.",
+             [office.id], "- Office plan: Dana calls the movers (\(officeDay) · Summary)."),
+            ("What did they settle?", "none", "Priya books the van [1], but the price: Your meetings do not say.",
+             [van.id], "Priya books the van, but the price: Your meetings do not say (Van offer · \(vanDay) · Summary)."),
+            ("How much is it?", "none", "Van offers cost 400 dollars a week [1].",
+             [van.id], "Van offers cost 400 dollars a week (Van offer · \(vanDay) · Summary)."),
+            ("When is the move?", "none", "- Meeting 2 [2]: Dana calls the movers. They come on March 9.",
+             [office.id, office.id], "- Office plan: Dana calls the movers. They come on March 9 (\(officeDay) · Summary)."),
+            ("What went up?", "none", "The price of the Van offer went up between \(officeDate) and \(vanDate) [1].",
+             [van.id], "The price of the Van offer went up between \(officeDate) and \(vanDate) (\(vanDay) · Summary)."),
+            ("What is new?", "none", "- Meeting 2: Priya books the van.",
+             [nil], "- Office plan: Priya books the van."),
+            ("Any news?", "none", "- Meeting 2: The van costs 400 dollars.\n- Dana calls the movers [2 00:15].",
+             [nil, office.id], "- Office plan: The van costs 400 dollars.\n- Dana calls the movers (Office plan · \(officeDay) · Summary)."),
+            ("Who moves what?", "none", "- Dana drives the van for the movers.\n- You order 2 desks [2 00:47].",
+             [nil, office.id], "- Dana drives the van for the movers.\n- You order 2 desks (Office plan · \(officeDay) · Summary)."),
+            ("Who books what?", "none", "- Dana calls the movers of Office plan, and Priya the van of Van offer [2].",
+             [office.id], "- Dana calls the movers of Office plan, and Priya the van of Van offer (Office plan · \(officeDay) · Summary)."),
+            ("Could you write up the vendor demo?", "gondola", "The van costs 400 dollars a week [1]. The van demo was short [1].",
+             [van.id, nil], "The van costs 400 dollars a week (Van offer · \(vanDay) · Summary). The van demo was short."),
+            ("Where was the vendor demo?", "gondola", "The vendor demo took place in Meeting 1.",
+             [nil], "The vendor demo took place in Van offer."),
+        ] as [(String, String, String, [UUID?], String)] {
+            await summaryModel.nameTopic(topic)
+            await summaryModel.answerQuestions(with: [reply])
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+
+            XCTAssertTrue(answered, question)
+            let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+            guard case let .answer(text) = answer.content else { return XCTFail(question) }
+            XCTAssertEqual(text.sentences.map(\.summaryOf), links, question)
+            let linkText = coordinator.linkText(in: answer)
+            XCTAssertEqual(text.text { "(\(linkText($0)))" }, copied, question)
+        }
+    }
+
     func testAskYourMeetingsKeepsACopiedHeaderAsTheAnswerOfWhenAPersonWasLastMet() async throws {
         let me = MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true)
         let dana = MeetingAttendee(name: "Dana Lee", email: "dana.lee@harbor.dev", isMe: false)

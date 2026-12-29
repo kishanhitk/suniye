@@ -20,6 +20,13 @@ struct MeetingReply {
             guard case let .time(time) = self else { return nil }
             return time
         }
+
+        var meeting: Int? {
+            switch self {
+            case let .time(time): time.meeting
+            case let .summary(meeting): meeting
+            }
+        }
     }
 
     struct Sentence: Equatable {

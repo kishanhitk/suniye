@@ -1,19 +1,27 @@
 import Foundation
 import NaturalLanguage
 
-/// Keeps the sentences of an Ask your meetings reply that the prompt
-/// supports. A sentence links the first of its marks whose source shares a
-/// word with it that the question does not hold: a line with the lines near
-/// it, or a line of a summary, with its heading, that is about the question
-/// (`MeetingAnswerRelevance`). With no such mark, it links the summary of
-/// the meeting whose number stands at one of its times, when such a line of
-/// that summary shares more than half of those words and all numbers among
-/// them. Any other sentence stays with no link when it shares two such words
+/// Keeps the sentences of an Ask your meetings reply that the prompt supports.
+/// A sentence links the first of its marks whose source shares a word with it
+/// that the question does not hold: a line with the lines near it, or a line of
+/// a summary, with its heading, that is about the question
+/// (`MeetingAnswerRelevance`). For a sentence with no bracket, the number of a
+/// meeting in it is such a mark, and so is one before it on its line, when the
+/// summary line shares two words with it. A summary that only the bracket of
+/// another sentence names also has to hold all its numbers. With no such mark,
+/// it links the summary of the meeting whose number stands at one of its times,
+/// when such a line of that summary shares more than half of those words and
+/// has all its numbers. Any other sentence stays when it shares two such words
 /// with one meeting of the prompt, and it, or a line of that meeting that
-/// shares two of them, with the lines near it, or such a line of the
-/// meeting's summary, is about the question; else it goes. Each fact is
-/// about a question with no subject. A German sentence shares no words with
-/// an English summary, so there the mark alone tells its source.
+/// shares two of them, with the lines near it, or such a line of the meeting's
+/// summary, is about the question; else it goes. For a meeting that it names by
+/// its number, the words of the question count too. One that stays links the
+/// summary that it names, or that its line names before it, when a line of that
+/// summary shares two of those words, or when it copies the header of that
+/// meeting; else it has no link. When only one of its times names the meeting,
+/// the line also has to have all its numbers.
+/// Each fact is about a question with no subject. A German sentence shares no
+/// words with an English summary, so there the mark alone tells its source.
 struct MeetingLibraryCheck {
     /// The lines on each side of a cited line that also support it.
     private static let nearLines = 3
@@ -111,8 +119,9 @@ struct MeetingLibraryCheck {
     func result(of reply: String) throws -> MeetingAnswerResult {
         let reply = try MeetingReply(reply, to: question, numbered: true)
         let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
-        let marks = Self.listMarks(of: reply.sentences)
-        let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], replyLanguage: language) })
+        let labeled = Self.labeledMeetings(of: reply.sentences)
+        let marks = Self.marks(of: reply.sentences, labeled: labeled)
+        let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], labeled: labeled[$0], replyLanguage: language) })
         // A model writes the phrase before or after facts beside the
         // question.
         if reply.sentences.contains(where: { Self.isNotSaid($0.text) }) {
@@ -131,6 +140,12 @@ struct MeetingLibraryCheck {
         )
     }
 
+    /// "Meeting 3" as the header of the prompt writes it, not "Meeting 3:00".
+    private static let numberedMeeting = /\bMeeting (\d+)(?!\d|:\d)/
+
+    /// "- Meeting 3: " before the text of an item.
+    private static let itemLabel = /^\W*Meeting \d+\W*:\s+/
+
     /// "Meeting 3: Corvel and Ostra." and "Action items from Meeting 3 are:"
     /// with the title of meeting 3 of the prompt, whose numbers the user does
     /// not see: the model copies the header's capital M. "The meeting 2 days
@@ -141,7 +156,7 @@ struct MeetingLibraryCheck {
     private func titled(_ text: String) -> String {
         var shown = ""
         var rest = text[...]
-        for match in text.matches(of: /\bMeeting (\d+)(?!\d|:\d)/) where match.range.lowerBound >= rest.startIndex {
+        for match in text.matches(of: Self.numberedMeeting) where match.range.lowerBound >= rest.startIndex {
             shown += text[rest.startIndex ..< match.range.lowerBound]
             rest = text[match.range.upperBound...]
             guard let number = Int(match.output.1), titles.indices.contains(number - 1) else {
@@ -160,6 +175,38 @@ struct MeetingLibraryCheck {
             }
         }
         return shown + rest
+    }
+
+    /// The marks that check each sentence: with a `labeled` meeting, the summary
+    /// of that meeting and the marks of its list for that meeting, else all
+    /// marks of its list.
+    private static func marks(of sentences: [MeetingReply.Sentence], labeled: [Int?]) -> [[MeetingReply.Mark]] {
+        zip(listMarks(of: sentences), labeled).map { marks, meeting in
+            guard let meeting else { return marks }
+            return [.summary(meeting: meeting)] + marks.filter { $0.meeting == meeting }
+        }
+    }
+
+    /// For each sentence with no bracket, the one meeting that it names by its
+    /// number, or that its line names before it: "Meeting 8 [8]: You hire a
+    /// tester. Priya writes the listing." A mark of another meeting ends it.
+    private static func labeledMeetings(of sentences: [MeetingReply.Sentence]) -> [Int?] {
+        var labeled: Int?
+        return sentences.map { sentence in
+            let labels = labels(in: sentence.text)
+            if !labels.isEmpty || sentence.start != .sameLine {
+                labeled = labels.count == 1 ? labels.first : nil
+            }
+            if sentence.marks.contains(where: { $0.meeting != nil && $0.meeting != labeled }) {
+                labeled = nil
+            }
+            return sentence.isMarked || sentence.text.hasSuffix(":") ? nil : labeled
+        }
+    }
+
+    /// Of the meetings that the text names: 3 of "Meeting 3: Corvel signs."
+    private static func labels(in text: String) -> Set<Int> {
+        Set(text.matches(of: numberedMeeting).compactMap { Int($0.output.1) })
     }
 
     /// The marks that check each sentence: its own, or for a list item with
@@ -202,11 +249,16 @@ struct MeetingLibraryCheck {
     }
 
     /// Nil for a sentence that the answer leaves out.
-    private func outcome(of sentence: MeetingReply.Sentence, marks: [MeetingReply.Mark], replyLanguage: NLLanguage?) -> MeetingAnswerResult.Outcome? {
+    private func outcome(of sentence: MeetingReply.Sentence, marks: [MeetingReply.Mark], labeled: Int?, replyLanguage: NLLanguage?) -> MeetingAnswerResult.Outcome? {
         let text = sentence.text.trimmingCharacters(in: CharacterSet(charactersIn: " -*•."))
-        guard !text.isEmpty, !Self.isNotSaid(sentence.text) else { return nil }
-        let terms = Self.terms(in: sentence.text, tagger: tagger)
+        // "Meeting 2: Your meetings do not say." holds no fact of meeting 2.
+        guard !text.isEmpty, !Self.isNotSaid(sentence.text.replacing(Self.itemLabel, with: "")) else { return nil }
+        // The number of "Meeting 2" is no word of the fact: "Hire 2 engineers."
+        // is no source of "Meeting 2: Priya approved the lease."
+        let labels = Self.labels(in: sentence.text)
+        let terms = Self.terms(in: sentence.text.replacing(Self.numberedMeeting, with: ""), tagger: tagger)
         let added = terms.subtracting(asked)
+        let numbers = terms.filter { $0.contains(where: \.isNumber) }
         // "You are not shipping dark mode this quarter." adds no word to "Do
         // we ship dark mode this quarter?", so only its mark can place it.
         let wanted = added.isEmpty ? terms : added
@@ -215,10 +267,18 @@ struct MeetingLibraryCheck {
         // No mark alone proves "Your meetings do not say who owns it [2]."
         let languages = Self.startsNotSaid(sentence.text) ? [:] : Self.languages(of: sentence.text)
         let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: sentence.text))
+        // Only the bracket of another sentence names the meeting.
+        let isBorrowed = { (number: Int) in !sentence.isMarked && number != labeled && !labels.contains(number) }
         for mark in marks {
             switch mark {
             case let .summary(number):
-                if let link = summaryLink(number, shown: shown, languages: languages, where: { !$0.isDisjoint(with: wanted) }) {
+                // One word can be there by chance when only the line names the
+                // meeting.
+                let least = number == labeled && !labels.contains(number) ? 2 : 1
+                // A model names the day of the meeting, and writes "January 21"
+                // for "January twenty-first", so its numbers are no test of a
+                // meeting that it names.
+                if let link = summaryLink(number, shown: shown, languages: languages, numbers: isBorrowed(number) ? numbers : [], where: { $0.intersection(wanted).count >= least }) {
                     return link
                 }
             case let .time(time):
@@ -232,6 +292,8 @@ struct MeetingLibraryCheck {
                 if let numbered, let source = source(at: seconds, in: numbered, wanted: wanted, named: named, replyLanguage: replyLanguage) {
                     return .cited(MeetingAnswer.Cite(meetings[numbered].lines[source.index].ask), moved: false)
                 }
+                // The line of the sentence names its meeting.
+                guard labeled == nil else { continue }
                 // A model can write the number of the rule's example. Then
                 // the line at that time of another meeting is the source when
                 // it shares two terms, and more than such a line of each other
@@ -251,38 +313,58 @@ struct MeetingLibraryCheck {
                 }
             }
         }
-        guard !added.isEmpty, !Self.startsNotSaid(sentence.text) else { return nil }
+        guard !added.isEmpty || !labels.isEmpty, !Self.startsNotSaid(sentence.text) else { return nil }
         // A model can write a time that the meeting does not have after a
         // fact of its summary: "The video budget is $400 [1 10:33]."
-        let numbers = added.filter { $0.contains(where: \.isNumber) }
         for case let .time(time) in marks {
             if let number = time.meeting,
-               let link = summaryLink(number, shown: shown, where: { $0.intersection(added).count * 2 > added.count && numbers.isSubset(of: $0) }) {
+               let link = summaryLink(number, shown: shown, numbers: numbers, where: { $0.intersection(added).count * 2 > added.count }) {
                 return link
             }
         }
         let isAbout = relevance.isShared(by: terms)
-        let supported = meetings.contains { meeting in
-            guard meeting.terms.intersection(wanted).count >= 2 else { return false }
+        let supported = meetings.enumerated().contains { index, meeting in
+            // "The vendor demo was in Meeting 1." answers with the number.
+            guard meeting.terms.intersection(labels.contains(index + 1) ? terms : wanted).count >= 2 else { return false }
             if isAbout { return true }
             if sources(in: meeting, shown: shown).contains(where: { $0.intersection(wanted).count >= 2 && relevance.isShared(by: $0) }) { return true }
             return meeting.lines.indices.contains { meeting.lines[$0].terms.intersection(wanted).count >= 2 && relevance.isShared(by: Self.near($0, in: meeting.lines)) }
         }
-        return supported ? .noLine : nil
+        guard supported else { return nil }
+        // The sentence shows in any case. So the summary that it cites is its
+        // source also when only the sentence is about the question. A time
+        // cites no summary: "$900 [1 10:33]" can stand for its "$400".
+        for mark in marks {
+            guard let number = mark.meeting, !isBorrowed(number) else { continue }
+            let isCited = if case .summary = mark { true } else { labels.contains(number) }
+            if let link = summaryLink(number, shown: shown, numbers: isCited ? [] : numbers, isAbout: true, where: { $0.intersection(wanted).count >= 2 }) {
+                return link
+            }
+        }
+        return .noLine
     }
 
     /// The link to the summary of meeting `number` of the prompt when one of
-    /// its lines is about the question and `holds` is true for its terms. A
-    /// summary in another language than the question, or than a sentence of
-    /// `languages`, shares no words with it, so there each line will do.
-    private func summaryLink(_ number: Int, shown: String, languages: [NLLanguage: Double] = [:], where holds: (Set<String>) -> Bool) -> MeetingAnswerResult.Outcome? {
+    /// its lines is about the question, `holds` is true for its terms, and it
+    /// has each of `numbers`. A summary in another language than the question,
+    /// or than a sentence of `languages`, shares no words with it, so there
+    /// each line will do. `isAbout`: the sentence is about the question.
+    private func summaryLink(
+        _ number: Int,
+        shown: String,
+        languages: [NLLanguage: Double] = [:],
+        numbers: Set<String> = [],
+        isAbout: Bool = false,
+        where holds: (Set<String>) -> Bool
+    ) -> MeetingAnswerResult.Outcome? {
         guard meetings.indices.contains(number - 1) else { return nil }
         let meeting = meetings[number - 1]
         let isForeign = Self.areForeign(languages, meeting.summaryLanguages)
-        let isForeignToQuestion = Self.areForeign(questionLanguages, meeting.summaryLanguages)
-        guard meeting.summary != nil,
-              sources(in: meeting, shown: shown).contains(where: { (isForeign || holds($0)) && (isForeignToQuestion || relevance.isShared(by: $0)) }) else { return nil }
-        return .summary(meeting.id)
+        let isAbout = isAbout || Self.areForeign(questionLanguages, meeting.summaryLanguages)
+        let isLinked = meeting.summary != nil && sources(in: meeting, shown: shown, isAbout: isAbout).contains { line in
+            (isForeign || holds(line)) && numbers.isSubset(of: line) && (isAbout || relevance.isShared(by: line))
+        }
+        return isLinked ? .summary(meeting.id) : nil
     }
 
     /// True when it is almost certain that two texts are in different
@@ -317,11 +399,12 @@ struct MeetingLibraryCheck {
     private static let plainWord = /\b(?:\p{Ll}{4}|\p{Lo})/
 
     /// The terms of each line of the meeting's summary, and of its header
-    /// when the question asks only about the meeting and the sentence, as
-    /// `shown`, adds no term to the header: "Corvel review, Tue 16 Dec 2025."
-    /// A meeting with no summary gets no header link.
-    private func sources(in meeting: Meeting, shown: String) -> [Set<String>] {
-        let isCopy = meeting.isAskedAbout && Self.copyTerms(in: shown, except: meeting.headerWords, tagger: tagger).isSubset(of: meeting.header)
+    /// when the question asks only about the meeting, or the sentence is
+    /// about the question (`isAbout`), and the sentence, as `shown`, adds no
+    /// term to the header: "Corvel review, Tue 16 Dec 2025." A meeting with no
+    /// summary gets no header link.
+    private func sources(in meeting: Meeting, shown: String, isAbout: Bool = false) -> [Set<String>] {
+        let isCopy = (isAbout || meeting.isAskedAbout) && Self.copyTerms(in: shown, except: meeting.headerWords, tagger: tagger).isSubset(of: meeting.header)
         return (meeting.summary ?? []) + (isCopy ? [meeting.header] : [])
     }
 
