@@ -10136,7 +10136,18 @@ final class MeetingFlowTests: XCTestCase {
                 XCTAssertEqual(text.selectedRange().location, end + 1, "\(tab) \(type(of: text))")
             }
             window.makeFirstResponder(nil)
+            window.contentView = nil
+            let closed = await waitUntil { coordinator.pageOnScreen == nil }
+            XCTAssertTrue(closed, "\(tab)")
+            await coordinator.textSaves.finish(meeting.id)
+            await coordinator.indexWrites?.value
         }
+        let notes = try await store.savedNotes(of: meeting.id)
+        let summary = try await store.savedSummary(of: meeting.id)
+
+        XCTAssertFalse(coordinator.textSaves.hasFailures)
+        XCTAssertTrue(notes.contains("budgetW"), notes)
+        XCTAssertTrue(summary?.contains("FridayW") == true, summary ?? "")
     }
 
     func testClosingTheFindBarKeepsTheFocusInTheText() async throws {

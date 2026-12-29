@@ -535,7 +535,7 @@ final class MeetingCoordinator {
     /// The last index write, and its number. Each write waits for the one
     /// before it and reads the record and the store when it starts, so the
     /// index ends with the newest transcript of each meeting.
-    @ObservationIgnored private var indexWrites: Task<Void, Never>?
+    @ObservationIgnored private(set) var indexWrites: Task<Void, Never>?
     @ObservationIgnored private var indexWrite = 0
     /// The Keep transcripts loops that run: a launch and the end of a
     /// transcript can overlap.
