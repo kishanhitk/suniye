@@ -1294,9 +1294,10 @@ enum MeetingSummaryText {
     /// segment.": after the speaker labels and a colon, if any, and after
     /// "There is", "There are", "There was" or "There were", its first word
     /// is one of `emptyLeads`, and each other word is a word of the section's
-    /// name or of `emptyWords`. "No decision about the budget yet" and
-    /// "Pricing: no decision yet" say something. So does "No decision was
-    /// made, but ...".
+    /// name or of `emptyWords`, or "meeting" after "this" or "the". "No
+    /// decision about the budget yet", "Pricing: no decision yet" and "No
+    /// follow-up meeting." say something. So does "No decision was made,
+    /// but ...".
     static func saysNothing(_ item: String, about section: String) -> Bool {
         if let colon = item.firstIndex(of: ":"), checkWords(String(item[..<colon])).allSatisfy(speakerWords.contains),
            saysNothing(String(item[item.index(after: colon)...]), about: section) {
@@ -1309,7 +1310,11 @@ enum MeetingSummaryText {
         guard let first = words.first else { return true }
         guard emptyLeads.contains(first) else { return false }
         let topic = Set(checkWords(section))
-        return words.dropFirst().allSatisfy { emptyWords.contains($0) || topic.contains($0) }
+        let rest = Array(words.dropFirst())
+        return rest.indices.allSatisfy { index in
+            emptyWords.contains(rest[index]) || topic.contains(rest[index])
+                || rest[index] == "meeting" && index > 0 && ["this", "the"].contains(rest[index - 1])
+        }
     }
 
     /// `text` has no word but the words that name a part of the request, such
@@ -1342,7 +1347,7 @@ enum MeetingSummaryText {
             "stated", "established", "specified",
             "in", "or", "and", "any", "the", "this", "yet",
             "specific", "further", "other", "formal", "important", "applicable", "explicit",
-            "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly",
+            "part", "transcript", "agreement", "segment", "section", "explicitly",
             "for", "of", "topic", "topics", "agreements",
         ])
 
