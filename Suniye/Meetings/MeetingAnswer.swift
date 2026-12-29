@@ -467,43 +467,16 @@ actor MeetingAnswerWriter {
         return low < range.upperBound ? low : nil
     }
 
-    /// One answer from the answers of the parts. When their join does not
-    /// fit one request, runs of consecutive answers are joined first. The
-    /// unreadable times are those of the join requests.
+    /// One answer from the answers of the parts. It can cite only the lines
+    /// that those answers cite.
     private func join(_ answers: [MeetingAnswerResult], prompt: MeetingAnswerPrompt, check: MeetingAnswerCheck, budget: Int) async throws -> MeetingAnswerResult {
-        var answers = answers
-        var unreadableTimes = 0
-        while answers.count > 1 {
-            var runs: [MeetingAnswerResult] = []
-            var start = 0
-            while start < answers.count {
-                guard start + 1 < answers.count else {
-                    runs.append(answers[start])
-                    break
-                }
-                guard try await model.tokens(in: prompt.join(Array(answers[start ... start + 1])).text) <= budget else {
-                    throw MeetingAnswerError.questionTooLong
-                }
-                var end = start + 2
-                while end < answers.count, try await model.tokens(in: prompt.join(Array(answers[start ... end])).text) <= budget {
-                    end += 1
-                }
-                let joined = try await joinedReply(Array(answers[start ..< end]), prompt: prompt, check: check)
-                unreadableTimes += joined.unreadableTimes
-                runs.append(joined)
-                start = end
-            }
-            answers = runs
+        let request = prompt.join(answers)
+        guard try await model.tokens(in: request.text) <= budget else {
+            throw MeetingAnswerError.questionTooLong
         }
-        return MeetingAnswerResult(sentences: answers[0].sentences, unreadableTimes: unreadableTimes)
-    }
-
-    /// A joined answer can cite only the lines that the answers cite.
-    private func joinedReply(_ answers: [MeetingAnswerResult], prompt: MeetingAnswerPrompt, check: MeetingAnswerCheck) async throws -> MeetingAnswerResult {
         let cited = Set(answers.flatMap { $0.sentences.compactMap(\.cite?.line) })
         let read = prompt.input.lines.indices.filter { cited.contains(prompt.input.lines[$0].id) }
-        let reply = try await model.reply(to: prompt.join(answers))
-        let result = try check.result(of: prompt.shown(reply), read: read)
+        let result = try check.result(of: prompt.shown(try await model.reply(to: request)), read: read)
         log(result, lines: read.count, of: prompt.lines.count)
         return result
     }
