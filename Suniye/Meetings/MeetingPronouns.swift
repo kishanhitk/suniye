@@ -328,7 +328,7 @@ enum MeetingPronouns {
                 // `last` skips the colon: in "The next steps are: Them will
                 // send it.", it is "are".
                 let next = reply[range.upperBound...].prefixMatch(of: /\ (\w+)/).map { $0.1.lowercased() }
-                let isSubject = isAfterColon && next.map { Self.modals.contains($0) || ["was", "were", "is", "are", "has", "have"].contains($0) || $0.hasSuffix("ed") } ?? false
+                let isSubject = isAfterColon && next.map { Self.modals.contains($0) || ["was", "were", "is", "are", "has", "have"].contains($0) } ?? false
                 let isObject = last.map { !isSubject && [.verb, .preposition, .particle].contains($0.tag) && !Self.conjunctions.contains($0.word.lowercased()) }
                 words.append(isObject.map { $0 ? "them" : "they" } ?? "They")
             case "'s" where afterUser, "’s" where afterUser:
