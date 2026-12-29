@@ -2,6 +2,7 @@ import AVFoundation
 import SQLite3
 import SuniyeAnalytics
 import SwiftUI
+import Vision
 import XCTest
 @testable import Suniye
 
@@ -9743,6 +9744,62 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    /// A meeting with too little speech gets notes later, and Regenerate fails.
+    func testAFailedSummaryNamesOnlyTheTextsThatTheMeetingHas() async throws {
+        let silent = try await transcribedMeeting(status: .noSpeech, [])
+        let talked = try await transcribedMeeting()
+        let noNotes = try await transcribedMeeting()
+        for meeting in [silent, talked] {
+            try await store.saveNotes("Ask Priya about the budget.", for: meeting.id)
+        }
+        await summaryModel.fail(with: .modelError)
+        let app = try FlowApp(self)
+        await app.launch()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let saved: [(MeetingRecord, String)] = [
+            (silent, "Your notes are saved."),
+            (talked, "Your transcript and notes are saved."),
+            (noNotes, "Your transcript is saved."),
+        ]
+        for (meeting, expected) in saved {
+            await coordinator.regenerate(meeting.id)
+            let failed = await waitUntil { coordinator.record(meeting.id)?.status == .summaryFailed }
+            XCTAssertTrue(failed, expected)
+            coordinator.openMeetingTab = .summary
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+            window.appearance = NSAppearance(named: .aqua)
+            window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(width: 640, height: 620))
+            window.orderBack(nil)
+            var text = ""
+            var recognitionError: Error?
+            let shown = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                do {
+                    text = try Self.drawnText(of: window.contentView)
+                } catch {
+                    recognitionError = error
+                    return true
+                }
+                return text.contains("saved")
+            }
+            if let recognitionError {
+                throw XCTSkip("Vision cannot read text on this Mac: \(recognitionError)")
+            }
+
+            XCTAssertTrue(shown, text)
+            XCTAssertTrue(text.contains(expected), "\(expected) in \(text)")
+            for (_, other) in saved where other != expected {
+                XCTAssertFalse(text.contains(other), "\(other) in \(text)")
+            }
+        }
+    }
+
     /// The page is open when the answer comes, in a window with a minimum size as the main window has.
     func testAnAnswerThatThePageHasRoomForShowsWhole() async throws {
         let meeting = try await transcribedMeeting()
@@ -9908,6 +9965,34 @@ final class MeetingFlowTests: XCTestCase {
             return !(layer.animationKeys() ?? []).isEmpty || (layer.sublayers ?? []).contains { animates($0) }
         }
         return texts.filter { text in cursors(in: text).contains { animates($0.layer) } }
+    }
+
+    /// The text that a view draws, read with text recognition: in the test host
+    /// SwiftUI text has no accessibility.
+    private static func drawnText(of view: NSView?) throws -> String {
+        guard let view,
+              let bitmap = NSBitmapImageRep(
+                  bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * 2, pixelsHigh: Int(view.bounds.height) * 2,
+                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+              )
+        else { return "" }
+        bitmap.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let drawn = bitmap.cgImage,
+              let context = CGContext(
+                  data: nil, width: drawn.width, height: drawn.height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              )
+        else { return "" }
+        let rect = CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height)
+        context.setFillColor(.white)
+        context.fill(rect)
+        context.draw(drawn, in: rect)
+        guard let image = context.makeImage() else { return "" }
+        let request = VNRecognizeTextRequest()
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
     }
 
     private static func textViews(in view: NSView?) -> [NSTextView] {
