@@ -40,6 +40,7 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
     nonisolated let readsWholeTranscript: Bool
     nonisolated let addsToAnswers: Bool
     nonisolated let namesUser: Bool
+    nonisolated let listsFactsByLine: Bool
     private(set) var calls: [(request: MeetingSummaryRequest, reply: String?)] = []
     /// The reply to a search words request in place of the model's, so that
     /// a run can use the words of another run.
@@ -50,6 +51,7 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
         readsWholeTranscript = model.readsWholeTranscript
         addsToAnswers = model.addsToAnswers
         namesUser = model.namesUser
+        listsFactsByLine = model.listsFactsByLine
     }
 
     /// At most SUNIYE_SUMMARY_EVAL_CONTEXT, when it is set.
@@ -71,6 +73,9 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
             let reply = try await model.generate(request)
             calls.append((request, reply))
             return reply
+        } catch let cut as MeetingSummaryCutReply {
+            calls.append((request, cut.text))
+            throw cut
         } catch {
             calls.append((request, nil))
             throw error

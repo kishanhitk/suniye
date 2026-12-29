@@ -11,6 +11,7 @@ struct ChatGPTMeetingSummaryModel: MeetingSummaryModel {
     var readsWholeTranscript: Bool { true }
     var addsToAnswers: Bool { false }
     var namesUser: Bool { false }
+    var listsFactsByLine: Bool { false }
 
     func contextTokens() async -> Int {
         MeetingSummaryWriter.hostedContextTokens

@@ -13,6 +13,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
     var readsWholeTranscript: Bool { false }
     var addsToAnswers: Bool { false }
     var namesUser: Bool { true }
+    var listsFactsByLine: Bool { true }
 
     func contextTokens() async -> Int {
         LocalGemmaDefaults.contextSize
@@ -45,6 +46,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
         // A list of words that the output limit cut is still a list of words.
         case .searchWords, .topic: result.text
         case .answer: try result.wholeSentences
+        case .part: try result.completeItems(of: request)
         default: try result.untruncatedText
         }
         let text = LocalGemmaPostProcessor.sanitize(reply)
@@ -58,7 +60,9 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
     /// until the output limit, and that fails the summary.
     private static func stop(of kind: MeetingSummaryRequest.Kind) -> [String]? {
         switch kind {
-        case .part, .join, .userNotes:
+        case .part:
+            return ["\n" + MeetingSummaryPrompt.rulesStart, "\n" + MeetingSummaryPrompt.factRulesStart]
+        case .join, .userNotes:
             return ["\n" + MeetingSummaryPrompt.rulesStart]
         case .summary, .overview, .answer, .searchWords, .topic, .followUpEmail:
             return nil
@@ -78,6 +82,16 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
 }
 
 private extension ChatCompletionResult {
+    /// `text`, or a cut reply of its complete items when the output limit
+    /// cut it. Throws `outputTruncated` when no item is complete.
+    func completeItems(of request: MeetingSummaryRequest) throws -> String {
+        guard finishReason == Self.lengthStop else { return text }
+        guard let complete = MeetingSummaryCutReply.complete(text, of: request) else {
+            return try untruncatedText
+        }
+        throw MeetingSummaryCutReply(text: LocalGemmaPostProcessor.sanitize(complete))
+    }
+
     /// `text` without the sentence that the output limit cut. Throws when
     /// the text has no other sentence.
     var wholeSentences: String {
