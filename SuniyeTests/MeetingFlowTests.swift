@@ -7934,6 +7934,52 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(source.isWritten("1. [x] Send the deck to Marta."), "a checked line is still the model's")
     }
 
+    func testASummaryFromBeforeTheCheckboxesGetsThemWhenItIsRead() async throws {
+        let me = MeetingAttendee(name: "Sam Rivera", email: "sam@example.com", isMe: true)
+        let plain = """
+        ## Decisions
+        - The launch is on Friday.
+
+        ## Action items
+        - Sam will write the launch email.
+        - Rahul will update the pricing page.
+        """
+        let old = try await summarizedMeeting(plain, attendees: [me, MeetingAttendee(name: "Rahul Nair", email: "rahul@acme.co.uk", isMe: false)])
+        let edited = try await transcribedMeeting(daysAgo: 1)
+        try await store.saveSummary("## Action items\n- [ ] Book the room.\n- It has a projector.", for: edited.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let mine = try await openWork("What are my open tasks?", in: coordinator)
+        let listed = await coordinator.actionItemGroups(of: coordinator.recordedMeetings)
+        coordinator.summaryDrafts.open(old.id)
+        _ = await waitUntil { coordinator.summaryDrafts.text(old.id) != nil }
+        let page = coordinator.summaryDrafts.text(old.id)
+        let file = store.folder(for: old.id).appendingPathComponent("summary.md")
+        let read = try String(contentsOf: file, encoding: .utf8)
+        let email = try XCTUnwrap(mine.list.rows.first)
+        let checked = await coordinator.setActionItem(old.id, key: email.row.item.key, done: true, from: .ask)
+        let saved = try String(contentsOf: file, encoding: .utf8)
+
+        XCTAssertEqual(mine.list.rows.map(\.row.item.text), ["Sam will write the launch email."])
+        XCTAssertEqual(listed.map { $0.items.map(\.text) }, [
+            ["Sam will write the launch email.", "Rahul will update the pricing page."],
+            ["Book the room."],
+        ], "a summary that has a checkbox stays as it is")
+        XCTAssertEqual(page, """
+        ## Decisions
+        - The launch is on Friday.
+
+        ## Action items
+        - [ ] Sam will write the launch email.
+        - [ ] Rahul will update the pricing page.
+        """)
+        XCTAssertEqual(read, plain, "reading writes no file")
+        XCTAssertTrue(checked)
+        XCTAssertEqual(saved, page?.replacingOccurrences(of: "[ ] Sam", with: "[x] Sam"))
+        XCTAssertNil(coordinator.record(old.id)?.summaryEditedAt, "a check is no edit of the summary")
+    }
+
     func testAPageCloseSavesASummaryWhoseSaveFailed() async throws {
         await hostedSummaryModel.answerSummary(with: "Release plan\n## Overview\nShip on Friday.")
         let coordinator = makeCoordinator()
