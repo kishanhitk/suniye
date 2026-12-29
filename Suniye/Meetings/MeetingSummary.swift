@@ -66,6 +66,8 @@ struct MeetingSummaryRequest: Hashable, Sendable {
     let kind: Kind
     let instructions: String
     let input: String
+    /// The reply has one item on each line.
+    var factLines = false
 
     var maxOutputTokens: Int {
         switch kind {
@@ -116,6 +118,11 @@ protocol MeetingSummaryModel {
     /// the user with the other people of a call. Apple's model answers worse
     /// with it.
     var namesUser: Bool { get }
+    /// For an English part, the model gets the items as one fact on each
+    /// line, at most 10 lines in all. A small model then keeps more facts of
+    /// a long meeting. Apple's model repeats items and gives more tasks to
+    /// the wrong person with it.
+    var listsFactsByLine: Bool { get }
     /// Tokens that one request holds: the prompt and the answer together.
     func contextTokens() async -> Int
     /// Tokens in `text` by the model's own tokenizer, or nil when the model
@@ -123,7 +130,8 @@ protocol MeetingSummaryModel {
     func tokenCount(_ text: String) async -> Int?
     /// Throws `LLMPostProcessorError.outputTruncated` when the answer did not
     /// fit. The Apple model cannot tell: it cuts an answer at the output limit
-    /// with no error.
+    /// with no error. For a `.part` reply that the limit cut, the local model
+    /// throws `MeetingSummaryCutReply` with the complete items.
     /// A hosted model throws `MeetingSummaryError.failed` with the kind.
     func generate(_ request: MeetingSummaryRequest) async throws -> String
 }
@@ -144,6 +152,10 @@ extension MeetingSummaryModel {
             }
             if let failure = error as? MeetingSummaryError {
                 throw failure
+            }
+            if let cut = error as? MeetingSummaryCutReply {
+                AppLogger.shared.log(.info, "meeting summary reply cut kind=\(request.kind)")
+                throw cut
             }
             // Only the domain and the code: app.log goes into diagnostic
             // reports, and an error description can hold meeting text.
@@ -202,6 +214,19 @@ enum MeetingSummaryError: Error, Equatable {
     /// Fewer than `MeetingSummaryWriter.minimumWords` words and no notes.
     case tooLittleSpeech
     case failed(MeetingSummaryFailure)
+}
+
+/// A part reply that the output limit cut, without its incomplete last item.
+struct MeetingSummaryCutReply: Error {
+    let text: String
+
+    /// The text of `reply` to `request` before the end of its last complete
+    /// item, nil when it has none. A line break ends an item, and so does a
+    /// ";" when the request has no fact lines. Read before any trim: a reply
+    /// cut right after a line break keeps its last line.
+    static func complete(_ reply: String, of request: MeetingSummaryRequest) -> String? {
+        reply.lastIndex { $0.isNewline || (!request.factLines && $0 == ";") }.map { String(reply[..<$0]) }
+    }
 }
 
 extension MeetingSummaryFailure {
@@ -319,7 +344,14 @@ actor MeetingSummaryWriter {
     static let hostedContextTokens = 128_000
 
     private let model: MeetingSummaryModel
-    private var answers: [MeetingSummaryRequest: String] = [:]
+    private var answers: [MeetingSummaryRequest: Answer] = [:]
+
+    /// A reply of the model. `isCut`: the output limit cut it, and `text`
+    /// holds only its complete items.
+    private struct Answer {
+        let text: String
+        let isCut: Bool
+    }
 
     init(model: MeetingSummaryModel) {
         self.model = model
@@ -356,7 +388,8 @@ actor MeetingSummaryWriter {
     /// writes the summary from the transcript.
     private func writeBySection(_ input: MeetingSummaryInput, layout: MeetingSummaryLayout) async throws -> MeetingSummary? {
         let context = await model.contextTokens()
-        let empty = MeetingSummaryPrompt.items(transcript: "", number: 1, of: 1, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
+        // The request with fact lines is the longer one, so its room fits both.
+        let empty = MeetingSummaryPrompt.items(transcript: "", number: 1, of: 1, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels, factLines: model.listsFactsByLine)
         let room = min(budget(context: context, output: Self.partOutputTokens), Self.maximumPartTokens) - (try await tokens(in: empty.text))
         guard room >= Self.minimumPartTokens else { return nil }
         let parts = try await split(input, room: room)
@@ -379,16 +412,30 @@ actor MeetingSummaryWriter {
         let lists = sections.filter { $0 != layout.paragraph }
         let questions = layout.lists.first(where: MeetingSummaryLayout.isOpenQuestions)
         let matcher = questions.map { _ in MeetingSummaryItems.questionMatcher(input.segments) }
-        // A model can copy the name of its part from the request as a number.
+        // A model can copy the name of its part from the request, alone or
+        // before ":" at the start of an item.
         let partLabels = Set(parts.indices.map { MeetingSummaryPrompt.partLabel($0 + 1, of: parts.count) })
+        let withoutPartLabel = { (item: String, section: String) -> String? in
+            let label = item.components(separatedBy: ":")[0]
+            guard partLabels.contains(label) else { return item }
+            let fact = String(item.dropFirst(label.count)).trimmingCharacters(in: CharacterSet(charactersIn: ": "))
+            return MeetingSummaryText.namesOnlyTheRequest(fact) || MeetingSummaryText.saysNothing(fact, about: section) ? nil : fact
+        }
         var found = [notes]
         for (index, part) in parts.enumerated() {
             let transcript = MeetingTranscript.turns(part, timeline: nil, speakerLabels: input.speakerLabels).joined(separator: "\n")
-            let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels)
-            var items = MeetingSummaryItems.parse(try await run(request), sections: layout.lists)
-                .mapValues { items in items.filter { !partLabels.contains($0) } }
+            let request = MeetingSummaryPrompt.items(transcript: transcript, number: index + 1, of: parts.count, template: input.template, sections: layout.lists, speakerLabels: input.speakerLabels, factLines: model.listsFactsByLine && Self.isEnglish(part))
+            let reply = try await answer(to: request)
+            var items: [String: [String]] = [:]
+            for (section, list) in MeetingSummaryItems.parse(reply.text, sections: layout.lists) {
+                items[section] = list.compactMap { withoutPartLabel($0, section) }
+            }
             if let questions, let matcher {
                 items[questions] = items[questions]?.filter { MeetingSummaryItems.isAsked($0, by: matcher) }
+            }
+            // Without an item, a cut reply would drop the part with no sign.
+            guard !reply.isCut || items.values.contains(where: { !$0.isEmpty }) else {
+                throw MeetingSummaryError.failed(.truncated)
             }
             found.append(items)
         }
@@ -605,14 +652,34 @@ actor MeetingSummaryWriter {
         return groups
     }
 
+    /// With fact lines, the local model writes the facts of a part in
+    /// another language in English.
+    private static func isEnglish(_ segments: [MeetingSegment]) -> Bool {
+        NLLanguageRecognizer.dominantLanguage(for: segments.map(\.text).joined(separator: "\n")) == .english
+    }
+
     // MARK: - Requests
 
+    /// Fails with `.truncated` when the output limit cut the reply.
     private func run(_ request: MeetingSummaryRequest) async throws -> String {
+        let reply = try await answer(to: request)
+        guard !reply.isCut else {
+            throw MeetingSummaryError.failed(.truncated)
+        }
+        return reply.text
+    }
+
+    private func answer(to request: MeetingSummaryRequest) async throws -> Answer {
         try Task.checkCancellation()
         if let answer = answers[request] {
             return answer
         }
-        let answer = try await model.reply(to: request)
+        let answer: Answer
+        do {
+            answer = Answer(text: try await model.reply(to: request), isCut: false)
+        } catch let cut as MeetingSummaryCutReply {
+            answer = Answer(text: cut.text, isCut: true)
+        }
         answers[request] = answer
         return answer
     }
@@ -669,6 +736,9 @@ enum MeetingSummaryPrompt {
     /// model can write them again after its answer.
     static let rulesStart = "Rules:\n" + noteItemRule
 
+    /// The start of the rules of a part request with one fact on each line.
+    static let factRulesStart = "Rules:\n" + factLineRule
+
     static func part(transcript: String, number: Int, of count: Int, speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
         MeetingSummaryRequest(
             kind: .part(number: number, count: count),
@@ -715,17 +785,21 @@ enum MeetingSummaryPrompt {
         "\(number) of \(count)"
     }
 
-    /// The items of one part under the template's list sections.
-    static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?) -> MeetingSummaryRequest {
-        let rules = [labelRule, onlyLinesRule, itemLimitRule]
+    /// The items of one part under the template's list sections. With
+    /// `factLines`, each item is a line of its own after its label.
+    static func items(transcript: String, number: Int, of count: Int, template: MeetingTemplate, sections: [String], speakerLabels: MeetingSpeakerLabels?, factLines: Bool) -> MeetingSummaryRequest {
+        let form = factLines ? [factLineRule, labelRule, onlyLinesRule, factLimitRule] : [noteItemRule, labelRule, onlyLinesRule, itemLimitRule]
+        let rules = form
             + sections.compactMap { sectionRules[$0] }
             + [
                 "- Write each item in your own short words. Do not copy lines of the transcript.",
                 "- Keep names, numbers and dates as the transcript says them.",
                 "- Leave out talk with no result, such as an update with no change, \"we will see\" or \"no news yet\".",
                 speakerRule(speakerLabels),
-                "- Write in the language of the transcript.",
             ]
+            + (factLines ? [ownerRule] : [])
+            + ["- Write in the language of the transcript."]
+        let task = factLines ? "Write the facts of this part of the meeting, each on its own line after one of these labels:" : "Fill in these lines from this part of the meeting:"
         return MeetingSummaryRequest(
             kind: .part(number: number, count: count),
             instructions: "You take notes on one part of a meeting.",
@@ -734,12 +808,13 @@ enum MeetingSummaryPrompt {
             \(transcript)
             </transcript>
 
-            \(templateGuide(template))Fill in these lines from this part of the meeting:
+            \(templateGuide(template))\(task)
             \(labels(sections))
 
-            \(rulesStart)
+            Rules:
             \(rules.joined(separator: "\n"))
-            """
+            """,
+            factLines: factLines
         )
     }
 
@@ -853,6 +928,9 @@ enum MeetingSummaryPrompt {
     private static let labelRule = "- Copy each label exactly as it is written above, also when you write the items in another language."
     private static let onlyLinesRule = "- Write only these lines: no other section, no heading and no text before or after them."
     private static let itemLimitRule = "- Write at most 3 items after each label: the ones that matter most."
+    private static let factLineRule = "- Write each fact as one line that starts with its label, then the fact. A label can start many lines."
+    private static let factLimitRule = "- Write at most 10 lines, the facts that matter most first."
+    private static let ownerRule = "- Give a task to the person who said they will do it, or who agreed to do it when asked. A person who asks for the work, or who gives it to someone, does not own it."
 
     static func speakerRule(_ speakerLabels: MeetingSpeakerLabels?) -> String {
         switch speakerLabels {
@@ -980,10 +1058,12 @@ enum MeetingSummaryItems {
         return joined
     }
 
-    /// A transcript sentence that the text match finds for `item` holds a
-    /// question mark.
+    /// A transcript sentence that the text match finds for `item` asks a
+    /// question: with a question mark, or in English with "whether" (not
+    /// "whether or not"), "wonder", "the question is", "know if" or "know
+    /// whether".
     static func isAsked(_ item: String, by matcher: MeetingLineMatcher) -> Bool {
-        matcher.best(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) }
+        matcher.best(forQuestion: item).contains { $0.text.contains(where: questionMarks.contains) || $0.text.contains(indirectQuestion) }
     }
 
     /// A text match over each sentence of the turns of `segments`: a segment
@@ -1000,6 +1080,7 @@ enum MeetingSummaryItems {
     }
 
     private static let questionMarks: Set<Character> = ["?", "？", "؟"]
+    private static let indirectQuestion = /(?i)\b(whether(?! or not\b)|wonder(s|ed|ing)?|the question is|know (if|whether))\b/
 
     /// The text of a "- ", "* ", "• ", "1. " or "1) " line.
     private static func listItem(_ line: String) -> String? {
@@ -1210,20 +1291,36 @@ enum MeetingSummaryText {
 
     /// An item that says that its section has nothing, such as "None.", "No
     /// decisions were made." or "You: no specific action items in this
-    /// segment.": after the speaker labels and a colon, if any, its first word
+    /// segment.": after the speaker labels and a colon, if any, and after
+    /// "There is", "There are", "There was" or "There were", its first word
     /// is one of `emptyLeads`, and each other word is a word of the section's
-    /// name or of `emptyWords`. "No decision about the budget yet" and
-    /// "Pricing: no decision yet" say something.
+    /// name or of `emptyWords`, or "meeting" after "this" or "the". "No
+    /// decision about the budget yet", "Pricing: no decision yet" and "No
+    /// follow-up meeting." say something. So does "No decision was made,
+    /// but ...".
     static func saysNothing(_ item: String, about section: String) -> Bool {
         if let colon = item.firstIndex(of: ":"), checkWords(String(item[..<colon])).allSatisfy(speakerWords.contains),
            saysNothing(String(item[item.index(after: colon)...]), about: section) {
             return true
         }
-        let words = checkWords(item)
+        var words = checkWords(item)
+        if words.count > 2, words[0] == "there", ["is", "are", "was", "were"].contains(words[1]) {
+            words.removeFirst(2)
+        }
         guard let first = words.first else { return true }
         guard emptyLeads.contains(first) else { return false }
         let topic = Set(checkWords(section))
-        return words.dropFirst().allSatisfy { emptyWords.contains($0) || topic.contains($0) }
+        let rest = Array(words.dropFirst())
+        return rest.indices.allSatisfy { index in
+            emptyWords.contains(rest[index]) || topic.contains(rest[index])
+                || rest[index] == "meeting" && index > 0 && ["this", "the"].contains(rest[index - 1])
+        }
+    }
+
+    /// `text` has no word but the words that name a part of the request, such
+    /// as "Transcript part reference".
+    static func namesOnlyTheRequest(_ text: String) -> Bool {
+        checkWords(text).allSatisfy(requestWords.contains)
     }
 
     /// Lowercased words; "n/a" reads as "none", and "follow-up" is one word.
@@ -1236,6 +1333,7 @@ enum MeetingSummaryText {
     }
 
     private static let emptyLeads: Set<String> = ["no", "none", "nothing", "not"]
+    private static let requestWords: Set<String> = ["part", "transcript", "segment", "section", "conversation", "reference", "of", "the", "this"]
     /// `emptyLeads`, the words of the built-in section names and the other
     /// words that models use for a section, verbs that report nothing, and
     /// words that add no fact.
@@ -1246,10 +1344,11 @@ enum MeetingSummaryText {
             "update", "blocker", "concern", "strength", "answer", "follow-up", "follow-ups",
             "was", "were", "is", "are", "been", "made", "assigned", "mentioned", "discussed", "agreed", "upon",
             "raised", "noted", "given", "identified", "set", "reached", "listed", "found", "said", "decided", "asked",
+            "stated", "established", "specified",
             "in", "or", "and", "any", "the", "this", "yet",
-            "specific", "further", "other", "formal", "important", "applicable",
-            "meeting", "part", "transcript", "agreement", "segment", "section", "explicitly",
-            "for", "of",
+            "specific", "further", "other", "formal", "important", "applicable", "explicit",
+            "part", "transcript", "agreement", "segment", "section", "explicitly",
+            "for", "of", "topic", "topics", "agreements",
         ])
 
     /// The speaker labels of a call and the words that a model writes for them.
