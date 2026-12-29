@@ -168,7 +168,7 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             let shown = if let time = result.noMeetingsFrom {
                 MeetingLibraryPrompt.noMeetings(from: time)
             } else {
-                checked.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : checked.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.label))" }
+                checked.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : checked.text { "(\(nameOf[$0.target.meetingID] ?? "?") \($0.target.label))" }
             }
             answers.append(Answer(
                 question: question.id,

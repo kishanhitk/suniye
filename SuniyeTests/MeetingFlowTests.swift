@@ -1277,7 +1277,7 @@ final class MeetingFlowTests: XCTestCase {
         try await store.saveSummary("## Overview\nThe team planned the hiring budget for January.", for: older.id)
         await summaryModel.answerQuestions(with: [
             """
-            - You agreed to ship the Android release on Thursday [1].
+            - You agreed to ship the Android release on Thursday [1]. The team ships the Android release [1].
             - You planned the hiring budget for January [2].
             - The standup also set the Android release for Thursday [3 00:15].
             - The Android release goes out on Thursday [3 3 00:15].
@@ -1297,13 +1297,13 @@ final class MeetingFlowTests: XCTestCase {
         let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
         XCTAssertEqual(answer.read, [older.id, standup.id, release.id], "a meeting with no found line is read for its summary, and a meeting of last week is not read")
         guard case let .answer(text) = answer.content else { return XCTFail("an answer") }
-        XCTAssertEqual(text.sentences.map(\.summaryOf), [release.id, older.id, nil, nil, nil, nil, nil, nil], "the summaries come first, newest first")
-        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, nil, standup.id, nil, nil, nil, nil, standup.id], "a meeting with lines only is numbered after the summaries; a bad mark or a time with no line gives no link; a range links its start")
+        XCTAssertEqual(text.sentences.map(\.summaryOf), [release.id, release.id, older.id, nil, nil, nil, nil, nil, nil], "the summaries come first, newest first")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [nil, nil, nil, standup.id, nil, nil, nil, nil, standup.id], "a meeting with lines only is numbered after the summaries; a bad mark or a time with no line gives no link; a range links its start")
         XCTAssertEqual(text.plainText.components(separatedBy: "\n").prefix(3), [
-            "- You agreed to ship the Android release on Thursday (Summary).",
+            "- You agreed to ship the Android release on Thursday. The team ships the Android release (Summary).",
             "- You planned the hiring budget for January (Summary).",
             "- The standup also set the Android release for Thursday (00:15).",
-        ])
+        ], "two sentences of one item with the same source show it once")
         let inputs = await summaryModel.inputs
         let input = try XCTUnwrap(inputs.last)
         XCTAssertTrue(input.contains("Summary:\n## Overview\nThe team agreed to ship the Android release on Thursday."))

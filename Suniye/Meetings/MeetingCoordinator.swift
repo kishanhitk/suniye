@@ -1109,6 +1109,33 @@ final class MeetingCoordinator {
         return asks.askLibrary(submission.request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite, on: engine)
     }
 
+    /// Writes the links of an answer of Ask your meetings: "Weekly product
+    /// sync · Today · 00:47", or "… · Summary". A link leaves out the title and
+    /// the day that the text before it holds: "Weekly product sync, Tue 16 Dec
+    /// 2025. Priya sends the draft." Each stays when that text also holds the
+    /// one of another meeting that the model read, and a title of one word
+    /// always stays: "Design starts on Monday."
+    func linkText(in answer: MeetingLibraryAnswer) -> (MeetingAnswer.Link) -> String {
+        let read = answer.read.compactMap(record)
+        let today = agenda.today
+        return { link in
+            guard let meeting = read.first(where: { $0.id == link.target.meetingID }) else { return link.target.label }
+            // "Release 1" is not in "Release 10 ships."
+            let isWhole = { (title: String) in
+                let words = NSRegularExpression.escapedPattern(for: title)
+                return link.context.range(of: "(?<![\\p{L}\\p{N}])\(words)(?![\\p{L}\\p{N}])", options: .regularExpression) != nil
+            }
+            let titles = Set(read.map(\.title).filter(isWhole))
+            let day = { (meeting: MeetingRecord) in MeetingLibraryPrompt.day(meeting.startedAt, calendar: .current) }
+            let days = Set(read.map(day).filter { link.context.contains($0) })
+            return [
+                titles == [meeting.title] && meeting.title.contains(" ") ? nil : meeting.title,
+                days == [day(meeting)] ? nil : MeetingDayText.text(meeting.startedAt, now: today),
+                link.target.label,
+            ].compactMap(\.self).joined(separator: " · ")
+        }
+    }
+
     /// Opens the cited meeting at its line.
     func openMeeting(at cite: MeetingAnswer.Cite) {
         guard record(cite.meetingID)?.hasTranscript == true else { return }

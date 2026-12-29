@@ -94,27 +94,22 @@ struct MeetingLibraryAsk: View {
                 case let .answer(sentences) where sentences.sentences.isEmpty:
                     Text(MeetingLibraryPrompt.notFound)
                 case let .answer(text):
+                    let linkText = meetings.linkText(in: answer)
                     MeetingAnswerScroll {
                         MeetingAnswerText(
                             sentences: text.sentences,
-                            label: label,
+                            label: linkText,
                             source: { answer.lines[$0.line] },
                             open: open
                         )
                     }
-                    MeetingAnswerCopyButton(text: text.text { "(\(label($0)))" })
+                    MeetingAnswerCopyButton(text: text.text { "(\(linkText($0)))" })
                 case let .openWork(ask):
                     MeetingOpenWorkAnswer(meetings: meetings, ask: ask, meetingIDs: answer.meetings)
                         .id(ask)
                 }
             }
         }
-    }
-
-    /// "Weekly product sync · Today · 00:47", or "… · Summary".
-    private func label(_ target: MeetingAnswer.Sentence.Target) -> String {
-        guard let record = meetings.record(target.meetingID) else { return target.label }
-        return "\(record.title) · \(MeetingDayText.text(record.startedAt, now: meetings.agenda.today)) · \(target.label)"
     }
 
     private func open(_ target: MeetingAnswer.Sentence.Target) {
