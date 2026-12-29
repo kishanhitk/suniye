@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>$(SUNIYE_DISPLAY_NAME)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Suniye records the sound of your calls for meeting notes.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Suniye shows your upcoming meetings and names your recordings after them. Your calendar stays on this Mac.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Suniye needs microphone access to capture dictation and meetings.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Suniye adds the action items that you choose to Reminders and checks them when you complete them.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Suniye uses on-device speech recognition to transcribe your dictation.</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>$(SUNIYE_STABLE_APPCAST_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>u4x493+uxEBa64/ypY9EWf5GZfVgA67NwXswhnKNaaw=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>18000</integer>
+	<key>SUShowReleaseNotes</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SuniyeAnalyticsEndpointURL</key>
+	<string>https://ingest.suniye.kishans.in/api/v1/events</string>
+	<key>SuniyeBuildChannel</key>
+	<string>$(SUNIYE_BUILD_CHANNEL)</string>
+	<key>SuniyeIssueReportEndpointURL</key>
+	<string>https://suniye.app/api/issue-reports</string>
+	<key>SuniyeUpdatesEnabled</key>
+	<string>$(SUNIYE_UPDATES_ENABLED)</string>
+</dict>
+</plist>
