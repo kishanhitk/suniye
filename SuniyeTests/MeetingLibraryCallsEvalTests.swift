@@ -149,9 +149,8 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             await model.clear()
             await model.setSearchWords(labWords[question.id])
             let started = ContinuousClock.now
-            let dates = MeetingDateWords(in: question.text, now: set.now, calendar: calendar)
-            if let dates, MeetingQuestionScope.namesNoSubject(question.text, tagger: MeetingTerms.tagger()), MeetingQuestionScope.limits(question.text, to: dates), !meetings.contains(where: { dates.holds($0.startedAt) }) {
-                let text = MeetingLibraryPrompt.noMeetings(from: dates.phrase)
+            if let time = MeetingQuestionScope.emptyTime(of: question.text, meetings: meetings, now: set.now, calendar: calendar) {
+                let text = MeetingLibraryPrompt.noMeetings(from: time)
                 answers.append(Answer(question: question.id, answer: text, error: nil, read: [], seconds: 0, sentences: []))
                 rows.append(Row(id: question.id, searchWords: nil, answerRequests: [], seconds: 0))
                 continue
@@ -169,7 +168,7 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             let shown = if let time = result.noMeetingsFrom {
                 MeetingLibraryPrompt.noMeetings(from: time)
             } else {
-                checked.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : checked.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.label))" }
+                checked.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : checked.text { "(\(nameOf[$0.target.meetingID] ?? "?") \($0.target.label))" }
             }
             answers.append(Answer(
                 question: question.id,
@@ -192,7 +191,7 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             rows.append(Row(
                 id: question.id,
                 searchWords: calls.first { $0.request.kind == .searchWords }?.reply,
-                answerRequests: calls.filter { $0.request.kind == .answer }.map { AnswerRequest(prompt: $0.request.text, reply: $0.reply) },
+                answerRequests: calls.filter { [.answer, .recap].contains($0.request.kind) }.map { AnswerRequest(prompt: $0.request.text, reply: $0.reply) },
                 seconds: seconds
             ))
         }

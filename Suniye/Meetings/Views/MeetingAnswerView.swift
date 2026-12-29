@@ -343,7 +343,7 @@ struct MeetingAnswerText: NSViewRepresentable {
     let sentences: [MeetingAnswer.Sentence]
     /// The text of a link: its time or "Summary", or for Ask your meetings
     /// also its meeting and day.
-    var label: (MeetingAnswer.Sentence.Target) -> String = { $0.label }
+    var label: (MeetingAnswer.Link) -> String = { $0.target.label }
     /// The tooltip of a cited time; nil when its line is gone.
     let source: (MeetingAnswer.Cite) -> String?
     let open: (MeetingAnswer.Sentence.Target) -> Void
@@ -366,9 +366,10 @@ struct MeetingAnswerText: NSViewRepresentable {
     }
 
     func updateNSView(_ textView: NSTextView, context: Context) {
+        let links = sentences.links
         context.coordinator.open = open
-        context.coordinator.targets = sentences.compactMap(\.target)
-        let text = Self.text(sentences, label: label, source: source)
+        context.coordinator.targets = links.compactMap { $0?.target }
+        let text = Self.text(sentences, links: links, label: label, source: source)
         if textView.textStorage?.isEqual(to: text) != true {
             textView.textStorage?.setAttributedString(text)
         }
@@ -388,14 +389,14 @@ struct MeetingAnswerText: NSViewRepresentable {
         Coordinator(open: open)
     }
 
-    private static func text(_ sentences: [MeetingAnswer.Sentence], label: (MeetingAnswer.Sentence.Target) -> String, source: (MeetingAnswer.Cite) -> String?) -> NSAttributedString {
+    private static func text(_ sentences: [MeetingAnswer.Sentence], links: [MeetingAnswer.Link?], label: (MeetingAnswer.Link) -> String, source: (MeetingAnswer.Cite) -> String?) -> NSAttributedString {
         let font = NSFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
         let text = NSMutableAttributedString()
         var targetIndex = 0
-        for (index, sentence) in sentences.enumerated() {
+        for (index, (sentence, link)) in zip(sentences, links).enumerated() {
             text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: bullet), attributes: plain))
-            guard let target = sentence.target else {
+            guard let link else {
                 text.append(NSAttributedString(string: sentence.text, attributes: plain))
                 continue
             }
@@ -406,7 +407,7 @@ struct MeetingAnswerText: NSViewRepresentable {
                 .foregroundColor: NSColor.secondaryLabelColor,
                 .backgroundColor: NSColor.quaternaryLabelColor.withAlphaComponent(0.12),
             ]
-            switch target {
+            switch link.target {
             case let .line(cite):
                 if let line = source(cite) {
                     time[.link] = Coordinator.url(targetIndex)
@@ -415,7 +416,7 @@ struct MeetingAnswerText: NSViewRepresentable {
             case .summary:
                 time[.link] = Coordinator.url(targetIndex)
             }
-            text.append(NSAttributedString(string: "\u{202F}\(label(target))\u{202F}", attributes: time))
+            text.append(NSAttributedString(string: "\u{202F}\(label(link))\u{202F}", attributes: time))
             text.append(NSAttributedString(string: end, attributes: plain))
             targetIndex += 1
         }

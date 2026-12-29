@@ -228,16 +228,35 @@ struct MeetingQuestionScope {
             }
     }
 
+    /// The time that limits `question`, such as "last week" or "3 December
+    /// 2025", when no meeting is from it. Then no model needs to read them.
+    static func emptyTime(of question: String, meetings: [MeetingLibraryMeeting], now: Date, calendar: Calendar) -> String? {
+        if let report = MeetingReportTime(in: question, now: now, calendar: calendar) {
+            return meetings.contains { report.holds($0.startedAt) } ? nil : report.phrase
+        }
+        guard let dates = MeetingDateWords(in: question, now: now, calendar: calendar),
+              namesNoSubject(question, tagger: MeetingTerms.tagger()),
+              limited(meetings, by: dates, of: question).isEmpty else { return nil }
+        return dates.phrase
+    }
+
+    /// `meetings`, or only the ones of `dates` when they limit `question`.
+    static func limited(_ meetings: [MeetingLibraryMeeting], by dates: MeetingDateWords?, of question: String, isRecap: Bool = false) -> [MeetingLibraryMeeting] {
+        guard let dates, limits(question, to: dates, isRecap: isRecap) else { return meetings }
+        return meetings.filter { dates.holds($0.startedAt) }
+    }
+
     /// The time words of a question that names no subject keep only the
     /// meetings of their time, as in "What did we decide last week?" and "Give
     /// me a summary of last week." "What was the churn last month?" can have
     /// its answer in a meeting of this month. A time that holds now limits
     /// only a question about the past, a report, or the tasks "from" it.
-    static func limits(_ question: String, to dates: MeetingDateWords) -> Bool {
+    /// `isRecap`: the question asks for everything, as in "a rundown of today".
+    private static func limits(_ question: String, to dates: MeetingDateWords, isRecap: Bool) -> Bool {
         let rest = MeetingDateWords.removed(from: question)
         guard !asksForWork(question, by: dates), !asksForState(question, of: dates),
               !question.holds("\\b(?:on\\s+leave|who\\s+left)\\b") else { return false }
-        if !dates.holdsNow || question.holds("\\bfrom\\s+" + dates.pattern) { return true }
+        if isRecap || !dates.holdsNow || question.holds("\\bfrom\\s+" + dates.pattern) { return true }
         let words = Set(MeetingLibraryMeeting.nameWords(in: rest))
         // "Key decisions this week", but not "Which decisions are open today?".
         let listsPoints = !words.isDisjoint(with: ["decisions", "topics", "points"]) && words.isDisjoint(with: ["is", "are"])
@@ -251,7 +270,7 @@ struct MeetingQuestionScope {
         // "would you"; "for today", but not "a summary for today".
         dates.holdsNow && question.holds(
             "\\bto\\s+(?!(?:me|us|you|him|her|them)\\b|\(dates.pattern))|\\b(?:must|should|(?:will|would|can|could)(?!\\s+you)|do\\s+(?:i|we|they))\\b|['’](?:ll|d)\\b"
-                + "|(?<!\\b(?:summary|recap|overview|highlights|takeaways|tl;?dr))\\s+for\\s+\(dates.pattern)"
+                + "|(?<!\\b(?:summary|recap|overview|highlights|takeaways|rundown|minutes|notes|tl;?dr))\\s+for\\s+\(dates.pattern)"
         )
     }
 
@@ -262,7 +281,7 @@ struct MeetingQuestionScope {
     /// has.
     private static func asksForState(_ question: String, of dates: MeetingDateWords) -> Bool {
         let work = "(?:\\w+\\s+){0,4}(?:items?|tasks?|todos?|questions?|blockers?|risks?|ideas?|decisions?)"
-        let named = "(?:\(dates.pattern)['’]s\\s+\(work)|the\\s+\(work)\\s+from\\s+\(dates.pattern)(?:['’]s\\s+(?:meetings?|calls?))?)\\b"
+        let named = "(?:\(dates.possessive)\\s+\(work)|the\\s+\(work)\\s+from\\s+(?:\(dates.possessive)\\s+(?:meetings?|calls?)|\(dates.pattern)))\\b"
         let list = "^\\W*(?:(?:please|can|could|you|what|which|are|were|was|is|what['’]?s|list|show|give|tell|write|down|about|me|us|the|a|all|of|summary|summari[sz]e|recap)\\s+)*\(named)\\W*(?:please\\W*)?$"
         let isNow = "(?:\\b(?:is|are)(?:n['’]t)?|\\bwhat['’]?s)\\s+(?:open|unresolved|left|[^.?!]{0,80}\\bdone)"
         return question.holds("\\b(?:still|yet|\(isNow))\\b") || (question.holds(named) && !question.holds(list))
@@ -326,6 +345,9 @@ struct MeetingDateWords {
     /// Finds `phrase` in a question.
     var pattern: String { Self.pattern(phrase) }
 
+    /// Finds "last week's" in a question.
+    var possessive: String { Self.pattern(phrase, ending: "['’]?s") }
+
     /// The time holds `date`: it starts in the time, not at its end.
     func holds(_ date: Date) -> Bool {
         interval.start <= date && date < interval.end
@@ -370,8 +392,10 @@ struct MeetingDateWords {
         "early", "mid", "late", "first", "second", "half", "begin", "beginning", "start", "end", "last", "past", "few", "ago", "since", "recently",
     ])
 
-    private static func pattern(_ words: String) -> String {
-        "\\b\(words.replacing(" ", with: "\\s+"))\\b"
+    /// Many people write "todays tasks" for "today's tasks". "Recap last
+    /// months" asks for more than one.
+    private static func pattern(_ words: String, ending: String = "(?:s(?=\\s+\\w))?") -> String {
+        "\\b\(words.replacing(" ", with: "\\s+"))\(ending)\\b"
     }
 
     private static let phrases: [(words: String, component: Calendar.Component, back: Int)] = [

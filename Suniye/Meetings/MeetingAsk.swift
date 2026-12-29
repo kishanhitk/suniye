@@ -275,6 +275,8 @@ struct MeetingLibraryAnswer {
     /// The lines that the model read, as "Speaker: text" by ID: the
     /// tooltips of the cites.
     var lines: [UUID: String] = [:]
+    /// "Covers 20 of 22 meetings."
+    var coverage: String?
 
     /// For a list of open work, `meetings` are the finished meetings whose
     /// summaries it reads, also those with no transcript.
@@ -320,19 +322,48 @@ extension MeetingAnswer {
     /// The answer as text, each time before its sentence's end mark as
     /// "(00:30)".
     var plainText: String {
-        text { "(\($0.label))" }
+        text { "(\($0.target.label))" }
     }
 
     /// The answer as text, each link before its sentence's end mark as
     /// `link` writes it.
-    func text(link write: (Sentence.Target) -> String) -> String {
-        sentences.enumerated().map { index, sentence in
+    func text(link write: (Link) -> String) -> String {
+        zip(sentences, sentences.links).enumerated().map { index, item in
+            let (sentence, link) = item
             let lead = sentence.lead(first: index == 0, bullet: "- ")
-            guard let target = sentence.target else { return lead + sentence.text }
+            guard let link else { return lead + sentence.text }
             let (words, end) = sentence.parts
-            return "\(lead)\(words) \(write(target))\(end)"
+            return "\(lead)\(words) \(write(link))\(end)"
         }
         .joined()
+    }
+
+    /// The link behind a sentence.
+    struct Link {
+        let target: Sentence.Target
+        /// The heading above its list, and its line up to the link.
+        let context: String
+    }
+}
+
+extension [MeetingAnswer.Sentence] {
+    /// The link to show behind each sentence. Sentences next to each other on
+    /// one line that have the same link show it once, behind the last one.
+    var links: [MeetingAnswer.Link?] {
+        var heading = ""
+        var line = ""
+        return indices.map { index in
+            let sentence = self[index]
+            if sentence.start == .sameLine {
+                line += " " + sentence.text
+            } else {
+                heading = line.hasSuffix(":") ? line : sentence.start == .item ? heading : ""
+                line = sentence.text
+            }
+            let next = index + 1 < count ? self[index + 1] : nil
+            guard let target = sentence.target, next?.start != .sameLine || next?.target != target else { return nil }
+            return MeetingAnswer.Link(target: target, context: heading + "\n" + line)
+        }
     }
 }
 

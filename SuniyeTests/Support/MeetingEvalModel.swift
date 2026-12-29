@@ -41,6 +41,8 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
     nonisolated let addsToAnswers: Bool
     nonisolated let namesUser: Bool
     nonisolated let listsFactsByLine: Bool
+    nonisolated let mixesUpMeetings: Bool
+    nonisolated let learnsFromExamples: Bool
     private(set) var calls: [(request: MeetingSummaryRequest, reply: String?)] = []
     /// The reply to a search words request in place of the model's, so that
     /// a run can use the words of another run.
@@ -52,6 +54,8 @@ actor MeetingEvalRecordingModel: MeetingSummaryModel {
         addsToAnswers = model.addsToAnswers
         namesUser = model.namesUser
         listsFactsByLine = model.listsFactsByLine
+        mixesUpMeetings = model.mixesUpMeetings
+        learnsFromExamples = model.learnsFromExamples
     }
 
     /// At most SUNIYE_SUMMARY_EVAL_CONTEXT, when it is set.

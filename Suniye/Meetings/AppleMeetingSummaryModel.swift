@@ -9,6 +9,8 @@ struct AppleMeetingSummaryModel: MeetingSummaryModel {
     var addsToAnswers: Bool { true }
     var namesUser: Bool { false }
     var listsFactsByLine: Bool { false }
+    var mixesUpMeetings: Bool { true }
+    var learnsFromExamples: Bool { false }
 
     private var model: SystemLanguageModel {
         SystemLanguageModel(useCase: .general, guardrails: .permissiveContentTransformations)

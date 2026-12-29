@@ -14,6 +14,8 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
     var addsToAnswers: Bool { false }
     var namesUser: Bool { true }
     var listsFactsByLine: Bool { true }
+    var mixesUpMeetings: Bool { false }
+    var learnsFromExamples: Bool { true }
 
     func contextTokens() async -> Int {
         LocalGemmaDefaults.contextSize
@@ -44,8 +46,8 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
         )
         let reply = switch request.kind {
         // A list of words that the output limit cut is still a list of words.
-        case .searchWords, .topic: result.text
-        case .answer: try result.wholeSentences
+        case .searchWords, .topic, .wanted: result.text
+        case .answer, .recap: try result.wholeSentences
         case .part: try result.completeItems(of: request)
         default: try result.untruncatedText
         }
@@ -64,7 +66,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
             return ["\n" + MeetingSummaryPrompt.rulesStart, "\n" + MeetingSummaryPrompt.factRulesStart]
         case .join, .userNotes:
             return ["\n" + MeetingSummaryPrompt.rulesStart]
-        case .summary, .overview, .answer, .searchWords, .topic, .followUpEmail:
+        case .summary, .overview, .answer, .recap, .searchWords, .topic, .wanted, .followUpEmail:
             return nil
         }
     }
@@ -73,7 +75,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
     /// copies text from the prompt loses the spaces between words.
     private static func sampling(of kind: MeetingSummaryRequest.Kind) -> LocalGemmaSampling {
         switch kind {
-        case .answer, .searchWords, .topic, .followUpEmail:
+        case .answer, .recap, .searchWords, .topic, .wanted, .followUpEmail:
             return .greedy
         case .summary, .part, .join, .userNotes, .overview:
             return .greedyWithoutRepeats

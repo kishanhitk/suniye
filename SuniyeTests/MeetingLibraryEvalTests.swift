@@ -125,7 +125,7 @@ final class MeetingLibraryEvalTests: XCTestCase {
                 let answer = result.result.answer
                 answers.append(Answer(
                     question: question.id,
-                    answer: answer.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : answer.text { "(\(nameOf[$0.meetingID] ?? "?") \($0.label))" },
+                    answer: answer.sentences.isEmpty ? MeetingLibraryPrompt.notSaid : answer.text { "(\(nameOf[$0.target.meetingID] ?? "?") \($0.target.label))" },
                     error: nil,
                     read: result.read.compactMap { nameOf[$0] }.sorted(),
                     seconds: (ContinuousClock.now - started) / .seconds(1),

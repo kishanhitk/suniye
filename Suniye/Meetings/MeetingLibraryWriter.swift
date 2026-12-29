@@ -54,13 +54,32 @@ struct MeetingLibraryResult: Sendable {
     /// The meetings of the request in the order of their numbers; of the
     /// page's request, its one meeting. Then the later meeting that adds to
     /// the answer.
-    let numbered: [UUID]
+    var numbered: [UUID]
     var lines: [UUID: String] = [:]
     /// The time that the question names, when no meeting is from it.
     var noMeetingsFrom: String?
+    /// "Covers 20 of 22 meetings.", when the question asks for everything and
+    /// the answer leaves out some of its meetings.
+    var coverage: String?
 
     var read: Set<UUID> {
         Set(numbered)
+    }
+
+    var cited: Set<UUID> {
+        Set(result.sentences.compactMap { $0.cite?.meetingID ?? $0.summaryOf })
+    }
+
+    /// This answer with `next` below it, and `heading` between them.
+    func followed(by next: MeetingLibraryResult, below heading: MeetingAnswerResult.Sentence? = nil) -> MeetingLibraryResult {
+        MeetingLibraryResult(
+            result: MeetingAnswerResult(
+                sentences: result.sentences + [heading].compactMap(\.self) + next.result.sentences,
+                unreadableTimes: result.unreadableTimes + next.result.unreadableTimes
+            ),
+            numbered: numbered + next.numbered,
+            lines: lines.merging(next.lines) { first, _ in first }
+        )
     }
 }
 
@@ -77,12 +96,21 @@ actor MeetingLibraryWriter {
     /// The request holds at most this many tokens, also when the context
     /// holds more: the eval answered as well from this much.
     static let maximumRequestTokens = 9_000
+    /// Of a recap by a hosted model, which has no limit for its answer: room
+    /// for `summaryReads` summaries.
+    static let maximumHostedRecapTokens = 18_000
     static let topicOutputTokens = 40
+    static let wantedOutputTokens = 6
+    /// The items of about 25 meetings.
+    static let recapOutputTokens = 800
+    /// A recap of at most this many meetings has room for the decisions, tasks
+    /// and dates of each one.
+    static let fewMeetings = 8
     /// Summaries fill at most this share of the room for meetings; the
     /// found lines get the rest.
     static let summaryShare = 0.6
-    /// Each summary that the loop reads costs a token count, so a library of
-    /// hundreds of meetings reads only this many.
+    /// Each summary of a request costs a token count, so a library of hundreds
+    /// of meetings counts only this many.
     static let summaryReads = 30
     /// A question that names no subject, such as "What should I focus on
     /// today?", reads the meetings of this many days, and at least this many
@@ -133,18 +161,16 @@ actor MeetingLibraryWriter {
     ) async throws -> MeetingLibraryResult {
         await index.wait(through: indexWrite)
         try Task.checkCancellation()
-        let prompt = MeetingLibraryPrompt(request: request, now: now, calendar: calendar, namesAttendees: namesAttendees)
-        let context = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: MeetingAnswerWriter.answerOutputTokens)
-        let budget = min(context, Self.maximumRequestTokens)
-        let required = try await model.tokens(in: prompt.request([]).text)
-        guard required <= budget else { throw MeetingAnswerError.questionTooLong }
+        let report = MeetingReportTime(in: MeetingLibraryPrompt.searchText(of: request), now: now, calendar: calendar)
+        var prompt = MeetingLibraryPrompt(request: report.map { .question($0.question) } ?? request, now: now, calendar: calendar, namesAttendees: namesAttendees)
+        var (budget, required) = try await limits(of: prompt)
 
         let tagger = MeetingTerms.tagger()
-        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: prompt.dates, tagger: tagger)
+        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings.filter { report?.holds($0.startedAt) ?? true }, dates: prompt.dates, tagger: tagger)
         // Nil when the model was not asked, and when it gave no reply.
-        let topic = scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : nil
+        let topic = report == nil && scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : nil
         let subject = scope.subject(of: topic ?? "", in: prompt.searchText, tagger: tagger)
-        let isGeneral = subject == nil && scope.unnamed == nil && (topic != nil || !scope.namesSubject)
+        let isGeneral = report != nil || subject == nil && scope.unnamed == nil && (topic != nil || !scope.namesSubject)
         let holders: MeetingQuestionScope.Holders? = if let subject { try await holders(of: subject, in: scope) } else { nil }
         var all = scope.all
         var about = holders?.meetings ?? scope.meetings
@@ -152,18 +178,22 @@ actor MeetingLibraryWriter {
             // Any meeting can answer "Any updates?": the title "Weekly update"
             // puts no meeting first.
             all.sort { $0.startedAt > $1.startedAt }
-            if let dates = prompt.dates, MeetingQuestionScope.limits(prompt.searchText, to: dates) {
-                all.removeAll { !dates.holds($0.startedAt) }
-                guard !all.isEmpty else {
-                    guard await selected([]) else { throw CancellationError() }
-                    return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: dates.phrase)
-                }
+            var limited = MeetingQuestionScope.limited(all, by: prompt.dates, of: prompt.searchText)
+            if limited.count > 1, try await wantsRecap(prompt.searchText) {
+                prompt.isRecap = true
+                (budget, required) = try await limits(of: prompt)
+                limited = MeetingQuestionScope.limited(all, by: prompt.dates, of: prompt.searchText, isRecap: true)
             }
-            // "In October" and "since last month" are times that Suniye does
-            // not know, and it knows such words only in English: then the
-            // newest meetings can be the wrong ones.
+            all = limited
+            guard !all.isEmpty else {
+                guard await selected([]) else { throw CancellationError() }
+                return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: prompt.dates?.phrase)
+            }
+            // "Is anything open from October?" can mean older meetings, and
+            // Suniye knows such words only in English: then the newest ones
+            // can be the wrong ones.
             let otherWords = prompt.dates == nil ? prompt.searchText : MeetingDateWords.removed(from: prompt.searchText)
-            let isRecent = NLLanguageRecognizer.dominantLanguage(for: prompt.searchText) == .english && !MeetingDateWords.namesOlderTime(otherWords)
+            let isRecent = report == nil && NLLanguageRecognizer.dominantLanguage(for: prompt.searchText) == .english && !MeetingDateWords.namesOlderTime(otherWords)
             let recent = isRecent ? now.addingTimeInterval(-Self.recentDays * 86_400) : .distantPast
             // A meeting after last month can tell what became of its tasks.
             let start = min(recent, prompt.dates?.interval.start ?? recent)
@@ -180,7 +210,10 @@ actor MeetingLibraryWriter {
             budget: budget,
             required: required
         )
-        let answer = try await answer(from: about, orAll: all, of: meetings.count, question: scope.pageQuestion, asking: &asking, selected: selected)
+        var answer = try await answer(from: about, orAll: all, of: meetings.count, question: scope.pageQuestion, asking: &asking, selected: selected)
+        if prompt.listsMeetings, (1 ..< all.count).contains(answer.cited.count) {
+            answer.coverage = MeetingLibraryPrompt.covers(answer.cited.count, of: all.count)
+        }
         guard let holders else { return answer }
         return try await adding(laterThan: answer, from: holders.telling, of: all, asking: asking, selected: selected)
     }
@@ -205,6 +238,8 @@ actor MeetingLibraryWriter {
             if let meeting = about.first, about.count == 1,
                let page = try await answerAsOnPage(meeting, question: question, namesAttendees: asking.prompt.namesAttendees, selected: selected) {
                 first = page
+            } else if asking.prompt.listsMeetings, model.mixesUpMeetings, about.count > Self.fewMeetings {
+                first = try await answerInParts(about, of: count, asking: &asking, selected: selected)
             } else {
                 first = try await answerFromSummariesAndLines(about, of: count, asking: &asking, selected: selected)
             }
@@ -261,6 +296,26 @@ actor MeetingLibraryWriter {
         return topic.split(separator: ",").filter { !MeetingReply.says("none", String($0)) }.joined(separator: ",")
     }
 
+    /// If `question`, which names no subject, asks for everything that the
+    /// meetings hold: "What happened last week?", not "What did we decide?".
+    private func wantsRecap(_ question: String) async throws -> Bool {
+        let request = MeetingLibraryPrompt.wanted(question, byExamples: model.learnsFromExamples)
+        let reply = try await MeetingAnswerWriter.words(for: request, model: model)
+        // A larger model can repeat the label before the word.
+        return reply?.prefixMatch(of: /(?:answer:\s*)?(?:summary|yes)/.ignoresCase()) != nil
+    }
+
+    /// The tokens that a request of `prompt` can hold, and those that it needs
+    /// with no meeting.
+    private func limits(of prompt: MeetingLibraryPrompt) async throws -> (budget: Int, required: Int) {
+        let request = prompt.request([])
+        let context = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: request.maxOutputTokens)
+        let budget = min(context, prompt.isRecap && model.readsWholeTranscript ? Self.maximumHostedRecapTokens : Self.maximumRequestTokens)
+        let required = try await model.tokens(in: request.text)
+        guard required <= budget else { throw MeetingAnswerError.questionTooLong }
+        return (budget, required)
+    }
+
     /// Nil when no meeting of `scope` holds a word of `subject`, and when
     /// Suniye cannot read the index.
     private func holders(of subject: MeetingQuestionScope.Subject, in scope: MeetingQuestionScope) async throws -> MeetingQuestionScope.Holders? {
@@ -289,6 +344,33 @@ actor MeetingLibraryWriter {
         }
     }
 
+    /// The items of `meetings`, at most `summaryReads` of them, from a request
+    /// for each `fewMeetings`.
+    private func answerInParts(
+        _ meetings: [MeetingLibraryMeeting],
+        of count: Int,
+        asking: inout Asking,
+        selected: @Sendable (Set<UUID>) async -> Bool
+    ) async throws -> MeetingLibraryResult? {
+        asking.prompt.isPart = true
+        var rest = meetings.prefix(Self.summaryReads)
+        var parts: [MeetingLibraryResult] = []
+        while !rest.isEmpty {
+            let read = Set(parts.flatMap(\.numbered))
+            if let part = try await answerFromSummariesAndLines(Array(rest.prefix(Self.fewMeetings)), of: count, asking: &asking, selected: { await selected(read.union($0)) }) {
+                parts.append(part)
+            }
+            rest = rest.dropFirst(Self.fewMeetings)
+        }
+        // A part that refuses adds nothing to the items of the others, but the
+        // model read its meetings.
+        let answers = parts.filter { !MeetingAnswerCheck.isRefusal($0.result) }
+        guard var answer = answers.first ?? parts.first else { return nil }
+        answer = answers.dropFirst().reduce(answer) { $0.followed(by: $1) }
+        answer.numbered = parts.flatMap(\.numbered)
+        return answer
+    }
+
     /// The request of the saved summaries of `meetings` with their found
     /// lines, as many as fit. Nil when nothing fits. `count`: of the
     /// meetings of the library, for the log.
@@ -300,16 +382,22 @@ actor MeetingLibraryWriter {
     ) async throws -> MeetingLibraryResult? {
         let prompt = asking.prompt
         let room = asking.budget - asking.required
+        let share = prompt.isRecap ? 1 : Self.summaryShare
         var summaries: [MeetingLibraryPrompt.Group] = []
+        var unsummarized: [MeetingLibraryMeeting] = []
         var used = 0
         var summariesRead = 0
-        for meeting in meetings where summariesRead < Self.summaryReads {
+        for meeting in meetings where prompt.isRecap || summariesRead < Self.summaryReads {
             try Task.checkCancellation()
-            guard let text = await savedSummary(of: meeting), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            guard let text = await savedSummary(of: meeting), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                unsummarized.append(meeting)
+                continue
+            }
+            guard summariesRead < Self.summaryReads else { continue }
             summariesRead += 1
             let group = MeetingLibraryPrompt.Group(meeting: meeting, summary: text, lines: [])
             let cost = try await model.tokens(in: prompt.summaryBlock(group, number: summaries.count + 1))
-            guard Double(used + cost) <= Double(room) * Self.summaryShare else { continue }
+            guard Double(used + cost) <= Double(room) * share else { continue }
             summaries.append(group)
             used += cost
         }
@@ -317,7 +405,13 @@ actor MeetingLibraryWriter {
         var windows: [[MeetingIndexLine]] = []
         do {
             let summarized = Set(summaries.map(\.meeting.id))
-            let searched = asking.isGeneral ? meetings.filter { !summarized.contains($0.id) } : meetings
+            // The lines that share the words of "What happened last week?" tell
+            // nothing about a meeting whose summary does not fit.
+            let searched = if prompt.isRecap {
+                unsummarized
+            } else {
+                asking.isGeneral ? meetings.filter { !summarized.contains($0.id) } : meetings
+            }
             let ranked = searched.isEmpty ? [] : try await search(searched, asking: &asking)
             if !ranked.isEmpty {
                 let used = try await model.tokens(in: prompt.request(summaries).text) - asking.required
@@ -428,7 +522,7 @@ actor MeetingLibraryWriter {
         asking: Asking,
         selected: @Sendable (Set<UUID>) async -> Bool
     ) async throws -> MeetingLibraryResult {
-        let cited = Set(answer.result.sentences.compactMap { $0.cite?.meetingID ?? $0.summaryOf })
+        let cited = answer.cited
         guard !MeetingAnswerCheck.isRefusal(answer.result), let day = all.filter({ cited.contains($0.id) }).map(\.startedAt).max() else { return answer }
         let later = telling.filter { $0.startedAt > day && asking.prompt.dates?.holds($0.startedAt) ?? true }.sorted { $0.startedAt > $1.startedAt }
         guard !later.isEmpty else { return answer }
@@ -452,14 +546,7 @@ actor MeetingLibraryWriter {
             let isLinked = change.result.sentences.contains { $0.cite != nil }
             let closest = isLinked ? nil : lines.flatMap(\.askLines).first { $0.id == ranked.first?.segmentID }
             let heading = MeetingAnswerResult.Sentence(text: "Since then:", outcome: closest.map { .placedByWords(MeetingAnswer.Cite($0)) } ?? .noLine, start: .line)
-            return MeetingLibraryResult(
-                result: MeetingAnswerResult(
-                    sentences: answer.result.sentences + [heading] + change.result.sentences,
-                    unreadableTimes: answer.result.unreadableTimes + change.result.unreadableTimes
-                ),
-                numbered: answer.numbered + change.numbered,
-                lines: answer.lines.merging(change.lines) { first, _ in first }
-            )
+            return answer.followed(by: change, below: heading)
         } catch where !(error is CancellationError) {
             // The answer holds without the later meeting.
             try Task.checkCancellation()
@@ -601,6 +688,11 @@ struct MeetingLibraryPrompt {
         "You have no meetings from \(time)."
     }
 
+    /// "Covers 20 of 22 meetings."
+    static func covers(_ count: Int, of all: Int) -> String {
+        "Covers \(count) of \(all) meetings."
+    }
+
     /// One meeting of the prompt: its saved summary, and the lines that the
     /// model reads, in order.
     struct Group {
@@ -637,6 +729,10 @@ struct MeetingLibraryPrompt {
     /// The answer of earlier meetings, and the day of the newest of them:
     /// the request asks what its meetings change.
     var earlier: (answer: String, day: Date)?
+    /// The question asks for everything that the meetings hold.
+    var isRecap = false
+    /// The request holds only some of the meetings of a long recap.
+    var isPart = false
 
     init(request: MeetingAskRequest, now: Date, calendar: Calendar, namesAttendees: Bool) {
         self.request = request
@@ -651,10 +747,42 @@ struct MeetingLibraryPrompt {
         Self.searchText(of: request)
     }
 
-    private static func searchText(of request: MeetingAskRequest) -> String {
+    static func searchText(of request: MeetingAskRequest) -> String {
         switch request {
         case let .question(question): question
         }
+    }
+
+    /// The answer has one list item for each meeting. A question that names
+    /// its length, "in two sentences", gets that length.
+    var listsMeetings: Bool {
+        isRecap && searchText.range(of: "\\b\(MeetingReportTime.length)\\b", options: [.regularExpression, .caseInsensitive]) == nil
+    }
+
+    /// The question is in English for sure: one in Hinglish can score highest
+    /// for English.
+    private var isEnglish: Bool {
+        MeetingLibraryCheck.languages(of: searchText)[.english] ?? 0 >= 0.9
+    }
+
+    /// The length and the form of an answer from `count` meetings. With six
+    /// sentences for everything, a small model writes lines such as "The meeting
+    /// discussed the pilot.". After "Meeting 2:", it goes on in English, so for
+    /// another language an item starts with the number alone.
+    private func lengthRule(for count: Int) -> String {
+        guard isRecap else { return "Answer the question directly and stop. Write at most 6 short sentences. Use a list when the answer has more than 2 items." }
+        guard listsMeetings else { return "Write the answer in exactly the length and the form that the question asks for. Write the most important facts, not the topics." }
+        let facts = count <= MeetingLibraryWriter.fewMeetings && !isPart
+            ? "its decisions, its tasks with who does them, and its important dates and amounts, in at most 6 short sentences."
+            : "its 2 or 3 most important facts in short sentences. Write the facts, not the topics."
+        return "Write one list item for each meeting, in the order above: its number, as in \"\(isEnglish ? "- Meeting 2:" : "- 2:")\", and then \(facts)"
+            + (isEnglish ? "" : " Write each item in the language of the question, also when the meetings are in another language.")
+    }
+
+    /// A small model writes the items of a list in the language of the
+    /// summaries when the rule does not repeat the question.
+    private func languageRule(for question: String) -> String {
+        listsMeetings && !isEnglish ? "Write every item in the language of this question: \"\(question)\"" : "Write the answer in the language of the question."
     }
 
     /// The examples name things that hardly any meeting holds: a small model
@@ -718,6 +846,62 @@ struct MeetingLibraryPrompt {
         )
     }
 
+    /// "summary" or "yes" for a question that asks for everything, else
+    /// another word.
+    static func wanted(_ question: String, byExamples: Bool) -> MeetingSummaryRequest {
+        guard byExamples else {
+            return MeetingSummaryRequest(
+                kind: .wanted,
+                instructions: "You read a question that a user asks about their recorded meetings. When the user wants a summary, an overview, a report or notes of the meetings, or asks what they were about, what was said or what happened in them, you write: yes. When the user wants only one kind of thing, such as decisions, tasks, promises, deadlines, open questions, changes, numbers, problems or names, or a fact about the calls, such as how many or how long, you write: no.",
+                input: "Question: \(question)\nAnswer:"
+            )
+        }
+        return MeetingSummaryRequest(
+            kind: .wanted,
+            instructions: "You write what a user wants to know about their recorded meetings: \"summary\" for a summary, or for everything that was discussed or that happened, \"decisions\", \"tasks\", \"dates\", \"numbers\", \"questions\", \"problems\", or \"other\" for all else, such as how many calls there were or who was in them.",
+            input: """
+            Question: What did we talk about on Friday?
+            Wants: summary
+
+            Question: What did we decide on Friday?
+            Wants: decisions
+
+            Question: quick recap for my team please
+            Wants: summary
+
+            Question: who still has to call somebody back
+            Wants: tasks
+
+            Question: I was away for a week, what happened?
+            Wants: summary
+
+            Question: How many meetings did I have in May?
+            Wants: other
+
+            Question: Which prices did they name?
+            Wants: numbers
+
+            Question: Koi naya update hai kya?
+            Wants: summary
+
+            Question: ¿Qué me falta por hacer?
+            Wants: tasks
+
+            Question: any open points?
+            Wants: questions
+
+            Question: What went wrong last month?
+            Wants: problems
+
+            Question: Who was in the last call?
+            Wants: other
+
+            Question: \(question)
+            Wants:
+            """
+        )
+    }
+
     /// Of `groups` in their order: the summary blocks, the headers of the
     /// meetings with lines only, then the lines of each meeting.
     func request(_ groups: [Group]) -> MeetingSummaryRequest {
@@ -735,7 +919,7 @@ struct MeetingLibraryPrompt {
         switch request {
         case let .question(question):
             return MeetingSummaryRequest(
-                kind: .answer,
+                kind: isRecap ? .recap : .answer,
                 instructions: "You answer a question about the user's meetings.",
                 input: """
                 <meetings>
@@ -748,12 +932,12 @@ struct MeetingLibraryPrompt {
 
                 Rules:\(changeRule)
                 - Answer only from the meetings. Do not guess.
-                - Answer the question directly and stop. Write at most 6 short sentences. Use a list when the answer has more than 2 items.
+                - \(lengthRule(for: groups.count))
                 - When the meetings do not answer the question, write only: \(Self.notSaid)
                 - After each fact, write the bracket of its line as the line shows it: the meeting's number and the time, such as [2 04:05], or [2 1:04:05] after one hour.\(summaryCite)
                 - "User" is the user, who asks the question. In a line of "User", "I" is the user. In the lines of another speaker, "I" is that person. A summary calls the user "You". In the answer, write "you" for the user and the name for another person.
                 - A meeting's "today", "yesterday" and "tomorrow" count from the day of that meeting, not from today.\(timeRule)
-                - Write the answer in the language of the question.
+                - \(languageRule(for: question))
                 """
             )
         }
