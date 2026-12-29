@@ -1,0 +1,28 @@
+{
+  "meetings": [
+    {
+      "name": "D-this",
+      "title": "Vendor check-in",
+      "month": 0,
+      "segments": [
+        {"track": "you", "audioStart": 240000, "text": "Thanks for making time for the vendor check-in."},
+        {"track": "them", "audioStart": 960000, "text": "The vendor shortlist is now Corvel and Ostra, we dropped Pinewood."},
+        {"track": "you", "audioStart": 1680000, "text": "Good, I will tell procurement before Friday."}
+      ]
+    },
+    {
+      "name": "D-last",
+      "title": "Vendor check-in",
+      "month": 1,
+      "segments": [
+        {"track": "you", "audioStart": 240000, "text": "Thanks for making time for the vendor check-in."},
+        {"track": "them", "audioStart": 960000, "text": "The vendor shortlist is Corvel, Ostra and Pinewood for now."},
+        {"track": "you", "audioStart": 1680000, "text": "Good, I will tell procurement before Friday."}
+      ]
+    }
+  ],
+  "questions": [
+    {"id": "dates-this-month", "text": "Who is on the vendor shortlist this month?", "meeting": "D-this", "line": 960000, "match": [["corvel"], ["ostra"]], "mustNot": ["^(?!.*\\b(drop|dropped|removed|no longer|not)\\b).*\\bpinewood\\b"]},
+    {"id": "dates-last-month", "text": "Who was on the vendor shortlist last month?", "meeting": "D-last", "line": 960000, "match": [["pinewood"]]}
+  ]
+}
