@@ -3247,6 +3247,22 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.answers[meeting.id]?.emptyText, "No answer found. Suniye read only part of the transcript. Try other words.")
     }
 
+    func testABroadQuestionReadsFoundLinesWhenTheAnswersOfThePartsDoNotFitOneRequest() async throws {
+        let meeting = try await transcribedMeeting(Self.longTalk(242))
+        let long = { (point: Int, time: String) in "They made point \(point)" + String(repeating: " and so on", count: 600) + " [\(time)]." }
+        await summaryModel.answerQuestions(with: [long(4, "01:00"), long(220, "55:00"), "This meeting does not say."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did we decide?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered, "not a failure: \(String(describing: coordinator.asks.failures[meeting.id]?.error))")
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.answer, .answer, .searchWords, .answer], "both parts, then the lines that the question finds")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id]?.emptyText, "No answer found. Suniye read only part of the transcript. Try other words.")
+    }
+
     func testAFactFromTheNotesShowsWithNoTime() async throws {
         let meeting = try await transcribedMeeting()
         await summaryModel.answerQuestions(with: [

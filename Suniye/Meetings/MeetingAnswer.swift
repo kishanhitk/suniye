@@ -395,7 +395,7 @@ actor MeetingAnswerWriter {
 
     /// The question about each part of the transcript, in time order, then
     /// one answer from the answers of the parts. Nil when the reply of a part
-    /// or of the join holds no complete sentence.
+    /// or of the join holds no complete sentence, or the join does not fit.
     private func answerFromSections(_ sections: [MeetingAnswerPrompt.Part], prompt: MeetingAnswerPrompt, budget: Int) async throws -> MeetingAnswerResult? {
         let check = MeetingAnswerCheck(prompt.input, question: prompt.question, searchWords: "")
         do {
@@ -411,7 +411,10 @@ actor MeetingAnswerWriter {
             guard answers.count > 1 else {
                 return MeetingAnswerResult(sentences: answers.first?.sentences ?? [], unreadableTimes: unreadableTimes)
             }
-            let joined = try await join(answers, prompt: prompt, check: check, budget: budget)
+            guard let joined = try await join(answers, prompt: prompt, check: check, budget: budget) else {
+                AppLogger.shared.log(.info, "meeting ask reads found lines: the join of the parts does not fit")
+                return nil
+            }
             return MeetingAnswerResult(sentences: joined.sentences, unreadableTimes: unreadableTimes + joined.unreadableTimes)
         } catch let MeetingSummaryError.failed(failure) where [.truncated, .empty].contains(failure) {
             AppLogger.shared.log(.info, "meeting ask reads found lines: a reply of the parts failed (\(failure))")
@@ -445,12 +448,10 @@ actor MeetingAnswerWriter {
     }
 
     /// One answer from the answers of the parts. It can cite only the lines
-    /// that those answers cite.
-    private func join(_ answers: [MeetingAnswerResult], prompt: MeetingAnswerPrompt, check: MeetingAnswerCheck, budget: Int) async throws -> MeetingAnswerResult {
+    /// that those answers cite. Nil when the request does not fit.
+    private func join(_ answers: [MeetingAnswerResult], prompt: MeetingAnswerPrompt, check: MeetingAnswerCheck, budget: Int) async throws -> MeetingAnswerResult? {
         let request = prompt.join(answers)
-        guard try await model.tokens(in: request.text) <= budget else {
-            throw MeetingAnswerError.questionTooLong
-        }
+        guard try await model.tokens(in: request.text) <= budget else { return nil }
         let cited = Set(answers.flatMap { $0.sentences.compactMap(\.cite?.line) })
         let read = prompt.input.lines.indices.filter { cited.contains(prompt.input.lines[$0].id) }
         let result = try check.result(of: prompt.shown(try await model.reply(to: request)), read: read)
