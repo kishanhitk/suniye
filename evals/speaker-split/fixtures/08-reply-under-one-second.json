@@ -1,0 +1,69 @@
+{
+ "name": "08-reply-under-one-second",
+ "chunks": [
+  {
+   "start": 0,
+   "end": 8
+  }
+ ],
+ "turns": [
+  {
+   "start": 0,
+   "end": 4,
+   "speaker": "A"
+  },
+  {
+   "start": 4,
+   "end": 4.6,
+   "speaker": "B"
+  },
+  {
+   "start": 4.6,
+   "end": 8,
+   "speaker": "C"
+  }
+ ],
+ "expect": {
+  "lines": [
+   [
+    0,
+    4.6,
+    "A"
+   ],
+   [
+    4.6,
+    8,
+    "C"
+   ]
+  ],
+  "wrong_time": [
+   0.6,
+   8
+  ],
+  "wrong_lines": [
+   0,
+   2
+  ],
+  "lost": [
+   0,
+   0
+  ]
+ },
+ "reference": [
+  {
+   "start": 0,
+   "end": 4,
+   "speaker": "A"
+  },
+  {
+   "start": 4,
+   "end": 4.6,
+   "speaker": "B"
+  },
+  {
+   "start": 4.6,
+   "end": 8,
+   "speaker": "C"
+  }
+ ]
+}
