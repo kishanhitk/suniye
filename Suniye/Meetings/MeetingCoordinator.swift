@@ -1046,9 +1046,10 @@ final class MeetingCoordinator {
         let groups = await summaryItemGroups(of: records)
         let me = Set(settings.selfAddresses)
         let attendees = records.flatMap { $0.event?.attendees ?? [] }
-        let selfNames = Set(recordedMeetings.flatMap { $0.event?.attendees ?? [] }.filter { MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) })
         var names = Set(attendees.filter { !MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) })
         names.formUnion(records.compactMap { $0.speakerLabels?.them }.compactMap(Self.firstName))
+        // A colleague with the user's first name keeps the items with that name.
+        let selfNames = Set(recordedMeetings.flatMap { $0.event?.attendees ?? [] }.filter { MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) }).subtracting(names)
         let work = await MeetingOpenWork.read(question, items: groups.flatMap { $0.items.map(\.text) }, names: names, titles: records.map(\.title), selfNames: selfNames)
         guard asks.endOpenWorkRead(read) else { return }
         let request = MeetingAskRequest.question(question)

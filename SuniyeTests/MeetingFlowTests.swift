@@ -1646,6 +1646,23 @@ final class MeetingFlowTests: XCTestCase {
         guard case .answer = coordinator.asks.libraryAnswer?.content else { return XCTFail("no item can name a person called May, so the model answers") }
     }
 
+    func testAskYourMeetingsGivesAColleagueWithTheUsersFirstNameTheirOwnItems() async throws {
+        let me = MeetingAttendee(name: "Alex Smith", email: "alex@example.com", isMe: true)
+        _ = try await summarizedMeeting("""
+        ## Action items
+        - [ ] Alex Chen will submit the budget.
+        - [ ] You will book the room.
+        """, attendees: [me, MeetingAttendee(name: "Alex Chen", email: "alex@acme.co.uk", isMe: false)])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let mine = try await openWork("What do I have to do?", in: coordinator)
+        let alex = try await openWork("What does Alex have to do?", in: coordinator)
+
+        XCTAssertEqual(mine.list.rows.map(\.row.item.text), ["You will book the room."], "the budget is the colleague's")
+        XCTAssertEqual(alex.list.rows.map(\.row.item.text), ["Alex Chen will submit the budget."])
+    }
+
     func testAskYourMeetingsListsTheOpenActionItemsDueOnADayAndSendsOtherWorkQuestionsToTheModel() async throws {
         let week = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock))
         clock = try XCTUnwrap(Calendar.current.nextDate(after: week.start, matching: DateComponents(hour: 12, weekday: 4), matchingPolicy: .nextTime))
