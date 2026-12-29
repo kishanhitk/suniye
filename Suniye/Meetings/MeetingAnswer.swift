@@ -393,8 +393,8 @@ actor MeetingAnswerWriter {
     }
 
     /// The question about each part of the transcript, in time order, then
-    /// one answer from the answers of the parts. Nil when the model cuts or
-    /// leaves empty the reply of a part or of the join.
+    /// one answer from the answers of the parts. Nil when the reply of a part
+    /// or of the join holds no complete sentence.
     private func answerFromSections(_ sections: [MeetingAnswerPrompt.Part], prompt: MeetingAnswerPrompt, budget: Int) async throws -> MeetingAnswerResult? {
         let check = MeetingAnswerCheck(prompt.input, question: prompt.question, searchWords: "")
         do {
