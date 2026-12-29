@@ -104,7 +104,8 @@ static NSString *texts(NSString *file) {
         for (NSView *cursor in cursorsOf(view)) {
             BOOL moving = animates(cursor.layer);
             if (moving && !focus) { [blinking addObject:NSStringFromClass(view.class)]; }
-            [cursors appendFormat:@" cursor hidden=%d x=%.0f height=%.0f animated=%d", cursor.isHidden, cursor.frame.origin.x, cursor.frame.size.height, moving];
+            NSRect place = [cursor convertRect:cursor.bounds toView:view];
+            [cursors appendFormat:@" cursor hidden=%d x=%.0f y=%.0f height=%.0f animated=%d", cursor.isHidden, place.origin.x, place.origin.y, place.size.height, moving];
         }
         [out appendFormat:@"text %@ focus=%d length=%lu selection=%lu screen=%.0f,%.0f,%.0f,%.0f%@\n", view.class, focus, (unsigned long)view.string.length,
              (unsigned long)view.selectedRange.location, visible.origin.x, top - NSMaxY(visible), visible.size.width, visible.size.height, cursors];

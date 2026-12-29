@@ -102,6 +102,10 @@ CURSOR_FAULTS=0
 cursor_fault() { CURSOR_FAULTS=$((CURSOR_FAULTS + 1)); note "!! $*"; }
 value() { echo "$1" | sed -nE "s/.* $2=([-0-9]+).*/\1/p"; } # <line of a text> <key>
 text_line() { grep -m1 -E "^text ([A-Za-z_]+\.)?$2 ${3:-}" "$OUT/texts-$1.txt"; } # <name> <class> [focus=1]
+moved() { # <line before> <line after>: the cursor is on a later line (a wrap), or further right on the same line
+  local y1 y2; y1=$(value "$1" y); y2=$(value "$2" y)
+  [ "$y2" -gt "$y1" ] 2>/dev/null || { [ "$y2" = "$y1" ] && [ "$(value "$2" x)" -gt "$(value "$1" x)" ]; } 2>/dev/null
+}
 blinking() { # <name>
   local summary; summary=$(probe texts "$OUT/texts-$1.txt"); note "TEXTS $1: $summary"
   case $summary in *"focus: []"*) ;; *) cursor_fault "a cursor blinks in a text without the focus: $1" ;; esac
@@ -121,7 +125,7 @@ write_in() { # <name> <class>: clicks into the text, goes to the end of the line
   note "  $1 before the key: ${before#* focus=1 } | after: ${after#* focus=1 }"
   [ "$(value "$before" hidden)" = 0 ] && [ "$(value "$before" height)" -gt 0 ] 2>/dev/null || cursor_fault "no visible cursor after a click: $1"
   [ "$(value "$after" length)" = $(($(value "$before" length) + 1)) ] || cursor_fault "the key typed nothing: $1"
-  [ "$(value "$after" x)" -gt "$(value "$before" x)" ] 2>/dev/null || cursor_fault "the cursor did not move after a key: $1"
+  moved "$before" "$after" || cursor_fault "the cursor did not move after a key: $1"
 }
 cursor() {
   local round tab body
