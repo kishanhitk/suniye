@@ -285,7 +285,8 @@ actor MeetingAnswerWriter {
         if moment == .now, let result = try await answer(question, fromJustNow: justNow, of: input) {
             return result
         }
-        return try await answerFromMeeting(question, input: input, justNow: justNow)
+        // A question about this moment of a recording keeps the last lines.
+        return try await answerFromMeeting(question, input: input, justNow: justNow, readsParts: moment != .now || justNow.isEmpty)
     }
 
     /// Nil when what was said just now does not answer the question.
@@ -297,12 +298,12 @@ actor MeetingAnswerWriter {
         return MeetingAnswerCheck.isRefusal(result) ? nil : result
     }
 
-    private func answerFromMeeting(_ question: String, input: MeetingAskInput, justNow: [Int] = []) async throws -> MeetingAnswerResult {
+    private func answerFromMeeting(_ question: String, input: MeetingAskInput, justNow: [Int] = [], readsParts: Bool = true) async throws -> MeetingAnswerResult {
         let user = model.namesUser ? MeetingAskUser(question: question, input: input) : nil
         let prompt = MeetingAnswerPrompt(question: question, input: input, user: user, addsToAnswers: model.addsToAnswers, justNow: justNow)
         let budget = await budget()
         let selection: Selection
-        switch try await select(prompt, budget: budget) {
+        switch try await select(prompt, budget: budget, readsParts: readsParts) {
         case let .one(one):
             selection = one
         case let .sections(parts, transcriptTokens):
@@ -355,7 +356,7 @@ actor MeetingAnswerWriter {
     /// The whole transcript when it fits and the model reads it well or the
     /// question names no subject, else a part of it, or all parts when the
     /// question is about the whole meeting.
-    private func select(_ prompt: MeetingAnswerPrompt, budget: Int) async throws -> Reading {
+    private func select(_ prompt: MeetingAnswerPrompt, budget: Int, readsParts: Bool) async throws -> Reading {
         let transcriptTokens = try await model.tokens(in: prompt.transcript)
         let isAboutWholeMeeting = MeetingQuestionScope.namesNoSubject(prompt.question, tagger: MeetingTerms.tagger())
         if model.readsWholeTranscript || isAboutWholeMeeting || transcriptTokens <= Self.maximumWholeTokens {
@@ -367,7 +368,7 @@ actor MeetingAnswerWriter {
                     return .one(Selection(part: part))
                 }
             }
-            if isAboutWholeMeeting, let parts = try await sections(of: prompt, transcriptTokens: transcriptTokens, budget: budget) {
+            if isAboutWholeMeeting, readsParts, let parts = try await sections(of: prompt, transcriptTokens: transcriptTokens, budget: budget) {
                 return .sections(parts, transcriptTokens: transcriptTokens)
             }
         }

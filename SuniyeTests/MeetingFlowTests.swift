@@ -3470,6 +3470,46 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(input.components(separatedBy: "looked at the numbers").count - 1, 5, "the lines around the release, not all twelve: a long last line takes no room from them")
     }
 
+    func testInACallThatDoesNotFitAQuestionAboutNowKeepsTheLastLines() async throws {
+        let numbers = "Then we looked at the numbers" + String(repeating: " and so on", count: 250) + "."
+        let budget = "Now we talk about the budget for next year."
+        useWords([0.3: "We ship the Android release on Thursday.", 0.5: budget, 0.7: numbers])
+        await summaryModel.answerQuestions(with: [
+            "This meeting does not say.",
+            "This meeting does not say.",
+            "This meeting does not say.",
+            "This meeting does not say.",
+        ])
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let session = try XCTUnwrap(coordinator.live)
+        record(you: tone(2.5, level: 0.3) + silence(6.5), them: silence(9))
+        for _ in 0 ..< 6 {
+            record(you: tone(2.5, level: 0.7) + silence(6.5), them: silence(9))
+        }
+        record(you: silence(49), them: silence(40) + tone(2.5, level: 0.5) + silence(6.5))
+        let shown = await waitUntil { session.transcript.lines.count == 8 }
+
+        var answered: [Bool] = []
+        for question in ["What are we talking about?", "What did we decide so far?"] {
+            XCTAssertTrue(coordinator.askLive(.question(question), notes: ""))
+            answered.append(await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[session.id]?.request == .question(question) })
+        }
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        let answers = zip(kinds, inputs).filter { $0.0 == .answer }.map(\.1)
+
+        XCTAssertTrue(shown)
+        XCTAssertEqual(answered, [true, true])
+        guard answers.count == 4 else { return XCTFail("four answer requests, not \(answers.count)") }
+        XCTAssertEqual(answers[0].components(separatedBy: "looked at the numbers").count - 1, 0, "first what was said just now")
+        XCTAssertFalse(answers[1].contains("This is part 1 of the 2 parts of the transcript."), "a question about this moment reads no part without the last lines")
+        XCTAssertTrue(answers[1].contains(budget))
+        XCTAssertTrue(answers[2].contains("This is part 1 of the 2 parts of the transcript."), "a question about the whole call so far reads the parts")
+        XCTAssertTrue(answers[3].contains("This is part 2 of the 2 parts of the transcript."))
+    }
+
     func testAfterACallWhatDidIMissAsksOnlyAModelOnTheMacForTheMainPoints() async throws {
         let meeting = try await transcribedMeeting()
         let answer = "The Android release ships on Thursday."
