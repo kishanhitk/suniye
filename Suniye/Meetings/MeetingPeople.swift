@@ -144,6 +144,15 @@ struct MeetingPeople: Equatable {
         attendee.email.map { $0.lowercased() } ?? "name:" + attendee.name.lowercased()
     }
 
+    /// The lowercased first word of a name; nil for an email address and for
+    /// the label of an unnamed call track.
+    static func firstName(of name: String) -> String? {
+        guard !name.contains("@"), name != MeetingTrack.them.speakerLabel,
+              let first = name.split(whereSeparator: \.isWhitespace).first
+        else { return nil }
+        return first.lowercased()
+    }
+
     static func isMe(_ attendee: MeetingAttendee, me: Set<String>) -> Bool {
         attendee.isMe || attendee.email.map { me.contains($0.lowercased()) } == true
     }

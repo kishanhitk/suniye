@@ -406,7 +406,7 @@ final class MeetingAsks {
                 lines: result.lines,
                 coverage: result.coverage
             )
-            outcome = answer.sentences.isEmpty ? .notSaid : .answered
+            outcome = result.listsSummaryItems ? .summaryItems : answer.sentences.isEmpty ? .notSaid : .answered
         case .success:
             return
         case let .failure(error):
@@ -415,7 +415,7 @@ final class MeetingAsks {
             AppLogger.shared.log(.error, "meeting library ask failed engine=\(submission.engine.rawValue) outcome=\(outcome.rawValue)")
         }
         analytics.track(.meetingAsked(
-            provider: submission.engine,
+            provider: outcome == .summaryItems ? nil : submission.engine,
             kind: MeetingAskKind(submission.request),
             scope: submission.scope.analytics,
             outcome: outcome,

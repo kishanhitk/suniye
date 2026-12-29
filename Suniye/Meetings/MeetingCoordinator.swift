@@ -1046,10 +1046,10 @@ final class MeetingCoordinator {
         let groups = await summaryItemGroups(of: records)
         let me = Set(settings.selfAddresses)
         let attendees = records.flatMap { $0.event?.attendees ?? [] }
-        var names = Set(attendees.filter { !MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) })
-        names.formUnion(records.compactMap { $0.speakerLabels?.them }.compactMap(Self.firstName))
+        var names = Set(attendees.filter { !MeetingPeople.isMe($0, me: me) }.compactMap { MeetingPeople.firstName(of: $0.name) })
+        names.formUnion(records.compactMap { $0.speakerLabels?.them }.compactMap(MeetingPeople.firstName))
         // A colleague with the user's first name keeps the items with that name.
-        let selfNames = Set(recordedMeetings.flatMap { $0.event?.attendees ?? [] }.filter { MeetingPeople.isMe($0, me: me) }.compactMap { Self.firstName(of: $0.name) }).subtracting(names)
+        let selfNames = Set(recordedMeetings.flatMap { $0.event?.attendees ?? [] }.filter { MeetingPeople.isMe($0, me: me) }.compactMap { MeetingPeople.firstName(of: $0.name) }).subtracting(names)
         let work = await MeetingOpenWork.read(question, items: groups.flatMap { $0.items.map(\.text) }, names: names, titles: records.map(\.title), selfNames: selfNames)
         guard asks.endOpenWorkRead(read) else { return }
         let request = MeetingAskRequest.question(question)
@@ -1060,15 +1060,6 @@ final class MeetingCoordinator {
         } else if !asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: me, index: index, after: indexWrite) {
             asks.giveLibraryQuestionBack(question, in: scope)
         }
-    }
-
-    /// The lowercased first word of a name; nil for an email address and for
-    /// the label of an unnamed call track.
-    private static func firstName(of name: String) -> String? {
-        guard !name.contains("@"), name != MeetingTrack.them.speakerLabel,
-              let first = name.split(whereSeparator: \.isWhitespace).first
-        else { return nil }
-        return first.lowercased()
     }
 
     /// Ask All Meetings of a meeting page: the list shows all meetings,
