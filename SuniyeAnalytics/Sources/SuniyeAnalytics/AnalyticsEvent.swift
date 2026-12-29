@@ -128,8 +128,9 @@ public enum AnalyticsEvent: Sendable {
     /// name.
     case meetingImported(kind: MeetingImportKind)
     /// One Ask that ended with an answer or a failure. No question or
-    /// answer text. `reason` is set for a failed Ask.
-    case meetingAsked(provider: MeetingSummaryEngine, kind: MeetingAskKind, scope: MeetingAskScope, outcome: MeetingAskOutcome, reason: MeetingSummaryFailure?, durationMs: Int)
+    /// answer text. `reason` is set for a failed Ask; `provider` is nil when
+    /// no model ran.
+    case meetingAsked(provider: MeetingSummaryEngine?, kind: MeetingAskKind, scope: MeetingAskScope, outcome: MeetingAskOutcome, reason: MeetingSummaryFailure?, durationMs: Int)
     /// One request from the suniye command line tool: the method name and
     /// the result, both from fixed lists. No text of the request or answer.
     case commandLineRequest(method: SafeLabel, result: SafeLabel)
@@ -319,12 +320,12 @@ public enum AnalyticsEvent: Sendable {
             return ["kind": .label(kind)]
         case let .meetingAsked(provider, kind, scope, outcome, reason, durationMs):
             var out: [String: AnalyticsValue] = [
-                "provider": .label(provider),
                 "request": .label(kind),
                 "scope": .label(scope),
                 "outcome": .label(outcome),
                 "duration_ms": .int(durationMs),
             ]
+            if let provider { out["provider"] = .label(provider) }
             if let reason { out["reason"] = .label(reason) }
             return out
         case let .commandLineRequest(method, result):

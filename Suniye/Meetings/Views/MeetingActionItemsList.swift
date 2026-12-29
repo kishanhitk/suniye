@@ -80,7 +80,8 @@ struct MeetingActionItemsList: View {
 
 /// One item: its check, its text, which opens its meeting, and its place
 /// in Reminders. "Add to Reminders" shows while the pointer is on an open
-/// item that has no reminder.
+/// item that has no reminder. Its column stays when it is hidden, so the
+/// row keeps its size under the pointer.
 struct MeetingActionItemRowView: View {
     let row: MeetingActionItemRow
     /// The meeting of the item, under its text, where no header names it.
@@ -92,9 +93,11 @@ struct MeetingActionItemRowView: View {
     let open: () -> Void
     let addToReminders: () -> Void
     @State private var isHovered = false
+    @FocusState private var isAddFocused: Bool
 
     var body: some View {
         let isLinked = reminders.isLinked(row.meetingID, key: row.item.key)
+        let canAdd = canCheck && !done && !isLinked
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if canCheck {
                 Toggle(isOn: Binding(get: { done }, set: toggle)) {
@@ -120,13 +123,18 @@ struct MeetingActionItemRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if isLinked {
+            ZStack(alignment: Alignment(horizontal: .trailing, vertical: .firstTextBaseline)) {
+                Button("Add to Reminders", action: addToReminders)
+                    .disabled(!canAdd || reminders.addingKeys(of: row.meetingID).contains(row.item.key))
+                    .focused($isAddFocused)
+                    .opacity(canAdd && (isHovered || isAddFocused) ? 1 : 0)
+                    .allowsHitTesting(canAdd && isHovered)
+                    .accessibilityHidden(!canAdd)
                 Text("In Reminders")
                     .font(AppTypography.callout)
                     .foregroundStyle(MainWindowPalette.secondaryText)
-            } else if canCheck, !done, isHovered {
-                Button("Add to Reminders", action: addToReminders)
-                    .disabled(reminders.addingKeys(of: row.meetingID).contains(row.item.key))
+                    .opacity(isLinked ? 1 : 0)
+                    .accessibilityHidden(!isLinked)
             }
         }
         .padding(.vertical, 6)

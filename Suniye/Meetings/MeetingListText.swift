@@ -44,7 +44,7 @@ enum MeetingDayText {
 }
 
 /// One action item of one meeting, as a row of a list.
-struct MeetingActionItemRow: Identifiable, Equatable {
+struct MeetingActionItemRow: Identifiable, Equatable, Sendable {
     let meetingID: UUID
     let item: MeetingActionItem
 
@@ -54,7 +54,7 @@ struct MeetingActionItemRow: Identifiable, Equatable {
 }
 
 /// The action items of one meeting's saved summary, for Open action items.
-struct MeetingActionItemGroup: Equatable {
+struct MeetingActionItemGroup: Equatable, Sendable {
     let meetingID: UUID
     /// One per key, in the order of the summary.
     let items: [MeetingActionItem]
