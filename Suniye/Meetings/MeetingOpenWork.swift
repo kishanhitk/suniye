@@ -213,7 +213,7 @@ struct MeetingOpenWork: Hashable, Sendable {
             .trimmingCharacters(in: .whitespaces).replacing(opening, with: "", maxReplacements: 1)
     }
 
-    /// The form test alone, before the names and titles are read.
+    /// A first check of the words, before the names and titles are read.
     static func mayAsk(_ question: String) -> Bool {
         let q = normalized(question)
         guard q.prefixMatch(of: oneFact) == nil, q.prefixMatch(of: yesNo) == nil || q.prefixMatch(of: yesNoList) != nil, q.contains(workNoun) || q.contains(duty),
@@ -314,7 +314,7 @@ struct MeetingOpenWork: Hashable, Sendable {
             #"(?:everything|things|stuff|what) "# + subject + #" (?:committed to|promised)(?: to)? (?:do|doing)"# + plainTail,
             #"(?:everything|things|stuff|what) "# + subject + #" (?:has to do|have to do|still need to do|still needs to do|still has to do|still have to do)"# + tail,
             // "do I have any tasks"
-            #"(?:do|does) "# + subject + #" (?:still )?have any (?:open )?W"# + tail,
+            #"do "# + subject + #" (?:still )?have any (?:open )?W"# + tail,
             // "Tom still has open tasks"
             subject + #" (?:still )?(?:has|have) (?:any )?open W"# + tail,
         ]
