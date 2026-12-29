@@ -8767,6 +8767,9 @@ final class MeetingFlowTests: XCTestCase {
         actions.emailing = nil
         XCTAssertTrue(ask("Send the minutes of today's quarterly budget review.") { _ in XCTFail("no Ask runs"); return true }, "words before a meeting word name the meeting")
         XCTAssertNotNil(actions.emailing)
+        actions.emailing = nil
+        XCTAssertTrue(ask("Create a follow-up email.") { _ in XCTFail("no Ask runs"); return true })
+        XCTAssertNotNil(actions.emailing)
 
         actions.emailing = nil
         let others = [

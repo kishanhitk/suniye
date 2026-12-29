@@ -85,7 +85,7 @@ enum MeetingEmailRequest {
     private static let writingVerbs = list("write draft compose prepare make put do turn generate shoot")
     private static let kindWords = list("follow recap summary post notes minutes")
     private static let sendingVerbs = list("send")
-    private static let startWords = list("thank e")
+    private static let startWords = list("thank e create")
 
     /// A mail word, "follow up" after a writing verb ("make the follow-up"),
     /// "send everyone a summary", or "summarize the meeting in an email". A
