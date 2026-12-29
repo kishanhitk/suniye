@@ -7782,9 +7782,11 @@ final class MeetingFlowTests: XCTestCase {
             0.6: "We still do not know if the Osaka office needs its own instance.",
             0.7: "The release notes are ready.",
             0.8: "Are the release notes ready?",
+            0.9: "Do we give the release to everyone, or Coolair first?",
+            1.0: "And me, I will decide the rollout, Coolair first or everyone, next week.",
         ])
         await summaryModel.answerItems(
-            part: "Open questions: Can we get the staging keys before the demo?; What is the weather this week like?; Does the Osaka office need its own instance?; We still do not know if the Osaka office needs its own instance; Who books the venue?; Are the release notes ready?",
+            part: "Open questions: Can we get the staging keys before the demo?; What is the weather this week like?; Does the Osaka office need its own instance?; We still do not know if the Osaka office needs its own instance; Who books the venue?; Are the release notes ready?; Whether the rollout is Coolair first or everyone",
             notes: "Open questions: Who signs off on the Tallinn lease?"
         )
         let coordinator = makeCoordinator()
@@ -7793,7 +7795,7 @@ final class MeetingFlowTests: XCTestCase {
         let id = try XCTUnwrap(coordinator.live?.id)
         _ = await coordinator.notesDrafts.open(id)
         coordinator.notesDrafts.edit(id, markdown: "Who signs off on the Tallinn lease?", base: "", ended: true)
-        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8] {
+        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] {
             you.push(tone(2.5, level: level) + silence(3.5))
         }
 
@@ -7809,8 +7811,76 @@ final class MeetingFlowTests: XCTestCase {
         ## Open questions
         - Who signs off on the Tallinn lease?
         - Can we get the staging keys before the demo?
+        - Does the Osaka office need its own instance?
+        - We still do not know if the Osaka office needs its own instance
         - Are the release notes ready?
-        """, "a typed line stays; another item needs a transcript sentence that asks it, also when a remark has the same words")
+        """, "a typed line stays; another item needs a transcript sentence that asks it, with a \"?\" or as \"do not know if\"; a remark with more of its words decides")
+    }
+
+    func testAnOpenQuestionThatAnotherQuestionSharesSomeWordsOfIsNoItem() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "The Berlin rollout is scheduled for Friday.",
+            0.5: "Who owns the Berlin rollout?",
+            0.6: "Maya owns it.",
+            0.7: "The budget review moves to Thursday. Marketing sent the new banner. Lunch is at noon today.",
+            0.8: "We will ship the app whether or not legal approves.",
+            0.9: "We do not know whether or not the vendor renews the contract.",
+        ])
+        await summaryModel.answerItems(part: "Open questions: Is the Berlin rollout scheduled for Friday?; Who owns the Berlin rollout?; Will we ship the app?; Will the vendor renew the contract?", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Open questions
+        - Who owns the Berlin rollout?
+        - Will the vendor renew the contract?
+        """, "the sentence with the most words of the item states the date, and \"whether or not\" settles the ship but not after \"know\"; a question with fewer of the words does not make an item open")
+    }
+
+    func testAnOpenQuestionStaysWhenMoreThanThreeLinesShareItsWordsEqually() async throws {
+        engine = WordEngine(words: [
+            0.3: longSentence,
+            0.4: "The Berlin rollout owner is missing from the sheet.",
+            0.5: "The Berlin rollout owner needs access.",
+            0.6: "The Berlin rollout owner should join us.",
+            0.7: "Who is the Berlin rollout owner?",
+            0.8: "The budget review moves to Thursday. Marketing sent the new banner. Lunch is at noon today. The printer on the second floor works again.",
+        ])
+        await summaryModel.answerItems(part: "Open questions: Who is the Berlin rollout owner?", notes: "")
+        let coordinator = makeCoordinator()
+        coordinator.speechModelChanged(.parakeetV3)
+        try await coordinator.startMeeting(source: .manual)
+        let id = try XCTUnwrap(coordinator.live?.id)
+        for level: Float in [0.3, 0.4, 0.5, 0.6, 0.7, 0.8] {
+            you.push(tone(2.5, level: level) + silence(3.5))
+        }
+
+        await coordinator.stop()
+        let finished = await waitUntil { coordinator.record(id)?.status == .done }
+        let summary = try await coordinator.summary(of: id)
+
+        XCTAssertTrue(finished)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Open questions
+        - Who is the Berlin rollout owner?
+        """, "the line that asks it shares as many words as three remarks before it")
     }
 
     func testTheOverviewParagraphDropsItsHeadingWord() async throws {
@@ -7879,7 +7949,7 @@ final class MeetingFlowTests: XCTestCase {
 
     func testAPartLabelThatTheModelCopiesIsNoItem() async throws {
         engine = WordEngine(words: [0.3: longSentence])
-        await summaryModel.answerItems(part: "Dates and numbers: March 14; 1 of 1; 1 of 1 vendors agreed", notes: "")
+        await summaryModel.answerItems(part: "Dates and numbers: March 14; 1 of 1; 1 of 1 vendors agreed; 1 of 1: Transcript part reference; 1 of 1: Berlin migration completed on Friday; 1 of 2: the Berlin launch moved; 1 of 1 phones: 40 units; 1 of 1: No dates were mentioned; 1 of 1:", notes: "")
         let coordinator = makeCoordinator()
         coordinator.speechModelChanged(.parakeetV3)
         try await coordinator.startMeeting(source: .manual)
@@ -7898,13 +7968,16 @@ final class MeetingFlowTests: XCTestCase {
         ## Dates and numbers
         - March 14
         - 1 of 1 vendors agreed
-        """, "the request names its only part \"1 of 1\"; an item with more words stays")
+        - Berlin migration completed on Friday
+        - 1 of 2: the Berlin launch moved
+        - 1 of 1 phones: 40 units
+        """, "the request names its only part \"1 of 1\"; that name goes, and so does an item with nothing, only words for the request or only empty words after it; \"1 of 1 vendors agreed\", \"1 of 2: ...\" and \"1 of 1 phones: ...\" stay")
     }
 
     func testAnItemThatSaysASectionHasNothingIsNoItem() async throws {
         await summaryModel.answerItems(part: """
-        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates
-        Action items: No tasks were assigned.; None: none
+        Decisions: No decisions or tasks were made.; No decision about the budget yet; No decision on the dates; No explicit decisions were made in this part of the transcript.; No decision was made, but the team meets on Monday; There is no explicit decision made in this part.; No agreements were explicitly stated.; No agreement was reached on recording all meetings; No decisions other than moving the launch to May.; Beyond the launch date, the team agreed to hire two engineers.; No further meetings.; No future meetings.; No future meeting.; No deadline for the follow-up.; No further discussion.; There is no follow-up meeting.; No date specified for the next meeting.; No decisions were made in this meeting.
+        Action items: No tasks were assigned.; None: none; No action items were specified in this conversation.; No specific tasks were established in the discussion.; No specific action items were assigned in this part of the transcript, other than ongoing work.; No tasks were assigned in this part of the transcript, except Priya will send the signed contract to legal tomorrow.; No specific action items were assigned with deadlines in this section.
         Dates and numbers: no; No blockers or concerns were raised.; No dates/numbers were mentioned.
         """, notes: "")
         let (coordinator, id) = try await summarizedMeeting()
@@ -7917,7 +7990,46 @@ final class MeetingFlowTests: XCTestCase {
         ## Decisions
         - No decision about the budget yet
         - No decision on the dates
-        """, "an item of empty words goes with its section; an item with a fact stays")
+        - No decision was made, but the team meets on Monday
+        - No agreement was reached on recording all meetings
+        - No decisions other than moving the launch to May.
+        - Beyond the launch date, the team agreed to hire two engineers.
+        - No further meetings.
+        - No future meetings.
+        - No future meeting.
+        - No deadline for the follow-up.
+        - No further discussion.
+        - There is no follow-up meeting.
+        - No date specified for the next meeting.
+
+        ## Action items
+        - [ ] No action items were specified in this conversation.
+        - [ ] No specific tasks were established in the discussion.
+        - [ ] No specific action items were assigned in this part of the transcript, other than ongoing work.
+        - [ ] No tasks were assigned in this part of the transcript, except Priya will send the signed contract to legal tomorrow.
+        - [ ] No specific action items were assigned with deadlines in this section.
+        """, "an item of empty words goes with its section, also after \"There is\"; an item with a fact stays, also after \"other than\" or \"except\"; \"meetings\", \"future\", \"deadline\", \"discussion\" and \"meeting\" not after \"this\" or \"the\" can be a decision")
+    }
+
+    func testATaskShowsOnceOnlyWhenAnEarlierTaskHasItsWordsInOrder() async throws {
+        await summaryModel.answerItems(part: """
+        Action items: Maya will inspect building B; Maya will inspect building C; Maya will inspect building B; Maya will transfer funds from London to Berlin; Maya will transfer funds from Berlin to London; Arjun will check with Jo about moving the network call and let them know today; Arjun will check with Jo about moving the network call
+        """, notes: "")
+        let (coordinator, id) = try await summarizedMeeting()
+
+        let summary = try await coordinator.summary(of: id)
+        XCTAssertEqual(summary, """
+        ## Overview
+        The team agreed to ship on Friday.
+
+        ## Action items
+        - [ ] Maya will inspect building B
+        - [ ] Maya will inspect building C
+        - [ ] Maya will transfer funds from London to Berlin
+        - [ ] Maya will transfer funds from Berlin to London
+        - [ ] Arjun will check with Jo about moving the network call and let them know today
+        - [ ] Arjun will check with Jo about moving the network call
+        """, "only a task with the same words in the same order goes")
     }
 
     func testAHostedSummaryLeavesOutAnItemThatSaysASectionHasNothing() async throws {
@@ -8028,6 +8140,69 @@ final class MeetingFlowTests: XCTestCase {
         ## Open questions
         - Who will own the production database migration tomorrow?
         """, "the question of a turn is one sentence, also over two segments")
+    }
+
+    func testACutPartReplyKeepsItsCompleteItemsAndOneWithNoItemFails() async throws {
+        let kept = try await transcribedMeeting(Self.longTalk(400))
+        let empty = try await transcribedMeeting(Self.longTalk(400))
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await summaryModel.cutPart(2, after: "Decisions:\nKeep the old pricing\n")
+        await coordinator.regenerate(kept.id)
+        let summarized = await waitUntil { coordinator.record(kept.id)?.status == .done }
+        let summary = try await coordinator.summary(of: kept.id)
+        let parts = await summaryModel.kinds.compactMap { kind -> Int? in
+            guard case let .part(_, count) = kind else { return nil }
+            return count
+        }
+        await summaryModel.cutPart(2, after: "Decisions:\nNo decisions were made.\nOpen questions: What is the weather like this week?\nAction items:\nFemi wi")
+        await coordinator.regenerate(empty.id)
+        let failed = await waitUntil { coordinator.record(empty.id)?.status == .summaryFailed }
+
+        XCTAssertGreaterThan(parts.max() ?? 0, 2, "the meeting has a part after the cut one")
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(summary, "## Overview\nThe team agreed to ship on Friday.\n\n## Decisions\n- Ship on Friday\n- Keep the old pricing", "a line that the cut ends right after stays")
+        XCTAssertTrue(failed)
+        XCTAssertEqual(coordinator.record(empty.id)?.summaryFailure, .truncated, "the cut line goes, and a cut reply with no item left after the question check fails, also when other parts gave items")
+    }
+
+    func testACutFactLineEndsOnlyAtALineBreak() async throws {
+        summaryModel = GatedSummaryModel(listsFactsByLine: true)
+        let meeting = try await transcribedMeeting((1 ... 400).map { number in
+            (MeetingTrack.them, "Point \(number). We checked the release plan with the support team and agreed to send the notes on Friday.")
+        })
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await summaryModel.cutPart(2, after: "Decisions: Launch Friday; only if QA appro")
+        await coordinator.regenerate(meeting.id)
+        let failed = await waitUntil { coordinator.record(meeting.id)?.status == .summaryFailed }
+
+        XCTAssertTrue(failed)
+        XCTAssertEqual(coordinator.record(meeting.id)?.summaryFailure, .truncated, "a \";\" does not end a fact line, so \"Launch Friday\" does not stand without its condition")
+    }
+
+    func testAPartInAnotherLanguageGetsItemsOnOneLineAlsoInAnEnglishCall() async throws {
+        summaryModel = GatedSummaryModel(listsFactsByLine: true)
+        let english = (1 ... 220).map { number in
+            (MeetingTrack.them, "Point \(number). We checked the release plan with the support team and agreed to send the notes on Friday.")
+        }
+        let spanish = (1 ... 180).map { number in
+            (MeetingTrack.them, "Punto \(number). Revisamos el presupuesto del proyecto y acordamos los próximos pasos con el equipo de ventas.")
+        }
+        let meeting = try await transcribedMeeting(english + spanish)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        await coordinator.regenerate(meeting.id)
+        let summarized = await waitUntil { coordinator.record(meeting.id)?.status == .done }
+        let parts = zip(await summaryModel.kinds, await summaryModel.inputs).filter { if case .part = $0.0 { true } else { false } }.map(\.1)
+
+        XCTAssertTrue(summarized)
+        XCTAssertGreaterThan(parts.count, 2)
+        XCTAssertTrue(parts.first?.contains("each on its own line after one of these labels") == true, "an English part gets fact lines")
+        XCTAssertTrue(parts.last?.contains("Fill in these lines from this part of the meeting") == true, "a Spanish part gets the items on one line, though the call is mostly English")
     }
 
     func testOpenQuestionsOfASummaryFromTheWholeTranscriptNeedATranscriptLineToo() async throws {
@@ -10402,6 +10577,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     nonisolated let readsWholeTranscript: Bool
     nonisolated let addsToAnswers = false
     nonisolated var namesUser: Bool { !readsWholeTranscript }
+    nonisolated let listsFactsByLine: Bool
     private(set) var kinds: [MeetingSummaryRequest.Kind] = []
     private(set) var inputs: [String] = []
     private(set) var waiting = false
@@ -10419,6 +10595,8 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     private var topic = "gondola"
     private var partItems: String?
     private var notesItems: String?
+    /// The part whose reply the output limit cuts, and the reply before the cut.
+    private var cut: (part: Int, reply: String)?
     /// One for each answer request, in order.
     private var answers: [Result<String, MeetingSummaryError>] = []
     private var emailReply = "Hi all,\n\nThanks for your time. We ship on Friday.\n\nBest regards"
@@ -10426,8 +10604,9 @@ private actor GatedSummaryModel: MeetingSummaryModel {
 
     private let context: Int
 
-    init(readsWholeTranscript: Bool = false, contextTokens: Int = 4_096) {
+    init(readsWholeTranscript: Bool = false, listsFactsByLine: Bool = false, contextTokens: Int = 4_096) {
         self.readsWholeTranscript = readsWholeTranscript
+        self.listsFactsByLine = listsFactsByLine
         context = contextTokens
     }
 
@@ -10442,6 +10621,12 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     func answerItems(part: String, notes: String) {
         partItems = part
         notesItems = notes
+    }
+
+    /// The reply to the items request of part `number` stops at the output
+    /// limit after `reply`, as the local model's does.
+    func cutPart(_ number: Int, after reply: String) {
+        cut = (number, reply)
     }
 
     func answerQuestions(with answers: [String]) {
@@ -10524,7 +10709,11 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             }
             // The line about shipping is a decision.
             return request.input.contains("\nDone:") ? "Done: - we ship on friday; if QA passes" : "Decisions: - we ship on friday; if QA passes"
-        case .part:
+        case let .part(number, _):
+            if let cut, cut.part == number {
+                guard let complete = MeetingSummaryCutReply.complete(cut.reply, of: request) else { throw MeetingSummaryError.failed(.truncated) }
+                throw MeetingSummaryCutReply(text: complete)
+            }
             if let partItems {
                 return partItems
             }
