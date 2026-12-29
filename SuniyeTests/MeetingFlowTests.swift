@@ -1752,7 +1752,7 @@ final class MeetingFlowTests: XCTestCase {
     func testAskYourMeetingsListsTheItemsOfOneKindWhileASummaryRunsAndWithNoModel() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         let yesterday = try await transcribedMeeting(daysAgo: 1)
-        try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract.\n- [ ] You will book the room.", for: yesterday.id)
+        try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract.\n- [ ] You will book the room.\n- [x] Tom will send the invoice.", for: yesterday.id)
         let today = try await transcribedMeeting()
         try await store.saveSummary("## Done\n- The pricing page moved to the new design.", for: today.id)
         let running = try await transcribedMeeting(daysAgo: 2)
@@ -1771,7 +1771,7 @@ final class MeetingFlowTests: XCTestCase {
 
         summaryAvailability = .unavailable
         let others = try await libraryAnswer("What did others promise yesterday?", in: coordinator)
-        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's")
+        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract.", "Tom will send the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done")
         await summaryModel.open()
         await summary.value
 

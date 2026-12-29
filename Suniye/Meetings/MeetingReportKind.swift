@@ -159,7 +159,7 @@ struct MeetingReportKind {
                 return owners == .user ? named.contains(.user) : named.contains { $0 != .user }
             }
             // A summary of an older version can start an item with "Them will".
-            found.kinds.append((kind, kept.map { $0.text.replacing(/^Them(?= \p{Ll})/, with: "They") }))
+            found.kinds.append((kind, kept.map { $0.listedText.replacing(/^Them(?= \p{Ll})/, with: "They") }))
         }
         return found
     }

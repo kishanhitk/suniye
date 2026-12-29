@@ -13,6 +13,14 @@ struct MeetingActionItem: Equatable, Sendable {
 struct MeetingSectionItem: Equatable, Sendable {
     let text: String
     let isDone: Bool
+
+    /// The item in a list that the app writes: a checked task ends with
+    /// "(done)", before its full stop, in every language.
+    var listedText: String {
+        guard isDone else { return text }
+        guard let stop = text.last, ".。।".contains(stop), !text.hasSuffix("..") else { return "\(text) (done)" }
+        return "\(text.dropLast()) (done)\(stop)"
+    }
 }
 
 /// The action items and the open questions of one meeting's saved
