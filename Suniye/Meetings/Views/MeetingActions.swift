@@ -218,6 +218,36 @@ final class MeetingActions {
         }
     }
 
+    /// A question of the page's Ask field or Ask Again. A request for the
+    /// follow-up email opens its sheet with the page's summary, or says why
+    /// it cannot; any other question goes to `send`. True when the field can
+    /// clear.
+    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, isLive: Bool, meetings: MeetingCoordinator, send: (MeetingAskRequest) -> Bool) -> Bool {
+        let recipients = MeetingFollowUpEmail.recipients(of: record.event, people: meetings.people)
+        guard case let .question(question) = request, MeetingEmailRequest.matches(question, onlyOther: recipients.count == 1 ? recipients[0].name : nil) else {
+            return send(request)
+        }
+        let drafts = meetings.summaryDrafts
+        let summary = drafts.text(record.id)
+        if isLive {
+            failure = Self.emailFailure("The email comes from the summary. Ask again when the meeting ends.")
+        } else if record.status == .summarizing || summary == nil && drafts.isReading(record.id) {
+            failure = Self.emailFailure("The summary isn’t ready yet. Ask again when it’s done.")
+        } else if record.status == .done, drafts.isUnreadable(record.id) {
+            failure = MeetingActionFailure(title: "Couldn’t read the summary", message: "Open the meeting again to try again.")
+        } else if record.status == .done, let summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            emailing = FollowUpEmail(record: record, summary: summary)
+            return true
+        } else {
+            failure = Self.emailFailure("This meeting has no summary. The email comes from the summary.")
+        }
+        return false
+    }
+
+    private static func emailFailure(_ message: String) -> MeetingActionFailure {
+        MeetingActionFailure(title: "Couldn’t write the follow-up email", message: message)
+    }
+
     /// Add to Folder: adds the meeting to the folder, or takes it out.
     func setFolder(_ folderID: UUID, contains: Bool, for meetingID: UUID, meetings: MeetingCoordinator) {
         Task {
