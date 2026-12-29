@@ -2,6 +2,7 @@ import AVFoundation
 import SQLite3
 import SuniyeAnalytics
 import SwiftUI
+import Vision
 import XCTest
 @testable import Suniye
 
@@ -10521,45 +10522,118 @@ final class MeetingFlowTests: XCTestCase {
                 XCTAssertEqual(text.selectedRange().location, end + 1, "\(tab) \(type(of: text))")
             }
             window.makeFirstResponder(nil)
+            window.contentView = nil
+            let closed = await waitUntil { coordinator.pageOnScreen == nil }
+            XCTAssertTrue(closed, "\(tab)")
+            await coordinator.textSaves.finish(meeting.id)
+            await coordinator.indexWrites?.value
         }
+        let notes = try await store.savedNotes(of: meeting.id)
+        let summary = try await store.savedSummary(of: meeting.id)
+
+        XCTAssertFalse(coordinator.textSaves.hasFailures)
+        XCTAssertTrue(notes.contains("budgetW"), notes)
+        XCTAssertTrue(summary?.contains("FridayW") == true, summary ?? "")
     }
 
-    func testClosingTheFindBarOfTheTranscriptKeepsTheFocusInTheTranscript() async throws {
+    func testClosingTheFindBarKeepsTheFocusInTheText() async throws {
         let meeting = try await transcribedMeeting()
+        try await store.saveSummary("## Overview\nThe team agreed to ship on Friday.", for: meeting.id)
+        try await store.saveNotes("Ask Priya about the budget.", for: meeting.id)
         let app = try FlowApp(self)
         await app.launch()
         let coordinator = makeCoordinator()
         await coordinator.start()
-        coordinator.openMeetingTab = .transcript
         let find = try XCTUnwrap(Self.menuItem(in: NSApp.mainMenu, key: "f", modifiers: .command))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(width: 640, height: 620))
-        window.makeKeyAndOrderFront(nil)
-        let ready = await waitUntil {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return Self.textViews(in: window.contentView).contains { $0 is MeetingTranscriptTextView && $0.usesFindBar }
-        }
-        XCTAssertTrue(ready, "the transcript shows")
-        let transcript = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0 is MeetingTranscriptTextView })
-        let container = try XCTUnwrap(transcript.enclosingScrollView)
 
-        for close in ["Done", "Esc"] {
-            XCTAssertTrue(window.makeFirstResponder(transcript))
-            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(find.action), to: transcript, from: find))
-            let shown = await waitUntil { container.isFindBarVisible && window.firstResponder !== transcript }
-            XCTAssertTrue(shown, "the find field has the focus")
-            if close == "Done" {
-                let done = try XCTUnwrap(Self.buttons(in: container.findBarView).first { $0.title == "Done" }, "the find bar has a Done button")
-                done.performClick(nil)
-            } else {
-                window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        let texts: [(MeetingTab, String)] = [(.summary, "The team agreed to ship on Friday."), (.notes, "Ask Priya about the budget."), (.transcript, releaseLines[releaseLines.count - 1].1)]
+        for (tab, expected) in texts {
+            coordinator.openMeetingTab = tab
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(width: 640, height: 620))
+            window.makeKeyAndOrderFront(nil)
+            let ready = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return Self.textViews(in: window.contentView).contains { $0.isEditable && $0.usesFindBar && $0.string.contains(expected) }
             }
-            let closed = await waitUntil { !container.isFindBarVisible }
+            XCTAssertTrue(ready, "\(tab) shows its text")
+            let text = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0.isEditable && $0.string.contains(expected) })
+            let container = try XCTUnwrap(text.enclosingScrollView)
 
-            XCTAssertTrue(closed, close)
-            XCTAssertTrue(window.firstResponder === transcript, "\(close) gives the focus to \(String(describing: window.firstResponder))")
+            for close in ["Done", "Esc"] {
+                XCTAssertTrue(window.makeFirstResponder(text))
+                XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(find.action), to: text, from: find))
+                let shown = await waitUntil { container.isFindBarVisible && window.firstResponder !== text }
+                XCTAssertTrue(shown, "\(tab): the find field has the focus")
+                if close == "Done" {
+                    let done = try XCTUnwrap(Self.buttons(in: container.findBarView).first { $0.title == "Done" }, "\(tab): the find bar has a Done button")
+                    done.performClick(nil)
+                } else {
+                    window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+                }
+                let closed = await waitUntil { !container.isFindBarVisible }
+
+                XCTAssertTrue(closed, "\(tab) \(close)")
+                XCTAssertTrue(window.firstResponder === text, "\(tab) \(close) gives the focus to \(String(describing: window.firstResponder))")
+            }
+        }
+    }
+
+    /// A meeting with too little speech gets notes later, and Regenerate fails.
+    func testAFailedSummaryNamesOnlyTheTextsThatTheMeetingHas() async throws {
+        let silent = try await transcribedMeeting(status: .noSpeech, [])
+        let talked = try await transcribedMeeting()
+        let noNotes = try await transcribedMeeting()
+        for meeting in [silent, talked] {
+            try await store.saveNotes("Ask Priya about the budget.", for: meeting.id)
+        }
+        await summaryModel.fail(with: .modelError)
+        let app = try FlowApp(self)
+        await app.launch()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let saved: [(MeetingRecord, String)] = [
+            (silent, "Your notes are saved."),
+            (talked, "Your transcript and notes are saved."),
+            (noNotes, "Your transcript is saved."),
+        ]
+        for (meeting, expected) in saved {
+            await coordinator.regenerate(meeting.id)
+            let failed = await waitUntil { coordinator.record(meeting.id)?.status == .summaryFailed }
+            XCTAssertTrue(failed, expected)
+            coordinator.openMeetingTab = .summary
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+            window.appearance = NSAppearance(named: .aqua)
+            window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(width: 640, height: 620))
+            window.orderBack(nil)
+            var text = ""
+            var recognitionError: Error?
+            let shown = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                do {
+                    text = try Self.drawnText(of: window.contentView)
+                } catch {
+                    recognitionError = error
+                    return true
+                }
+                return text.contains("saved")
+            }
+            if let recognitionError {
+                throw XCTSkip("Vision cannot read text on this Mac: \(recognitionError)")
+            }
+
+            XCTAssertTrue(shown, text)
+            XCTAssertTrue(text.contains(expected), "\(expected) in \(text)")
+            for (_, other) in saved where other != expected {
+                XCTAssertFalse(text.contains(other), "\(other) in \(text)")
+            }
         }
     }
 
@@ -10728,6 +10802,34 @@ final class MeetingFlowTests: XCTestCase {
             return !(layer.animationKeys() ?? []).isEmpty || (layer.sublayers ?? []).contains { animates($0) }
         }
         return texts.filter { text in cursors(in: text).contains { animates($0.layer) } }
+    }
+
+    /// The text that a view draws, read with text recognition: in the test host
+    /// SwiftUI text has no accessibility.
+    private static func drawnText(of view: NSView?) throws -> String {
+        guard let view,
+              let bitmap = NSBitmapImageRep(
+                  bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * 2, pixelsHigh: Int(view.bounds.height) * 2,
+                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+              )
+        else { return "" }
+        bitmap.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let drawn = bitmap.cgImage,
+              let context = CGContext(
+                  data: nil, width: drawn.width, height: drawn.height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              )
+        else { return "" }
+        let rect = CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height)
+        context.setFillColor(.white)
+        context.fill(rect)
+        context.draw(drawn, in: rect)
+        guard let image = context.makeImage() else { return "" }
+        let request = VNRecognizeTextRequest()
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
     }
 
     private static func textViews(in view: NSView?) -> [NSTextView] {

@@ -9,7 +9,7 @@ packages:
     path: SuniyeAnalytics
   MarkdownEngine:
     url: https://github.com/kishanhitk/swift-markdown-engine
-    revision: 91bffa2b246a84ab9bc68e8cacafe8e8dc628050
+    revision: 835d5914ca12fcafd8bf82d632c79412003846c6
   ArgumentParser:
     url: https://github.com/apple/swift-argument-parser
     exactVersion: 1.8.2

@@ -391,9 +391,11 @@ API endpoint:
 - A free Gemini API key lets Google use the text to train its models. Use a paid key for meetings.
 - A local server (Ollama, LM Studio) with a small context can cut a long transcript with no error, in a summary and in an Ask. Suniye plans a hosted request for a context of 128,000 tokens.
 
-When Suniye cannot read the transcript, a summary or **Regenerate** fails with "Suniye can’t read the transcript. Your notes are saved." and **Try Again**, and the saved summary stays on disk. No model runs.
+When Suniye cannot read the transcript, a summary or **Regenerate** fails with "Suniye can’t read the transcript." and **Try Again**, and the saved summary stays on disk. No model runs.
 
 When Suniye cannot read the notes, a summary, **Regenerate** and the summary after the final transcript of a recording (also after **Finish Transcript**) fail with "Suniye can’t read the notes." and **Try Again**. The saved summary stays on disk, and no model runs.
+
+The card of a failed summary (except when Suniye cannot read the notes), and the card "Summaries need a model", name only the texts that are not empty: "Your transcript and notes are saved.", "Your transcript is saved." or "Your notes are saved." A transcript that Suniye cannot read counts as none.
 
 When a hosted summary fails, the meeting page shows the cause. Suniye does not switch to another model by itself. **Summarize on this Mac** writes that one summary with the Automatic rule and leaves the setting as it is.
 
@@ -805,11 +807,11 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 - The title: click it to edit it in place. Return or a click elsewhere keeps the new title; Esc drops it. An empty title goes back to the old one. A title that you set stays when a new summary is written.
 - A transcript line: click its text to edit it; its time and speaker stay. Return or Esc ends the edit. A line that you empty goes when the edit ends. ⌘Z undoes typing while the page is open.
 - The summary and the notes are Markdown with a live preview: `#` and `##` headings, `**bold**`, `*italic*`, `-` and `1.` lists, `- [ ]` tasks. The marks show only on the line or the span that holds the caret. Return in an item starts a new item; Return in an empty item ends the list.
-- With the caret or a selection in the summary, the notes or the transcript, **Edit → Find** (⌘F) opens its find bar. ⌘G and ⇧⌘G go to the next and the previous match. When the find bar of the transcript closes, the caret goes back to the transcript.
+- With the caret or a selection in the summary, the notes or the transcript, **Edit → Find** (⌘F) opens its find bar. ⌘G and ⇧⌘G go to the next and the previous match. When the find bar closes, the caret goes back to the text that opened it.
 - A link or a web address in the summary or the notes opens in the browser when you click it, also while you edit. A click at its first or last letter puts the caret next to it.
 - While a transcript or a summary is written, the transcript and the summary cannot be edited.
 - The Notes tab puts the caret in the notes when it opens, also while the meeting records. The notes can be edited at all times. An empty Notes tab shows the empty editor.
-- The editor is MarkdownEngine `0.15.0` from the fork `kishanhitk/swift-markdown-engine` (commit `91bffa2`). The fork adds two changes: a closed editor removes its view observers, so it does not stay in memory, and an editor without the focus starts no cursor.
+- The editor is MarkdownEngine `0.15.0` from the fork `kishanhitk/swift-markdown-engine` (commit `835d591`). The fork adds three changes: a closed editor removes its view observers, so it does not stay in memory, an editor without the focus starts no cursor, and the text gets the focus back when its find bar closes.
 - Copy, Export as Markdown, Search and Regenerate use the edited text.
 - When Suniye cannot read the summary or the notes, **Export as Markdown** shows the cause and writes no file, and `suniye meetings show` gives `unreadable`.
 - When Suniye cannot read the summary, the Summary tab shows "Couldn’t read the summary.". When it cannot read the notes, the Notes tab shows "Couldn’t read the notes." and Ask is off. Search does not match lines of a file that Suniye cannot read.

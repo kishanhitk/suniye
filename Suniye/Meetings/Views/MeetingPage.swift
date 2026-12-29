@@ -333,7 +333,7 @@ struct MeetingPage: View {
         case .notes:
             return !(notes ?? "").allSatisfy(\.isWhitespace)
         case .transcript:
-            return meetings.record(id)?.status != .finishing && segments.contains { !$0.text.allSatisfy(\.isWhitespace) }
+            return meetings.record(id)?.status != .finishing && segmentsHaveText
         }
     }
 
@@ -378,7 +378,9 @@ struct MeetingPage: View {
                 show: showLines,
                 changes: summaryChanges,
                 acknowledgeChanges: acknowledgeSummaryChanges,
-                isEditable: canEditText(record) && record.status == .done && !meetings.summaryDrafts.isReserved(id)
+                isEditable: canEditText(record) && record.status == .done && !meetings.summaryDrafts.isReserved(id),
+                transcriptHasText: transcriptHasText(record),
+                notesHaveText: notes.map { !MeetingSummaryWriter.isBlank($0) }
             ) { markdown, ended, base in
                 if meetings.editSummary(id, markdown: markdown, base: base, ended: ended) {
                     noteEdit(.summary)
@@ -510,6 +512,17 @@ struct MeetingPage: View {
     /// notice and a new Ask use it.
     private func hasFinalInput(_ record: MeetingRecord) -> Bool {
         live == nil && record.status.hasFinalTranscript && transcriptKey == readTranscript
+    }
+
+    private var segmentsHaveText: Bool {
+        segments.contains { !$0.text.allSatisfy(\.isWhitespace) }
+    }
+
+    private func transcriptHasText(_ record: MeetingRecord) -> Bool? {
+        if hasFinalInput(record) {
+            return segmentsHaveText
+        }
+        return transcriptReadFailure == nil ? nil : false
     }
 
     /// The page has read what an Ask reads: while the meeting records, the

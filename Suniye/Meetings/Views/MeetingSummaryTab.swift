@@ -19,7 +19,13 @@ struct MeetingSummaryTab: View {
     let changes: MeetingSummaryChanges
     let acknowledgeChanges: () -> Void
     var isEditable = false
+    /// Whether the transcript and the notes have text; nil until the page
+    /// knows. A transcript that the page cannot read has none.
+    var transcriptHasText: Bool?
+    var notesHaveText: Bool?
     var edited: MarkdownTextEditor.Edited = { _, _, _ in }
+    @State private var visibleHeight = AppMetrics.emptyStateMinHeight
+    private static let statePadding: CGFloat = 4
 
     var body: some View {
         if record.status == .done, let summary {
@@ -37,8 +43,10 @@ struct MeetingSummaryTab: View {
                     state
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(.vertical, 4)
+                .padding(.vertical, Self.statePadding)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
+            .environment(\.emptyStateMinHeight, min(AppMetrics.emptyStateMinHeight, max(visibleHeight - 2 * Self.statePadding, 0)))
         }
     }
 
@@ -81,13 +89,22 @@ struct MeetingSummaryTab: View {
         )
     }
 
-    /// Names only the files that a failure leaves to read: a meeting with no
-    /// speech has no transcript file.
+    /// Names only the texts that a failure leaves to read.
     private var savedFiles: String? {
         switch record.summaryFailure {
-        case .transcriptUnreadable: "Your notes are saved."
+        case .transcriptUnreadable: notesHaveText == true ? "Your notes are saved." : nil
         case .notesUnreadable: nil
-        default: "Your transcript and notes are saved."
+        default: savedWords
+        }
+    }
+
+    /// Names the transcript and the notes that have text.
+    private var savedWords: String? {
+        switch (transcriptHasText, notesHaveText) {
+        case (true, true): "Your transcript and notes are saved."
+        case (true, false): "Your transcript is saved."
+        case (false, true): "Your notes are saved."
+        default: nil
         }
     }
 
@@ -194,7 +211,7 @@ struct MeetingSummaryTab: View {
             EmptyStateCard(
                 icon: "sparkles",
                 title: "Summaries need a model",
-                detail: "Download the summary model. Your transcript is saved."
+                detail: ["Download the summary model.", savedWords].compactMap { $0 }.joined(separator: " ")
             ) {
                 MeetingModelDownload(appState: appState)
             }

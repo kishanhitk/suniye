@@ -2232,10 +2232,11 @@ final class AppState {
         let modelID = localLLMModelManager.preferredModelID
         let entry = localGemmaCatalogEntry(for: modelID)
         updateGeneralSettings { $0.localGemmaDownloadCancelled = false }
+        let totalBytes = entry.expectedTotalBytes
         localGemmaInstallState = .downloading(LocalLLMDownloadProgress(
             fractionCompleted: 0,
             downloadedBytes: 0,
-            expectedBytes: entry.expectedSizeBytes
+            expectedBytes: totalBytes
         ))
         clearMagicFormatSetupTestResult()
 
@@ -2256,7 +2257,14 @@ final class AppState {
                         if progress.fractionCompleted >= 0.999 {
                             self.localGemmaInstallState = .verifying
                         } else {
-                            self.localGemmaInstallState = .downloading(progress)
+                            // Counts the drafter too, as the Download button
+                            // does. It downloads after the model is ready.
+                            let downloaded = min(progress.downloadedBytes, entry.expectedSizeBytes)
+                            self.localGemmaInstallState = .downloading(LocalLLMDownloadProgress(
+                                fractionCompleted: Double(downloaded) / Double(totalBytes),
+                                downloadedBytes: downloaded,
+                                expectedBytes: totalBytes
+                            ))
                         }
                     }
                 }

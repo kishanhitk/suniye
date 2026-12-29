@@ -49,11 +49,12 @@ struct LocalLLMModelCatalogEntry: Identifiable, Equatable {
     }
 
     /// The model and its drafter.
+    var expectedTotalBytes: Int64 {
+        expectedSizeBytes + (drafter?.expectedSizeBytes ?? 0)
+    }
+
     var expectedSizeText: String {
-        ByteCountFormatter.string(
-            fromByteCount: expectedSizeBytes + (drafter?.expectedSizeBytes ?? 0),
-            countStyle: .file
-        )
+        ByteCountFormatter.string(fromByteCount: expectedTotalBytes, countStyle: .file)
     }
 }
 
