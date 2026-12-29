@@ -124,6 +124,8 @@ struct MeetingOpenWork: Hashable, Sendable {
                 owners.insert(.user)
                 shape.append(Self.userPossessives.contains(token) ? "O's" : "O")
             } else if names.contains(token) {
+                // No item names May: "May: book the room" has no owner.
+                guard !Self.notOwners.contains(token) else { return nil }
                 owners.insert(selfNames.contains(token) ? .user : .person(token))
                 shape.append("O" + owns)
             } else if Self.pronouns.contains(token) {

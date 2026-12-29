@@ -1571,7 +1571,7 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Send the deck to Meera, Tom.
         - [ ] Will: Send the release notes.
         - [ ] Will will check the crash reports.
-        """, attendees: [me, MeetingAttendee(name: "Tom Lee", email: "tom@acme.co.uk", isMe: false)])
+        """, attendees: [me, MeetingAttendee(name: "Tom Lee", email: "tom@acme.co.uk", isMe: false), MeetingAttendee(name: "May Chen", email: "may@acme.co.uk", isMe: false)])
         _ = try await transcribedMeeting(daysAgo: 1)
         // Keep transcripts deleted the transcript and a new summary failed:
         // the saved summary stays.
@@ -1637,6 +1637,13 @@ final class MeetingFlowTests: XCTestCase {
             "No summary was read for 1 meeting.",
             "2 open items do not say who does them. They can be yours.",
         ], "the list tells what the summaries do not hold, not that the user has nothing to do")
+
+        let may = "What does May have to do?"
+        await summaryModel.answerQuestions(with: ["May books the room."])
+        XCTAssertTrue(coordinator.askLibrary(.question(may), in: .all))
+        let mayAnswered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(may) }
+        XCTAssertTrue(mayAnswered)
+        guard case .answer = coordinator.asks.libraryAnswer?.content else { return XCTFail("no item can name a person called May, so the model answers") }
     }
 
     func testAskYourMeetingsListsTheOpenActionItemsDueOnADayAndSendsOtherWorkQuestionsToTheModel() async throws {
