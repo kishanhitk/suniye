@@ -296,8 +296,10 @@ struct SidebarNavigationRow: View {
                 Text(title)
                     .font(isSelected ? AppTypography.sidebarLabelSelected : AppTypography.sidebarLabel)
                     .foregroundStyle(Color.primary)
-                Spacer(minLength: 0)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 SidebarAccessoryView(accessory: accessory)
+                    .fixedSize()
             }
             .padding(.horizontal, AppMetrics.sidebarRowHorizontalPadding)
             .padding(.vertical, 6)
