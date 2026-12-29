@@ -29,16 +29,21 @@ final class MeetingAsks {
     /// The question of each meeting's Ask that stopped with no answer and no
     /// failure, until the meeting's field takes it back.
     private(set) var questionsBack: [UUID: String] = [:]
-    /// The read of the action items for a question that may ask for open
-    /// work, until its list shows or its model Ask starts. What stops
-    /// `libraryWorking` also stops it.
-    private var openWorkRead: OpenWorkRead?
+    /// The read of the saved summaries for a question that may ask for open
+    /// work or for the items of one kind, until its list shows or its model
+    /// Ask starts. What stops `libraryWorking` also stops it.
+    private var libraryRead: LibraryRead?
+    /// The scopes whose last Ask needs a model that is not ready: their page
+    /// shows why, and the question stays in the field.
+    private(set) var needsModel: Set<MeetingLibraryScope> = []
 
-    private struct OpenWorkRead {
+    private struct LibraryRead {
         let id: UUID
         let question: String
         let scope: MeetingLibraryScope
+        /// The finished meetings of `source`.
         let meetings: Set<UUID>
+        let source: MeetingLibrarySource
         let task: Task<Void, Never>
     }
 
@@ -193,13 +198,13 @@ final class MeetingAsks {
         on engine: MeetingSummaryEngine? = nil
     ) -> Bool {
         guard !meetings.isEmpty else {
-            answerLibrary(request, in: scope, meetings: [], with: .noMeetings)
+            answerLibrary(request, in: scope, meetings: [], of: .transcripts, with: .noMeetings)
             return true
         }
         let asked = now()
         let candidates = meetings.map { MeetingLibraryMeeting($0, me: me) }
         if case let .question(question) = request, let time = MeetingQuestionScope.emptyTime(of: question, meetings: candidates, now: asked, calendar: .current) {
-            answerLibrary(request, in: scope, meetings: Set(meetings.map(\.id)), with: .noMeetingsFrom(time))
+            answerNoMeetings(request, in: scope, meetings: Set(meetings.map(\.id)), of: .transcripts, from: time)
             return true
         }
         let chosen: MeetingSummaryEngine
@@ -223,42 +228,42 @@ final class MeetingAsks {
         return true
     }
 
-    /// Starts `read`, the read of the action items of `meetings` for
+    /// Starts `read`, the read of the saved summaries of `meetings` for
     /// `question`: the last Ask, answer and failure of `scope` go. `read`
-    /// gets the ID that `endOpenWorkRead` takes.
-    func startOpenWorkRead(_ question: String, in scope: MeetingLibraryScope, meetings: Set<UUID>, read: @escaping (UUID) async -> Void) {
+    /// gets the ID that `endLibraryRead` takes.
+    func startLibraryRead(_ question: String, in scope: MeetingLibraryScope, meetings: Set<UUID>, of source: MeetingLibrarySource, read: @escaping (UUID) async -> Void) {
         if working != nil || libraryWorking != nil {
             modelWork.cancelAsk()
         }
         replaceLibraryAsk(in: scope)
         let id = UUID()
-        openWorkRead = OpenWorkRead(id: id, question: question, scope: scope, meetings: meetings, task: Task { await read(id) })
+        libraryRead = LibraryRead(id: id, question: question, scope: scope, meetings: meetings, source: source, task: Task { await read(id) })
     }
 
     /// The question of the Ask of `scope` that works: a model Ask or the
-    /// read of the action items.
+    /// read of the summaries.
     func workingLibraryRequest(in scope: MeetingLibraryScope) -> MeetingAskRequest? {
         if let libraryWorking, libraryWorking.scope == scope {
             return libraryWorking.request
         }
-        if let openWorkRead, openWorkRead.scope == scope {
-            return .question(openWorkRead.question)
+        if let libraryRead, libraryRead.scope == scope {
+            return .question(libraryRead.question)
         }
         return nil
     }
 
     /// False when a new Ask, a cancel or a change of the meetings of its
     /// scope stopped the read first.
-    func endOpenWorkRead(_ id: UUID) -> Bool {
-        guard openWorkRead?.id == id else { return false }
-        openWorkRead = nil
+    func endLibraryRead(_ id: UUID) -> Bool {
+        guard libraryRead?.id == id else { return false }
+        libraryRead = nil
         return true
     }
 
     /// Shows the open action items that answer `request`: no model runs.
     /// `started`: when the user asked.
     func answerOpenWork(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with ask: MeetingOpenWorkAsk, started: ContinuousClock.Instant) {
-        answerLibrary(request, in: scope, meetings: meetings, with: .openWork(ask))
+        answerLibrary(request, in: scope, meetings: meetings, of: .summaries, with: .openWork(ask))
         analytics.track(.meetingAsked(
             provider: nil,
             kind: MeetingAskKind(request),
@@ -269,18 +274,62 @@ final class MeetingAsks {
         ))
     }
 
-    /// The field of `scope` takes `question` back: the Ask did not start.
-    func giveLibraryQuestionBack(_ question: String, in scope: MeetingLibraryScope) {
+    /// No meeting of `scope` is from `time`: the page says so, and no model
+    /// runs.
+    func answerNoMeetings(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, of source: MeetingLibrarySource, from time: String) {
+        answerLibrary(request, in: scope, meetings: meetings, of: source, with: .noMeetingsFrom(time))
+    }
+
+    /// Shows the items of one kind of the saved summaries that answer
+    /// `request`: no model runs. `started`: when the user asked.
+    func answerSummaryItems(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with result: MeetingLibraryResult, started: ContinuousClock.Instant) {
+        answerLibrary(request, in: scope, meetings: meetings, of: .transcriptsAndSummaries, with: .answer(result.result.answer), read: result.read, coverage: result.coverage)
+        analytics.track(.meetingAsked(
+            provider: nil,
+            kind: MeetingAskKind(request),
+            scope: scope.analytics,
+            outcome: .summaryItems,
+            reason: nil,
+            durationMs: Int((ContinuousClock.now - started) / .milliseconds(1))
+        ))
+    }
+
+    /// No model can answer `question`: the field of `scope` takes it back,
+    /// and the page shows why.
+    func needsModel(for question: String, in scope: MeetingLibraryScope) {
         libraryComposers[scope, default: MeetingLibraryComposer()].giveBack(question)
+        needsModel.insert(scope)
+    }
+
+    func showNeedsModel(in scope: MeetingLibraryScope) {
+        needsModel.insert(scope)
+    }
+
+    /// No model can answer the new Ask of `scope`: a read of the Ask before
+    /// it stops, so its answer does not take the place of the page's reason.
+    func refuse(in scope: MeetingLibraryScope) {
+        if libraryRead?.scope == scope {
+            libraryRead?.task.cancel()
+            libraryRead = nil
+        }
+        needsModel.insert(scope)
+    }
+
+    func closeNeedsModel(in scope: MeetingLibraryScope) {
+        needsModel.remove(scope)
+    }
+
+    func modelBecameReady() {
+        needsModel = []
     }
 
     /// Stops any Ask and shows `content`, which no model wrote.
-    private func answerLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with content: MeetingLibraryAnswer.Content) {
+    private func answerLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, of source: MeetingLibrarySource, with content: MeetingLibraryAnswer.Content, read: Set<UUID> = [], coverage: String? = nil) {
         if working != nil || libraryWorking != nil {
             modelWork.cancelAsk()
         }
         replaceLibraryAsk(in: scope)
-        libraryAnswer = MeetingLibraryAnswer(request: request, scope: scope, meetings: meetings, content: content, read: [])
+        libraryAnswer = MeetingLibraryAnswer(request: request, scope: scope, meetings: meetings, source: source, content: content, read: read, coverage: coverage)
     }
 
     /// A model can answer Ask your meetings.
@@ -303,6 +352,10 @@ final class MeetingAsks {
         if libraryAnswer?.read.contains(id) == true {
             libraryAnswer = nil
         }
+        if libraryRead?.meetings.contains(id) == true {
+            AppLogger.shared.log(.info, "meeting library summary read stopped: a meeting that it reads changed")
+            cancel()
+        }
         guard libraryWorking != nil else { return }
         changedDuringLibraryAsk.insert(id)
         if libraryCandidates.contains(id) {
@@ -311,20 +364,20 @@ final class MeetingAsks {
         }
     }
 
-    /// `meetings` gives the finished meetings of a scope now, and
-    /// `summarized` those whose summaries a list of open work reads. The Ask
-    /// and the answer of a scope whose meetings are no longer those that the
-    /// user asked about end, and the question goes back to the field.
-    func libraryMeetingsChanged(_ meetings: (MeetingLibraryScope) -> Set<UUID>, summarized: (MeetingLibraryScope) -> Set<UUID>) {
-        if let libraryWorking, meetings(libraryWorking.scope) != Set(libraryWorking.meetings.map(\.id)) {
+    /// `meetings` gives the finished meetings of a scope and a source now.
+    /// The Ask and the answer of a scope whose meetings are no longer those
+    /// that the user asked about end, and the question goes back to the
+    /// field.
+    func libraryMeetingsChanged(_ meetings: (MeetingLibraryScope, MeetingLibrarySource) -> Set<UUID>) {
+        if let libraryWorking, meetings(libraryWorking.scope, .transcripts) != Set(libraryWorking.meetings.map(\.id)) {
             AppLogger.shared.log(.info, "meeting library ask stopped: the meetings of its scope changed")
             cancel()
         }
-        if let openWorkRead, summarized(openWorkRead.scope) != openWorkRead.meetings {
-            AppLogger.shared.log(.info, "meeting library open work read stopped: the meetings of its scope changed")
+        if let libraryRead, meetings(libraryRead.scope, libraryRead.source) != libraryRead.meetings {
+            AppLogger.shared.log(.info, "meeting library summary read stopped: the meetings of its scope changed")
             cancel()
         }
-        if let libraryAnswer, libraryAnswer.isOpenWork ? summarized(libraryAnswer.scope) != libraryAnswer.meetings : meetings(libraryAnswer.scope) != libraryAnswer.meetings {
+        if let libraryAnswer, meetings(libraryAnswer.scope, libraryAnswer.source) != libraryAnswer.meetings {
             self.libraryAnswer = nil
             if case let .question(question) = libraryAnswer.request {
                 libraryComposers[libraryAnswer.scope, default: MeetingLibraryComposer()].giveBack(question)
@@ -356,13 +409,14 @@ final class MeetingAsks {
     /// The scope is gone: its Ask stops, and its answer, failure and field
     /// go.
     func endLibrary(in scope: MeetingLibraryScope) {
+        needsModel.remove(scope)
         if libraryWorking?.scope == scope {
             modelWork.cancelAsk()
             libraryWorking = nil
         }
-        if let openWorkRead, openWorkRead.scope == scope {
-            openWorkRead.task.cancel()
-            self.openWorkRead = nil
+        if let libraryRead, libraryRead.scope == scope {
+            libraryRead.task.cancel()
+            self.libraryRead = nil
         }
         if libraryAnswer?.scope == scope {
             libraryAnswer = nil
@@ -378,12 +432,13 @@ final class MeetingAsks {
     /// of the question of the same scope: a working Ask of the scope, or
     /// one that waits for its field.
     private func replaceLibraryAsk(in scope: MeetingLibraryScope) {
+        needsModel.remove(scope)
         if libraryWorking?.scope == scope {
             libraryWorking = nil
         }
-        if openWorkRead?.scope == scope {
-            openWorkRead?.task.cancel()
-            openWorkRead = nil
+        if libraryRead?.scope == scope {
+            libraryRead?.task.cancel()
+            libraryRead = nil
         }
         stopWorking()
         libraryComposers[scope]?.dropReturned()
@@ -536,13 +591,13 @@ final class MeetingAsks {
         if let libraryWorking, case let .question(question) = libraryWorking.request {
             libraryComposers[libraryWorking.scope, default: MeetingLibraryComposer()].giveBack(question)
         }
-        if let openWorkRead {
-            openWorkRead.task.cancel()
-            libraryComposers[openWorkRead.scope, default: MeetingLibraryComposer()].giveBack(openWorkRead.question)
+        if let libraryRead {
+            libraryRead.task.cancel()
+            libraryComposers[libraryRead.scope, default: MeetingLibraryComposer()].giveBack(libraryRead.question)
         }
         working = nil
         libraryWorking = nil
-        openWorkRead = nil
+        libraryRead = nil
     }
 
     private func finished(_ submission: MeetingAskSubmission, with result: Result<MeetingAskOutput, MeetingAnswerError>) {

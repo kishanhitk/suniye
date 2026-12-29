@@ -1749,6 +1749,41 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNotEqual(short.sentences.first?.text, "Decisions in the summaries of 2 meetings from last week:")
     }
 
+    func testAskYourMeetingsListsTheItemsOfOneKindWhileASummaryRunsAndWithNoModel() async throws {
+        clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
+        let yesterday = try await transcribedMeeting(daysAgo: 1)
+        try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract.\n- [ ] You will book the room.", for: yesterday.id)
+        let today = try await transcribedMeeting()
+        try await store.saveSummary("## Done\n- The pricing page moved to the new design.", for: today.id)
+        let running = try await transcribedMeeting(daysAgo: 2)
+        await summaryModel.close()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let day = MeetingLibraryPrompt.day(yesterday.startedAt, calendar: .current)
+        let summary = Task { await coordinator.regenerate(running.id) }
+        let held = await waitUntil { await self.summaryModel.waiting }
+        XCTAssertTrue(held)
+
+        let decided = try await libraryAnswer("What did we decide yesterday?", in: coordinator)
+        XCTAssertEqual(decided.sentences.map(\.text), ["Decisions in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "Keep the old pricing."])
+        let waiting = await summaryModel.waiting
+        XCTAssertTrue(waiting, "the list does not wait for the summary of another meeting, and the summary goes on")
+
+        summaryAvailability = .unavailable
+        let others = try await libraryAnswer("What did others promise yesterday?", in: coordinator)
+        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's")
+        await summaryModel.open()
+        await summary.value
+
+        summaryAvailability = .ready(.localModel)
+        let before = await summaryModel.kinds.count
+        await summaryModel.answerQuestions(with: ["The pricing page moved to the new design [1]."])
+        let changed = try await libraryAnswer("What changed today?", in: coordinator)
+        let kinds = Array(await summaryModel.kinds.dropFirst(before))
+        XCTAssertFalse(kinds.isEmpty, "no summary of today lists a decision, so the model reads the Done section")
+        XCTAssertNotEqual(changed.sentences.first?.text, "Found no listed decisions in the summary of 1 meeting from today.")
+    }
+
     func testAskYourMeetingsListsTheOpenActionItemsWhenTheLocalModelAsksForTasks() async throws {
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
         let planning = try await transcribedMeeting(daysAgo: 7)
@@ -1776,6 +1811,76 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertFalse(kinds.contains(.answer))
         XCTAssertEqual(event("meeting_asked")?["outcome"], .label("summary_items"))
         XCTAssertNil(event("meeting_asked")?["provider"])
+    }
+
+    func testTheFieldOfAskYourMeetingsAnswersFromTheSummariesWithNoModel() async throws {
+        summaryAvailability = .unavailable
+        let launch = try await transcribedMeeting(daysAgo: 1)
+        try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] You will book the room.", for: launch.id)
+        _ = try await store.update(launch.id) { $0.summaryEngine = .localModel }
+        let unsummarized = try await transcribedMeeting(daysAgo: 2)
+        let app = try FlowApp(self)
+        await app.launch()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let folder = try await coordinator.createFolder(named: "Hiring", adding: unsummarized.id)
+        let policy = NSApp.activationPolicy()
+        defer { NSApp.setActivationPolicy(policy) }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        let placeholder = "Ask your meetings"
+
+        for (scope, isOn) in [(MeetingLibraryScope.folder(folder), false), (.all, true)] {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: MeetingLibraryAsk(meetings: coordinator, appState: app.appState, scope: scope, placeholder: placeholder).frame(width: 640, height: 480))
+            window.makeKeyAndOrderFront(nil)
+            var found: NSTextField?
+            let shown = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                found = Self.textField(in: window.contentView, placeholder: placeholder)
+                return window.isKeyWindow && found != nil
+            }
+            XCTAssertTrue(shown)
+            let field = try XCTUnwrap(found)
+            XCTAssertEqual(field.isEnabled, isOn, "the field works with no model when a meeting of the page has a summary")
+            guard isOn else {
+                window.contentView = nil
+                continue
+            }
+
+            func ask(_ question: String) async throws {
+                XCTAssertTrue(window.makeFirstResponder(field))
+                let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+                editor.insertText(question, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+                editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                _ = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) || coordinator.asks.needsModel.contains(scope) }
+            }
+
+            try await ask("What did we decide yesterday?")
+            guard case let .answer(decided) = coordinator.asks.libraryAnswer?.content else { return XCTFail("a list of one kind answers") }
+            XCTAssertEqual(decided.sentences.map(\.text).last, "Keep the old pricing.")
+
+            try await ask("What are my open action items?")
+            guard case .openWork = coordinator.asks.libraryAnswer?.content else { return XCTFail("the list of open work answers") }
+
+            try await ask("Who owns the budget?")
+            XCTAssertTrue(coordinator.asks.needsModel.contains(scope), "the page shows that the answer needs a model")
+            XCTAssertEqual(coordinator.asks.libraryDraft(in: scope), "Who owns the budget?", "the question stays in the field")
+
+            window.makeFirstResponder(nil)
+            window.contentView = nil
+        }
+        await coordinator.indexWrites?.value
+    }
+
+    private static func textField(in view: NSView?, placeholder: String) -> NSTextField? {
+        guard let view else { return nil }
+        if let field = view as? NSTextField, field.placeholderString == placeholder {
+            return field
+        }
+        return view.subviews.lazy.compactMap { textField(in: $0, placeholder: placeholder) }.first
     }
 
     /// The answer of Ask your meetings to `question`.

@@ -268,8 +268,9 @@ struct MeetingLibraryAnswer {
 
     let request: MeetingAskRequest
     let scope: MeetingLibraryScope
-    /// The scope's finished meetings when the user asked.
+    /// The scope's finished meetings of `source` when the user asked.
     let meetings: Set<UUID>
+    var source = MeetingLibrarySource.transcripts
     let content: Content
     let read: Set<UUID>
     /// The lines that the model read, as "Speaker: text" by ID: the
@@ -277,12 +278,17 @@ struct MeetingLibraryAnswer {
     var lines: [UUID: String] = [:]
     /// "Covers 20 of 22 meetings."
     var coverage: String?
+}
 
-    /// For a list of open work, `meetings` are the finished meetings whose
-    /// summaries it reads, also those with no transcript.
-    var isOpenWork: Bool {
-        if case .openWork = content { true } else { false }
-    }
+/// The finished meetings of a scope that an Ask of Ask your meetings reads.
+/// A change of them ends its read and its answer.
+enum MeetingLibrarySource: Equatable {
+    /// Those with a transcript.
+    case transcripts
+    /// Those with a saved summary, also with no transcript.
+    case summaries
+    /// Those of both.
+    case transcriptsAndSummaries
 }
 
 /// A failed Ask of Ask your meetings.

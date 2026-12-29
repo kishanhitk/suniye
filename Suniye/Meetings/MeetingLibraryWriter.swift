@@ -173,15 +173,7 @@ actor MeetingLibraryWriter {
     ) async throws -> MeetingLibraryResult {
         await index.wait(through: indexWrite)
         try Task.checkCancellation()
-        let asked = MeetingLibraryPrompt.searchText(of: request)
-        if !MeetingLibraryPrompt.namesLength(asked), let kind = MeetingReportKind(in: asked, now: now, calendar: calendar) {
-            let picked = kind.meetings(of: meetings, now: now)
-            guard await selected(Set(picked.map(\.id))) else { throw CancellationError() }
-            if let listed = try await kind.list(of: picked, selfNames: MeetingLibraryMeeting.selfNames(in: meetings), calendar: calendar, store: store) {
-                return listed
-            }
-        }
-        let report = MeetingReportTime(in: asked, now: now, calendar: calendar)
+        let report = MeetingReportTime(in: MeetingLibraryPrompt.searchText(of: request), now: now, calendar: calendar)
         var prompt = MeetingLibraryPrompt(request: report.map { .question($0.question) } ?? request, now: now, calendar: calendar, namesAttendees: namesAttendees)
         var (budget, required) = try await limits(of: prompt)
 

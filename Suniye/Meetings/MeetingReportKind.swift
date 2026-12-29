@@ -97,11 +97,9 @@ struct MeetingReportKind {
     /// meetings newest first, under the title and the day of each: no model
     /// runs. Nil when no summary was read: the model reads the transcripts.
     /// Nil for "What changed?" when no summary lists a decision.
+    @concurrent
     func list(of picked: [MeetingLibraryMeeting], selfNames: Set<String>, calendar: Calendar, store: MeetingStore) async throws -> MeetingLibraryResult? {
         try Task.checkCancellation()
-        guard !picked.isEmpty else {
-            return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: phrase, listsSummaryItems: true)
-        }
         var listed: [MeetingAnswerResult.Sentence] = []
         var read: [UUID] = []
         var withNone = 0, unowned = 0
