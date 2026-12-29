@@ -319,17 +319,20 @@ enum MeetingPronouns {
                 return true
             }
             defer { isAfterColon = false }
+            if isAfterColon, user.contains(word) || others.contains(word),
+               let next = reply[range.upperBound...].prefixMatch(of: /\ (\w+)/)?.1.lowercased(),
+               Self.modals.contains(next) || ["was", "were", "is", "are", "has", "have"].contains(next) {
+                // A subject: `last` skips the colon, and in "The task was
+                // assigned to: Them has to send it.", it is "to".
+                last = (":", .otherPunctuation)
+            }
             let afterUser = last.map { user.contains($0.word) } ?? false
             let afterOthers = last.map { others.contains($0.word) } ?? false
             switch word {
             case _ where user.contains(word):
                 words.append(last == nil ? "You" : "you")
             case _ where others.contains(word):
-                // `last` skips the colon: in "The next steps are: Them will
-                // send it.", it is "are".
-                let next = reply[range.upperBound...].prefixMatch(of: /\ (\w+)/).map { $0.1.lowercased() }
-                let isSubject = isAfterColon && next.map { Self.modals.contains($0) || ["was", "were", "is", "are", "has", "have"].contains($0) } ?? false
-                let isObject = last.map { !isSubject && [.verb, .preposition, .particle].contains($0.tag) && !Self.conjunctions.contains($0.word.lowercased()) }
+                let isObject = last.map { [.verb, .preposition, .particle].contains($0.tag) && !Self.conjunctions.contains($0.word.lowercased()) }
                 words.append(isObject.map { $0 ? "them" : "they" } ?? "They")
             case "'s" where afterUser, "’s" where afterUser:
                 words[words.count - 1] += "r"
