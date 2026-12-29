@@ -1,0 +1,15 @@
+[project]
+name = "cohere-coreml-export"
+version = "0"
+description = "Converts Cohere Transcribe 2 Nano to the Core ML packages Suniye's iOS engine runs, and checks them on the Mac."
+requires-python = "==3.12.*"
+dependencies = [
+    "torch==2.15.0",
+    "transformers[audio] @ git+https://github.com/huggingface/transformers@581cb5576f975c0d36a1d05a23ea41d0b5b7cc16",
+    "coremltools==9.0",
+    "numpy==2.3.5",
+    "safetensors==0.8.0",
+]
+
+[tool.uv]
+package = false
