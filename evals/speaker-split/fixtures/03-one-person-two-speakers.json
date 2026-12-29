@@ -1,0 +1,105 @@
+{
+ "name": "03-one-person-two-speakers",
+ "chunks": [
+  {
+   "start": 0,
+   "end": 7.5
+  },
+  {
+   "start": 7.5,
+   "end": 19.5
+  },
+  {
+   "start": 19.5,
+   "end": 26
+  },
+  {
+   "start": 26,
+   "end": 33
+  },
+  {
+   "start": 33,
+   "end": 40
+  }
+ ],
+ "turns": [
+  {
+   "start": 0,
+   "end": 20,
+   "speaker": "X"
+  },
+  {
+   "start": 20,
+   "end": 23,
+   "speaker": "Y"
+  },
+  {
+   "start": 23,
+   "end": 40,
+   "speaker": "Z"
+  }
+ ],
+ "expect": {
+  "lines": [
+   [
+    0,
+    7.5,
+    "X"
+   ],
+   [
+    7.5,
+    20,
+    "X"
+   ],
+   [
+    20,
+    23,
+    "Y"
+   ],
+   [
+    23,
+    26,
+    "Z"
+   ],
+   [
+    26,
+    33,
+    "Z"
+   ],
+   [
+    33,
+    40,
+    "Z"
+   ]
+  ],
+  "wrong_time": [
+   17,
+   40
+  ],
+  "wrong_lines": [
+   3,
+   6
+  ],
+  "lost": [
+   0,
+   1
+  ]
+ },
+ "reference": [
+  {
+   "start": 0,
+   "end": 20,
+   "speaker": "A"
+  },
+  {
+   "start": 20,
+   "end": 23,
+   "speaker": "B"
+  },
+  {
+   "start": 23,
+   "end": 40,
+   "speaker": "A"
+  }
+ ]
+}
