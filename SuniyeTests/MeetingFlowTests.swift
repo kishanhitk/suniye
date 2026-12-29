@@ -9645,6 +9645,59 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testAFinishedPageStartsNoCursorBeforeAClick() async throws {
+        let meeting = try await transcribedMeeting()
+        try await store.saveSummary("## Overview\nThe team agreed to ship on Friday.\n\n## Decisions\n- Ship on Friday", for: meeting.id)
+        try await store.saveNotes("Ask Priya about the budget.", for: meeting.id)
+        let app = try FlowApp(self)
+        await app.launch()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let policy = NSApp.activationPolicy()
+        defer { NSApp.setActivationPolicy(policy) }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+
+        let texts: [MeetingTab: String] = [.summary: "The team agreed to ship on Friday.", .notes: "Ask Priya about the budget.", .transcript: releaseLines[releaseLines.count - 1].1]
+        for tab in [MeetingTab.summary, .notes, .transcript] {
+            let expected = try XCTUnwrap(texts[tab])
+            coordinator.openMeetingTab = tab
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(width: 640, height: 620))
+            window.makeKeyAndOrderFront(nil)
+            let shown = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return window.isKeyWindow && Self.textViews(in: window.contentView).contains { $0.isEditable && $0.string.contains(expected) }
+            }
+            XCTAssertTrue(shown, "\(tab)")
+            // Time for AppKit to start a cursor in a text without the focus.
+            try await Task.sleep(for: .seconds(1))
+            let editable = Self.textViews(in: window.contentView).filter(\.isEditable)
+            let title = try XCTUnwrap(editable.first { $0 is TitleTextView }, "\(tab)")
+            let body = try XCTUnwrap(editable.first { $0.string.contains(expected) }, "\(tab)")
+
+            XCTAssertEqual(Self.blinkingCursors(in: editable).filter { $0.window?.firstResponder !== $0 }.map { "\(type(of: $0))" }, [], "no cursor blinks in a text without the focus: \(tab)")
+
+            for text in [title, body] {
+                window.makeFirstResponder(text)
+                let visible = await waitUntil { Self.cursor(of: text).map { !$0.isHidden && $0.frame.height > 0 } ?? false }
+                XCTAssertTrue(visible, "a click shows the cursor: \(tab) \(type(of: text))")
+                let letter = (text.string as NSString).rangeOfCharacter(from: .letters, options: .backwards)
+                let end = try XCTUnwrap(letter.location == NSNotFound ? nil : NSMaxRange(letter), "\(tab) \(type(of: text))")
+                text.setSelectedRange(NSRange(location: end, length: 0))
+                try await Task.sleep(for: .seconds(0.3))
+                let start = Self.cursor(of: text)?.frame.minX ?? 0
+                text.insertText("W", replacementRange: text.selectedRange())
+                let moved = await waitUntil { (Self.cursor(of: text)?.frame.minX ?? 0) > start }
+                XCTAssertTrue(moved, "the cursor moves after a key: \(tab) \(type(of: text))")
+                XCTAssertEqual(text.selectedRange().location, end + 1, "\(tab) \(type(of: text))")
+            }
+            window.makeFirstResponder(nil)
+        }
+    }
+
     func testClosingTheFindBarOfTheTranscriptKeepsTheFocusInTheTranscript() async throws {
         let meeting = try await transcribedMeeting()
         let app = try FlowApp(self)
@@ -9827,6 +9880,28 @@ final class MeetingFlowTests: XCTestCase {
     private static func buttons(in view: NSView?) -> [NSButton] {
         guard let view else { return [] }
         return ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap { buttons(in: $0) }
+    }
+
+    /// The text cursor of `text`, nil while it has none.
+    private static func cursor(of text: NSTextView) -> NSTextInsertionIndicator? {
+        cursors(in: text).first
+    }
+
+    private static func cursors(in view: NSView) -> [NSTextInsertionIndicator] {
+        view.subviews.flatMap { subview -> [NSTextInsertionIndicator] in
+            if let cursor = subview as? NSTextInsertionIndicator { return [cursor] }
+            return subview is NSTextView ? [] : cursors(in: subview)
+        }
+    }
+
+    /// The texts whose cursor runs an animation, visible or not: each one makes
+    /// the window draw again.
+    private static func blinkingCursors(in texts: [NSTextView]) -> [NSTextView] {
+        func animates(_ layer: CALayer?) -> Bool {
+            guard let layer else { return false }
+            return !(layer.animationKeys() ?? []).isEmpty || (layer.sublayers ?? []).contains { animates($0) }
+        }
+        return texts.filter { text in cursors(in: text).contains { animates($0.layer) } }
     }
 
     private static func textViews(in view: NSView?) -> [NSTextView] {

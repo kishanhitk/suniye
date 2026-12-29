@@ -3163,7 +3163,7 @@
 			repositoryURL = "https://github.com/kishanhitk/swift-markdown-engine";
 			requirement = {
 				kind = revision;
-				revision = c80c69c58c313a39d1a9273878032c0cbf43ad0c;
+				revision = 91bffa2b246a84ab9bc68e8cacafe8e8dc628050;
 			};
 		};
 		462AEF0C56E9226DEC07F9FE /* XCRemoteSwiftPackageReference "cohere-metal" */ = {
