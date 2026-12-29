@@ -1,0 +1,1906 @@
+😀	1.0	grinning face	cheerful cheery grin happy laugh nice smile smiling teeth
+😃	0.6	grinning face with big eyes	awesome grin happy mouth open smile smiling teeth yay
+😄	0.6	grinning face with smiling eyes	eye grin happy laugh lol mouth open smile
+😁	0.6	beaming face with smiling eyes	eye grin grinning happy nice smile teeth
+😆	0.6	grinning squinting face	closed eyes haha hahaha happy laugh lol mouth open rofl smile smiling
+😅	0.6	grinning face with sweat	cold dejected excited mouth nervous open smile smiling stress stressed
+🤣	3.0	rolling on the floor laughing	crying face funny haha happy hehe hilarious joy laugh lmao lol rofl roflmao tear
+😂	0.6	face with tears of joy	crying feels funny haha happy hehe hilarious laugh lmao lol rofl roflmao tear
+🙂	1.0	slightly smiling face	happy smile
+🙃	1.0	upside-down face	hehe smile upside down
+🫠	14.0	melting face	disappear dissolve embarrassed haha heat hot liquid lol melt sarcasm sarcastic
+😉	0.6	winking face	flirt heartbreaker sexy slide tease wink winks
+😊	0.6	smiling face with smiling eyes	blush eye glad satisfied smile
+😇	1.0	smiling face with halo	angel angelic angels blessed fairy fairytale fantasy happy innocent peaceful smile spirit tale
+🥰	11.0	smiling face with hearts	3 adore crush heart ily love romance smile you
+😍	0.6	smiling face with heart-eyes	143 bae eye feels heart eyes hearts ily kisses love romance romantic smile xoxo
+🤩	5.0	star-struck	excited eyes face grinning smile star struck starry-eyed starry eyed wow
+😘	0.6	face blowing a kiss	adorbs bae flirt heart ily love lover miss muah romantic smooch xoxo you
+😗	1.0	kissing face	143 date dating flirt ily kiss love smooch smooches xoxo you
+☺️	0.6	smiling face	happy outlined relaxed smile
+😚	0.6	kissing face with closed eyes	143 bae blush date dating eye flirt ily kisses smooches xoxo
+😙	1.0	kissing face with smiling eyes	143 closed date dating eye flirt ily kiss kisses love night smile
+🥲	13.0	smiling face with tear	glad grateful happy joy pain proud relieved smile smiley touched
+😋	0.6	face savoring food	delicious eat full hungry savor smile smiling tasty um yum yummy
+😛	1.0	face with tongue	awesome cool nice party stuck-out stuck out sweet
+😜	0.6	winking face with tongue	crazy epic eye funny joke loopy nutty party stuck-out stuck out wacky weirdo wink yolo
+🤪	5.0	zany face	crazy eye eyes goofy large small
+😝	0.6	squinting face with tongue	closed eye eyes gross horrible omg stuck-out stuck out taste whatever yolo
+🤑	1.0	money-mouth face	money mouth paid
+🤗	1.0	smiling face with open hands	hug hugging
+🤭	5.0	face with hand over mouth	giggle giggling oops realization secret shock sudden surprise whoops
+🫢	14.0	face with open eyes and hand over mouth	amazement awe disbelief embarrass gasp omg quiet scared shock surprise
+🫣	14.0	face with peeking eye	captivated embarrass hide hiding peek peep scared shy stare
+🤫	5.0	shushing face	quiet shh shush
+🤔	1.0	thinking face	chin consider hmm ponder pondering wondering
+🫡	14.0	saluting face	good luck maam ok respect salute sir troops yes
+🤐	1.0	zipper-mouth face	keep mouth quiet secret shut zip zipper
+🤨	5.0	face with raised eyebrow	disapproval disbelief distrust emoji hmm mild skeptic skeptical skepticism surprise what
+😐	0.7	neutral face	awkward blank deadpan expressionless fine jealous meh oh shade straight unamused unhappy unimpressed whatever
+😑	1.0	expressionless face	awkward dead fine inexpressive jealous meh not oh omg straight uh unhappy unimpressed whatever
+😶	1.0	face without mouth	awkward blank expressionless mouthless mute quiet secret silence silent speechless
+🫥	14.0	dotted line face	depressed disappear hidden hide introvert invisible meh whatever wtv
+😶‍🌫️	13.1	face in clouds	absentminded fog head
+😏	0.6	smirking face	boss dapper flirt homie kidding leer shade slick sly smirk smug snicker suave suspicious swag
+😒	0.6	unamused face	bored fine jealous jel jelly pissed smh ugh uhh unhappy weird whatever
+🙄	1.0	face with rolling eyes	eyeroll shade ugh whatever
+😬	1.0	grimacing face	awk awkward dentist grimace grinning smile smiling
+😮‍💨	13.1	face exhaling	blow blowing exhale exhausted gasp groan relief sigh smiley smoke whisper whistle
+🤥	3.0	lying face	liar lie pinocchio
+🫨	15.0	shaking face	crazy daze earthquake omg panic shock surprise vibrate whoa wow
+🙂‍↔️	15.1	head shaking horizontally	no shake
+🙂‍↕️	15.1	head shaking vertically	nod yes
+😌	0.6	relieved face	calm peace relief zen
+😔	0.6	pensive face	awful bored dejected died disappointed losing lost sad sucks
+😪	0.6	sleepy face	crying good night sad sleep sleeping tired
+🤤	3.0	drooling face	
+😴	1.0	sleeping face	bed bedtime good goodnight nap night sleep tired whatever yawn zzz
+🫩	16.0	face with bags under eyes	bored exhausted fatigued late sleepy tired weary
+😷	0.6	face with medical mask	cold dentist dermatologist doctor dr germs medicine sick
+🤒	1.0	face with thermometer	ill sick
+🤕	1.0	face with head-bandage	bandage head hurt injury ouch
+🤢	3.0	nauseated face	gross nasty sick vomit
+🤮	5.0	face vomiting	barf ew gross puke sick spew throw up vomit
+🤧	3.0	sneezing face	fever flu gesundheit sick sneeze
+🥵	11.0	hot face	dying feverish heat panting red-faced red faced stroke sweating tongue
+🥶	11.0	cold face	blue blue-faced faced freezing frostbite icicles subzero teeth
+🥴	11.0	woozy face	dizzy drunk eyes intoxicated mouth tipsy uneven wavy
+😵	0.6	face with crossed-out eyes	crossed out dead dizzy feels knocked sick tired
+😵‍💫	13.1	face with spiral eyes	confused dizzy hypnotized omg smiley trouble whoa woah woozy
+🤯	5.0	exploding head	blown explode mind mindblown no shocked way
+🤠	3.0	cowboy hat face	cowgirl
+🥳	11.0	partying face	bday birthday celebrate celebration excited happy hat hooray horn party
+🥸	13.0	disguised face	disguise eyebrow glasses incognito moustache mustache nose person spy tache tash
+😎	1.0	smiling face with sunglasses	awesome beach bright bro chilling cool rad relaxed shades slay smile style swag win
+🤓	1.0	nerd face	brainy clever expert geek gifted glasses intelligent smart
+🧐	5.0	face with monocle	classy fancy rich stuffy wealthy
+😕	1.0	confused face	befuddled confusing dunno frown hm meh not sad sorry sure
+🫤	14.0	face with diagonal mouth	confused confusion disappointed doubt doubtful frustrated frustration meh skeptical unsure whatever wtv
+😟	1.0	worried face	anxious butterflies nerves nervous sad stress stressed surprised worry
+🙁	1.0	slightly frowning face	frown sad
+☹️	0.7	frowning face	frown sad
+😮	1.0	face with open mouth	believe forgot omg shocked surprised sympathy unbelievable unreal whoa wow you
+😯	1.0	hushed face	epic omg stunned surprised whoa woah
+😲	0.6	astonished face	cost no omg shocked totally way
+😳	0.6	flushed face	amazed awkward crazy dazed dead disbelief embarrassed geez heat hot impressed jeez what wow
+🥺	11.0	pleading face	begging big eyes mercy not please pretty puppy sad why
+🥹	14.0	face holding back tears	admiration aww cry embarrassed feelings grateful gratitude joy please proud resist sad
+😦	1.0	frowning face with open mouth	caught frown guard scared scary surprise what wow
+😧	1.0	anguished face	forgot scared scary stressed surprise unhappy what wow
+😨	0.6	fearful face	afraid anxious blame fear scared worried
+😰	0.6	anxious face with sweat	blue cold eek mouth nervous open rushed scared yikes
+😥	0.6	sad but relieved face	anxious call close complicated disappointed not sweat time whew
+😢	0.6	crying face	awful cry feels miss sad tear triste unhappy
+😭	0.6	loudly crying face	bawling cry sad sob tear tears unhappy
+😱	0.6	face screaming in fear	epic fearful munch scared scream screamer shocked surprised woah
+😖	0.6	confounded face	annoyed confused cringe distraught feels frustrated mad sad
+😣	0.6	persevering face	concentrate concentration focus headache persevere
+😞	0.6	disappointed face	awful blame dejected fail losing sad unhappy
+😓	0.6	downcast face with sweat	close cold feels headache nervous sad scared yikes
+😩	0.6	weary face	crying fail feels hungry mad nooo sad sleepy tired unhappy
+😫	0.6	tired face	cost feels nap sad sneeze
+🥱	12.0	yawning face	bedtime bored goodnight nap night sleep sleepy tired whatever yawn zzz
+😤	0.6	face with steam from nose	anger angry feels fume fuming furious fury mad triumph unhappy won
+😡	0.6	enraged face	anger angry feels mad maddening pouting rage red shade unhappy upset
+😠	0.6	angry face	anger blame feels frustrated mad maddening rage shade unhappy upset
+🤬	5.0	face with symbols on mouth	censor cursing cussing mad pissed swearing
+😈	1.0	smiling face with horns	demon devil evil fairy fairytale fantasy purple shade smile tale
+👿	0.6	angry face with horns	demon devil evil fairy fairytale fantasy imp mischievous purple shade tale
+💀	0.6	skull	body dead death face fairy fairytale im lmao monster tale yolo
+☠️	1.0	skull and crossbones	bone dead death face monster
+💩	0.6	pile of poo	bs comic doo dung face fml monster poop smelly smh stink stinks stinky turd
+🤡	3.0	clown face	
+👹	0.6	ogre	creature devil face fairy fairytale fantasy mask monster scary tale
+👺	0.6	goblin	angry creature face fairy fairytale fantasy mask mean monster tale
+👻	0.6	ghost	boo creature excited face fairy fairytale fantasy halloween haunting monster scary silly tale
+👽	0.6	alien	creature extraterrestrial face fairy fairytale fantasy monster space tale ufo
+👾	0.6	alien monster	creature extraterrestrial face fairy fairytale fantasy game gamer games pixelated space tale ufo
+🤖	1.0	robot	face monster
+😺	0.6	grinning cat	animal face mouth open smile smiling
+😸	0.6	grinning cat with smiling eyes	animal eye face grin smile
+😹	0.6	cat with tears of joy	animal face laugh laughing lol tear
+😻	0.6	smiling cat with heart-eyes	animal eye face heart eyes love smile
+😼	0.6	cat with wry smile	animal face ironic
+😽	0.6	kissing cat	animal closed eye eyes face kiss
+🙀	0.6	weary cat	animal face oh surprised
+😿	0.6	crying cat	animal cry face sad tear
+😾	0.6	pouting cat	animal face
+🙈	0.6	see-no-evil monkey	embarrassed evil face forbidden forgot gesture hide no omg prohibited scared secret smh watch see
+🙉	0.6	hear-no-evil monkey	animal ears evil face forbidden gesture hear listen no not prohibited secret shh tmi
+🙊	0.6	speak-no-evil monkey	animal evil face forbidden gesture no not oops prohibited quiet secret speak stealth
+💌	0.6	love letter	heart mail romance valentine
+💘	0.6	heart with arrow	143 adorbs cupid date emotion ily love romance valentine
+💝	0.6	heart with ribbon	143 anniversary emotion ily kisses valentine xoxo
+💖	0.6	sparkling heart	143 emotion excited good ily kisses morning night sparkle xoxo
+💗	0.6	growing heart	143 emotion excited heartpulse ily kisses muah nervous pulse xoxo
+💓	0.6	beating heart	143 cardio emotion heartbeat ily love pulsating pulse
+💞	0.6	revolving hearts	143 adorbs anniversary emotion heart
+💕	0.6	two hearts	143 anniversary date dating emotion heart ily kisses love loving xoxo
+💟	0.6	heart decoration	143 emotion hearth purple white
+❣️	1.0	heart exclamation	bang heavy mark punctuation
+💔	0.6	broken heart	break crushed emotion heartbroken lonely sad
+❤️‍🔥	13.1	heart on fire	burn love lust sacred
+❤️‍🩹	13.1	mending heart	healthier improving recovering recuperating well
+❤️	0.6	red heart	emotion love
+🩷	15.0	pink heart	143 adorable cute emotion ily like love special sweet
+🧡	5.0	orange heart	143
+💛	0.6	yellow heart	143 cardiac emotion ily love
+💚	0.6	green heart	143 emotion ily love romantic
+💙	0.6	blue heart	143 emotion ily love romance
+🩵	15.0	light blue heart	143 cute cyan emotion ily like love sky special teal
+💜	0.6	purple heart	143 bestest emotion ily love
+🤎	12.0	brown heart	143
+🖤	3.0	black heart	evil wicked
+🩶	15.0	grey heart	143 emotion gray ily love silver slate special
+🤍	12.0	white heart	143
+💋	0.6	kiss mark	dating emotion heart kissing lips romance sexy
+💯	0.6	hundred points	100 a agree clearly definitely faithful fleek full keep perfect point score true truth yup
+💢	0.6	anger symbol	angry comic mad upset
+💥	0.6	collision	bomb boom collide comic explode
+💫	0.6	dizzy	comic shining shooting star stars
+💦	0.6	sweat droplets	comic drip droplet drops splashing squirt water wet work workout
+💨	0.6	dashing away	cloud comic dash fart fast go gone gotta running smoke
+🕳️	0.7	hole	
+💬	0.6	speech balloon	bubble comic dialog message sms talk text typing
+👁️‍🗨️	2.0	eye in speech bubble	balloon witness
+🗨️	2.0	left speech bubble	balloon dialog
+🗯️	0.7	right anger bubble	angry balloon mad
+💭	1.0	thought balloon	bubble cartoon cloud comic daydream decisions dream idea invent invention realize think thoughts wonder
+💤	0.6	zzz	comic good goodnight night sleep sleeping sleepy tired
+👋	0.6	waving hand	bye cya g2g greetings gtg hello hey hi later outtie ttfn ttyl wave yo you
+🤚	3.0	raised back of hand	backhand
+🖐️	0.7	hand with fingers splayed	finger raised stop
+✋	0.6	raised hand	5 five high stop
+🖖	1.0	vulcan salute	finger hand hands
+🫱	14.0	rightwards hand	handshake hold reach right rightward shake
+🫲	14.0	leftwards hand	handshake hold left leftward reach shake
+🫳	14.0	palm down hand	dismiss drop dropped pick shoo up
+🫴	14.0	palm up hand	beckon catch come hold know lift me offer tell
+🫷	15.0	leftwards pushing hand	block five halt high hold leftward pause push refuse slap stop wait
+🫸	15.0	rightwards pushing hand	block five halt high hold pause push refuse rightward slap stop wait
+👌	0.6	ok hand	awesome bet dope fleek fosho got gotcha legit okay pinch rad sure sweet three
+🤌	13.0	pinched fingers	gesture hand hold huh interrogation patience relax sarcastic ugh what zip
+🤏	12.0	pinching hand	amount bit fingers little small sort
+✌️	0.6	victory hand	peace v
+🤞	3.0	crossed fingers	cross finger hand luck
+🫰	14.0	hand with index finger and thumb crossed	3 expensive heart love money snap
+🤟	5.0	love-you gesture	fingers hand ily love you three
+🤘	1.0	sign of the horns	finger hand rock-on rock on
+🤙	3.0	call me hand	hang loose shaka
+👈	0.6	backhand index pointing left	finger hand point
+👉	0.6	backhand index pointing right	finger hand point
+👆	0.6	backhand index pointing up	finger hand point
+🖕	1.0	middle finger	hand
+👇	0.6	backhand index pointing down	finger hand point
+☝️	0.6	index pointing up	finger hand point this
+🫵	14.0	index pointing at the viewer	finger hand poke you
+👍	0.6	thumbs up	+1 good hand like thumb yes
+👎	0.6	thumbs down	-1 bad dislike good hand no nope thumb
+✊	0.6	raised fist	clenched hand punch solidarity
+👊	0.6	oncoming fist	absolutely agree boom bro bruh bump clenched correct hand knuckle pound punch rock ttyl
+🤛	3.0	left-facing fist	left facing leftwards
+🤜	3.0	right-facing fist	right facing rightwards
+👏	0.6	clapping hands	applause approval awesome clap congrats congratulations excited good great hand homie job nice prayed well yay
+🙌	0.6	raising hands	celebration gesture hand hooray praise raised
+🫶	14.0	heart hands	3 love you
+👐	0.6	open hands	hand hug jazz swerve
+🤲	5.0	palms up together	cupped dua hands pray prayer wish
+🤝	3.0	handshake	agreement deal hand meeting shake
+🙏	0.6	folded hands	appreciate ask beg blessed bow cmon five gesture hand high please pray thanks thx
+✍️	0.7	writing hand	write
+💅	0.6	nail polish	bored care cosmetics done makeup manicure whatever
+🤳	3.0	selfie	camera phone
+💪	0.6	flexed biceps	arm beast bench bodybuilder bro curls flex gains gym jacked muscle press ripped strong weightlift
+🦾	12.0	mechanical arm	accessibility prosthetic
+🦿	12.0	mechanical leg	accessibility prosthetic
+🦵	11.0	leg	bent foot kick knee limb
+🦶	11.0	foot	ankle feet kick stomp
+👂	0.6	ear	body ears hear hearing listen listening sound
+🦻	12.0	ear with hearing aid	accessibility hard
+👃	0.6	nose	body noses nosey odor smell smells
+🧠	5.0	brain	intelligent smart
+🫀	13.0	anatomical heart	beat cardiology heartbeat organ pulse real red
+🫁	13.0	lungs	breath breathe exhalation inhalation lung organ respiration
+🦷	11.0	tooth	dentist pearly teeth white
+🦴	11.0	bone	bones dog skeleton wishbone
+👀	0.6	eyes	body eye face googly look looking omg peep see seeing
+👁️	0.7	eye	1 body one
+👅	0.6	tongue	body lick slurp
+👄	0.6	mouth	beauty body kiss kissing lips lipstick
+🫦	14.0	biting lip	anxious bite fear flirt flirting kiss lipstick nervous sexy uncomfortable worried worry
+👶	0.6	baby	babies children goo infant newborn pregnant young
+🧒	5.0	child	bright-eyed bright eyed grandchild kid young younger
+👦	0.6	boy	bright-eyed bright eyed child grandson kid son young younger
+👧	0.6	girl	bright-eyed bright eyed child daughter granddaughter kid virgo young younger zodiac
+🧑	5.0	person	adult
+👱	0.6	person blond hair	blond-haired haired human
+👨	0.6	man	adult bro
+🧔	5.0	person beard	bearded whiskers
+🧔‍♂️	13.1	man beard	bearded whiskers
+🧔‍♀️	13.1	woman beard	bearded whiskers
+👨‍🦰	11.0	man red hair	adult bro
+👨‍🦱	11.0	man curly hair	adult bro
+👨‍🦳	11.0	man white hair	adult bro
+👨‍🦲	11.0	man bald	adult bro
+👩	0.6	woman	adult lady
+👩‍🦰	11.0	woman red hair	adult lady
+🧑‍🦰	12.1	person red hair	adult
+👩‍🦱	11.0	woman curly hair	adult lady
+🧑‍🦱	12.1	person curly hair	adult
+👩‍🦳	11.0	woman white hair	adult lady
+🧑‍🦳	12.1	person white hair	adult
+👩‍🦲	11.0	woman bald	adult lady
+🧑‍🦲	12.1	person bald	adult
+👱‍♀️	4.0	woman blond hair	blond-haired haired blonde
+👱‍♂️	4.0	man blond hair	blond-haired haired
+🧓	5.0	older person	adult elderly grandparent old wise
+👴	0.6	old man	adult bald elderly gramps grandfather grandpa wise
+👵	0.6	old woman	adult elderly grandma grandmother granny lady wise
+🙍	0.6	person frowning	annoyed disappointed disgruntled disturbed frown frustrated gesture irritated upset
+🙍‍♂️	4.0	man frowning	annoyed disappointed disgruntled disturbed frown frustrated gesture irritated upset
+🙍‍♀️	4.0	woman frowning	annoyed disappointed disgruntled disturbed frown frustrated gesture irritated upset
+🙎	0.6	person pouting	disappointed downtrodden frown grimace scowl sulk upset whine
+🙎‍♂️	4.0	man pouting	disappointed downtrodden frown grimace scowl sulk upset whine
+🙎‍♀️	4.0	woman pouting	disappointed downtrodden frown grimace scowl sulk upset whine
+🙅	0.6	person gesturing no	forbidden gesture hand not prohibit
+🙅‍♂️	4.0	man gesturing no	forbidden gesture hand not prohibit
+🙅‍♀️	4.0	woman gesturing no	forbidden gesture hand not prohibit
+🙆	0.6	person gesturing ok	exercise gesture hand omg
+🙆‍♂️	4.0	man gesturing ok	exercise gesture hand omg
+🙆‍♀️	4.0	woman gesturing ok	exercise gesture hand omg
+💁	0.6	person tipping hand	fetch flick flip gossip sarcasm sarcastic sassy seriously whatever
+💁‍♂️	4.0	man tipping hand	fetch flick flip gossip sarcasm sarcastic sassy seriously whatever
+💁‍♀️	4.0	woman tipping hand	fetch flick flip gossip sarcasm sarcastic sassy seriously whatever
+🙋	0.6	person raising hand	gesture here know me pick question raise
+🙋‍♂️	4.0	man raising hand	gesture here know me pick question raise
+🙋‍♀️	4.0	woman raising hand	gesture here know me pick question raise
+🧏	12.0	deaf person	accessibility ear gesture hear
+🧏‍♂️	12.0	deaf man	accessibility ear gesture hear
+🧏‍♀️	12.0	deaf woman	accessibility ear gesture hear
+🙇	0.6	person bowing	apology ask beg bow favor forgive gesture meditate meditation pity regret sorry
+🙇‍♂️	4.0	man bowing	apology ask beg bow favor forgive gesture meditate meditation pity regret sorry
+🙇‍♀️	4.0	woman bowing	apology ask beg bow favor forgive gesture meditate meditation pity regret sorry
+🤦	3.0	person facepalming	again bewilder disbelief exasperation facepalm no not oh omg shock smh
+🤦‍♂️	4.0	man facepalming	again bewilder disbelief exasperation facepalm no not oh omg shock smh
+🤦‍♀️	4.0	woman facepalming	again bewilder disbelief exasperation facepalm no not oh omg shock smh
+🤷	3.0	person shrugging	doubt dunno guess idk ignorance indifference knows maybe shrug whatever who
+🤷‍♂️	4.0	man shrugging	doubt dunno guess idk ignorance indifference knows maybe shrug whatever who
+🤷‍♀️	4.0	woman shrugging	doubt dunno guess idk ignorance indifference knows maybe shrug whatever who
+🧑‍⚕️	12.1	health worker	doctor healthcare nurse therapist
+👨‍⚕️	4.0	man health worker	doctor healthcare nurse therapist
+👩‍⚕️	4.0	woman health worker	doctor healthcare nurse therapist
+🧑‍🎓	12.1	student	graduate
+👨‍🎓	4.0	man student	graduate
+👩‍🎓	4.0	woman student	graduate
+🧑‍🏫	12.1	teacher	instructor lecturer professor
+👨‍🏫	4.0	man teacher	instructor lecturer professor
+👩‍🏫	4.0	woman teacher	instructor lecturer professor
+🧑‍⚖️	12.1	judge	justice law scales
+👨‍⚖️	4.0	man judge	justice law scales
+👩‍⚖️	4.0	woman judge	justice law scales
+🧑‍🌾	12.1	farmer	gardener rancher
+👨‍🌾	4.0	man farmer	gardener rancher
+👩‍🌾	4.0	woman farmer	gardener rancher
+🧑‍🍳	12.1	cook	chef
+👨‍🍳	4.0	man cook	chef
+👩‍🍳	4.0	woman cook	chef
+🧑‍🔧	12.1	mechanic	electrician plumber tradesperson
+👨‍🔧	4.0	man mechanic	electrician plumber tradesperson
+👩‍🔧	4.0	woman mechanic	electrician plumber tradesperson
+🧑‍🏭	12.1	factory worker	assembly industrial
+👨‍🏭	4.0	man factory worker	assembly industrial
+👩‍🏭	4.0	woman factory worker	assembly industrial
+🧑‍💼	12.1	office worker	architect business manager white-collar white collar
+👨‍💼	4.0	man office worker	architect business manager white-collar white collar
+👩‍💼	4.0	woman office worker	architect business manager white-collar white collar
+🧑‍🔬	12.1	scientist	biologist chemist engineer mathematician physicist
+👨‍🔬	4.0	man scientist	biologist chemist engineer mathematician physicist
+👩‍🔬	4.0	woman scientist	biologist chemist engineer mathematician physicist
+🧑‍💻	12.1	technologist	coder computer developer inventor software
+👨‍💻	4.0	man technologist	coder computer developer inventor software
+👩‍💻	4.0	woman technologist	coder computer developer inventor software
+🧑‍🎤	12.1	singer	actor entertainer rock rockstar star
+👨‍🎤	4.0	man singer	actor entertainer rock rockstar star
+👩‍🎤	4.0	woman singer	actor entertainer rock rockstar star
+🧑‍🎨	12.1	artist	palette
+👨‍🎨	4.0	man artist	palette
+👩‍🎨	4.0	woman artist	palette
+🧑‍✈️	12.1	pilot	plane
+👨‍✈️	4.0	man pilot	plane
+👩‍✈️	4.0	woman pilot	plane
+🧑‍🚀	12.1	astronaut	rocket space
+👨‍🚀	4.0	man astronaut	rocket space
+👩‍🚀	4.0	woman astronaut	rocket space
+🧑‍🚒	12.1	firefighter	fire firetruck
+👨‍🚒	4.0	man firefighter	fire firetruck
+👩‍🚒	4.0	woman firefighter	fire firetruck
+👮	0.6	police officer	apprehend arrest citation cop law over pulled undercover
+👮‍♂️	4.0	man police officer	apprehend arrest citation cop law over pulled undercover
+👮‍♀️	4.0	woman police officer	apprehend arrest citation cop law over pulled undercover
+🕵️	0.7	detective	sleuth spy
+🕵️‍♂️	4.0	man detective	sleuth spy
+🕵️‍♀️	4.0	woman detective	sleuth spy
+💂	0.6	guard	buckingham helmet london palace
+💂‍♂️	4.0	man guard	buckingham helmet london palace
+💂‍♀️	4.0	woman guard	buckingham helmet london palace
+🥷	13.0	ninja	assassin fight fighter hidden person secret skills sly soldier stealth war
+👷	0.6	construction worker	build fix hardhat hat man person rebuild remodel repair work
+👷‍♂️	4.0	man construction worker	build fix hardhat hat rebuild remodel repair work
+👷‍♀️	4.0	woman construction worker	build fix hardhat hat man rebuild remodel repair work
+🫅	14.0	person with crown	monarch noble regal royal royalty
+🤴	3.0	prince	crown fairy fairytale fantasy king royal royalty tale
+👸	0.6	princess	crown fairy fairytale fantasy queen royal royalty tale
+👳	0.6	person wearing turban	
+👳‍♂️	4.0	man wearing turban	
+👳‍♀️	4.0	woman wearing turban	
+👲	0.6	person with skullcap	cap chinese gua guapi hat mao pi
+🧕	5.0	woman with headscarf	bandana head hijab kerchief mantilla tichel
+🤵	3.0	person in tuxedo	formal wedding
+🤵‍♂️	13.0	man in tuxedo	formal groom wedding
+🤵‍♀️	13.0	woman in tuxedo	formal wedding
+👰	0.6	person with veil	wedding
+👰‍♂️	13.0	man with veil	wedding
+👰‍♀️	13.0	woman with veil	bride wedding
+🤰	3.0	pregnant woman	
+🫃	14.0	pregnant man	belly bloated full overeat
+🫄	14.0	pregnant person	belly bloated full overeat stuffed
+🤱	5.0	breast-feeding	baby breast feeding mom mother nursing woman
+👩‍🍼	13.0	woman feeding baby	feed mom mother nanny newborn nursing
+👨‍🍼	13.0	man feeding baby	dad father feed nanny newborn nursing
+🧑‍🍼	13.0	person feeding baby	feed nanny newborn nursing parent
+👼	0.6	baby angel	church face fairy fairytale fantasy tale
+🎅	0.6	santa claus	celebration christmas fairy fantasy father holiday merry tale xmas
+🤶	3.0	mrs claus	celebration christmas fairy fantasy holiday merry mother santa tale xmas
+🧑‍🎄	13.0	mx claus	celebration christmas fairy fantasy holiday merry santa tale xmas
+🦸	11.0	superhero	good hero superpower
+🦸‍♂️	11.0	man superhero	good hero superpower
+🦸‍♀️	11.0	woman superhero	good hero heroine superpower
+🦹	11.0	supervillain	bad criminal evil superpower villain
+🦹‍♂️	11.0	man supervillain	bad criminal evil superpower villain
+🦹‍♀️	11.0	woman supervillain	bad criminal evil superpower villain
+🧙	5.0	mage	fantasy magic play sorcerer sorceress sorcery spell summon witch wizard
+🧙‍♂️	5.0	man mage	fantasy magic play sorcerer sorceress sorcery spell summon witch wizard
+🧙‍♀️	5.0	woman mage	fantasy magic play sorcerer sorceress sorcery spell summon witch wizard
+🧚	5.0	fairy	fairytale fantasy myth person pixie tale wings
+🧚‍♂️	5.0	man fairy	fairytale fantasy myth oberon person pixie puck tale wings
+🧚‍♀️	5.0	woman fairy	fairytale fantasy myth person pixie tale titania wings
+🧛	5.0	vampire	blood dracula fangs halloween scary supernatural teeth undead
+🧛‍♂️	5.0	man vampire	blood fangs halloween scary supernatural teeth undead
+🧛‍♀️	5.0	woman vampire	blood fangs halloween scary supernatural teeth undead
+🧜	5.0	merperson	creature fairytale folklore ocean sea siren trident
+🧜‍♂️	5.0	merman	creature fairytale folklore neptune ocean poseidon sea siren trident triton
+🧜‍♀️	5.0	mermaid	creature fairytale folklore merwoman ocean sea siren trident
+🧝	5.0	elf	elves enchantment fantasy folklore magic magical myth
+🧝‍♂️	5.0	man elf	elves enchantment fantasy folklore magic magical myth
+🧝‍♀️	5.0	woman elf	elves enchantment fantasy folklore magic magical myth
+🧞	5.0	genie	djinn fantasy jinn lamp myth rub wishes
+🧞‍♂️	5.0	man genie	djinn fantasy jinn lamp myth rub wishes
+🧞‍♀️	5.0	woman genie	djinn fantasy jinn lamp myth rub wishes
+🧟	5.0	zombie	apocalypse dead halloween horror scary undead walking
+🧟‍♂️	5.0	man zombie	apocalypse dead halloween horror scary undead walking
+🧟‍♀️	5.0	woman zombie	apocalypse dead halloween horror scary undead walking
+🧌	14.0	troll	fairy fantasy monster tale trolling
+💆	0.6	person getting massage	face headache relax relaxing salon soothe spa tension therapy treatment
+💆‍♂️	4.0	man getting massage	face headache relax relaxing salon soothe spa tension therapy treatment
+💆‍♀️	4.0	woman getting massage	face headache relax relaxing salon soothe spa tension therapy treatment
+💇	0.6	person getting haircut	barber beauty chop cosmetology cut groom hair parlor shears style
+💇‍♂️	4.0	man getting haircut	barber beauty chop cosmetology cut groom hair parlor person shears style
+💇‍♀️	4.0	woman getting haircut	barber beauty chop cosmetology cut groom hair parlor person shears style
+🚶	0.6	person walking	amble gait hike man pace pedestrian stride stroll walk
+🚶‍♂️	4.0	man walking	amble gait hike pace pedestrian stride stroll walk
+🚶‍♀️	4.0	woman walking	amble gait hike man pace pedestrian stride stroll walk
+🚶‍➡️	15.1	person walking facing right	amble gait hike man pace pedestrian stride stroll walk
+🚶‍♀️‍➡️	15.1	woman walking facing right	amble gait hike man pace pedestrian stride stroll walk
+🚶‍♂️‍➡️	15.1	man walking facing right	amble gait hike pace pedestrian stride stroll walk
+🧍	12.0	person standing	stand
+🧍‍♂️	12.0	man standing	stand
+🧍‍♀️	12.0	woman standing	stand
+🧎	12.0	person kneeling	kneel knees
+🧎‍♂️	12.0	man kneeling	kneel knees
+🧎‍♀️	12.0	woman kneeling	kneel knees
+🧎‍➡️	15.1	person kneeling facing right	kneel knees
+🧎‍♀️‍➡️	15.1	woman kneeling facing right	kneel knees
+🧎‍♂️‍➡️	15.1	man kneeling facing right	kneel knees
+🧑‍🦯	12.1	person with white cane	accessibility blind probing
+🧑‍🦯‍➡️	15.1	person with white cane facing right	accessibility blind probing
+👨‍🦯	12.0	man with white cane	accessibility blind probing
+👨‍🦯‍➡️	15.1	man with white cane facing right	accessibility blind probing
+👩‍🦯	12.0	woman with white cane	accessibility blind probing
+👩‍🦯‍➡️	15.1	woman with white cane facing right	accessibility blind probing
+🧑‍🦼	12.1	person in motorized wheelchair	accessibility
+🧑‍🦼‍➡️	15.1	person in motorized wheelchair facing right	accessibility
+👨‍🦼	12.0	man in motorized wheelchair	accessibility
+👨‍🦼‍➡️	15.1	man in motorized wheelchair facing right	accessibility
+👩‍🦼	12.0	woman in motorized wheelchair	accessibility
+👩‍🦼‍➡️	15.1	woman in motorized wheelchair facing right	accessibility
+🧑‍🦽	12.1	person in manual wheelchair	accessibility
+🧑‍🦽‍➡️	15.1	person in manual wheelchair facing right	accessibility
+👨‍🦽	12.0	man in manual wheelchair	accessibility
+👨‍🦽‍➡️	15.1	man in manual wheelchair facing right	accessibility
+👩‍🦽	12.0	woman in manual wheelchair	accessibility
+👩‍🦽‍➡️	15.1	woman in manual wheelchair facing right	accessibility
+🏃	0.6	person running	fast hurry marathon move quick race racing run rush speed
+🏃‍♂️	4.0	man running	fast hurry marathon move quick race racing run rush speed
+🏃‍♀️	4.0	woman running	fast hurry marathon move quick race racing run rush speed
+🏃‍➡️	15.1	person running facing right	fast hurry marathon move quick race racing run rush speed
+🏃‍♀️‍➡️	15.1	woman running facing right	fast hurry marathon move quick race racing run rush speed
+🏃‍♂️‍➡️	15.1	man running facing right	fast hurry marathon move quick race racing run rush speed
+💃	0.6	woman dancing	dance dancer elegant festive flair flamenco groove lets salsa tango
+🕺	3.0	man dancing	dance dancer elegant festive flair flamenco groove lets salsa tango
+🕴️	0.7	person in suit levitating	business
+👯	0.6	people with bunny ears	bestie bff counterpart dancer double ear identical pair party partying soulmate twin twinsies
+👯‍♂️	4.0	men with bunny ears	bestie bff counterpart dancer double ear identical pair party partying people soulmate twin twinsies
+👯‍♀️	4.0	women with bunny ears	bestie bff counterpart dancer double ear identical pair party partying people soulmate twin twinsies
+🧖	5.0	person in steamy room	day luxurious pamper relax sauna spa steam steambath unwind
+🧖‍♂️	5.0	man in steamy room	day luxurious pamper relax sauna spa steam steambath unwind
+🧖‍♀️	5.0	woman in steamy room	day luxurious pamper relax sauna spa steam steambath unwind
+🧗	5.0	person climbing	climb climber mountain rock scale up
+🧗‍♂️	5.0	man climbing	climb climber mountain rock scale up
+🧗‍♀️	5.0	woman climbing	climb climber mountain rock scale up
+🤺	3.0	person fencing	fencer sword
+🏇	1.0	horse racing	jockey racehorse riding sport
+⛷️	0.7	skier	ski snow
+🏂	0.6	snowboarder	ski snow snowboard sport
+🏌️	0.7	person golfing	ball birdie caddy driving golf green pga putt range tee
+🏌️‍♂️	4.0	man golfing	ball birdie caddy driving golf green pga putt range tee
+🏌️‍♀️	4.0	woman golfing	ball birdie caddy driving golf green pga putt range tee
+🏄	0.6	person surfing	beach ocean sport surf surfer swell waves
+🏄‍♂️	4.0	man surfing	beach ocean sport surf surfer swell waves
+🏄‍♀️	4.0	woman surfing	beach ocean person sport surf surfer swell waves
+🚣	1.0	person rowing boat	canoe cruise fishing lake oar paddle raft river row rowboat
+🚣‍♂️	4.0	man rowing boat	canoe cruise fishing lake oar paddle raft river row rowboat
+🚣‍♀️	4.0	woman rowing boat	canoe cruise fishing lake oar paddle raft river row rowboat
+🏊	0.6	person swimming	freestyle sport swim swimmer triathlon
+🏊‍♂️	4.0	man swimming	freestyle sport swim swimmer triathlon
+🏊‍♀️	4.0	woman swimming	freestyle man sport swim swimmer triathlon
+⛹️	0.7	person bouncing ball	athletic basketball championship dribble net player throw
+⛹️‍♂️	4.0	man bouncing ball	athletic basketball championship dribble net player throw
+⛹️‍♀️	4.0	woman bouncing ball	athletic basketball championship dribble net player throw
+🏋️	0.7	person lifting weights	barbell bodybuilder deadlift lifter powerlifting weight weightlifter workout
+🏋️‍♂️	4.0	man lifting weights	barbell bodybuilder deadlift lifter powerlifting weight weightlifter workout
+🏋️‍♀️	4.0	woman lifting weights	barbell bodybuilder deadlift lifter powerlifting weight weightlifter workout
+🚴	1.0	person biking	bicycle bicyclist bike cycle cyclist riding sport
+🚴‍♂️	4.0	man biking	bicycle bicyclist bike cycle cyclist riding sport
+🚴‍♀️	4.0	woman biking	bicycle bicyclist bike cycle cyclist riding sport
+🚵	1.0	person mountain biking	bicycle bicyclist bike cycle cyclist riding sport
+🚵‍♂️	4.0	man mountain biking	bicycle bicyclist bike cycle cyclist riding sport
+🚵‍♀️	4.0	woman mountain biking	bicycle bicyclist bike cycle cyclist riding sport
+🤸	3.0	person cartwheeling	active cartwheel excited flip gymnastics happy somersault
+🤸‍♂️	4.0	man cartwheeling	active cartwheel excited flip gymnastics happy somersault
+🤸‍♀️	4.0	woman cartwheeling	active cartwheel excited flip gymnastics happy somersault
+🤼	3.0	people wrestling	combat duel grapple ring tournament wrestle
+🤼‍♂️	4.0	men wrestling	combat duel grapple ring tournament wrestle
+🤼‍♀️	4.0	women wrestling	combat duel grapple ring tournament wrestle
+🤽	3.0	person playing water polo	sport swimming waterpolo
+🤽‍♂️	4.0	man playing water polo	sport swimming waterpolo
+🤽‍♀️	4.0	woman playing water polo	sport swimming waterpolo
+🤾	3.0	person playing handball	athletics ball catch chuck hurl lob pitch sport throw toss
+🤾‍♂️	4.0	man playing handball	athletics ball catch chuck hurl lob pitch sport throw toss
+🤾‍♀️	4.0	woman playing handball	athletics ball catch chuck hurl lob pitch sport throw toss
+🤹	3.0	person juggling	act balance balancing handle juggle manage multitask skill
+🤹‍♂️	4.0	man juggling	act balance balancing handle juggle manage multitask skill
+🤹‍♀️	4.0	woman juggling	act balance balancing handle juggle manage multitask skill
+🧘	5.0	person in lotus position	cross legged legs meditation peace relax serenity yoga yogi zen
+🧘‍♂️	5.0	man in lotus position	cross legged legs meditation peace relax serenity yoga yogi zen
+🧘‍♀️	5.0	woman in lotus position	cross legged legs meditation peace relax serenity yoga yogi zen
+🛀	0.6	person taking bath	bathtub tub
+🛌	1.0	person in bed	bedtime good goodnight hotel nap night sleep tired zzz
+🧑‍🤝‍🧑	12.0	people holding hands	bae bestie bff couple dating flirt friends hand hold twins
+👭	1.0	women holding hands	bae bestie bff couple dating flirt friends girls hand hold sisters twins
+👫	0.6	woman and man holding hands	bae bestie bff couple dating flirt friends hand hold twins
+👬	1.0	men holding hands	bae bestie bff boys brothers couple dating flirt friends hand hold twins
+💏	0.6	kiss	anniversary babe bae couple date dating heart love mwah person romance together xoxo
+👩‍❤️‍💋‍👨	2.0	kiss woman man	anniversary babe bae couple date dating heart love mwah person romance together xoxo
+👨‍❤️‍💋‍👨	2.0	kiss man man	anniversary babe bae couple date dating heart love mwah person romance together xoxo
+👩‍❤️‍💋‍👩	2.0	kiss woman woman	anniversary babe bae couple date dating heart love mwah person romance together xoxo
+💑	0.6	couple with heart	anniversary babe bae dating kiss love person relationship romance together you
+👩‍❤️‍👨	2.0	couple with heart woman man	anniversary babe bae dating kiss love person relationship romance together you
+👨‍❤️‍👨	2.0	couple with heart man man	anniversary babe bae dating kiss love person relationship romance together you
+👩‍❤️‍👩	2.0	couple with heart woman woman	anniversary babe bae dating kiss love person relationship romance together you
+👨‍👩‍👦	2.0	family man woman boy	child
+👨‍👩‍👧	2.0	family man woman girl	child
+👨‍👩‍👧‍👦	2.0	family man woman girl boy	child
+👨‍👩‍👦‍👦	2.0	family man woman boy boy	child
+👨‍👩‍👧‍👧	2.0	family man woman girl girl	child
+👨‍👨‍👦	2.0	family man man boy	child
+👨‍👨‍👧	2.0	family man man girl	child
+👨‍👨‍👧‍👦	2.0	family man man girl boy	child
+👨‍👨‍👦‍👦	2.0	family man man boy boy	child
+👨‍👨‍👧‍👧	2.0	family man man girl girl	child
+👩‍👩‍👦	2.0	family woman woman boy	child
+👩‍👩‍👧	2.0	family woman woman girl	child
+👩‍👩‍👧‍👦	2.0	family woman woman girl boy	child
+👩‍👩‍👦‍👦	2.0	family woman woman boy boy	child
+👩‍👩‍👧‍👧	2.0	family woman woman girl girl	child
+👨‍👦	4.0	family man boy	child
+👨‍👦‍👦	4.0	family man boy boy	child
+👨‍👧	4.0	family man girl	child
+👨‍👧‍👦	4.0	family man girl boy	child
+👨‍👧‍👧	4.0	family man girl girl	child
+👩‍👦	4.0	family woman boy	child
+👩‍👦‍👦	4.0	family woman boy boy	child
+👩‍👧	4.0	family woman girl	child
+👩‍👧‍👦	4.0	family woman girl boy	child
+👩‍👧‍👧	4.0	family woman girl girl	child
+🗣️	0.7	speaking head	face silhouette speak
+👤	0.6	bust in silhouette	mysterious shadow
+👥	1.0	busts in silhouette	bff bust everyone friend friends people
+🫂	13.0	people hugging	comfort embrace farewell friendship goodbye hello hug love thanks
+👪	0.6	family	child
+🧑‍🧑‍🧒	15.1	family adult adult child	
+🧑‍🧑‍🧒‍🧒	15.1	family adult adult child child	
+🧑‍🧒	15.1	family adult child	
+🧑‍🧒‍🧒	15.1	family adult child child	
+👣	0.6	footprints	barefoot clothing footprint omw print walk
+🫆	16.0	fingerprint	clue crime detective forensics identity mystery print safety trace
+🐵	0.6	monkey face	animal banana
+🐒	0.6	monkey	animal banana
+🦍	3.0	gorilla	animal
+🦧	12.0	orangutan	animal ape monkey
+🐶	0.6	dog face	adorbs animal pet puppies puppy
+🐕	0.7	dog	animal animals dogs pet
+🦮	12.0	guide dog	accessibility animal blind
+🐕‍🦺	12.0	service dog	accessibility animal assistance
+🐩	0.6	poodle	animal dog fluffy
+🐺	0.6	wolf	animal face
+🦊	3.0	fox	animal face
+🦝	11.0	raccoon	animal curious sly
+🐱	0.6	cat face	animal kitten kitty pet
+🐈	0.7	cat	animal animals cats kitten pet
+🐈‍⬛	13.0	black cat	animal feline halloween meow unlucky
+🦁	1.0	lion	alpha animal face leo mane order rawr roar safari strong zodiac
+🐯	0.6	tiger face	animal big cat predator
+🐅	1.0	tiger	animal big cat predator zoo
+🐆	1.0	leopard	animal big cat predator zoo
+🐴	0.6	horse face	animal dressage equine farm horses
+🫎	15.0	moose	alces animal antlers elk mammal
+🫏	15.0	donkey	animal ass burro hinny mammal mule stubborn
+🐎	0.6	horse	animal equestrian farm racehorse racing
+🦄	1.0	unicorn	face
+🦓	5.0	zebra	animal stripe
+🦌	3.0	deer	animal
+🦬	13.0	bison	animal buffalo herd wisent
+🐮	0.6	cow face	animal farm milk moo
+🐂	1.0	ox	animal animals bull farm taurus zodiac
+🐃	1.0	water buffalo	animal zoo
+🐄	1.0	cow	animal animals farm milk moo
+🐷	0.6	pig face	animal bacon farm pork
+🐖	1.0	pig	animal bacon farm pork sow
+🐗	0.6	boar	animal pig
+🐽	0.6	pig nose	animal face farm smell snout
+🐏	1.0	ram	animal aries horns male sheep zodiac zoo
+🐑	0.6	ewe	animal baa farm female fluffy lamb sheep wool
+🐐	1.0	goat	animal capricorn farm milk zodiac
+🐪	1.0	camel	animal desert dromedary hump one
+🐫	0.6	two-hump camel	animal bactrian desert hump two
+🦙	11.0	llama	alpaca animal guanaco vicuna wool
+🦒	5.0	giraffe	animal spots
+🐘	0.6	elephant	animal
+🦣	13.0	mammoth	animal extinction large tusk wooly
+🦏	3.0	rhinoceros	animal
+🦛	11.0	hippopotamus	animal hippo
+🐭	0.6	mouse face	animal
+🐁	1.0	mouse	animal animals
+🐀	1.0	rat	animal
+🐹	0.6	hamster	animal face pet
+🐰	0.6	rabbit face	animal bunny pet
+🐇	1.0	rabbit	animal bunny pet
+🐿️	0.7	chipmunk	animal squirrel
+🦫	13.0	beaver	animal dam teeth
+🦔	5.0	hedgehog	animal spiny
+🦇	3.0	bat	animal vampire
+🐻	0.6	bear	animal face grizzly growl honey
+🐻‍❄️	13.0	polar bear	animal arctic white
+🐨	0.6	koala	animal australia bear down face marsupial under
+🐼	0.6	panda	animal bamboo face
+🦥	12.0	sloth	lazy slow
+🦦	12.0	otter	animal fishing playful
+🦨	12.0	skunk	animal stink
+🦘	11.0	kangaroo	animal joey jump marsupial
+🦡	11.0	badger	animal honey pester
+🐾	0.6	paw prints	feet paws print
+🦃	1.0	turkey	bird gobble thanksgiving
+🐔	0.6	chicken	animal bird ornithology
+🐓	1.0	rooster	animal bird ornithology
+🐣	0.6	hatching chick	animal baby bird egg
+🐤	0.6	baby chick	animal bird ornithology
+🐥	0.6	front-facing baby chick	animal bird front facing newborn ornithology
+🐦	0.6	bird	animal ornithology
+🐧	0.6	penguin	animal antarctica bird ornithology
+🕊️	0.7	dove	bird fly ornithology peace
+🦅	3.0	eagle	animal bird ornithology
+🦆	3.0	duck	animal bird ornithology
+🦢	11.0	swan	animal bird cygnet duckling ornithology ugly
+🦉	3.0	owl	animal bird ornithology wise
+🦤	13.0	dodo	animal bird extinction large ornithology
+🪶	13.0	feather	bird flight light plumage
+🦩	12.0	flamingo	animal bird flamboyant ornithology tropical
+🦚	11.0	peacock	animal bird colorful ornithology ostentatious peahen pretty proud
+🦜	11.0	parrot	animal bird ornithology pirate talk
+🪽	15.0	wing	angelic ascend aviation bird fly flying heavenly mythology soar
+🐦‍⬛	15.0	black bird	animal beak caw corvid crow ornithology raven rook
+🪿	15.0	goose	animal bird duck flock fowl gaggle gander geese honk ornithology silly
+🐦‍🔥	15.1	phoenix	ascend ascension emerge fantasy firebird glory immortal rebirth reincarnation reinvent renewal revival revive rise transform
+🐸	0.6	frog	animal face
+🐊	1.0	crocodile	animal zoo
+🐢	0.6	turtle	animal terrapin tortoise
+🦎	3.0	lizard	animal reptile
+🐍	0.6	snake	animal bearer ophiuchus serpent zodiac
+🐲	0.6	dragon face	animal fairy fairytale tale
+🐉	1.0	dragon	animal fairy fairytale knights tale
+🦕	5.0	sauropod	brachiosaurus brontosaurus dinosaur diplodocus
+🦖	5.0	t-rex	dinosaur rex t tyrannosaurus
+🐳	0.6	spouting whale	animal beach face ocean
+🐋	1.0	whale	animal beach ocean
+🐬	0.6	dolphin	animal beach flipper ocean
+🦭	13.0	seal	animal lion ocean sea
+🐟	0.6	fish	animal dinner fishes fishing pisces zodiac
+🐠	0.6	tropical fish	animal fishes
+🐡	0.6	blowfish	animal fish
+🦈	3.0	shark	animal fish
+🐙	0.6	octopus	animal creature ocean
+🐚	0.6	spiral shell	animal beach conch sea
+🪸	14.0	coral	change climate ocean reef sea
+🪼	15.0	jellyfish	animal aquarium burn invertebrate jelly life marine ocean ouch plankton sea sting stinger tentacles
+🦀	1.0	crab	cancer zodiac
+🦞	11.0	lobster	animal bisque claws seafood
+🦐	3.0	shrimp	food shellfish small
+🦑	3.0	squid	animal food mollusk
+🦪	12.0	oyster	diving pearl
+🐌	0.6	snail	animal escargot garden nature slug
+🦋	3.0	butterfly	insect pretty
+🐛	0.6	bug	animal garden insect
+🐜	0.6	ant	animal garden insect
+🐝	0.6	honeybee	animal bee bumblebee honey insect nature spring
+🪲	13.0	beetle	animal bug insect
+🐞	0.6	lady beetle	animal garden insect ladybird ladybug nature
+🦗	5.0	cricket	animal bug grasshopper insect orthoptera
+🪳	13.0	cockroach	animal insect pest roach
+🕷️	0.7	spider	animal insect
+🕸️	0.7	spider web	
+🦂	1.0	scorpion	scorpio scorpius zodiac
+🦟	11.0	mosquito	bite disease fever insect malaria pest virus
+🪰	13.0	fly	animal disease insect maggot pest rotting
+🪱	13.0	worm	animal annelid earthworm parasite
+🦠	11.0	microbe	amoeba bacteria science virus
+💐	0.6	bouquet	anniversary birthday date flower love plant romance
+🌸	0.6	cherry blossom	flower plant spring springtime
+💮	0.6	white flower	
+🪷	14.0	lotus	beauty buddhism calm flower hinduism peace purity serenity
+🏵️	0.7	rosette	plant
+🌹	0.6	rose	beauty elegant flower love plant red valentine
+🥀	3.0	wilted flower	dying
+🌺	0.6	hibiscus	flower plant
+🌻	0.6	sunflower	flower outdoors plant sun
+🌼	0.6	blossom	buttercup dandelion flower plant
+🌷	0.6	tulip	blossom flower growth plant
+🪻	15.0	hyacinth	bloom bluebonnet flower indigo lavender lilac lupine plant purple shrub snapdragon spring violet
+🌱	0.6	seedling	plant sapling sprout young
+🪴	13.0	potted plant	decor grow house nurturing pot
+🌲	1.0	evergreen tree	christmas forest pine
+🌳	1.0	deciduous tree	forest green habitat shedding
+🌴	0.6	palm tree	beach plant tropical
+🌵	0.6	cactus	desert drought nature plant
+🌾	0.6	sheaf of rice	ear grain grains plant
+🌿	0.6	herb	leaf plant
+☘️	1.0	shamrock	irish plant
+🍀	0.6	four leaf clover	4 four-leaf irish lucky plant
+🍁	0.6	maple leaf	falling
+🍂	0.6	fallen leaf	autumn fall falling
+🍃	0.6	leaf fluttering in wind	blow flutter
+🪹	14.0	empty nest	branch home nesting
+🪺	14.0	nest with eggs	bird branch egg nesting
+🍄	0.6	mushroom	fungus toadstool
+🪾	16.0	leafless tree	bare barren branches dead drought trunk winter wood
+🍇	0.6	grapes	dionysus fruit grape
+🍈	0.6	melon	cantaloupe fruit
+🍉	0.6	watermelon	fruit
+🍊	0.6	tangerine	c citrus fruit nectarine orange vitamin
+🍋	1.0	lemon	citrus fruit sour
+🍋‍🟩	15.1	lime	acidity citrus cocktail fruit garnish key margarita mojito refreshing salsa sour tangy tequila tropical zest
+🍌	0.6	banana	fruit potassium
+🍍	0.6	pineapple	colada fruit pina tropical
+🥭	11.0	mango	food fruit tropical
+🍎	0.6	red apple	diet food fruit health ripe
+🍏	0.6	green apple	fruit
+🍐	1.0	pear	fruit
+🍑	0.6	peach	fruit
+🍒	0.6	cherries	berries cherry fruit red
+🍓	0.6	strawberry	berry fruit
+🫐	13.0	blueberries	berries berry bilberry blue blueberry food fruit
+🥝	3.0	kiwi fruit	food
+🍅	0.6	tomato	food fruit vegetable
+🫒	13.0	olive	food
+🥥	5.0	coconut	colada palm pina
+🥑	3.0	avocado	food fruit
+🍆	0.6	eggplant	aubergine vegetable
+🥔	3.0	potato	food vegetable
+🥕	3.0	carrot	food vegetable
+🌽	0.6	ear of corn	crops farm maize maze
+🌶️	0.7	hot pepper	
+🫑	13.0	bell pepper	capsicum food vegetable
+🥒	3.0	cucumber	food pickle vegetable
+🥬	11.0	leafy green	bok burgers cabbage choy kale lettuce salad
+🥦	5.0	broccoli	cabbage wild
+🧄	12.0	garlic	flavoring
+🧅	12.0	onion	flavoring
+🥜	3.0	peanuts	food nut peanut vegetable
+🫘	14.0	beans	food kidney legume small
+🌰	0.6	chestnut	almond plant
+🫚	15.0	ginger root	beer health herb natural spice
+🫛	15.0	pea pod	beans beanstalk edamame legume soybean vegetable veggie
+🍄‍🟫	15.1	brown mushroom	food fungi fungus nature pizza portobello shiitake shroom spore sprout toppings truffle vegetable vegetarian veggie
+🫜	16.0	root vegetable	beet food garden radish salad turnip vegetarian
+🍞	0.6	bread	carbs food grain loaf restaurant toast wheat
+🥐	3.0	croissant	bread breakfast crescent food french roll
+🥖	3.0	baguette bread	food french
+🫓	13.0	flatbread	arepa bread food gordita lavash naan pita
+🥨	5.0	pretzel	convoluted twisted
+🥯	11.0	bagel	bakery bread breakfast schmear
+🥞	3.0	pancakes	breakfast crepe food hotcake pancake
+🧇	12.0	waffle	breakfast indecisive iron
+🧀	1.0	cheese wedge	
+🍖	0.6	meat on bone	
+🍗	0.6	poultry leg	bone chicken drumstick hungry turkey
+🥩	5.0	cut of meat	chop lambchop porkchop red steak
+🥓	3.0	bacon	breakfast food meat
+🍔	0.6	hamburger	burger eat fast food hungry
+🍟	0.6	french fries	fast food
+🍕	0.6	pizza	cheese food hungry pepperoni slice
+🌭	1.0	hot dog	frankfurter hotdog sausage
+🥪	5.0	sandwich	bread
+🌮	1.0	taco	mexican
+🌯	1.0	burrito	mexican wrap
+🫔	13.0	tamale	food mexican pamonha wrapped
+🥙	3.0	stuffed flatbread	falafel food gyro kebab
+🧆	12.0	falafel	chickpea meatball
+🥚	3.0	egg	breakfast food
+🍳	0.6	cooking	breakfast easy egg fry frying over pan restaurant side sunny up
+🥘	3.0	shallow pan of food	casserole paella
+🍲	0.6	pot of food	soup stew
+🫕	13.0	fondue	cheese chocolate food melted pot ski
+🥣	5.0	bowl with spoon	breakfast cereal congee oatmeal porridge
+🥗	3.0	green salad	food
+🍿	1.0	popcorn	corn movie pop
+🧈	12.0	butter	dairy
+🧂	11.0	salt	condiment flavor mad salty shaker taste upset
+🥫	5.0	canned food	can
+🍱	0.6	bento box	food
+🍘	0.6	rice cracker	food
+🍙	0.6	rice ball	food japanese
+🍚	0.6	cooked rice	food
+🍛	0.6	curry rice	food
+🍜	0.6	steaming bowl	chopsticks food noodle pho ramen soup
+🍝	0.6	spaghetti	food meatballs pasta restaurant
+🍠	0.6	roasted sweet potato	food
+🍢	0.6	oden	food kebab restaurant seafood skewer stick
+🍣	0.6	sushi	food
+🍤	0.6	fried shrimp	prawn tempura
+🍥	0.6	fish cake with swirl	food pastry restaurant
+🥮	11.0	moon cake	autumn festival yuebing
+🍡	0.6	dango	dessert japanese skewer stick sweet
+🥟	5.0	dumpling	empanada gyoza jiaozi pierogi potsticker
+🥠	5.0	fortune cookie	prophecy
+🥡	5.0	takeout box	chopsticks delivery food oyster pail
+🍦	0.6	soft ice cream	dessert food icecream restaurant serve sweet
+🍧	0.6	shaved ice	dessert restaurant sweet
+🍨	0.6	ice cream	dessert food restaurant sweet
+🍩	0.6	doughnut	breakfast dessert donut food sweet
+🍪	0.6	cookie	chip chocolate dessert sweet
+🎂	0.6	birthday cake	bday celebration dessert happy pastry sweet
+🍰	0.6	shortcake	cake dessert pastry slice sweet
+🧁	11.0	cupcake	bakery dessert sprinkles sugar sweet treat
+🥧	5.0	pie	apple filling fruit meat pastry pumpkin slice
+🍫	0.6	chocolate bar	candy dessert halloween sweet tooth
+🍬	0.6	candy	cavities dessert halloween restaurant sweet tooth wrapper
+🍭	0.6	lollipop	candy dessert food restaurant sweet
+🍮	0.6	custard	dessert pudding sweet
+🍯	0.6	honey pot	barrel bear food honeypot jar sweet
+🍼	1.0	baby bottle	babies birth born drink infant milk newborn
+🥛	3.0	glass of milk	drink
+☕	0.6	hot beverage	cafe caffeine chai coffee drink morning steaming tea
+🫖	13.0	teapot	brew drink food pot tea
+🍵	0.6	teacup without handle	beverage cup drink oolong tea
+🍶	0.6	sake	bar beverage bottle cup drink restaurant
+🍾	1.0	bottle with popping cork	bar drink
+🍷	0.6	wine glass	alcohol bar beverage booze club drink drinking drinks restaurant
+🍸	0.6	cocktail glass	alcohol bar booze club drink drinking drinks mad martini men
+🍹	0.6	tropical drink	alcohol bar booze club cocktail drinking drinks drunk mai party tai tropics
+🍺	0.6	beer mug	alcohol ale bar booze drink drinking drinks octoberfest oktoberfest pint stein summer
+🍻	0.6	clinking beer mugs	alcohol bar booze bottoms cheers clink drinking drinks
+🥂	3.0	clinking glasses	celebrate clink drink glass
+🥃	3.0	tumbler glass	liquor scotch shot whiskey whisky
+🫗	14.0	pouring liquid	accident drink empty glass oops pour spill water
+🥤	5.0	cup with straw	drink juice malt soda soft water
+🧋	13.0	bubble tea	boba food milk pearl
+🧃	12.0	beverage box	juice straw sweet
+🧉	12.0	mate	drink
+🧊	12.0	ice	cold cube iceberg
+🥢	5.0	chopsticks	hashi jeotgarak kuaizi
+🍽️	0.7	fork and knife with plate	cooking dinner eat
+🍴	0.6	fork and knife	breakfast breaky cooking cutlery delicious dinner eat feed food hungry lunch restaurant yum yummy
+🥄	3.0	spoon	eat tableware
+🔪	0.6	kitchen knife	chef cooking hocho tool weapon
+🫙	14.0	jar	condiment container empty nothing sauce store
+🏺	1.0	amphora	aquarius cooking drink jug tool weapon zodiac
+🎃	0.6	jack-o-lantern	celebration halloween jack o lantern pumpkin
+🎄	0.6	christmas tree	celebration
+🎆	0.6	fireworks	boom celebration entertainment yolo
+🎇	0.6	sparkler	boom celebration fireworks sparkle
+🧨	11.0	firecracker	dynamite explosive fire fireworks light pop popping spark
+✨	0.6	sparkles	magic sparkle star
+🎈	0.6	balloon	birthday celebrate celebration
+🎉	0.6	party popper	awesome birthday celebrate celebration excited hooray tada woohoo
+🎊	0.6	confetti ball	celebrate celebration party woohoo
+🎋	0.6	tanabata tree	banner celebration japanese
+🎍	0.6	pine decoration	bamboo celebration japanese plant
+🎎	0.6	japanese dolls	celebration doll festival
+🎏	0.6	carp streamer	celebration
+🎐	0.6	wind chime	bell celebration
+🎑	0.6	moon viewing ceremony	celebration
+🧧	11.0	red envelope	gift good hongbao lai luck money see
+🎀	0.6	ribbon	celebration
+🎁	0.6	wrapped gift	birthday bow box celebration christmas present surprise
+🎗️	0.7	reminder ribbon	celebration
+🎟️	0.7	admission tickets	ticket
+🎫	0.6	ticket	admission stub
+🎖️	0.7	military medal	award celebration
+🏆	0.6	trophy	champion champs prize slay sport victory win winning
+🏅	1.0	sports medal	award gold winner
+🥇	3.0	1st place medal	first gold
+🥈	3.0	2nd place medal	second silver
+🥉	3.0	3rd place medal	bronze third
+⚽	0.6	soccer ball	football futbol sport
+⚾	0.6	baseball	ball sport
+🥎	11.0	softball	ball glove sports underarm
+🏀	0.6	basketball	ball hoop sport
+🏐	1.0	volleyball	ball game
+🏈	0.6	american football	ball bowl sport super
+🏉	1.0	rugby football	ball sport
+🎾	0.6	tennis	ball racquet sport
+🥏	11.0	flying disc	ultimate
+🎳	0.6	bowling	ball game sport strike
+🏏	1.0	cricket game	ball bat
+🏑	1.0	field hockey	ball game stick
+🏒	1.0	ice hockey	game puck stick
+🥍	11.0	lacrosse	ball goal sports stick
+🏓	1.0	ping pong	ball bat game paddle pingpong table tennis
+🏸	1.0	badminton	birdie game racquet shuttlecock
+🥊	3.0	boxing glove	
+🥋	3.0	martial arts uniform	judo karate taekwondo
+🥅	3.0	goal net	
+⛳	0.6	flag in hole	golf sport
+⛸️	0.7	ice skate	skating
+🎣	0.6	fishing pole	entertainment fish sport
+🤿	12.0	diving mask	scuba snorkeling
+🎽	0.6	running shirt	athletics sash
+🎿	0.6	skis	ski snow sport
+🛷	5.0	sled	luge sledge sleigh snow toboggan
+🥌	5.0	curling stone	game rock
+🎯	0.6	bullseye	bull dart direct entertainment game hit target
+🪀	12.0	yo-yo	fluctuate toy yo
+🪁	12.0	kite	fly soar
+🔫	0.6	water pistol	gun handgun revolver tool weapon
+🎱	0.6	pool 8 ball	8ball billiard eight game
+🔮	0.6	crystal ball	fairy fairytale fantasy fortune future magic tale tool
+🪄	13.0	magic wand	magician witch wizard
+🎮	0.6	video game	controller entertainment
+🕹️	0.7	joystick	game video videogame
+🎰	0.6	slot machine	casino gamble gambling game slots
+🎲	0.6	game die	dice entertainment
+🧩	11.0	puzzle piece	clue interlocking jigsaw
+🧸	11.0	teddy bear	plaything plush stuffed toy
+🪅	13.0	pinata	candy celebrate celebration cinco de festive mayo party pinada
+🪩	14.0	mirror ball	dance disco glitter party
+🪆	13.0	nesting dolls	babooshka baboushka babushka doll matryoshka russia
+♠️	0.6	spade suit	card game
+♥️	0.6	heart suit	card emotion game hearts
+♦️	0.6	diamond suit	card game
+♣️	0.6	club suit	card clubs game
+♟️	11.0	chess pawn	dupe expendable
+🃏	0.6	joker	card game wildcard
+🀄	0.6	mahjong red dragon	game
+🎴	0.6	flower playing cards	card game japanese
+🎭	0.6	performing arts	actor actress art entertainment mask theater theatre thespian
+🖼️	0.7	framed picture	art frame museum painting
+🎨	0.6	artist palette	art artsy arty colorful creative entertainment museum painter painting
+🧵	11.0	thread	needle sewing spool string
+🪡	13.0	sewing needle	embroidery sew stitches sutures tailoring thread
+🧶	11.0	yarn	ball crochet knit
+🪢	13.0	knot	cord rope tangled tie twine twist
+🌍	0.7	globe showing europe-africa	africa earth europe world
+🌎	0.7	globe showing americas	earth world
+🌏	0.6	globe showing asia-australia	asia australia earth world
+🌐	1.0	globe with meridians	earth internet web world worldwide
+🗺️	0.7	world map	
+🗾	0.6	map of japan	
+🧭	11.0	compass	direction magnetic navigation orienteering
+🏔️	0.7	snow-capped mountain	cold snow capped
+⛰️	0.7	mountain	
+🌋	0.6	volcano	eruption mountain nature
+🗻	0.6	mount fuji	mountain nature
+🏕️	0.7	camping	
+🏖️	0.7	beach with umbrella	
+🏜️	0.7	desert	
+🏝️	0.7	desert island	
+🏞️	0.7	national park	
+🏟️	0.7	stadium	
+🏛️	0.7	classical building	
+🏗️	0.7	building construction	crane
+🧱	11.0	brick	bricks clay mortar wall
+🪨	13.0	rock	boulder heavy solid stone tough
+🪵	13.0	wood	log lumber timber
+🛖	13.0	hut	home house roundhouse shelter yurt
+🏘️	0.7	houses	house
+🏚️	0.7	derelict house	home
+🏠	0.6	house	building country heart home ranch settle simple suburban suburbia where
+🏡	0.6	house with garden	building country heart home ranch settle simple suburban suburbia where
+🏢	0.6	office building	city cubical job
+🏣	0.6	japanese post office	building
+🏤	1.0	post office	building european
+🏥	0.6	hospital	building doctor medicine
+🏦	0.6	bank	building
+🏨	0.6	hotel	building
+🏩	0.6	love hotel	building
+🏪	0.6	convenience store	24 building hours
+🏫	0.6	school	building
+🏬	0.6	department store	building
+🏭	0.6	factory	building
+🏯	0.6	japanese castle	building
+🏰	0.6	castle	building european
+💒	0.6	wedding	chapel hitched nuptials romance
+🗼	0.6	tokyo tower	
+🗽	0.6	statue of liberty	new ny nyc york
+⛪	0.6	church	bless chapel christian cross religion
+🕌	1.0	mosque	islam masjid muslim religion
+🛕	12.0	hindu temple	
+🕍	1.0	synagogue	jew jewish judaism religion temple
+⛩️	0.7	shinto shrine	religion
+🕋	1.0	kaaba	hajj islam muslim religion umrah
+⛲	0.6	fountain	
+⛺	0.6	tent	camping
+🌁	0.6	foggy	fog
+🌃	0.6	night with stars	star
+🏙️	0.7	cityscape	city
+🌄	0.6	sunrise over mountains	morning sun
+🌅	0.6	sunrise	morning nature sun
+🌆	0.6	cityscape at dusk	building city evening landscape sun sunset
+🌇	0.6	sunset	building dusk sun
+🌉	0.6	bridge at night	
+♨️	0.6	hot springs	hotsprings steaming
+🎠	0.6	carousel horse	entertainment
+🛝	14.0	playground slide	amusement park play playing sliding theme
+🎡	0.6	ferris wheel	amusement park theme
+🎢	0.6	roller coaster	amusement park theme
+💈	0.6	barber pole	cut fresh haircut shave
+🎪	0.6	circus tent	
+🚂	1.0	locomotive	caboose engine railway steam train trains travel
+🚃	0.6	railway car	electric train tram travel trolleybus
+🚄	0.6	high-speed train	high speed railway shinkansen
+🚅	0.6	bullet train	high-speed high speed nose railway shinkansen travel
+🚆	1.0	train	arrived choo railway
+🚇	0.6	metro	subway travel
+🚈	1.0	light rail	arrived monorail railway
+🚉	0.6	station	railway train
+🚊	1.0	tram	trolleybus
+🚝	1.0	monorail	vehicle
+🚞	1.0	mountain railway	car trip
+🚋	1.0	tram car	bus trolley trolleybus
+🚌	0.6	bus	school vehicle
+🚍	0.7	oncoming bus	cars
+🚎	1.0	trolleybus	bus tram trolley
+🚐	1.0	minibus	bus drive van vehicle
+🚑	0.6	ambulance	emergency vehicle
+🚒	0.6	fire engine	truck
+🚓	0.6	police car	5 0 cops patrol
+🚔	0.7	oncoming police car	
+🚕	0.6	taxi	cab cabbie car drive vehicle yellow
+🚖	1.0	oncoming taxi	cab cabbie cars drove hail yellow
+🚗	0.6	automobile	car driving vehicle
+🚘	0.7	oncoming automobile	car cars drove vehicle
+🚙	0.6	sport utility vehicle	car drive recreational sportutility
+🛻	13.0	pickup truck	automobile car flatbed pick-up pick up transportation
+🚚	0.6	delivery truck	car drive vehicle
+🚛	1.0	articulated lorry	car drive move semi truck vehicle
+🚜	1.0	tractor	vehicle
+🏎️	0.7	racing car	zoom
+🏍️	0.7	motorcycle	racing
+🛵	3.0	motor scooter	
+🦽	12.0	manual wheelchair	accessibility
+🦼	12.0	motorized wheelchair	accessibility
+🛺	12.0	auto rickshaw	tuk
+🚲	0.6	bicycle	bike class cycle cycling cyclist gang ride spin spinning
+🛴	3.0	kick scooter	
+🛹	11.0	skateboard	board skate skater wheels
+🛼	13.0	roller skate	blades skates sport
+🚏	0.6	bus stop	busstop
+🛣️	0.7	motorway	highway road
+🛤️	0.7	railway track	train
+🛢️	0.7	oil drum	
+⛽	0.6	fuel pump	diesel fuelpump gas gasoline station
+🛞	14.0	wheel	car circle tire turn vehicle
+🚨	0.6	police car light	alarm alert beacon emergency revolving siren
+🚥	0.6	horizontal traffic light	intersection signal stop stoplight
+🚦	1.0	vertical traffic light	drove intersection signal stop stoplight
+🛑	3.0	stop sign	octagonal
+🚧	0.6	construction	barrier
+⚓	0.6	anchor	ship tool
+🛟	14.0	ring buoy	float life lifesaver preserver rescue safety save saver swim
+⛵	0.6	sailboat	boat resort sailing sea yacht
+🛶	3.0	canoe	boat
+🚤	0.6	speedboat	billionaire boat lake luxury millionaire summer travel
+🛳️	0.7	passenger ship	
+⛴️	0.7	ferry	boat passenger
+🛥️	0.7	motor boat	motorboat
+🚢	0.6	ship	boat passenger travel
+✈️	0.6	airplane	aeroplane fly flying jet plane travel
+🛩️	0.7	small airplane	aeroplane plane
+🛫	1.0	airplane departure	aeroplane check-in check in departures plane
+🛬	1.0	airplane arrival	aeroplane arrivals arriving landing plane
+🪂	12.0	parachute	hang-glide hang glide parasail skydive
+💺	0.6	seat	chair
+🚁	1.0	helicopter	copter roflcopter travel vehicle
+🚟	1.0	suspension railway	
+🚠	1.0	mountain cableway	cable gondola lift ski
+🚡	1.0	aerial tramway	cable car gondola ropeway
+🛰️	0.7	satellite	space
+🚀	0.6	rocket	launch rockets space travel
+🛸	5.0	flying saucer	aliens extra terrestrial ufo
+🛎️	0.7	bellhop bell	hotel
+🧳	11.0	luggage	bag packing roller suitcase travel
+⌛	0.6	hourglass done	sand time timer
+⏳	0.6	hourglass not done	flowing hours sand timer waiting yolo
+⌚	0.6	watch	clock time
+⏰	0.6	alarm clock	hours hrs late time waiting
+⏱️	1.0	stopwatch	clock time
+⏲️	1.0	timer clock	
+🕰️	0.7	mantelpiece clock	time
+🕛	0.6	twelve oclock	12 00 clock time
+🕧	0.7	twelve-thirty	12 30 clock thirty time twelve
+🕐	0.6	one oclock	1 00 clock time
+🕜	0.7	one-thirty	1 30 clock one thirty time
+🕑	0.6	two oclock	2 00 clock time
+🕝	0.7	two-thirty	2 30 clock thirty time two
+🕒	0.6	three oclock	3 00 clock time
+🕞	0.7	three-thirty	3 30 clock thirty three time
+🕓	0.6	four oclock	4 00 clock time
+🕟	0.7	four-thirty	30 4 clock four thirty time
+🕔	0.6	five oclock	5 00 clock time
+🕠	0.7	five-thirty	30 5 clock five thirty time
+🕕	0.6	six oclock	6 00 clock time
+🕡	0.7	six-thirty	30 6 clock six thirty
+🕖	0.6	seven oclock	0 7 00 clock
+🕢	0.7	seven-thirty	30 7 clock seven thirty
+🕗	0.6	eight oclock	8 00 clock time
+🕣	0.7	eight-thirty	30 8 clock eight thirty time
+🕘	0.6	nine oclock	9 00 clock time
+🕤	0.7	nine-thirty	30 9 clock nine thirty time
+🕙	0.6	ten oclock	0 10 00 clock
+🕥	0.7	ten-thirty	10 30 clock ten thirty time
+🕚	0.6	eleven oclock	11 00 clock time
+🕦	0.7	eleven-thirty	11 30 clock eleven thirty time
+🌑	0.6	new moon	dark space
+🌒	1.0	waxing crescent moon	dreams space
+🌓	0.6	first quarter moon	space
+🌔	0.6	waxing gibbous moon	space
+🌕	0.6	full moon	space
+🌖	1.0	waning gibbous moon	space
+🌗	1.0	last quarter moon	space
+🌘	1.0	waning crescent moon	space
+🌙	0.6	crescent moon	ramadan space
+🌚	1.0	new moon face	space
+🌛	0.6	first quarter moon face	space
+🌜	0.7	last quarter moon face	dreams
+🌡️	0.7	thermometer	weather
+☀️	0.6	sun	bright rays space sunny weather
+🌝	1.0	full moon face	bright
+🌞	1.0	sun with face	beach bright day heat shine sunny sunshine weather
+🪐	12.0	ringed planet	saturn saturnine
+⭐	0.6	star	astronomy medium stars white
+🌟	0.6	glowing star	glittery glow night shining sparkle win
+🌠	0.6	shooting star	falling night space
+🌌	0.6	milky way	space
+☁️	0.6	cloud	weather
+⛅	0.6	sun behind cloud	cloudy weather
+⛈️	0.7	cloud with lightning and rain	thunder thunderstorm
+🌤️	0.7	sun behind small cloud	weather
+🌥️	0.7	sun behind large cloud	weather
+🌦️	0.7	sun behind rain cloud	weather
+🌧️	0.7	cloud with rain	weather
+🌨️	0.7	cloud with snow	cold weather
+🌩️	0.7	cloud with lightning	weather
+🌪️	0.7	tornado	cloud weather whirlwind
+🌫️	0.7	fog	cloud weather
+🌬️	0.7	wind face	blow cloud
+🌀	0.6	cyclone	dizzy hurricane twister typhoon weather
+🌈	0.6	rainbow	gay genderqueer glbt glbtq lesbian lgbt lgbtq lgbtqia nature pride queer rain trans transgender weather
+🌂	0.6	closed umbrella	clothing rain
+☂️	0.7	umbrella	clothing rain
+☔	0.6	umbrella with rain drops	clothing drop weather
+⛱️	0.7	umbrella on ground	rain sun
+⚡	0.6	high voltage	danger electric electricity lightning nature thunder thunderbolt zap
+❄️	0.6	snowflake	cold snow weather
+☃️	0.7	snowman	cold man snow
+⛄	0.6	snowman without snow	cold man
+☄️	1.0	comet	space
+🔥	0.6	fire	af burn flame hot lit litaf tool
+💧	0.6	droplet	cold comic drop nature sad sweat tear water weather
+🌊	0.6	water wave	nature ocean surf surfer surfing
+👓	0.6	glasses	clothing eye eyeglasses eyewear
+🕶️	0.7	sunglasses	dark eye eyewear glasses
+🥽	11.0	goggles	dive eye protection scuba swimming welding
+🥼	11.0	lab coat	clothes doctor dr experiment jacket scientist white
+🦺	12.0	safety vest	emergency
+👔	0.6	necktie	clothing employed serious shirt tie
+👕	0.6	t-shirt	blue casual clothes clothing collar dressed shirt shopping t tshirt weekend
+👖	0.6	jeans	blue casual clothes clothing denim dressed pants shopping trousers weekend
+🧣	5.0	scarf	bundle cold neck up
+🧤	5.0	gloves	hand
+🧥	5.0	coat	brr bundle cold jacket up
+🧦	5.0	socks	stocking
+👗	0.6	dress	clothes clothing dressed fancy shopping
+👘	0.6	kimono	clothing comfortable
+🥻	12.0	sari	clothing dress
+🩱	12.0	one-piece swimsuit	bathing one piece suit
+🩲	12.0	briefs	bathing one-piece one piece suit swimsuit underwear
+🩳	12.0	shorts	bathing pants suit swimsuit underwear
+👙	0.6	bikini	bathing beach clothing pool suit swim
+👚	0.6	womans clothes	blouse clothing collar dress dressed lady shirt shopping woman
+🪭	15.0	folding hand fan	clack clap cool cooling dance flirt flutter hot shy
+👛	0.6	purse	clothes clothing coin dress fancy handbag shopping
+👜	0.6	handbag	bag clothes clothing dress lady purse shopping
+👝	0.6	clutch bag	clothes clothing dress handbag pouch purse
+🛍️	0.7	shopping bags	bag hotel
+🎒	0.6	backpack	backpacking bag bookbag education rucksack satchel school
+🩴	13.0	thong sandal	beach flip flop sandals shoe thongs zori
+👞	0.6	mans shoe	brown clothes clothing feet foot kick man shoes shopping
+👟	0.6	running shoe	athletic clothes clothing fast kick shoes shopping sneaker tennis
+🥾	11.0	hiking boot	backpacking brown camping outdoors shoe
+🥿	11.0	flat shoe	ballet comfy flats slip-on slip on slipper
+👠	0.6	high-heeled shoe	clothes clothing dress fashion heel heels high heeled shoes shopping stiletto woman
+👡	0.6	womans sandal	clothing shoe woman
+🩰	12.0	ballet shoes	dance
+👢	0.6	womans boot	clothes clothing dress shoe shoes shopping woman
+🪮	15.0	hair pick	afro comb groom
+👑	0.6	crown	clothing family king medieval queen royal royalty win
+👒	0.6	womans hat	clothes clothing garden hats party woman
+🎩	0.6	top hat	clothes clothing fancy formal magic tophat
+🎓	0.6	graduation cap	celebration clothing education hat scholar
+🧢	5.0	billed cap	baseball bent dad hat
+🪖	13.0	military helmet	army soldier war warrior
+⛑️	0.7	rescue workers helmet	aid cross face hat
+📿	1.0	prayer beads	clothing necklace religion
+💄	0.6	lipstick	cosmetics date makeup
+💍	0.6	ring	diamond engaged engagement married romance shiny sparkling wedding
+💎	0.6	gem stone	diamond engagement jewel money romance wedding
+🔇	1.0	muted speaker	mute quiet silent sound
+🔈	0.7	speaker low volume	soft sound
+🔉	1.0	speaker medium volume	sound
+🔊	0.6	speaker high volume	loud music sound
+📢	0.6	loudspeaker	address communication loud public sound
+📣	0.6	megaphone	cheering sound
+📯	1.0	postal horn	post
+🔔	0.6	bell	break church sound
+🔕	1.0	bell with slash	forbidden mute no not prohibited quiet silent sound
+🎼	0.6	musical score	music note
+🎵	0.6	musical note	music sound
+🎶	0.6	musical notes	music note sound
+🎙️	0.7	studio microphone	mic music
+🎚️	0.7	level slider	music
+🎛️	0.7	control knobs	music
+🎤	0.6	microphone	karaoke mic music sing sound
+🎧	0.6	headphone	earbud sound
+📻	0.6	radio	entertainment tbt video
+🎷	0.6	saxophone	instrument music sax
+🪗	13.0	accordion	box concertina instrument music squeeze squeezebox
+🎸	0.6	guitar	instrument music strat
+🎹	0.6	musical keyboard	instrument music piano
+🎺	0.6	trumpet	instrument music
+🎻	0.6	violin	instrument music
+🪕	12.0	banjo	music stringed
+🥁	3.0	drum	drumsticks music
+🪘	13.0	long drum	beat conga instrument rhythm
+🪇	15.0	maracas	cha dance instrument music party percussion rattle shake shaker
+🪈	15.0	flute	band fife flautist instrument marching music orchestra piccolo pipe recorder woodwind
+🪉	16.0	harp	cupid instrument love music orchestra
+📱	0.6	mobile phone	cell communication telephone
+📲	0.6	mobile phone with arrow	build call cell communication receive telephone
+☎️	0.6	telephone	phone
+📞	0.6	telephone receiver	communication phone voip
+📟	0.6	pager	communication
+📠	0.6	fax machine	communication
+🔋	0.6	battery	
+🪫	14.0	low battery	drained electronic energy power
+🔌	0.6	electric plug	electricity
+💻	0.6	laptop	computer office pc personal
+🖥️	0.7	desktop computer	monitor
+🖨️	0.7	printer	computer
+⌨️	1.0	keyboard	computer
+🖱️	0.7	computer mouse	
+🖲️	0.7	trackball	computer
+💽	0.6	computer disk	minidisk optical
+💾	0.6	floppy disk	computer
+💿	0.6	optical disk	blu-ray blu ray cd computer dvd
+📀	0.6	dvd	blu-ray blu ray cd computer disk optical
+🧮	11.0	abacus	calculation calculator
+🎥	0.6	movie camera	bollywood cinema film hollywood record
+🎞️	0.7	film frames	cinema movie
+📽️	0.7	film projector	cinema movie video
+🎬	0.6	clapper board	action movie
+📺	0.6	television	tv video
+📷	0.6	camera	photo selfie snap tbt trip video
+📸	1.0	camera with flash	video
+📹	0.6	video camera	camcorder tbt
+📼	0.6	videocassette	old school tape vcr vhs video
+🔍	0.6	magnifying glass tilted left	lab left-pointing pointing science search tool
+🔎	0.6	magnifying glass tilted right	contact lab right-pointing pointing science search tool
+🕯️	0.7	candle	light
+💡	0.6	light bulb	comic electric idea
+🔦	0.6	flashlight	electric light tool torch
+🏮	0.6	red paper lantern	bar light restaurant
+🪔	12.0	diya lamp	light oil
+📔	0.6	notebook with decorative cover	book decorated education school writing
+📕	0.6	closed book	education
+📖	0.6	open book	education fantasy knowledge library novels reading
+📗	0.6	green book	education fantasy library reading
+📘	0.6	blue book	education fantasy library reading
+📙	0.6	orange book	education fantasy library reading
+📚	0.6	books	book education fantasy knowledge library novels reading school study
+📓	0.6	notebook	
+📒	0.6	ledger	notebook
+📃	0.6	page with curl	document paper
+📜	0.6	scroll	paper
+📄	0.6	page facing up	document paper
+📰	0.6	newspaper	communication news paper
+🗞️	0.7	rolled-up newspaper	news paper rolled up
+📑	0.6	bookmark tabs	mark marker
+🔖	0.6	bookmark	mark
+🏷️	0.7	label	tag
+💰	0.6	money bag	bank bet billion cash cost dollar gold million moneybag paid paying pot rich win
+🪙	13.0	coin	dollar euro gold metal money rich silver treasure
+💴	0.6	yen banknote	bank bill currency money note
+💵	0.6	dollar banknote	bank bill currency money note
+💶	1.0	euro banknote	100 bank bill currency money note rich
+💷	1.0	pound banknote	bank bill billion cash currency money note pounds
+💸	0.6	money with wings	bank banknote bill billion cash dollar fly million note pay
+💳	0.6	credit card	bank cash charge money pay
+🧾	11.0	receipt	accounting bookkeeping evidence invoice proof
+💹	0.6	chart increasing with yen	bank currency graph growth market money rise trend upward
+✉️	0.6	envelope	e-mail e mail email letter
+📧	0.6	e-mail	e mail email letter
+📨	0.6	incoming envelope	delivering e-mail e mail email letter receive sent
+📩	0.6	envelope with arrow	communication down e-mail e mail email letter outgoing send sent
+📤	0.6	outbox tray	box email letter mail sent
+📥	0.6	inbox tray	box email letter mail receive zero
+📦	0.6	package	box communication delivery parcel shipping
+📫	0.6	closed mailbox with raised flag	communication mail postbox
+📪	0.6	closed mailbox with lowered flag	mail postbox
+📬	0.7	open mailbox with raised flag	mail postbox
+📭	0.7	open mailbox with lowered flag	mail postbox
+📮	0.6	postbox	mail mailbox
+🗳️	0.7	ballot box with ballot	
+✏️	0.6	pencil	
+✒️	0.6	black nib	pen
+🖋️	0.7	fountain pen	
+🖊️	0.7	pen	ballpoint
+🖌️	0.7	paintbrush	painting
+🖍️	0.7	crayon	
+📝	0.6	memo	communication media notes pencil
+💼	0.6	briefcase	office
+📁	0.6	file folder	
+📂	0.6	open file folder	
+🗂️	0.7	card index dividers	
+📅	0.6	calendar	date
+📆	0.6	tear-off calendar	tear off
+🗒️	0.7	spiral notepad	note pad
+🗓️	0.7	spiral calendar	pad
+📇	0.6	card index	old rolodex school
+📈	0.6	chart increasing	data graph growth right trend up upward
+📉	0.6	chart decreasing	data down downward graph negative trend
+📊	0.6	bar chart	data graph
+📋	0.6	clipboard	do list notes
+📌	0.6	pushpin	collage pin
+📍	0.6	round pushpin	location map pin
+📎	0.6	paperclip	
+🖇️	0.7	linked paperclips	link paperclip
+📏	0.6	straight ruler	angle edge math straightedge
+📐	0.6	triangular ruler	angle math rule set slide triangle
+✂️	0.6	scissors	cut cutting paper tool
+🗃️	0.7	card file box	
+🗄️	0.7	file cabinet	filing paper
+🗑️	0.7	wastebasket	can garbage trash waste
+🔒	0.6	locked	closed lock private
+🔓	0.6	unlocked	cracked lock open unlock
+🔏	0.6	locked with pen	ink lock nib privacy
+🔐	0.6	locked with key	bike closed lock secure
+🔑	0.6	key	keys lock major password unlock
+🗝️	0.7	old key	clue lock
+🔨	0.6	hammer	home improvement repairs tool
+🪓	12.0	axe	ax chop hatchet split wood
+⛏️	0.7	pick	hammer mining tool
+⚒️	1.0	hammer and pick	tool
+🛠️	0.7	hammer and wrench	spanner tool
+🗡️	0.7	dagger	knife weapon
+⚔️	1.0	crossed swords	weapon
+💣	0.6	bomb	boom comic dangerous explosion hot
+🪃	13.0	boomerang	rebound repercussion weapon
+🏹	1.0	bow and arrow	archer archery sagittarius tool weapon zodiac
+🛡️	0.7	shield	weapon
+🪚	13.0	carpentry saw	carpenter cut lumber tool trim
+🔧	0.6	wrench	home improvement spanner tool
+🪛	13.0	screwdriver	flathead handy screw tool
+🔩	0.6	nut and bolt	home improvement tool
+⚙️	1.0	gear	cog cogwheel tool
+🗜️	0.7	clamp	compress tool vice
+⚖️	1.0	balance scale	justice libra scales tool weight zodiac
+🦯	12.0	white cane	accessibility blind probing
+🔗	0.6	link	links
+⛓️‍💥	15.1	broken chain	break breaking cuffs freedom
+⛓️	0.7	chains	chain
+🪝	13.0	hook	catch crook curve ensnare point selling
+🧰	11.0	toolbox	box chest mechanic red tool
+🧲	11.0	magnet	attraction horseshoe magnetic negative positive shape u
+🪜	13.0	ladder	climb rung step
+🪏	16.0	shovel	bury dig garden hole plant scoop snow spade
+⚗️	1.0	alembic	chemistry tool
+🧪	11.0	test tube	chemist chemistry experiment lab science
+🧫	11.0	petri dish	bacteria biologist biology culture lab
+🧬	11.0	dna	biologist evolution gene genetics life
+🔬	1.0	microscope	experiment lab science tool
+🔭	1.0	telescope	contact extraterrestrial science tool
+📡	0.6	satellite antenna	aliens contact dish science
+💉	0.6	syringe	doctor flu medicine needle shot sick tool vaccination
+🩸	12.0	drop of blood	bleed donation injury medicine menstruation
+💊	0.6	pill	doctor drugs medicated medicine pills sick vitamin
+🩹	12.0	adhesive bandage	
+🩼	14.0	crutch	aid cane disability help hurt injured mobility stick
+🩺	12.0	stethoscope	doctor heart medicine
+🩻	14.0	x-ray	bones doctor medical skeleton skull x ray xray
+🚪	0.6	door	back closet front
+🛗	13.0	elevator	accessibility hoist lift
+🪞	13.0	mirror	makeup reflection reflector speculum
+🪟	13.0	window	air frame fresh opening transparent view
+🛏️	0.7	bed	hotel sleep
+🛋️	0.7	couch and lamp	hotel
+🪑	12.0	chair	seat sit
+🚽	0.6	toilet	bathroom
+🪠	13.0	plunger	cup force plumber poop suction toilet
+🚿	1.0	shower	water
+🛁	1.0	bathtub	bath
+🪤	13.0	mouse trap	bait cheese lure mousetrap snare
+🪒	12.0	razor	sharp shave
+🧴	11.0	lotion bottle	moisturizer shampoo sunscreen
+🧷	11.0	safety pin	diaper punk rock
+🧹	11.0	broom	cleaning sweeping witch
+🧺	11.0	basket	farming laundry picnic
+🧻	11.0	roll of paper	toilet towels
+🪣	13.0	bucket	cask pail vat
+🧼	11.0	soap	bar bathing clean cleaning lather soapdish
+🫧	14.0	bubbles	bubble burp clean floating pearl soap underwater
+🪥	13.0	toothbrush	bathroom brush clean dental hygiene teeth toiletry
+🧽	11.0	sponge	absorbing cleaning porous soak
+🧯	11.0	fire extinguisher	extinguish quench
+🛒	3.0	shopping cart	trolley
+🚬	0.6	cigarette	smoking
+⚰️	1.0	coffin	dead death vampire
+🪦	13.0	headstone	cemetery dead grave graveyard memorial rip tomb tombstone
+⚱️	1.0	funeral urn	ashes death
+🧿	11.0	nazar amulet	bead blue charm evil-eye evil eye talisman
+🪬	14.0	hamsa	amulet fatima fortune guide hand mary miriam palm protect protection
+🗿	0.6	moai	face moyai statue stoneface travel
+🪧	13.0	placard	card demonstration notice picket plaque protest sign
+🪪	14.0	identification card	credentials document id license security
+🏧	0.6	atm sign	automated bank cash money teller
+🚮	1.0	litter in bin sign	litterbin
+🚰	1.0	potable water	drinking
+♿	0.6	wheelchair symbol	access handicap
+🚹	0.6	mens room	bathroom lavatory man restroom toilet wc
+🚺	0.6	womens room	bathroom lavatory restroom toilet wc woman
+🚻	0.6	restroom	bathroom lavatory toilet wc
+🚼	0.6	baby symbol	changing
+🚾	0.6	water closet	bathroom lavatory restroom toilet wc
+🛂	1.0	passport control	
+🛃	1.0	customs	packing
+🛄	1.0	baggage claim	arrived bags case checked journey packing plane ready travel trip
+🛅	1.0	left luggage	baggage case locker
+⚠️	0.6	warning	caution
+🚸	1.0	children crossing	child pedestrian traffic
+⛔	0.6	no entry	do fail forbidden not pass prohibited traffic
+🚫	0.6	prohibited	entry forbidden no not smoke
+🚳	1.0	no bicycles	bicycle bike forbidden not prohibited
+🚭	0.6	no smoking	forbidden not prohibited smoke
+🚯	1.0	no littering	forbidden litter not prohibited
+🚱	1.0	non-potable water	dry non-drinking non drinking potable prohibited
+🚷	1.0	no pedestrians	forbidden not pedestrian prohibited
+📵	1.0	no mobile phones	cell forbidden not phone prohibited telephone
+🔞	0.6	no one under eighteen	18 age forbidden not prohibited restriction underage
+☢️	1.0	radioactive	sign
+☣️	1.0	biohazard	sign
+⬆️	0.6	up arrow	cardinal direction north
+↗️	0.6	up-right arrow	direction intercardinal northeast up right
+➡️	0.6	right arrow	cardinal direction east
+↘️	0.6	down-right arrow	direction down right intercardinal southeast
+⬇️	0.6	down arrow	cardinal direction south
+↙️	0.6	down-left arrow	direction down left intercardinal southwest
+⬅️	0.6	left arrow	cardinal direction west
+↖️	0.6	up-left arrow	direction intercardinal northwest up left
+↕️	0.6	up-down arrow	up down
+↔️	0.6	left-right arrow	left right
+↩️	0.6	right arrow curving left	
+↪️	0.6	left arrow curving right	
+⤴️	0.6	right arrow curving up	
+⤵️	0.6	right arrow curving down	
+🔃	0.6	clockwise vertical arrows	arrow refresh reload
+🔄	1.0	counterclockwise arrows button	again anticlockwise arrow deja refresh rewindershins vu
+🔙	0.6	back arrow	
+🔚	0.6	end arrow	
+🔛	0.6	on arrow	mark
+🔜	0.6	soon arrow	brb omw
+🔝	0.6	top arrow	homie up
+🛐	1.0	place of worship	pray religion
+⚛️	1.0	atom symbol	atheist
+🕉️	0.7	om	hindu religion
+✡️	0.7	star of david	jew jewish judaism religion
+☸️	0.7	wheel of dharma	buddhist religion
+☯️	0.7	yin yang	difficult lives religion tao taoist total yinyang
+✝️	0.7	latin cross	christ christian religion
+☦️	1.0	orthodox cross	christian religion
+☪️	0.7	star and crescent	islam muslim ramadan religion
+☮️	1.0	peace symbol	healing peaceful
+🕎	1.0	menorah	candelabrum candlestick hanukkah jewish judaism religion
+🔯	0.6	dotted six-pointed star	fortune jewish judaism six pointed
+🪯	15.0	khanda	deg fateh khalsa religion sikh sikhism tegh
+♈	0.6	aries	horoscope ram zodiac
+♉	0.6	taurus	bull horoscope ox zodiac
+♊	0.6	gemini	horoscope twins zodiac
+♋	0.6	cancer	crab horoscope zodiac
+♌	0.6	leo	horoscope lion zodiac
+♍	0.6	virgo	horoscope zodiac
+♎	0.6	libra	balance horoscope justice scales zodiac
+♏	0.6	scorpio	horoscope scorpion scorpius zodiac
+♐	0.6	sagittarius	archer horoscope zodiac
+♑	0.6	capricorn	goat horoscope zodiac
+♒	0.6	aquarius	bearer horoscope water zodiac
+♓	0.6	pisces	fish horoscope zodiac
+⛎	0.6	ophiuchus	bearer serpent snake zodiac
+🔀	1.0	shuffle tracks button	arrow crossed
+🔁	1.0	repeat button	arrow clockwise
+🔂	1.0	repeat single button	arrow clockwise once
+▶️	0.6	play button	arrow right triangle
+⏩	0.6	fast-forward button	arrow double fast forward
+⏭️	0.7	next track button	arrow scene triangle
+⏯️	1.0	play or pause button	arrow right triangle
+◀️	0.6	reverse button	arrow left triangle
+⏪	0.6	fast reverse button	arrow double rewind
+⏮️	0.7	last track button	arrow previous scene triangle
+🔼	0.6	upwards button	arrow red up
+⏫	0.6	fast up button	arrow double
+🔽	0.6	downwards button	arrow down red
+⏬	0.6	fast down button	arrow double
+⏸️	0.7	pause button	bar double vertical
+⏹️	0.7	stop button	square
+⏺️	0.7	record button	circle
+⏏️	1.0	eject button	
+🎦	0.6	cinema	camera film movie
+🔅	1.0	dim button	brightness low
+🔆	1.0	bright button	brightness light
+📶	0.6	antenna bars	bar cell communication mobile phone signal telephone
+🛜	15.0	wireless	broadband computer connectivity hotspot internet network router smartphone wi-fi wi fi wifi wlan
+📳	0.6	vibration mode	cell communication mobile phone telephone
+📴	0.6	mobile phone off	cell telephone
+♀️	4.0	female sign	woman
+♂️	4.0	male sign	man
+⚧️	13.0	transgender symbol	
+✖️	0.6	multiply	cancel multiplication sign x
+➕	0.6	plus	
+➖	0.6	minus	heavy math sign
+➗	0.6	divide	division heavy math sign
+🟰	14.0	heavy equals sign	answer equal equality math
+♾️	11.0	infinity	forever unbounded universal
+‼️	0.6	double exclamation mark	bangbang punctuation
+⁉️	0.6	exclamation question mark	interrobang punctuation
+❓	0.6	red question mark	punctuation
+❔	0.6	white question mark	outlined punctuation
+❕	0.6	white exclamation mark	bang outlined punctuation
+❗	0.6	red exclamation mark	bang punctuation
+〰️	0.6	wavy dash	punctuation
+💱	0.6	currency exchange	bank money
+💲	0.6	heavy dollar sign	billion cash charge currency million money pay
+⚕️	4.0	medical symbol	aesculapius medicine staff
+♻️	0.6	recycling symbol	recycle
+⚜️	1.0	fleur-de-lis	fleur de lis knights
+🔱	0.6	trident emblem	anchor poseidon ship tool
+📛	0.6	name badge	
+🔰	0.6	japanese symbol for beginner	chevron green leaf tool yellow
+⭕	0.6	hollow red circle	heavy large o
+✅	0.6	check mark button	checked checkmark complete completed done fixed tick
+☑️	0.6	check box with check	ballot checked done off tick
+✔️	0.6	check mark	checked checkmark done heavy tick
+❌	0.6	cross mark	cancel multiplication multiply x
+❎	0.6	cross mark button	multiplication multiply square x
+➰	0.6	curly loop	curl
+➿	1.0	double curly loop	curl
+〽️	0.6	part alternation mark	
+✳️	0.6	eight-spoked asterisk	eight spoked
+✴️	0.6	eight-pointed star	eight pointed
+❇️	0.6	sparkle	
+©️	0.6	copyright	c
+®️	0.6	registered	r
+™️	0.6	trade mark	tm trademark
+🫟	16.0	splatter	drip holi ink liquid mess paint spill stain
+#️⃣	0.6	keycap	
+*️⃣	2.0	keycap	
+0️⃣	0.6	keycap 0	zero
+1️⃣	0.6	keycap 1	one
+2️⃣	0.6	keycap 2	two
+3️⃣	0.6	keycap 3	three
+4️⃣	0.6	keycap 4	four
+5️⃣	0.6	keycap 5	five
+6️⃣	0.6	keycap 6	six
+7️⃣	0.6	keycap 7	seven
+8️⃣	0.6	keycap 8	eight
+9️⃣	0.6	keycap 9	nine
+🔟	0.6	keycap 10	
+🔠	0.6	input latin uppercase	abcd letters
+🔡	0.6	input latin lowercase	abcd letters
+🔢	0.6	input numbers	1234
+🔣	0.6	input symbols	
+🔤	0.6	input latin letters	abc alphabet
+🅰️	0.6	a button blood type	
+🆎	0.6	ab button blood type	
+🅱️	0.6	b button blood type	
+🆑	0.6	cl button	
+🆒	0.6	cool button	
+🆓	0.6	free button	
+ℹ️	0.6	information	i
+🆔	0.6	id button	identity
+Ⓜ️	0.6	circled m	circle
+🆕	0.6	new button	
+🆖	0.6	ng button	
+🅾️	0.6	o button blood type	
+🆗	0.6	ok button	okay
+🅿️	0.6	p button	parking
+🆘	0.6	sos button	help
+🆙	0.6	up button	mark
+🆚	0.6	vs button	versus
+🈁	0.6	japanese here button	katakana
+🈂️	0.6	japanese service charge button	katakana
+🈷️	0.6	japanese monthly amount button	ideograph
+🈶	0.6	japanese not free of charge button	ideograph
+🈯	0.6	japanese reserved button	ideograph
+🉐	0.6	japanese bargain button	ideograph
+🈹	0.6	japanese discount button	ideograph
+🈚	0.6	japanese free of charge button	ideograph
+🈲	0.6	japanese prohibited button	ideograph
+🉑	0.6	japanese acceptable button	ideograph
+🈸	0.6	japanese application button	ideograph
+🈴	0.6	japanese passing grade button	ideograph
+🈳	0.6	japanese vacancy button	ideograph
+㊗️	0.6	japanese congratulations button	ideograph
+㊙️	0.6	japanese secret button	ideograph
+🈺	0.6	japanese open for business button	ideograph
+🈵	0.6	japanese no vacancy button	ideograph
+🔴	0.6	red circle	geometric
+🟠	12.0	orange circle	
+🟡	12.0	yellow circle	
+🟢	12.0	green circle	
+🔵	0.6	blue circle	geometric
+🟣	12.0	purple circle	
+🟤	12.0	brown circle	
+⚫	0.6	black circle	geometric
+⚪	0.6	white circle	geometric
+🟥	12.0	red square	card penalty
+🟧	12.0	orange square	
+🟨	12.0	yellow square	card penalty
+🟩	12.0	green square	
+🟦	12.0	blue square	
+🟪	12.0	purple square	
+🟫	12.0	brown square	
+⬛	0.6	black large square	geometric
+⬜	0.6	white large square	geometric
+◼️	0.6	black medium square	geometric
+◻️	0.6	white medium square	geometric
+◾	0.6	black medium-small square	geometric medium small
+◽	0.6	white medium-small square	geometric medium small
+▪️	0.6	black small square	geometric
+▫️	0.6	white small square	geometric
+🔶	0.6	large orange diamond	geometric
+🔷	0.6	large blue diamond	geometric
+🔸	0.6	small orange diamond	geometric
+🔹	0.6	small blue diamond	geometric
+🔺	0.6	red triangle pointed up	geometric
+🔻	0.6	red triangle pointed down	geometric
+💠	0.6	diamond with a dot	comic geometric
+🔘	0.6	radio button	geometric
+🔳	0.6	white square button	geometric outlined
+🔲	0.6	black square button	geometric
+🏁	0.6	chequered flag	checkered finish flags game race racing sport win
+🚩	0.6	triangular flag	construction golf post
+🎌	0.6	crossed flags	celebration cross japanese
+🏴	1.0	black flag	waving
+🏳️	0.7	white flag	waving
+🏳️‍🌈	4.0	rainbow flag	bisexual gay genderqueer glbt glbtq lesbian lgbt lgbtq lgbtqia pride queer trans transgender
+🏳️‍⚧️	13.0	transgender flag	blue light pink white
+🏴‍☠️	11.0	pirate flag	jolly plunder roger treasure
+🇦🇨	2.0	flag ascension island	
+🇦🇩	2.0	flag andorra	
+🇦🇪	2.0	flag united arab emirates	
+🇦🇫	2.0	flag afghanistan	
+🇦🇬	2.0	flag antigua barbuda	
+🇦🇮	2.0	flag anguilla	
+🇦🇱	2.0	flag albania	
+🇦🇲	2.0	flag armenia	
+🇦🇴	2.0	flag angola	
+🇦🇶	2.0	flag antarctica	
+🇦🇷	2.0	flag argentina	
+🇦🇸	2.0	flag american samoa	
+🇦🇹	2.0	flag austria	
+🇦🇺	2.0	flag australia	
+🇦🇼	2.0	flag aruba	
+🇦🇽	2.0	flag aland islands	
+🇦🇿	2.0	flag azerbaijan	
+🇧🇦	2.0	flag bosnia herzegovina	
+🇧🇧	2.0	flag barbados	
+🇧🇩	2.0	flag bangladesh	
+🇧🇪	2.0	flag belgium	
+🇧🇫	2.0	flag burkina faso	
+🇧🇬	2.0	flag bulgaria	
+🇧🇭	2.0	flag bahrain	
+🇧🇮	2.0	flag burundi	
+🇧🇯	2.0	flag benin	
+🇧🇱	2.0	flag st barthelemy	
+🇧🇲	2.0	flag bermuda	
+🇧🇳	2.0	flag brunei	
+🇧🇴	2.0	flag bolivia	
+🇧🇶	2.0	flag caribbean netherlands	
+🇧🇷	2.0	flag brazil	
+🇧🇸	2.0	flag bahamas	
+🇧🇹	2.0	flag bhutan	
+🇧🇻	2.0	flag bouvet island	
+🇧🇼	2.0	flag botswana	
+🇧🇾	2.0	flag belarus	
+🇧🇿	2.0	flag belize	
+🇨🇦	2.0	flag canada	
+🇨🇨	2.0	flag cocos keeling islands	
+🇨🇩	2.0	flag congo kinshasa	
+🇨🇫	2.0	flag central african republic	
+🇨🇬	2.0	flag congo brazzaville	
+🇨🇭	2.0	flag switzerland	
+🇨🇮	2.0	flag cote divoire	
+🇨🇰	2.0	flag cook islands	
+🇨🇱	2.0	flag chile	
+🇨🇲	2.0	flag cameroon	
+🇨🇳	0.6	flag china	
+🇨🇴	2.0	flag colombia	
+🇨🇵	2.0	flag clipperton island	
+🇨🇶	16.0	flag sark	
+🇨🇷	2.0	flag costa rica	
+🇨🇺	2.0	flag cuba	
+🇨🇻	2.0	flag cape verde	
+🇨🇼	2.0	flag curacao	
+🇨🇽	2.0	flag christmas island	
+🇨🇾	2.0	flag cyprus	
+🇨🇿	2.0	flag czechia	
+🇩🇪	0.6	flag germany	
+🇩🇬	2.0	flag diego garcia	
+🇩🇯	2.0	flag djibouti	
+🇩🇰	2.0	flag denmark	
+🇩🇲	2.0	flag dominica	
+🇩🇴	2.0	flag dominican republic	
+🇩🇿	2.0	flag algeria	
+🇪🇦	2.0	flag ceuta melilla	
+🇪🇨	2.0	flag ecuador	
+🇪🇪	2.0	flag estonia	
+🇪🇬	2.0	flag egypt	
+🇪🇭	2.0	flag western sahara	
+🇪🇷	2.0	flag eritrea	
+🇪🇸	0.6	flag spain	
+🇪🇹	2.0	flag ethiopia	
+🇪🇺	2.0	flag european union	
+🇫🇮	2.0	flag finland	
+🇫🇯	2.0	flag fiji	
+🇫🇰	2.0	flag falkland islands	
+🇫🇲	2.0	flag micronesia	
+🇫🇴	2.0	flag faroe islands	
+🇫🇷	0.6	flag france	
+🇬🇦	2.0	flag gabon	
+🇬🇧	0.6	flag united kingdom	
+🇬🇩	2.0	flag grenada	
+🇬🇪	2.0	flag georgia	
+🇬🇫	2.0	flag french guiana	
+🇬🇬	2.0	flag guernsey	
+🇬🇭	2.0	flag ghana	
+🇬🇮	2.0	flag gibraltar	
+🇬🇱	2.0	flag greenland	
+🇬🇲	2.0	flag gambia	
+🇬🇳	2.0	flag guinea	
+🇬🇵	2.0	flag guadeloupe	
+🇬🇶	2.0	flag equatorial guinea	
+🇬🇷	2.0	flag greece	
+🇬🇸	2.0	flag south georgia south sandwich islands	
+🇬🇹	2.0	flag guatemala	
+🇬🇺	2.0	flag guam	
+🇬🇼	2.0	flag guinea-bissau	guinea bissau
+🇬🇾	2.0	flag guyana	
+🇭🇰	2.0	flag hong kong sar china	
+🇭🇲	2.0	flag heard island mcdonald islands	
+🇭🇳	2.0	flag honduras	
+🇭🇷	2.0	flag croatia	
+🇭🇹	2.0	flag haiti	
+🇭🇺	2.0	flag hungary	
+🇮🇨	2.0	flag canary islands	
+🇮🇩	2.0	flag indonesia	
+🇮🇪	2.0	flag ireland	
+🇮🇱	2.0	flag israel	
+🇮🇲	2.0	flag isle of man	
+🇮🇳	2.0	flag india	
+🇮🇴	2.0	flag british indian ocean territory	
+🇮🇶	2.0	flag iraq	
+🇮🇷	2.0	flag iran	
+🇮🇸	2.0	flag iceland	
+🇮🇹	0.6	flag italy	
+🇯🇪	2.0	flag jersey	
+🇯🇲	2.0	flag jamaica	
+🇯🇴	2.0	flag jordan	
+🇯🇵	0.6	flag japan	
+🇰🇪	2.0	flag kenya	
+🇰🇬	2.0	flag kyrgyzstan	
+🇰🇭	2.0	flag cambodia	
+🇰🇮	2.0	flag kiribati	
+🇰🇲	2.0	flag comoros	
+🇰🇳	2.0	flag st kitts nevis	
+🇰🇵	2.0	flag north korea	
+🇰🇷	0.6	flag south korea	
+🇰🇼	2.0	flag kuwait	
+🇰🇾	2.0	flag cayman islands	
+🇰🇿	2.0	flag kazakhstan	
+🇱🇦	2.0	flag laos	
+🇱🇧	2.0	flag lebanon	
+🇱🇨	2.0	flag st lucia	
+🇱🇮	2.0	flag liechtenstein	
+🇱🇰	2.0	flag sri lanka	
+🇱🇷	2.0	flag liberia	
+🇱🇸	2.0	flag lesotho	
+🇱🇹	2.0	flag lithuania	
+🇱🇺	2.0	flag luxembourg	
+🇱🇻	2.0	flag latvia	
+🇱🇾	2.0	flag libya	
+🇲🇦	2.0	flag morocco	
+🇲🇨	2.0	flag monaco	
+🇲🇩	2.0	flag moldova	
+🇲🇪	2.0	flag montenegro	
+🇲🇫	2.0	flag st martin	
+🇲🇬	2.0	flag madagascar	
+🇲🇭	2.0	flag marshall islands	
+🇲🇰	2.0	flag north macedonia	
+🇲🇱	2.0	flag mali	
+🇲🇲	2.0	flag myanmar burma	
+🇲🇳	2.0	flag mongolia	
+🇲🇴	2.0	flag macao sar china	
+🇲🇵	2.0	flag northern mariana islands	
+🇲🇶	2.0	flag martinique	
+🇲🇷	2.0	flag mauritania	
+🇲🇸	2.0	flag montserrat	
+🇲🇹	2.0	flag malta	
+🇲🇺	2.0	flag mauritius	
+🇲🇻	2.0	flag maldives	
+🇲🇼	2.0	flag malawi	
+🇲🇽	2.0	flag mexico	
+🇲🇾	2.0	flag malaysia	
+🇲🇿	2.0	flag mozambique	
+🇳🇦	2.0	flag namibia	
+🇳🇨	2.0	flag new caledonia	
+🇳🇪	2.0	flag niger	
+🇳🇫	2.0	flag norfolk island	
+🇳🇬	2.0	flag nigeria	
+🇳🇮	2.0	flag nicaragua	
+🇳🇱	2.0	flag netherlands	
+🇳🇴	2.0	flag norway	
+🇳🇵	2.0	flag nepal	
+🇳🇷	2.0	flag nauru	
+🇳🇺	2.0	flag niue	
+🇳🇿	2.0	flag new zealand	
+🇴🇲	2.0	flag oman	
+🇵🇦	2.0	flag panama	
+🇵🇪	2.0	flag peru	
+🇵🇫	2.0	flag french polynesia	
+🇵🇬	2.0	flag papua new guinea	
+🇵🇭	2.0	flag philippines	
+🇵🇰	2.0	flag pakistan	
+🇵🇱	2.0	flag poland	
+🇵🇲	2.0	flag st pierre miquelon	
+🇵🇳	2.0	flag pitcairn islands	
+🇵🇷	2.0	flag puerto rico	
+🇵🇸	2.0	flag palestinian territories	
+🇵🇹	2.0	flag portugal	
+🇵🇼	2.0	flag palau	
+🇵🇾	2.0	flag paraguay	
+🇶🇦	2.0	flag qatar	
+🇷🇪	2.0	flag reunion	
+🇷🇴	2.0	flag romania	
+🇷🇸	2.0	flag serbia	
+🇷🇺	0.6	flag russia	
+🇷🇼	2.0	flag rwanda	
+🇸🇦	2.0	flag saudi arabia	
+🇸🇧	2.0	flag solomon islands	
+🇸🇨	2.0	flag seychelles	
+🇸🇩	2.0	flag sudan	
+🇸🇪	2.0	flag sweden	
+🇸🇬	2.0	flag singapore	
+🇸🇭	2.0	flag st helena ascension tristan da cunha	
+🇸🇮	2.0	flag slovenia	
+🇸🇯	2.0	flag svalbard jan mayen	
+🇸🇰	2.0	flag slovakia	
+🇸🇱	2.0	flag sierra leone	
+🇸🇲	2.0	flag san marino	
+🇸🇳	2.0	flag senegal	
+🇸🇴	2.0	flag somalia	
+🇸🇷	2.0	flag suriname	
+🇸🇸	2.0	flag south sudan	
+🇸🇹	2.0	flag sao tome principe	
+🇸🇻	2.0	flag el salvador	
+🇸🇽	2.0	flag sint maarten	
+🇸🇾	2.0	flag syria	
+🇸🇿	2.0	flag eswatini	
+🇹🇦	2.0	flag tristan da cunha	
+🇹🇨	2.0	flag turks caicos islands	
+🇹🇩	2.0	flag chad	
+🇹🇫	2.0	flag french southern and antarctic lands	
+🇹🇬	2.0	flag togo	
+🇹🇭	2.0	flag thailand	
+🇹🇯	2.0	flag tajikistan	
+🇹🇰	2.0	flag tokelau	
+🇹🇱	2.0	flag timor-leste	timor leste
+🇹🇲	2.0	flag turkmenistan	
+🇹🇳	2.0	flag tunisia	
+🇹🇴	2.0	flag tonga	
+🇹🇷	2.0	flag turkiye	
+🇹🇹	2.0	flag trinidad tobago	
+🇹🇻	2.0	flag tuvalu	
+🇹🇼	2.0	flag taiwan	
+🇹🇿	2.0	flag tanzania	
+🇺🇦	2.0	flag ukraine	
+🇺🇬	2.0	flag uganda	
+🇺🇲	2.0	flag u s outlying islands	
+🇺🇳	4.0	flag united nations	
+🇺🇸	0.6	flag united states	
+🇺🇾	2.0	flag uruguay	
+🇺🇿	2.0	flag uzbekistan	
+🇻🇦	2.0	flag vatican city	
+🇻🇨	2.0	flag st vincent grenadines	
+🇻🇪	2.0	flag venezuela	
+🇻🇬	2.0	flag british virgin islands	
+🇻🇮	2.0	flag u s virgin islands	
+🇻🇳	2.0	flag vietnam	
+🇻🇺	2.0	flag vanuatu	
+🇼🇫	2.0	flag wallis futuna	
+🇼🇸	2.0	flag samoa	
+🇽🇰	2.0	flag kosovo	
+🇾🇪	2.0	flag yemen	
+🇾🇹	2.0	flag mayotte	
+🇿🇦	2.0	flag south africa	
+🇿🇲	2.0	flag zambia	
+🇿🇼	2.0	flag zimbabwe	
+🏴󠁧󠁢󠁥󠁮󠁧󠁿	5.0	flag england	
+🏴󠁧󠁢󠁳󠁣󠁴󠁿	5.0	flag scotland	
+🏴󠁧󠁢󠁷󠁬󠁳󠁿	5.0	flag wales	
