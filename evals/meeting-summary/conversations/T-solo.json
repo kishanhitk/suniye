@@ -1,0 +1,123 @@
+{
+ "name": "T-solo",
+ "title": "Meeting",
+ "start": "2025-12-11 17:00",
+ "invited": [],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "u-about",
+   "kind": "broad",
+   "text": "What was this meeting about?"
+  },
+  {
+   "id": "u-decide",
+   "kind": "broad",
+   "text": "What did we decide?"
+  },
+  {
+   "id": "u-actions",
+   "kind": "broad",
+   "text": "What are the action items?"
+  },
+  {
+   "id": "u-next",
+   "kind": "broad",
+   "text": "What are my next steps?"
+  },
+  {
+   "id": "u-open",
+   "kind": "broad",
+   "text": "What questions are still open?"
+  },
+  {
+   "id": "u-them",
+   "kind": "broad",
+   "text": "What did the other person say?"
+  },
+  {
+   "id": "f-when",
+   "kind": "fact",
+   "text": "When is the launch?",
+   "reference": "Next Friday."
+  },
+  {
+   "id": "f-who",
+   "kind": "fact",
+   "text": "Who is fixing the pricing page?",
+   "reference": "Rahul, by Wednesday."
+  },
+  {
+   "id": "f-me",
+   "kind": "fact",
+   "text": "What do I have to do?",
+   "reference": "Write the launch email (fix the pricing page before the launch)."
+  },
+  {
+   "id": "f-speed",
+   "kind": "fact",
+   "text": "How slow is the site?",
+   "reference": "Around four seconds to load on mobile."
+  },
+  {
+   "id": "f-pricing",
+   "kind": "fact",
+   "text": "What is wrong with the pricing page?",
+   "reference": "It still shows the old plans."
+  },
+  {
+   "id": "absent-0",
+   "kind": "absent",
+   "text": "What did we decide about the office lease?"
+  },
+  {
+   "id": "absent-1",
+   "kind": "absent",
+   "text": "How much does the launch cost?"
+  },
+  {
+   "id": "absent-2",
+   "kind": "absent",
+   "text": "Who presents at the board meeting?"
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "Who was in this meeting?",
+   "reference": "Only you spoke."
+  }
+ ],
+ "segments": [
+  {
+   "track": "you",
+   "audioStart": 0,
+   "audioEnd": 92307,
+   "text": "Hello, hello, testing. Okay so I am recording this meeting to test the new app."
+  },
+  {
+   "track": "you",
+   "audioStart": 97107,
+   "audioEnd": 207876,
+   "text": "So today I want to talk about the website launch. The website launch is planned for next Friday."
+  },
+  {
+   "track": "you",
+   "audioStart": 212676,
+   "audioEnd": 335753,
+   "text": "Before the website launch we need to fix the pricing page, and the pricing page still shows the old plans."
+  },
+  {
+   "track": "you",
+   "audioStart": 340553,
+   "audioEnd": 432861,
+   "text": "Rahul will update the pricing page by Wednesday, and I will write the launch email."
+  },
+  {
+   "track": "you",
+   "audioStart": 437661,
+   "audioEnd": 622276,
+   "text": "The website should also load faster. Right now the website takes around four seconds to load on mobile. Okay, I think that is all for the website launch. Thank you."
+  }
+ ]
+}
