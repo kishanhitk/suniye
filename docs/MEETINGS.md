@@ -757,6 +757,7 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 - A request with its own receiver, topic, message, tone, length or language goes to the Ask model as before: "Write an email to Marcus about the battery", "Draft an email that says no", "write the follow up in spanish", "keep it under 100 words". A name counts as the attendees only when it is a name of the one other person with an address in the linked event: "Write a follow-up email to Lena." "to Lena and Marcus" goes to the Ask model.
 - A question about an email, or a request for one that exists, also goes to the Ask model: "What should the email say?", "Who sends the follow-up email?", "Show me the follow-up email", "Give me the email".
 - English only. A request in another language goes to the Ask model.
+- Three common typing errors count: "emial", "folow" and "attendes". A request with any other typing error goes to the Ask model.
 - When the sheet cannot open, an alert titled "Couldn’t write the follow-up email" says why, and the question stays in the field:
   - while the meeting records: "The email comes from the summary. Ask again when the meeting ends."
   - while the summary is written or read: "The summary isn’t ready yet. Ask again when it’s done."
