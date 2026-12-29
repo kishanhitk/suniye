@@ -197,9 +197,9 @@ final class MeetingAsks {
             return true
         }
         let asked = now()
-        if case let .question(question) = request, let dates = MeetingDateWords(in: question, now: asked, calendar: .current),
-           MeetingQuestionScope.namesNoSubject(question, tagger: MeetingTerms.tagger()), MeetingQuestionScope.limits(question, to: dates), !meetings.contains(where: { dates.holds($0.startedAt) }) {
-            answerLibrary(request, in: scope, meetings: Set(meetings.map(\.id)), with: .noMeetingsFrom(dates.phrase))
+        let candidates = meetings.map { MeetingLibraryMeeting($0, me: me) }
+        if case let .question(question) = request, let time = MeetingQuestionScope.emptyTime(of: question, meetings: candidates, now: asked, calendar: .current) {
+            answerLibrary(request, in: scope, meetings: Set(meetings.map(\.id)), with: .noMeetingsFrom(time))
             return true
         }
         let chosen: MeetingSummaryEngine
@@ -213,7 +213,7 @@ final class MeetingAsks {
         submitLibrary(MeetingLibrarySubmission(
             request: request,
             scope: scope,
-            meetings: meetings.map { MeetingLibraryMeeting($0, me: me) },
+            meetings: candidates,
             engine: chosen,
             index: index,
             store: store,

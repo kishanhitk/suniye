@@ -133,18 +133,19 @@ actor MeetingLibraryWriter {
     ) async throws -> MeetingLibraryResult {
         await index.wait(through: indexWrite)
         try Task.checkCancellation()
-        let prompt = MeetingLibraryPrompt(request: request, now: now, calendar: calendar, namesAttendees: namesAttendees)
+        let report = MeetingReportTime(in: MeetingLibraryPrompt.searchText(of: request), now: now, calendar: calendar)
+        let prompt = MeetingLibraryPrompt(request: report.map { .question($0.question) } ?? request, now: now, calendar: calendar, namesAttendees: namesAttendees)
         let context = MeetingSummaryWriter.budget(context: await model.contextTokens(), output: MeetingAnswerWriter.answerOutputTokens)
         let budget = min(context, Self.maximumRequestTokens)
         let required = try await model.tokens(in: prompt.request([]).text)
         guard required <= budget else { throw MeetingAnswerError.questionTooLong }
 
         let tagger = MeetingTerms.tagger()
-        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings, dates: prompt.dates, tagger: tagger)
+        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings.filter { report?.holds($0.startedAt) ?? true }, dates: prompt.dates, tagger: tagger)
         // Nil when the model was not asked, and when it gave no reply.
-        let topic = scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : nil
+        let topic = report == nil && scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : nil
         let subject = scope.subject(of: topic ?? "", in: prompt.searchText, tagger: tagger)
-        let isGeneral = subject == nil && scope.unnamed == nil && (topic != nil || !scope.namesSubject)
+        let isGeneral = report != nil || subject == nil && scope.unnamed == nil && (topic != nil || !scope.namesSubject)
         let holders: MeetingQuestionScope.Holders? = if let subject { try await holders(of: subject, in: scope) } else { nil }
         var all = scope.all
         var about = holders?.meetings ?? scope.meetings
@@ -152,18 +153,16 @@ actor MeetingLibraryWriter {
             // Any meeting can answer "Any updates?": the title "Weekly update"
             // puts no meeting first.
             all.sort { $0.startedAt > $1.startedAt }
-            if let dates = prompt.dates, MeetingQuestionScope.limits(prompt.searchText, to: dates) {
-                all.removeAll { !dates.holds($0.startedAt) }
-                guard !all.isEmpty else {
-                    guard await selected([]) else { throw CancellationError() }
-                    return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: dates.phrase)
-                }
+            all = MeetingQuestionScope.limited(all, by: prompt.dates, of: prompt.searchText)
+            guard !all.isEmpty else {
+                guard await selected([]) else { throw CancellationError() }
+                return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: prompt.dates?.phrase)
             }
-            // "In October" and "since last month" are times that Suniye does
-            // not know, and it knows such words only in English: then the
-            // newest meetings can be the wrong ones.
+            // "Is anything open from October?" can mean older meetings, and
+            // Suniye knows such words only in English: then the newest ones
+            // can be the wrong ones.
             let otherWords = prompt.dates == nil ? prompt.searchText : MeetingDateWords.removed(from: prompt.searchText)
-            let isRecent = NLLanguageRecognizer.dominantLanguage(for: prompt.searchText) == .english && !MeetingDateWords.namesOlderTime(otherWords)
+            let isRecent = report == nil && NLLanguageRecognizer.dominantLanguage(for: prompt.searchText) == .english && !MeetingDateWords.namesOlderTime(otherWords)
             let recent = isRecent ? now.addingTimeInterval(-Self.recentDays * 86_400) : .distantPast
             // A meeting after last month can tell what became of its tasks.
             let start = min(recent, prompt.dates?.interval.start ?? recent)
@@ -651,7 +650,7 @@ struct MeetingLibraryPrompt {
         Self.searchText(of: request)
     }
 
-    private static func searchText(of request: MeetingAskRequest) -> String {
+    static func searchText(of request: MeetingAskRequest) -> String {
         switch request {
         case let .question(question): question
         }

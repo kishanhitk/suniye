@@ -149,9 +149,8 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             await model.clear()
             await model.setSearchWords(labWords[question.id])
             let started = ContinuousClock.now
-            let dates = MeetingDateWords(in: question.text, now: set.now, calendar: calendar)
-            if let dates, MeetingQuestionScope.namesNoSubject(question.text, tagger: MeetingTerms.tagger()), MeetingQuestionScope.limits(question.text, to: dates), !meetings.contains(where: { dates.holds($0.startedAt) }) {
-                let text = MeetingLibraryPrompt.noMeetings(from: dates.phrase)
+            if let time = MeetingQuestionScope.emptyTime(of: question.text, meetings: meetings, now: set.now, calendar: calendar) {
+                let text = MeetingLibraryPrompt.noMeetings(from: time)
                 answers.append(Answer(question: question.id, answer: text, error: nil, read: [], seconds: 0, sentences: []))
                 rows.append(Row(id: question.id, searchWords: nil, answerRequests: [], seconds: 0))
                 continue

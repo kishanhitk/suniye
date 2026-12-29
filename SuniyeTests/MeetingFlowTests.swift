@@ -1333,6 +1333,12 @@ final class MeetingFlowTests: XCTestCase {
 
         guard case let .noMeetingsFrom(time) = coordinator.asks.libraryAnswer?.content else { return XCTFail("\"You have no meetings from last month.\"") }
         XCTAssertEqual(MeetingLibraryPrompt.noMeetings(from: time), "You have no meetings from last month.")
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Notes from 3 March 2020?"), in: .all))
+
+        guard case let .noMeetingsFrom(day) = coordinator.asks.libraryAnswer?.content else { return XCTFail("\"You have no meetings from 3 March 2020.\"") }
+        let march = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2020, month: 3, day: 3)))
+        XCTAssertEqual(day, march.formatted(date: .long, time: .omitted))
         XCTAssertNil(coordinator.asks.libraryWorking)
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "no model runs")
@@ -1534,6 +1540,7 @@ final class MeetingFlowTests: XCTestCase {
             ("Who orders the badges, as we said yesterday?", all, "\(day(1)) (yesterday).", 2, true),
             ("Who was on leave yesterday?", all, "\(day(1)) (yesterday).", 2, true),
             ("Are yesterday's tasks done?", all, "\(day(1)) (yesterday).", 2, true),
+            ("Did we do yesterdays tasks?", all, "\(day(1)) (yesterday).", 2, true),
             ("Which tasks from yesterday are open?", all, "\(day(1)) (yesterday).", 2, true),
             ("What is still open as of today?", all, "(today)", 0, false),
             ("What did we decide since yesterday?", all, "(yesterday)", 0, false),
@@ -1818,8 +1825,8 @@ final class MeetingFlowTests: XCTestCase {
             ("Any feedback for me yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
             ("Is anything still open from last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("Did anything slip?", ["Your meetings do not say.", "The Android release 1 ships [1 00:15]."], 0 ..< 11),
-            ("What did we decide in December?", ["Tom tests phone 1 [1]."], 0 ..< 11),
-            ("What did we decide during May?", ["Tom tests phone 1 [1]."], 0 ..< 11),
+            ("Did anything slip in December?", ["Tom tests phone 1 [1]."], 0 ..< 11),
+            ("Did anything slip during May?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("What did we decide since last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("Was haben wir beschlossen?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("What is next after the break?", ["Tom tests phone 1 [1]."], 0 ..< 8),
@@ -1838,6 +1845,82 @@ final class MeetingFlowTests: XCTestCase {
         let first = try XCTUnwrap(zip(kinds, inputs).first { $0.0 == .answer }?.1)
         XCTAssertEqual(first.components(separatedBy: "We ship the Android release").count, 2, "only the meeting with no summary shows its lines")
         XCTAssertTrue(first.contains("Others: We ship the Android release 2."))
+    }
+
+    func testAskYourMeetingsForAReportOfATimeReadsOnlyTheMeetingsOfThatTime() async throws {
+        // A Friday.
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        var meetings: [Int: MeetingRecord] = [:]
+        for daysAgo in [1, 4, 10, 15, 20, 40, 75, 380] {
+            let meeting = try await transcribedMeeting(daysAgo: daysAgo, [(.them, "We ship the Android release \(daysAgo)."), (.you, "Thanks, that is all.")])
+            try await store.saveSummary("## Action items\n- Tom tests phone \(daysAgo).", for: meeting.id)
+            meetings[daysAgo] = meeting
+        }
+        meetings[100] = try await linkedMeeting(daysAgo: 100, [(.them, "We ship the Android release 100."), (.you, "Thanks, that is all.")], attendees: [
+            MeetingAttendee(name: "Sam Rivera", email: "sam@example.com", isMe: true), MeetingAttendee(name: "April Lane", email: "april@northwind.dev", isMe: false),
+        ])
+        await summaryModel.nameTopic("none")
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, asked, read) in [
+            ("What did we decide in December?", "What did we decide?", [15, 20, 40]),
+            ("What did we decide in Decembr?", "What did we decide?", [15, 20, 40]),
+            ("Decisions since 31 December", "Decisions", [1, 4, 10, 15]),
+            ("What happened after 25 December?", "What happened?", [1, 4, 10, 15, 20]),
+            ("What did we decide before December?", "What did we decide?", [75, 100, 380]),
+            ("Recap of 5 January, please", "Recap, please", [10]),
+            ("Summarize December in one paragraph", "What did we discuss, in one paragraph?", [15, 20, 40]),
+            ("What came up between 1 and 10 November?", "What came up?", [75]),
+            ("Summarize late December", "What did we discuss?", [15, 20]),
+            ("What did we discuss in Q4?", "What did we discuss?", [15, 20, 40, 75, 100]),
+            ("Decisions from 2025", "Decisions", [380]),
+            ("Action items from last quarter", "Action items", [15, 20, 40, 75, 100]),
+            ("What did we talk about two months ago?", "What did we talk about?", [75]),
+            ("Notes from the last 10 days", "Notes", [1, 4]),
+            ("Todos over the last 10 days", "Todos", [1, 4]),
+            ("What did we agree on Monday?", "What did we agree?", [4]),
+            ("Topics last Monday", "Topics", [4]),
+            ("What happened in the week of 16 January?", "What happened?", [1, 4]),
+            ("Which prices did the others mention in December?", "Which prices did the others mention?", [15, 20, 40]),
+            ("2026-12-06", "What did we discuss?", [40]),
+            ("Notes from April", "Notes from April", [100]),
+            ("What did we earn in December?", "What did we earn in December?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("Which tasks from December are done?", "Which tasks from December are done?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("Did we do any tasks from December?", "Did we do any tasks from December?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("Did we do anything from the December meeting?", "Did we do anything from the December meeting?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("What changed since the end of December?", "What changed since the end of December?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("What came up after mid December?", "What came up after mid December?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("What did we decide before the end of December?", "What did we decide before the end of December?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("What did we decide on Friday?", "What did we decide on Friday?", [1, 4, 10, 15, 20, 40, 75, 100]),
+            ("What are the topics on Monday?", "What are the topics on Monday?", [1, 4, 10, 15, 20, 40, 75, 100]),
+            ("What happened before 0001-01-01?", "What happened before 0001-01-01?", [1, 4, 10, 15, 20, 40, 75, 100]),
+            ("What did we discuss from December to January?", "What did we discuss from December to January?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("What did we have to finish by Monday?", "What did we have to finish by Monday?", [1, 4, 10, 15, 20, 40, 75, 100]),
+            ("What have we agreed to do in March?", "What have we agreed to do in March?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("What are my tasks this quarter?", "What are my tasks this quarter?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("What are my tasks on 15 January?", "What are my tasks on 15 January?", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+            ("Notes from the meeting before Christmas", "Notes from the meeting before Christmas", [1, 4, 10, 15, 20, 40, 75, 100, 380]),
+        ] {
+            await summaryModel.answerQuestions(with: [read.count == 1 ? "You ship the Android release \(read[0]) [00:15]." : "Tom tests phone \(read[0]) [1]."])
+            let requests = await summaryModel.kinds.count
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+
+            XCTAssertTrue(answered, question)
+            XCTAssertEqual(coordinator.asks.libraryAnswer?.read, Set(read.compactMap { meetings[$0]?.id }), question)
+            let input = await summaryModel.inputs.last ?? ""
+            XCTAssertTrue(input.contains("Question: \(asked)\n"), input)
+            let kinds = await summaryModel.kinds.dropFirst(requests)
+            XCTAssertTrue(asked == question || !kinds.contains(.topic), "a report of a time has no subject: \(question)")
+        }
+
+        await summaryModel.answerQuestions(with: ["Your meetings do not say.", "The Android release 15 ships [1 00:15]."])
+        XCTAssertTrue(coordinator.askLibrary(.question("Any news from December?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question("Any news from December?") }
+        XCTAssertTrue(answered)
+        let lines = await summaryModel.inputs.last ?? ""
+        XCTAssertEqual([1, 4, 10, 15, 20, 40, 75, 100, 380].filter { lines.contains("Android release \($0).") }, [15, 20, 40], "after a refusal, only the lines of December")
     }
 
     func testAskYourMeetingsAboutTheDecisionsOfTodayReadsTheWholeLongMeetingOfToday() async throws {
@@ -1935,7 +2018,7 @@ final class MeetingFlowTests: XCTestCase {
             ("When does the freezer arrive?", "freezer", "The freezer arrives on Monday [1].", [freezer.id]),
             ("Any blockers for the launch crew?", "None.", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
             ("Which deadlines come first?", "meetings", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
-            ("What did we agree on Thursday?", "Thursday", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
+            ("What ships on Thursday?", "Thursday", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
             ("any trouble for the crew", "any trouble for the crew: none", "The team ships the Android release on Thursday [1].", Set(summarized.dropFirst(2).map(\.id))),
             ("Does the launch crew wait?", "", "The team ships the Android release on Thursday [1].", Set(summarized.map(\.id))),
         ] as [(String, String, String, Set<UUID>)] {
