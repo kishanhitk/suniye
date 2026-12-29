@@ -241,8 +241,8 @@ struct MeetingQuestionScope {
     }
 
     /// `meetings`, or only the ones of `dates` when they limit `question`.
-    static func limited(_ meetings: [MeetingLibraryMeeting], by dates: MeetingDateWords?, of question: String) -> [MeetingLibraryMeeting] {
-        guard let dates, limits(question, to: dates) else { return meetings }
+    static func limited(_ meetings: [MeetingLibraryMeeting], by dates: MeetingDateWords?, of question: String, isRecap: Bool = false) -> [MeetingLibraryMeeting] {
+        guard let dates, limits(question, to: dates, isRecap: isRecap) else { return meetings }
         return meetings.filter { dates.holds($0.startedAt) }
     }
 
@@ -251,11 +251,12 @@ struct MeetingQuestionScope {
     /// me a summary of last week." "What was the churn last month?" can have
     /// its answer in a meeting of this month. A time that holds now limits
     /// only a question about the past, a report, or the tasks "from" it.
-    private static func limits(_ question: String, to dates: MeetingDateWords) -> Bool {
+    /// `isRecap`: the question asks for everything, as in "a rundown of today".
+    private static func limits(_ question: String, to dates: MeetingDateWords, isRecap: Bool) -> Bool {
         let rest = MeetingDateWords.removed(from: question)
         guard !asksForWork(question, by: dates), !asksForState(question, of: dates),
               !question.holds("\\b(?:on\\s+leave|who\\s+left)\\b") else { return false }
-        if !dates.holdsNow || question.holds("\\bfrom\\s+" + dates.pattern) { return true }
+        if isRecap || !dates.holdsNow || question.holds("\\bfrom\\s+" + dates.pattern) { return true }
         let words = Set(MeetingLibraryMeeting.nameWords(in: rest))
         // "Key decisions this week", but not "Which decisions are open today?".
         let listsPoints = !words.isDisjoint(with: ["decisions", "topics", "points"]) && words.isDisjoint(with: ["is", "are"])
@@ -269,7 +270,7 @@ struct MeetingQuestionScope {
         // "would you"; "for today", but not "a summary for today".
         dates.holdsNow && question.holds(
             "\\bto\\s+(?!(?:me|us|you|him|her|them)\\b|\(dates.pattern))|\\b(?:must|should|(?:will|would|can|could)(?!\\s+you)|do\\s+(?:i|we|they))\\b|['’](?:ll|d)\\b"
-                + "|(?<!\\b(?:summary|recap|overview|highlights|takeaways|tl;?dr))\\s+for\\s+\(dates.pattern)"
+                + "|(?<!\\b(?:summary|recap|overview|highlights|takeaways|rundown|minutes|notes|tl;?dr))\\s+for\\s+\(dates.pattern)"
         )
     }
 

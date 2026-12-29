@@ -191,7 +191,7 @@ final class MeetingLibraryCallsEvalTests: XCTestCase {
             rows.append(Row(
                 id: question.id,
                 searchWords: calls.first { $0.request.kind == .searchWords }?.reply,
-                answerRequests: calls.filter { $0.request.kind == .answer }.map { AnswerRequest(prompt: $0.request.text, reply: $0.reply) },
+                answerRequests: calls.filter { [.answer, .recap].contains($0.request.kind) }.map { AnswerRequest(prompt: $0.request.text, reply: $0.reply) },
                 seconds: seconds
             ))
         }

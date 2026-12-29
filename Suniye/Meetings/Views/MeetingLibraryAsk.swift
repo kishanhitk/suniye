@@ -103,7 +103,11 @@ struct MeetingLibraryAsk: View {
                             open: open
                         )
                     }
-                    MeetingAnswerCopyButton(text: text.text { "(\(linkText($0)))" })
+                    if let coverage = answer.coverage {
+                        Text(coverage)
+                            .foregroundStyle(MainWindowPalette.secondaryText)
+                    }
+                    MeetingAnswerCopyButton(text: [text.text { "(\(linkText($0)))" }, answer.coverage].compactMap(\.self).joined(separator: "\n\n"))
                 case let .openWork(ask):
                     MeetingOpenWorkAnswer(meetings: meetings, ask: ask, meetingIDs: answer.meetings)
                         .id(ask)

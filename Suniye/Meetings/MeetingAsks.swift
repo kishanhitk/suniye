@@ -403,7 +403,8 @@ final class MeetingAsks {
                 meetings: Set(submission.meetings.map(\.id)),
                 content: result.noMeetingsFrom.map(MeetingLibraryAnswer.Content.noMeetingsFrom) ?? .answer(answer),
                 read: result.read,
-                lines: result.lines
+                lines: result.lines,
+                coverage: result.coverage
             )
             outcome = answer.sentences.isEmpty ? .notSaid : .answered
         case .success:

@@ -275,6 +275,8 @@ struct MeetingLibraryAnswer {
     /// The lines that the model read, as "Speaker: text" by ID: the
     /// tooltips of the cites.
     var lines: [UUID: String] = [:]
+    /// "Covers 20 of 22 meetings."
+    var coverage: String?
 
     /// For a list of open work, `meetings` are the finished meetings whose
     /// summaries it reads, also those with no transcript.

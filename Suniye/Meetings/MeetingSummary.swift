@@ -55,10 +55,14 @@ struct MeetingSummaryRequest: Hashable, Sendable {
         case overview
         /// The answer to a question about a meeting.
         case answer
+        /// The answer to "What happened last week?": an item for each meeting.
+        case recap
         /// Words that the transcript may use for the words of a question.
         case searchWords
         /// The words that name what a question is about.
         case topic
+        /// What a question asks for: everything, or one kind of content.
+        case wanted
         /// A follow-up email from the summary.
         case followUpEmail
     }
@@ -79,10 +83,14 @@ struct MeetingSummaryRequest: Hashable, Sendable {
             return MeetingSummaryWriter.partOutputTokens
         case .answer:
             return MeetingAnswerWriter.answerOutputTokens
+        case .recap:
+            return MeetingLibraryWriter.recapOutputTokens
         case .searchWords:
             return MeetingAnswerWriter.searchWordsOutputTokens
         case .topic:
             return MeetingLibraryWriter.topicOutputTokens
+        case .wanted:
+            return MeetingLibraryWriter.wantedOutputTokens
         case .followUpEmail:
             return MeetingFollowUpEmail.outputTokens
         }
@@ -123,6 +131,12 @@ protocol MeetingSummaryModel {
     /// a long meeting. Apple's model repeats items and gives more tasks to
     /// the wrong person with it.
     var listsFactsByLine: Bool { get }
+    /// In a list of many meetings, the model writes facts of one meeting under
+    /// another. A recap then asks it about a few meetings at a time.
+    var mixesUpMeetings: Bool { get }
+    /// The model sees from example questions what a question wants. A larger
+    /// model follows a rule in words better.
+    var learnsFromExamples: Bool { get }
     /// Tokens that one request holds: the prompt and the answer together.
     func contextTokens() async -> Int
     /// Tokens in `text` by the model's own tokenizer, or nil when the model

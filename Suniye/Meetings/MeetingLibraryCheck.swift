@@ -71,11 +71,13 @@ struct MeetingLibraryCheck {
     /// `MeetingLibraryMeeting.nameWords` gives them.
     private let names: Set<String>
     private let relevance: MeetingAnswerRelevance
+    private let listsMeetings: Bool
     private let tagger: NLTagger
 
     init(groups: [MeetingLibraryPrompt.Group], prompt: MeetingLibraryPrompt, relevance: MeetingAnswerRelevance, tagger: NLTagger) {
         self.tagger = tagger
         self.relevance = relevance
+        listsMeetings = prompt.listsMeetings
         question = prompt.searchText
         questionLanguages = Self.languages(of: question)
         asked = Self.terms(in: question, tagger: tagger)
@@ -117,17 +119,18 @@ struct MeetingLibraryCheck {
     }
 
     func result(of reply: String) throws -> MeetingAnswerResult {
-        let reply = try MeetingReply(reply, to: question, numbered: true)
+        let text = listsMeetings ? reply.replacing(Self.itemNumber) { "\($0.output.1)Meeting \($0.output.2):" } : reply
+        let reply = try MeetingReply(text, to: question, numbered: true)
         let language = NLLanguageRecognizer.dominantLanguage(for: ([question] + reply.sentences.map(\.text)).joined(separator: "\n"))
         let labeled = Self.labeledMeetings(of: reply.sentences)
         let marks = Self.marks(of: reply.sentences, labeled: labeled)
         let outcomes = Self.headings(of: reply.sentences, outcomes: reply.sentences.indices.map { outcome(of: reply.sentences[$0], marks: marks[$0], labeled: labeled[$0], replyLanguage: language) })
         // A model writes the phrase before or after facts beside the
-        // question.
+        // question. No fact is beside a question that asks for everything.
         if reply.sentences.contains(where: { Self.isNotSaid($0.text) }) {
             let answers = zip(reply.sentences, outcomes).contains { sentence, outcome in
                 guard let outcome, outcome != .noLine else { return false }
-                return !Self.terms(in: sentence.text, tagger: tagger).isDisjoint(with: asked)
+                return listsMeetings || !Self.terms(in: sentence.text, tagger: tagger).isDisjoint(with: asked)
             }
             if !answers {
                 return MeetingAnswerResult(sentences: [], unreadableTimes: reply.unreadableTimes)
@@ -139,6 +142,10 @@ struct MeetingLibraryCheck {
             unreadableTimes: result.unreadableTimes
         )
     }
+
+    /// The start of an item in a list of the meetings: "- 3: Corvel signs.",
+    /// not "- 3:00 is the new time.".
+    private static let itemNumber = /(?m)^(\s*[-*•]\s*)(\d+):(?!\d)/
 
     /// "Meeting 3" as the header of the prompt writes it, not "Meeting 3:00".
     private static let numberedMeeting = /\bMeeting (\d+)(?!\d|:\d)/
@@ -378,7 +385,7 @@ struct MeetingLibraryCheck {
 
     /// The chance of each language for the text; empty for a text that holds
     /// only names and numbers, such as "José de la Cruz" and "$900."
-    private static func languages(of text: String) -> [NLLanguage: Double] {
+    static func languages(of text: String) -> [NLLanguage: Double] {
         guard text.contains(plainWord) else { return [:] }
         let recognizer = NLLanguageRecognizer()
         // The recognizer takes each Hindi text with "₹" in it for Marathi.
