@@ -31,7 +31,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/kishanhitk/swift-markdown-engine",
       "state" : {
-        "revision" : "91bffa2b246a84ab9bc68e8cacafe8e8dc628050"
+        "revision" : "835d5914ca12fcafd8bf82d632c79412003846c6"
       }
     },
     {

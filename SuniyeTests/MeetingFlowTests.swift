@@ -9698,42 +9698,48 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
-    func testClosingTheFindBarOfTheTranscriptKeepsTheFocusInTheTranscript() async throws {
+    func testClosingTheFindBarKeepsTheFocusInTheText() async throws {
         let meeting = try await transcribedMeeting()
+        try await store.saveSummary("## Overview\nThe team agreed to ship on Friday.", for: meeting.id)
+        try await store.saveNotes("Ask Priya about the budget.", for: meeting.id)
         let app = try FlowApp(self)
         await app.launch()
         let coordinator = makeCoordinator()
         await coordinator.start()
-        coordinator.openMeetingTab = .transcript
         let find = try XCTUnwrap(Self.menuItem(in: NSApp.mainMenu, key: "f", modifiers: .command))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(width: 640, height: 620))
-        window.makeKeyAndOrderFront(nil)
-        let ready = await waitUntil {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return Self.textViews(in: window.contentView).contains { $0 is MeetingTranscriptTextView && $0.usesFindBar }
-        }
-        XCTAssertTrue(ready, "the transcript shows")
-        let transcript = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0 is MeetingTranscriptTextView })
-        let container = try XCTUnwrap(transcript.enclosingScrollView)
 
-        for close in ["Done", "Esc"] {
-            XCTAssertTrue(window.makeFirstResponder(transcript))
-            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(find.action), to: transcript, from: find))
-            let shown = await waitUntil { container.isFindBarVisible && window.firstResponder !== transcript }
-            XCTAssertTrue(shown, "the find field has the focus")
-            if close == "Done" {
-                let done = try XCTUnwrap(Self.buttons(in: container.findBarView).first { $0.title == "Done" }, "the find bar has a Done button")
-                done.performClick(nil)
-            } else {
-                window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        let texts: [(MeetingTab, String)] = [(.summary, "The team agreed to ship on Friday."), (.notes, "Ask Priya about the budget."), (.transcript, releaseLines[releaseLines.count - 1].1)]
+        for (tab, expected) in texts {
+            coordinator.openMeetingTab = tab
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 620), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: MeetingPage(meetings: coordinator, appState: app.appState, id: meeting.id).frame(width: 640, height: 620))
+            window.makeKeyAndOrderFront(nil)
+            let ready = await waitUntil {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return Self.textViews(in: window.contentView).contains { $0.isEditable && $0.usesFindBar && $0.string.contains(expected) }
             }
-            let closed = await waitUntil { !container.isFindBarVisible }
+            XCTAssertTrue(ready, "\(tab) shows its text")
+            let text = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0.isEditable && $0.string.contains(expected) })
+            let container = try XCTUnwrap(text.enclosingScrollView)
 
-            XCTAssertTrue(closed, close)
-            XCTAssertTrue(window.firstResponder === transcript, "\(close) gives the focus to \(String(describing: window.firstResponder))")
+            for close in ["Done", "Esc"] {
+                XCTAssertTrue(window.makeFirstResponder(text))
+                XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(find.action), to: text, from: find))
+                let shown = await waitUntil { container.isFindBarVisible && window.firstResponder !== text }
+                XCTAssertTrue(shown, "\(tab): the find field has the focus")
+                if close == "Done" {
+                    let done = try XCTUnwrap(Self.buttons(in: container.findBarView).first { $0.title == "Done" }, "\(tab): the find bar has a Done button")
+                    done.performClick(nil)
+                } else {
+                    window.firstResponder?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+                }
+                let closed = await waitUntil { !container.isFindBarVisible }
+
+                XCTAssertTrue(closed, "\(tab) \(close)")
+                XCTAssertTrue(window.firstResponder === text, "\(tab) \(close) gives the focus to \(String(describing: window.firstResponder))")
+            }
         }
     }
 
