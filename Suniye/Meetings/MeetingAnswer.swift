@@ -439,32 +439,8 @@ actor MeetingAnswerWriter {
             used += costs[boundary]
             boundary += 1
         }
-        if try await fits(first(boundary)), try await fits(second(boundary)) {
-            return [first(boundary), second(boundary)]
-        }
-        // The estimated costs of the lines can be off: the boundaries at
-        // which both parts fit, by the model's own count.
-        let lowest = try await firstBoundary(in: 1 ..< count) { try await fits(second($0)) }
-        let over = try await firstBoundary(in: 1 ..< count) { try await !fits(first($0)) } ?? count
-        guard let lowest, lowest < over else { return nil }
-        boundary = min(max(boundary, lowest), over - 1)
+        guard try await fits(first(boundary)), try await fits(second(boundary)) else { return nil }
         return [first(boundary), second(boundary)]
-    }
-
-    /// The first value of `range` for which `test` holds, when it holds for
-    /// each value after it too.
-    private func firstBoundary(in range: Range<Int>, where test: (Int) async throws -> Bool) async rethrows -> Int? {
-        var low = range.lowerBound
-        var high = range.upperBound
-        while low < high {
-            let middle = (low + high) / 2
-            if try await test(middle) {
-                high = middle
-            } else {
-                low = middle + 1
-            }
-        }
-        return low < range.upperBound ? low : nil
     }
 
     /// One answer from the answers of the parts. It can cite only the lines

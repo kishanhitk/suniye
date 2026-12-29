@@ -3217,29 +3217,6 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertGreaterThan(Self.points(in: inputs[0]).count, Self.points(in: inputs[1]).count, "the part with the notes holds fewer lines")
     }
 
-    func testABroadQuestionMovesThePartBoundaryUntilBothPartsFit() async throws {
-        // Lines of one length: the first half has 25 words each, the second 15.
-        let lines = (1 ... 240).map { number in
-            let words = number <= 120 ? Array(repeating: "ab", count: 24) : Array(repeating: "abcd", count: 13) + ["abcdef"]
-            return (MeetingTrack.them, ([String(format: "%03d", number)] + words).joined(separator: " "))
-        }
-        let meeting = try await transcribedMeeting(lines)
-        await summaryModel.answerQuestions(with: ["This meeting does not say.", "This meeting does not say."])
-        let coordinator = makeCoordinator()
-        await coordinator.start()
-
-        try await ask("What did we decide?", about: meeting.id, in: coordinator)
-        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
-
-        XCTAssertTrue(answered)
-        let kinds = await summaryModel.kinds
-        let inputs = await summaryModel.inputs
-        XCTAssertEqual(kinds, [.answer, .answer], "two parts, not the found lines")
-        guard inputs.count == 2 else { return XCTFail("two requests") }
-        XCTAssertTrue(inputs[0].contains("001 ab"))
-        XCTAssertTrue(inputs[1].contains("120 ab") && inputs[1].contains("240 abcd"), "the dense first half gives lines to the second part")
-    }
-
     func testABroadQuestionAboutAMeetingOfMoreThanTwoPartsReadsFoundLines() async throws {
         let meeting = try await transcribedMeeting(Self.longTalk(300))
         await summaryModel.answerQuestions(with: ["This meeting does not say."])
