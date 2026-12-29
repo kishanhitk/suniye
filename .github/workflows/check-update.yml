@@ -13,20 +13,20 @@ jobs:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: 0.0.107
-      steps: first model channel update
+      steps: first model update
       machines: '["xcode-27"]'
       name: -update
   no-model:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
       app: 0.0.107
-      steps: first channel update
+      steps: first update
       machines: '["macos-26"]'
       name: -update
-  homebrew:
+  no-model-15:
     uses: ./.github/workflows/use-fresh-mac.yml
     with:
-      app: brew
-      steps: first channel update
+      app: 0.0.107
+      steps: first update
       machines: '["macos-15"]'
       name: -update
