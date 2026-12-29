@@ -7702,7 +7702,7 @@ final class MeetingFlowTests: XCTestCase {
 
     func testTheSpeakerLabelsOfACallBecomeYouAndThemInTheSummary() async throws {
         await summaryModel.answerItems(part: """
-        Decisions: Them's draft is the base; User: no specific decisions were made in this segment
+        Decisions: Them's draft is the base; The plan is: Them will host the demo; The task was assigned to: Them has to send the deck; User: no specific decisions were made in this segment
         Action items: Them: send the deck by Friday; You to review the copy; Book the room for You and Them; Them will let You and Them make a call; Let Them know about the change; They will send the deck by Friday
         Dates and numbers: User research on Monday
         Open questions: none
@@ -7734,6 +7734,8 @@ final class MeetingFlowTests: XCTestCase {
 
         ## Decisions
         - Their draft is the base
+        - The plan is: they will host the demo
+        - The task was assigned to: they have to send the deck
 
         ## Action items
         - [ ] Call Them on Monday
