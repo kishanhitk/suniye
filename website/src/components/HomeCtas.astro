@@ -1,0 +1,25 @@
+---
+import AppleLogo from "./AppleLogo.astro";
+import { DOWNLOAD_URL } from "../lib/site";
+
+interface Props {
+  place: "hero" | "footer";
+}
+const { place } = Astro.props;
+const buttonClass = "glass inline-flex items-center gap-2 px-6 py-3 text-[15px] font-medium";
+---
+
+<div class="cta-mouse flex-col items-center">
+  <a href={DOWNLOAD_URL} data-track={`download_click:dmg_${place}`} class={buttonClass}>
+    <AppleLogo />
+    Download for macOS
+  </a>
+  <a href="/iphone" data-track={`cta_click:iphone_${place}`} class="cta-link mt-4">Get early access for iPhone</a>
+</div>
+<div class="cta-touch flex-col items-center">
+  <a href="/iphone" data-track={`cta_click:iphone_${place}`} class={buttonClass}>
+    <AppleLogo />
+    Get early access for iPhone
+  </a>
+  <a href={DOWNLOAD_URL} data-track={`download_click:dmg_${place}`} class="cta-link mt-4">Download for macOS</a>
+</div>

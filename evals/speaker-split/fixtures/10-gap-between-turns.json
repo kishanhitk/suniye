@@ -1,0 +1,35 @@
+{
+ "name": "10-gap-between-turns",
+ "chunks": [
+  {
+   "start": 0,
+   "end": 8
+  }
+ ],
+ "turns": [
+  {
+   "start": 0,
+   "end": 2,
+   "speaker": "A"
+  },
+  {
+   "start": 5,
+   "end": 8,
+   "speaker": "B"
+  }
+ ],
+ "expect": {
+  "lines": [
+   [
+    0,
+    5,
+    "A"
+   ],
+   [
+    5,
+    8,
+    "B"
+   ]
+  ]
+ }
+}
