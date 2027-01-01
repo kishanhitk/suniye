@@ -69,7 +69,7 @@ struct MeetingReportKind {
         self.init(kinds: [.tasks], owners: .everyone, openOnly: question.contains(Self.openness), interval: interval, phrase: phrase)
     }
 
-    private static let otherContent = /(?i)\b(?:decisions?|decided|questions?|numbers|figures|dates|risks?|problems?|issues?|blockers?|concerns?|ideas?)\b/
+    private static let otherContent = /(?i)\b(?:decisions?|decided?|agreements?|conclusions?|questions?|open points|numbers|figures|dates|risks?|problems?|issues?|blockers?|concerns?|ideas?)\b/
 
     private static let openness = /(?i)\b(?:still|open|pending|unresolved|outstanding|unfinished|waiting|yet|not|left)\b|n['’]t\b/
 
