@@ -62,16 +62,16 @@ struct MeetingReportKind {
     /// The action items for a question to which the short request `wanted`
     /// replies "tasks". A word of openness keeps only the open items. Nil
     /// when the question also asks for another kind of content: "my tasks
-    /// and open questions". "updates on the tasks" asks for the tasks, and
-    /// "the January summary", "the changes", "the recap" and "the results"
-    /// can be tasks.
+    /// and open questions". Updates count only joined to the list
+    /// ("tasks and updates"): "an update to the client" can be a task, and so
+    /// can "the January summary", "the changes", "the recap" and "the results".
     init?(wanted reply: String, question: String, interval: DateInterval?, phrase: String?) {
         guard reply.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).wholeMatch(of: /(?:wants:\s*)?tasks/) != nil,
               !question.contains(Self.otherContent) else { return nil }
         self.init(kinds: [.tasks], owners: .everyone, openOnly: question.contains(Self.openness), interval: interval, phrase: phrase)
     }
 
-    private static let otherContent = /(?i)\b(?:decisions?|decided?|agreements?|conclusions?|questions?|open points|numbers|figures|dates|risks?|problems?|issues?|blockers?|concerns?|ideas?|takeaways?|updates?(?! by\b| (?:on|about|to|for) (?:(?:the|my|our|their|any|all|open) )*(?:action (?:items?|points?)|tasks?|to-?dos?|follow-?ups?|next steps|commitments?|promises?|assignments?)\b)|highlights?|topics?|outcomes?)\b/
+    private static let otherContent = /(?i)\b(?:decisions?|decided?|agreements?|conclusions?|questions?|open points|numbers|figures|dates|risks?|problems?|issues?|blockers?|concerns?|ideas?|takeaways?|(?:and|plus|as well as) (?:(?:the|my|our|any|all|key|main|latest|recent|status) )*updates?|updates? (?:and|plus)|highlights?|topics?|outcomes?)\b/
 
     private static let openness = /(?i)\b(?:still|open|pending|unresolved|outstanding|unfinished|waiting|yet|not|left)\b|n['’]t\b/
 
