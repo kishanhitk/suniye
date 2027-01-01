@@ -65,11 +65,15 @@ final class MeetingSummaryDrafts {
         drafts[id]?.unreadable == true
     }
 
+    func isReading(_ id: UUID) -> Bool {
+        loads[id] != nil
+    }
+
     /// The page opens: the draft stays until `close`, and the summary is
     /// read if it is not yet.
     func open(_ id: UUID) {
         drafts[id, default: Draft()].holds += 1
-        Task { await load(id) }
+        read(id)
     }
 
     /// The page goes away: its waiting saves start, text that a failed save
@@ -242,12 +246,19 @@ final class MeetingSummaryDrafts {
     /// Reads the summary into a draft that has no text yet. Loads of one
     /// meeting share one read.
     private func load(_ id: UUID) async {
-        guard drafts[id]?.text == nil else { return }
+        await read(id)?.value
+    }
+
+    /// Starts the read before it returns, so `isReading` is true from `open`
+    /// on.
+    @discardableResult
+    private func read(_ id: UUID) -> Task<Void, Never>? {
+        guard drafts[id]?.text == nil else { return nil }
         if let running = loads[id] {
-            await running.value
-            return
+            return running
         }
         let task = Task { [weak self, store] in
+            defer { self?.loads[id] = nil }
             let loaded: String?
             let unreadable: Bool
             do {
@@ -264,8 +275,7 @@ final class MeetingSummaryDrafts {
             drafts[id]?.unreadable = unreadable
         }
         loads[id] = task
-        await task.value
-        loads[id] = nil
+        return task
     }
 
     /// The draft goes when nothing holds it, its saves ended and its text

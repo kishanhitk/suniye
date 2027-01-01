@@ -562,6 +562,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - When the whole transcript does not fit, a question about the whole meeting reads the transcript in 2 parts of about the same size. That holds about 1.5 hours of talk for the local model. For Apple Intelligence it holds about 40 minutes with a context of 8,192 tokens, and about 20 minutes with the 4,096 tokens of macOS 26. The model answers the question about each part, in time order. Only the last part gets your notes. When both parts answer, one more request writes one answer from the answers of the parts, with the time of each fact. The time of a fact in that answer can only be the time of a line that the answer of a part cites. When no part answers, the answer is "This meeting does not say."
 - A longer meeting reads the lines that share words with the question, as other questions do: more parts take too long. The question also reads those lines when the reply of a part or of the join holds no complete sentence, or when the answers of the parts do not fit one request together.
 - With a model on the Mac, "What did I miss?" and "Catch me up" ask for the main points of the meeting.
+- A request for the follow-up email of the meeting, such as "Write a follow-up email.", opens the **Follow-up Email** sheet and no Ask runs. See [From the Ask field](#from-the-ask-field).
 - When a model on the Mac says that the meeting does not answer the question, Suniye asks it once more with the same lines, and the model first copies the line that comes closest to an answer. When that gives no answer about a long meeting, Suniye asks with other lines that share words with the question. A request that does not fit the model's context does not run. Suniye shows such an answer only when a transcript line or a note behind it shares a word with the question or with the search words, and holds a word that the answer adds to the question. The name of the line's speaker counts as a word of the line. Else the first answer stays. For a question about the whole meeting, such as "What did we decide?", the line or note needs no word of the question. When the model did not read the whole transcript in one request, such a question gets no second request after a refusal. A hosted model never gets one.
 - When the model writes the same sentence again directly after it, the answer shows the sentence one time.
 - When three or more lines of only a time and a label that names nobody, such as "[00:13] Others", follow the last sentence of an answer, those lines do not show: a small model lists the lines that it used. **Ask your meetings** does the same.
@@ -750,6 +751,31 @@ Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their s
 - A body longer than 5 000 characters (`MeetingMail.bodyLimit`) does not go in the `mailto:` link. The sheet says "This email is long. Open in Mail copies the text for you to paste into the message." **Open in Mail** copies the body and opens the email with no body.
 - The sheet keeps no draft. Each **Follow-up Email…** writes a new one.
 - The sheet closes, and its draft stops, when its meeting goes to the Trash.
+
+### From the Ask field
+
+- A request in the Ask field or from **Ask Again** that asks for the follow-up email of the meeting opens the same sheet, with the summary that the page shows: "Write a follow-up email.", "can you draft a quick recap email for the team?", "email everyone a summary", "folow up emial to attendees". The field clears, the last answer stays, and nothing is saved or sent to the Ask model.
+- A request with its own receiver, topic, message, tone, length or language goes to the Ask model as before: "Write an email to Marcus about the battery", "Draft an email that says no", "write the follow up in spanish", "keep it under 100 words". A name counts as the attendees only when it is a name of the one other person with an address in the linked event: "Write a follow-up email to Lena." "to Lena and Marcus" goes to the Ask model.
+- A question about an email, or a request for one that exists, also goes to the Ask model: "What should the email say?", "Who sends the follow-up email?", "Show me the follow-up email", "Give me the email".
+- English only. A request in another language goes to the Ask model.
+- Three common typing errors count: "emial", "folow" and "attendes". A request with any other typing error goes to the Ask model.
+- When the sheet cannot open, an alert titled "Couldn’t write the follow-up email" says why, and the question stays in the field:
+  - while the meeting records: "The email comes from the summary. Ask again when the meeting ends."
+  - while the summary is written or read: "The summary isn’t ready yet. Ask again when it’s done."
+  - with no summary: "This meeting has no summary. The email comes from the summary."
+  - when the summary cannot be read, the title is "Couldn’t read the summary": "Open the meeting again to try again."
+- **Ask your meetings** has no such request: "Write a follow-up email for yesterday's standup" asks the model.
+- `MeetingEmailRequest` opens the sheet only when every word of the request asks for the follow-up email to the people of the meeting; any other wording gets an answer in the card, as before.
+
+29 Dec 2026, the rule as it ships, on 120 requests of two writers who did not see it, counted once:
+
+| Requests | Open the sheet |
+|---|---|
+| 60 plain follow-up requests | 47 |
+| 60 requests with their own receiver or content | 0 |
+| 1,342 questions of the Ask eval sets | 2, both "Write a follow-up email." |
+
+- Most misses describe the content with words that the rule does not know ("an email that sums up the architecture review", "following up on this meeting"), or name the attendees with other words ("the partners who were in the meeting").
 
 ### Measured emails
 
