@@ -2106,6 +2106,18 @@ final class MeetingFlowTests: XCTestCase {
         }
         kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, Array(repeating: [.topic, .searchWords, .answer], count: 3).flatMap { $0 })
+
+        let short = try await transcribedMeeting(status: .noSpeech, daysAgo: 1, [(.them, "Hi.")])
+        let seen = await waitUntil { coordinator.record(short.id) != nil }
+        XCTAssertTrue(seen)
+        let yesterday = try await openWork("Tom's tasks from yesterday", in: coordinator)
+        XCTAssertEqual(yesterday.list.meetingCount, 1, "a meeting with too little speech is a meeting of yesterday, as in the kind lists")
+        XCTAssertEqual(MeetingOpenWorkText.lines(yesterday.ask.work, list: yesterday.list, shownRows: 20), ["No summary was read for 1 meeting."])
+        try await store.saveSummary(" \n", for: monday.id)
+        let cleared = await waitUntil { await coordinator.openWorkSource(of: [monday.id]).groups.isEmpty }
+        XCTAssertTrue(cleared)
+        let blank = try await openWork("What are Tom's tasks from Monday?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.lines(blank.ask.work, list: blank.list, shownRows: 20), ["No summary was read for 1 meeting."], "a summary with no text is not read")
     }
 
     func testAskYourMeetingsAboutNoSubjectReadsTheSummariesOfTheNewestMeetings() async throws {

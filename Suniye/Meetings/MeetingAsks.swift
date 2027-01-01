@@ -263,7 +263,7 @@ final class MeetingAsks {
     /// Shows the open action items that answer `request`: no model runs.
     /// `started`: when the user asked.
     func answerOpenWork(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with ask: MeetingOpenWorkAsk, started: ContinuousClock.Instant) {
-        answerLibrary(request, in: scope, meetings: meetings, of: .summaries, with: .openWork(ask))
+        answerLibrary(request, in: scope, meetings: meetings, of: .transcriptsAndSummaries, with: .openWork(ask))
         analytics.track(.meetingAsked(
             provider: nil,
             kind: MeetingAskKind(request),
