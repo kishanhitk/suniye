@@ -1984,7 +1984,7 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Arjun will send the recording of this morning's call.
         - [ ] Priya will send the deck by Friday with the notes.
         """, for: standup.id)
-        let modelQuestions = ["What do we have to do about the retry test?", "What are my action items from yesterday and today?", "What did I promise Tom and Priya?", "What follow-ups does Tom need from me?",
+        let modelQuestions = ["What do we have to do about the retry test?", "What did I promise Tom and Priya?", "What follow-ups does Tom need from me?",
                               "Which of the tasks I promised are completed?", "Which of my tasks are complete?", "What have I assigned to Tom?", "What tasks has Tom assigned to me?",
                               "Which open tasks are not mine?", "What does everyone but Priya have to do?", "What are my action items from this meeting?", "What should I do about shipping?",
                               "What is still pending for the release?", "Which tasks are not assigned to me?", "What is not due today?", "What do I need to send today?",
@@ -2036,6 +2036,11 @@ final class MeetingFlowTests: XCTestCase {
         let lastWeek = try await openWork("What are my action items from last week?", in: coordinator)
         XCTAssertEqual(lastWeek.list.meetingCount, 0)
         XCTAssertEqual(MeetingOpenWorkText.noMeetings(lastWeek.ask.work, list: lastWeek.list), "You have no meetings from last week.")
+        let twoDays = try await libraryAnswer("What are my action items from yesterday and today?", in: coordinator)
+        XCTAssertEqual(twoDays.sentences.map(\.text), [
+            "Found no listed action items of yours in the summary of 1 meeting from yesterday or today.",
+            "1 action item does not say who does it. It can be yours.",
+        ], "Open action items takes one day, and the list of one kind reads the two days")
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [])
 
