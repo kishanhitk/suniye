@@ -42,11 +42,18 @@ final class MeetingActions {
         }
     }
 
-    /// One opening of the follow-up email sheet: each one writes a new draft.
+    /// One opening of the follow-up email sheet: each one starts from a new draft.
     struct FollowUpEmail: Identifiable {
         let id = UUID()
         let record: MeetingRecord
-        let summary: String
+        /// Written once here: SwiftUI makes the sheet's editor again on each
+        /// render of the list and keeps only the first one.
+        let body: String
+
+        init(record: MeetingRecord, summary: String) {
+            self.record = record
+            body = MeetingFollowUpEmail.body(summary: summary)
+        }
     }
 
     /// Regenerate on a summary that the user edited, waiting for its answer.
@@ -396,7 +403,7 @@ private struct MeetingActionDialogs: ViewModifier {
                 MeetingLinkSheet(meetings: meetings, record: record)
             }
             .sheet(item: $actions.emailing) { email in
-                MeetingFollowUpEmailSheet(meetings: meetings, record: email.record, summary: email.summary)
+                MeetingFollowUpEmailSheet(meetings: meetings, record: email.record, body: email.body)
             }
             .sheet(item: $actions.namingFolder) { naming in
                 MeetingFolderNameSheet(meetings: meetings, naming: naming)

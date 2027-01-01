@@ -375,6 +375,119 @@ enum MeetingPronouns {
         return words.joined()
     }
 
+    /// `item` in the words of the user, who sends it: "You will send the
+    /// deck" is "I will send the deck", "Lena will call you" is "Lena will
+    /// call me", "You and Tom will meet" is "Tom and I will meet", and "You
+    /// to send the deck" is "Me to send the deck". "You" is "I" at the start
+    /// of a sentence and where it is a subject, else "me". Quotes, code,
+    /// links and email addresses stay.
+    static func firstPerson(_ item: String) -> String {
+        let text = item.replacing(pairAtStart) { match in
+            let other = match.1 == "them" ? "they" : match.1
+            return "\(other.prefix(1).uppercased())\(other.dropFirst()) and I "
+        }
+        guard text.contains(youWord) else { return text }
+        let literals = text.ranges(of: literal)
+        let tokens = tokens(of: text)
+        return text.replacing(youWord) { match in
+            let (whole, _, own, mark, form, be, not) = match.output
+            guard !literals.contains(where: { $0.overlaps(match.range) }) else { return String(whole) }
+            let index = tokens.firstIndex { $0.range.lowerBound == match.range.lowerBound }
+            let before = index.flatMap { $0 > 0 ? tokens[$0 - 1] : nil }
+            let isStart = match.range.lowerBound == text.startIndex || before?.tag == .sentenceTerminator
+            switch own?.lowercased() {
+            case "r": return isStart ? "My" : "my"
+            case "rs": return "mine"
+            case "rself": return "myself"
+            default: break
+            }
+            if let mark, let form {
+                return "I\(mark)\(form == "re" ? "m" : form)"
+            }
+            let after = index.flatMap { tokens[($0 + 1)...].first { $0.tag != .adverb } }
+            if isStart, be == nil, ["to", ":"].contains(after?.word.lowercased()) {
+                return "Me"
+            }
+            guard isStart || isSubject(after: before, next: after, hasBe: be != nil, in: text) else {
+                return "me" + (be.map { " \($0)\(not ?? "")" } ?? "")
+            }
+            guard let be else { return "I" }
+            if let index, isPairedSubject(beforeYou: index, in: tokens) {
+                return "I \(be)\(not ?? "")"
+            }
+            return be == "are" ? "I am" + (not == nil ? "" : " not") : "I was\(not ?? "")"
+        }
+    }
+
+    /// "you" after `before` and before `next` is a subject. After a
+    /// preposition or a verb of `causatives` it is an object: "send it to
+    /// you", "help you do it". After another verb it is a subject only before
+    /// "are", a modal, "have" or "do": "confirmed you will lead", but "keep
+    /// you posted". After a conjunction, it is also a subject before a verb
+    /// in the form of "you": "before you leave" and "Tom and you own".
+    private static func isSubject(after before: Token?, next: Token?, hasBe: Bool, in text: String) -> Bool {
+        let isClauseStart = before.map { clauseStarts.contains($0.word.lowercased()) } ?? true
+        if !isClauseStart, [.preposition, .particle].contains(before?.tag) || before.map({ isCausative($0, in: text) }) == true {
+            return false
+        }
+        if hasBe {
+            return true
+        }
+        guard let next else { return false }
+        let word = next.word.lowercased()
+        if modals.contains(word) || ["have", "had", "do", "did"].contains(word) {
+            return true
+        }
+        guard isClauseStart || before?.tag != .verb, next.tag == .verb else { return false }
+        return next.lemma.map { word != $0 + "s" && word != $0 + "es" } ?? true
+    }
+
+    /// "you" at `index` is the second of two subjects, so "are" stays: "Tom
+    /// and you are", "The team and you are" and "confirmed Tom and you are".
+    /// After an object or a verb, "and" joins two clauses: "Priya owns
+    /// design and you are", "presents it to Priya Shah and you are", "will
+    /// onboard Sam and you are", "Tom leads and you are" and "send it, and
+    /// you are".
+    private static func isPairedSubject(beforeYou index: Int, in tokens: [Token]) -> Bool {
+        guard index >= 2, ["and", "or"].contains(tokens[index - 1].word.lowercased()),
+              tokens[index - 2].word.contains(where: \.isLetter) else { return false }
+        func isName(_ token: Token) -> Bool {
+            token.word.first?.isUppercase == true && token.word.contains(where: \.isLowercase)
+        }
+        var first = index - 2
+        while first > 0, isName(tokens[first]), isName(tokens[first - 1]) {
+            first -= 1
+        }
+        let head = first > 0 ? tokens[first - 1] : nil
+        if let head, [.preposition, .particle].contains(head.tag), !clauseStarts.contains(head.word.lowercased()) {
+            return false
+        }
+        if isName(tokens[index - 2]) {
+            guard let head, head.tag == .verb else { return true }
+            return reportingVerbs.contains(head.lemma ?? head.word.lowercased())
+        }
+        let clause = tokens[..<(index - 1)].reversed().prefix { token in
+            !",;:".contains(token.word) && token.tag != .sentenceTerminator && !clauseStarts.contains(token.word.lowercased())
+        }
+        return !clause.contains { $0.tag == .verb || modals.contains($0.word.lowercased()) }
+    }
+
+    /// The verbs after which a name and "you" are the subjects of what was
+    /// said: "confirmed Tom and you are".
+    private static let reportingVerbs: Set<String> = ["confirm", "agree", "say", "decide", "note", "think", "expect", "mention", "announce", "report", "believe"]
+    /// "You and Tom", "You and they", "You and the sales team" and "You and
+    /// your team" before a verb as the words in the order of the user: "Tom
+    /// and I".
+    private static let pairAtStart = #/^[Yy]ou and (they|them(?= to\b)|(?:the|your)(?: \p{Ll}[\w-]*){1,3}(?= (?:will|would|can|could|should|must|may|might|shall|to|are|were|have|had)\b)|\p{Lu}[\w-]*(?:['’]\p{Lu}[\w-]*)?(?: \p{Lu}[\w-]*(?:['’]\p{Lu}[\w-]*)?)?) /#
+    private static let youWord = /\b([Yy]ou)(?:(r|rs|rself)\b|(['’])(re|ll|ve|d)\b|\b)(?: (are|were)(n['’]t)?\b)?/
+    /// Quotes, code spans, links and email addresses, which a rewrite must
+    /// not change.
+    private static let literal = /"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’|(?:^|[\s(])'[^'\n]*'(?!\w)|`[^`\n]*`|\S+:\/\/\S+|\bwww\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
+    /// `conjunctions` and the other words that the tagger takes for
+    /// prepositions before a subject: "before you leave" and "as soon as
+    /// you approve".
+    private static let clauseStarts = conjunctions.union(["before", "after", "as"])
+
     /// The verb after the name does not belong to it: "The next step for Alex is".
     private static let beforeObject: Set<String> = ["for", "to", "of", "from", "with", "by", "about"]
     /// The tagger takes them for prepositions: "They call if Others agree."
