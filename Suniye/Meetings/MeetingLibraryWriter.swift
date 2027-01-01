@@ -185,6 +185,7 @@ actor MeetingLibraryWriter {
         let holders: MeetingQuestionScope.Holders? = if let subject { try await holders(of: subject, in: scope) } else { nil }
         var all = scope.all
         var about = holders?.meetings ?? scope.meetings
+        var isOfTime = false
         if isGeneral {
             // Any meeting can answer "Any updates?": the title "Weekly update"
             // puts no meeting first.
@@ -202,6 +203,7 @@ actor MeetingLibraryWriter {
                 }
             }
             all = limited
+            isOfTime = report != nil || prompt.dates.map { MeetingQuestionScope.limits(rules, to: $0, isRecap: prompt.isRecap) } ?? false
             guard !all.isEmpty else {
                 guard await selected([]) else { throw CancellationError() }
                 return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: report?.phrase ?? prompt.dates?.phrase)
@@ -240,7 +242,15 @@ actor MeetingLibraryWriter {
             budget: budget,
             required: required
         )
-        var answer = try await answer(from: about, orAll: all, of: meetings.count, question: english == nil ? scope.pageQuestion : prompt.searchText, asking: &asking, selected: selected)
+        // The page of the one meeting of the time needs no time words. With
+        // them, a small model can refuse "¿De qué se habló anteayer?".
+        let pageQuestion: String
+        if let english {
+            pageQuestion = isOfTime && english.withoutTime.contains(where: \.isLetter) ? english.withoutTime : prompt.searchText
+        } else {
+            pageQuestion = scope.pageQuestion
+        }
+        var answer = try await answer(from: about, orAll: all, of: meetings.count, question: pageQuestion, asking: &asking, selected: selected)
         if prompt.listsMeetings, (1 ..< all.count).contains(answer.cited.count) {
             answer.coverage = MeetingLibraryPrompt.covers(answer.cited.count, of: all.count)
         }
