@@ -9307,7 +9307,7 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Priya will help you do the migration
         - [ ] Sign the NDA by 5 p.m.
         - [ ] Tom said it went better than you thought
-        - [ ] Femi, can you ping the auditors?
+        - [ ] Femi, can you send your slides?
         - [ ] Send the slides to all of you
         - [ ] Lena will send you all the recordings
         - [ ] Priya will do your code review
@@ -9324,7 +9324,7 @@ final class MeetingFlowTests: XCTestCase {
             + "- They will call the bank\n- They and I will book the bus\n- Me to book the hall\n- Lena will keep me posted on the pricing\n"
             + "- Tom presents to Marcus and I am taking notes\n- Budget approved. My team owns QA\n- I am not presenting on Friday\n"
             + "- The team and I will review the plan\n- Tom and I are running the demo\n- Priya will help me do the migration\n"
-            + "- Sign the NDA by 5 p.m.\n- Tom said it went better than I thought\n- Femi, can you ping the auditors?\n"
+            + "- Sign the NDA by 5 p.m.\n- Tom said it went better than I thought\n- Femi, can you send your slides?\n"
             + "- Send the slides to all of you\n- Lena will send me all the recordings\n- Priya will do my code review\n\nThanks"
         let meeting = try await summarizedMeeting(saved, attendees: [])
         let earlier = try await finishedMeeting(status: .done, endedDaysAgo: 2)
