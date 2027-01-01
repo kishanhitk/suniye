@@ -1114,26 +1114,33 @@ final class MeetingCoordinator {
     /// the day that the text before it holds: "Weekly product sync, Tue 16 Dec
     /// 2025. Priya sends the draft." Each stays when that text also holds the
     /// one of another meeting that the model read, and a title of one word
-    /// always stays: "Design starts on Monday."
+    /// always stays: "Design starts on Monday." A link to the meeting of the
+    /// link directly before it shows only "00:47" or "Summary".
     func linkText(in answer: MeetingLibraryAnswer) -> (MeetingAnswer.Link) -> String {
-        let read = answer.read.compactMap(record)
+        let read = answer.read.compactMap(record).map { (meeting: $0, day: MeetingLibraryPrompt.day($0.startedAt, calendar: .current)) }
         let today = agenda.today
         return { link in
-            guard let meeting = read.first(where: { $0.id == link.target.meetingID }) else { return link.target.label }
+            guard !link.repeatsMeeting, let (meeting, day) = read.first(where: { $0.meeting.id == link.target.meetingID }) else { return link.target.label }
             // "Release 1" is not in "Release 10 ships."
             let isWhole = { (title: String) in
+                guard link.context.range(of: title, options: .literal) != nil else { return false }
                 let words = NSRegularExpression.escapedPattern(for: title)
                 return link.context.range(of: "(?<![\\p{L}\\p{N}])\(words)(?![\\p{L}\\p{N}])", options: .regularExpression) != nil
             }
-            let titles = Set(read.map(\.title).filter(isWhole))
-            let day = { (meeting: MeetingRecord) in MeetingLibraryPrompt.day(meeting.startedAt, calendar: .current) }
-            let days = Set(read.map(day).filter { link.context.contains($0) })
+            let hasTitle = meeting.title.contains(" ") && isWhole(meeting.title) && !read.contains { $0.meeting.title != meeting.title && isWhole($0.meeting.title) }
+            let hasDay = link.context.contains(day) && !read.contains { $0.day != day && link.context.contains($0.day) }
             return [
-                titles == [meeting.title] && meeting.title.contains(" ") ? nil : meeting.title,
-                days == [day(meeting)] ? nil : MeetingDayText.text(meeting.startedAt, now: today),
+                hasTitle ? nil : meeting.title,
+                hasDay ? nil : MeetingDayText.text(meeting.startedAt, now: today),
                 link.target.label,
             ].compactMap(\.self).joined(separator: " · ")
         }
+    }
+
+    /// "Weekly product sync · Today": the meeting of a link of Ask your
+    /// meetings, for its tooltip.
+    func linkMeeting(_ link: MeetingAnswer.Link) -> String? {
+        record(link.target.meetingID).map { "\($0.title) · \(MeetingDayText.text($0.startedAt, now: agenda.today))" }
     }
 
     /// Opens the cited meeting at its line.
