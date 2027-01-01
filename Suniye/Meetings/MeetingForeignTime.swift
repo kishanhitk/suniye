@@ -129,8 +129,7 @@ struct MeetingForeignTime {
         guard let time = MeetingForeignTime(in: question, now: now, calendar: calendar) else { return nil }
         let reply = try await MeetingAnswerWriter.words(for: request(question), model: model)
         let english = reply.flatMap { time.english(fromReply: $0, now: now, calendar: calendar) }
-        let style = Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day()
-        AppLogger.shared.log(.info, "meeting library ask reads a question of another language from=\(time.interval.start.formatted(style)) to=\(time.interval.end.addingTimeInterval(-1).formatted(style)) inEnglish=\(english != nil)")
+        AppLogger.shared.log(.info, "meeting library ask reads a question of another language inEnglish=\(english != nil)")
         return english
     }
 
