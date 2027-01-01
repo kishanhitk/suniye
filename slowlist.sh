@@ -9,8 +9,14 @@ speed() { # <requests>: the speed of the newest requests of the model
     sed -E 's/.*prompt_tokens=([0-9]+).*predicted_tokens=([0-9]+) prefill_ms=([0-9]+) decode_ms=([0-9]+).*/\1 \2 \3 \4/' |
     awk '{ printf "reads %.0f/s, writes %.2f/s (%d tokens); ", 1000 * $1 / ($3 + 1), 1000 * $2 / ($4 + 1), $2 }'
 }
-others() { # <what the user sees>: the processes that use the processor, and the memory
-  note "TOP $1: $(top -l 2 -s 3 -n 8 -o cpu -stats command,cpu,mem | awk '/^COMMAND/ { n++; next } n == 2' | tr -s ' ' | tr '\n' ';'); memory free $(sysctl -n kern.memorystatus_level)%, $(sysctl -n vm.swapusage | cut -d' ' -f4-7)"
+pages() { vm_stat | awk -F: '/Pageins|Pageouts|Swapins|Swapouts/ { gsub(/[ .]/, "", $2); printf "%s ", $2 }'; }
+# The processes that use the processor and the memory, and what macOS reads from the disk and writes to it in 4 seconds: a model whose
+# weights do not stay in the memory is read again for each word.
+others() { # <what the user sees>
+  local was now; was=$(pages); sleep 4; now=$(pages)
+  note "TOP $1: $(top -l 2 -s 3 -n 8 -o cpu -stats command,cpu,mem | awk '/^COMMAND/ { n++; next } n == 2' | tr -s ' ' | tr '\n' ';')"
+  note "MEMORY $1: $(top -l 1 -n 8 -o mem -stats command,mem | awk '/^COMMAND/ { n++; next } n == 1' | tr -s ' ' | tr '\n' ';') free $(sysctl -n kern.memorystatus_level)%, pressure $(sysctl -n kern.memorystatus_vm_pressure_level), swap$(sysctl -n vm.swapusage | cut -d' ' -f4-7); $(vm_stat | awk -F: '/File-backed|Anonymous|wired|occupied/ { gsub(/[ .]/, "", $2); printf "%s %d MB, ", $1, $2 * 16384 / 1048576 }')"
+  note "PAGES $1, MB each second: $(echo "$was $now" | awk '{ printf "in %d, out %d, swap in %d, swap out %d", ($5 - $1) / 256, ($6 - $2) / 256, ($7 - $3) / 256, ($8 - $4) / 256 }')"
 }
 # A question whose end shows in the log of the app, so that nothing of this test reads the page while the model works.
 quiet_ask() { # <name> <field> <question>
