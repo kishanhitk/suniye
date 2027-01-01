@@ -1745,7 +1745,7 @@ final class MeetingFlowTests: XCTestCase {
             "You will book the room.",
         ], "Open action items does not take a question about today's calls, and the list keeps only the user's items")
 
-        let recent = try await libraryAnswer("What are my action items from the last 10 days?", in: coordinator)
+        let recent = try await libraryAnswer("What did I say I would do in the last 10 days?", in: coordinator)
         XCTAssertTrue(recent.sentences.first?.text.hasPrefix("Your action items in the summaries of 3 meetings from ") == true, recent.sentences.first?.text ?? "")
         XCTAssertEqual(recent.sentences.dropFirst().map(\.text), [
             "Release sync, \(day(today)):",
