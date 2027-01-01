@@ -1,7 +1,7 @@
 #!/bin/bash
 # fresh.sh <version, brew or Suniye.app> <step>...: the first use of Suniye on a fresh Mac. It installs a released version
 # as a user does, from its disk image or with Homebrew, or copies a built app. It goes through the onboarding, and records calls with the real permission questions of
-# macOS. The steps, in this order: fulldisk othervolume nospace first offline model library granted devices pause hold quit
+# macOS. The steps, in this order: fulldisk othervolume nospace lists first offline model library granted devices pause hold quit
 # denied unanswered late long browsers calendar later reminders files stores disk hour channel update.
 # It answers those questions, plays sound, changes the audio devices and restarts the audio service, so it runs only on
 # a GitHub machine.
@@ -428,6 +428,7 @@ forget_answer() { # the next recording asks again
 . ./silence.sh
 . ./offline.sh
 . ./library.sh
+. ./lists.sh
 . ./update.sh
 . ./space.sh
 
@@ -442,6 +443,7 @@ step nospace && no_space_service
 onboarding
 note "macOS has: $(permissions)"
 step nospace && blocked_recording
+step lists && lists
 if step first; then
   call first "by hand" 1 Allow 8 0
   # This Mac has no model that writes summaries or answers.

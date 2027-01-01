@@ -21,6 +21,12 @@ jobs:
       steps: calendar later
       machines: '["macos-26", "xcode-27"]'
       name: -calendar
+  lists:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: lists
+      name: -lists
   # A full main disk can stop a macOS 26 machine.
   disk:
     needs: user
