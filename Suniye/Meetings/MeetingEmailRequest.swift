@@ -32,7 +32,8 @@ enum MeetingEmailRequest {
         return clauses.enumerated().contains { index, words in
             let first = words[words.startIndex]
             // Only the first question can be a request: "Can you draft it?"
-            if index == 0, modals.contains(first) {
+            guard index == 0 else { return true }
+            if modals.contains(first) {
                 return !words.dropFirst().prefix(1).contains(where: ["you", "u"].contains)
             }
             return questionWords.contains(first) || !writingVerbs.contains(first) && !sendingVerbs.contains(first) && !["i", "we", "i'd"].contains(first)
