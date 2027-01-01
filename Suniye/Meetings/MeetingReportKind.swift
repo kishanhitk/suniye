@@ -149,7 +149,10 @@ struct MeetingReportKind {
                 return owners == .user ? named.contains(.user) : named.contains { $0 != .user }
             }
             // A summary of an older version can start an item with "Them will".
-            found.items += kept.map { $0.listedText.replacing(/^Them(?= \p{Ll})/, with: "They") }
+            // A task line under "Open questions" is also an action item.
+            for text in kept.map({ $0.listedText.replacing(/^Them(?= \p{Ll})/, with: "They") }) where !found.items.contains(text) {
+                found.items.append(text)
+            }
         }
         return found
     }
