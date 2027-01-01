@@ -1274,7 +1274,7 @@ final class MeetingFlowTests: XCTestCase {
         let older = try await transcribedMeeting(daysAgo: 2, [(.you, "Morning everyone, thanks for joining the call today.")])
         let standup = try await transcribedMeeting(daysAgo: 1, [(.them, "We ship the Android release on Thursday.")])
         let release = try await transcribedMeeting()
-        try await store.saveSummary("## Overview\nThe team agreed to ship the Android release on Thursday.", for: release.id)
+        try await store.saveSummary("## Overview\nThe team agreed to ship the Android release on Thursday.\n\n## Action items\n- [ ] Tom tests the phones.\n- [x] Priya books the lab.", for: release.id)
         try await store.saveSummary("## Overview\nThe team planned the hiring budget for January.", for: older.id)
         await summaryModel.answerQuestions(with: [
             """
@@ -1307,7 +1307,7 @@ final class MeetingFlowTests: XCTestCase {
         ], "two sentences of one item with the same source show it once")
         let inputs = await summaryModel.inputs
         let input = try XCTUnwrap(inputs.last)
-        XCTAssertTrue(input.contains("Summary:\n## Overview\nThe team agreed to ship the Android release on Thursday."))
+        XCTAssertTrue(input.contains("Summary:\n## Overview\nThe team agreed to ship the Android release on Thursday.\n\n## Action items\n- Tom tests the phones.\n- Priya books the lab (done).\n"), "a small model copies a checkbox into its answer")
         XCTAssertTrue(input.contains("[3 00:15] Others: We ship the Android release on Thursday."))
 
         coordinator.openSummary(of: try XCTUnwrap(text.sentences.first?.summaryOf))
@@ -1545,7 +1545,9 @@ final class MeetingFlowTests: XCTestCase {
             ("Which tasks from yesterday are open?", all, "\(day(1)) (yesterday).", 2, true),
             ("What is still open as of today?", all, "(today)", 0, false),
             ("What did we decide since yesterday?", all, "(yesterday)", 0, false),
-            ("What did we decide yesterday and today?", all, "day)", 0, false),
+            ("Who orders the badges, as we said yesterday or today?", all, "(yesterday or today).", 3, true),
+            ("What did we discuss today and yesterday?", all.subtracting([meetings[0].id]), "(yesterday or today).", 3, false),
+            ("What changed from yesterday to today?", all, "day)", 0, false),
         ] {
             XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
             let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
@@ -1889,6 +1891,9 @@ final class MeetingFlowTests: XCTestCase {
             ("What should I focus on first?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("Any updates?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("Any feedback for me yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
+            ("Which tasks were due yesterday?", ["Tom tests phone 1 [1]."], 0 ..< 10),
+            ("Which tasks were due yesterday or today?", ["Tom tests phone 1 [1]."], 0 ..< 10),
+            ("In yesterday's call, what did we say was due yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
             ("Is anything still open from last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("Did anything slip?", ["Your meetings do not say.", "The Android release 1 ships [1 00:15]."], 0 ..< 11),
             ("Did anything slip in December?", ["Tom tests phone 1 [1]."], 0 ..< 11),

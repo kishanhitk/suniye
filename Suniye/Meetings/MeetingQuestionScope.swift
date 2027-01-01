@@ -263,12 +263,14 @@ struct MeetingQuestionScope {
         return listsPoints || !words.isDisjoint(with: pastWords)
     }
 
-    /// The question asks for work that is due in a time that holds now, which
-    /// a meeting of another day can have set: "What do I have to do today?"
+    /// The question asks for work of a time, which a meeting of another day
+    /// can have set: "What was due last week?", "What do I have to do today?"
     private static func asksForWork(_ question: String, by dates: MeetingDateWords) -> Bool {
+        // Not "In yesterday's call, what was due yesterday?"
+        let isOnlyDue = !question.holds("(?<!\\bdue\\s)" + dates.pattern)
         // "To finish", but not "to us" or "to this week"; "would", but not
         // "would you"; "for today", but not "a summary for today".
-        dates.holdsNow && question.holds(
+        return isOnlyDue || dates.holdsNow && question.holds(
             "\\bto\\s+(?!(?:me|us|you|him|her|them)\\b|\(dates.pattern))|\\b(?:must|should|(?:will|would|can|could)(?!\\s+you)|do\\s+(?:i|we|they))\\b|['’](?:ll|d)\\b"
                 + "|(?<!\\b(?:summary|recap|overview|highlights|takeaways|rundown|minutes|notes|tl;?dr))\\s+for\\s+\(dates.pattern)"
         )
@@ -322,31 +324,37 @@ struct MeetingQuestionScope {
 /// "this week", "last week", "this month", "last month". English only.
 struct MeetingDateWords {
     let interval: DateInterval
-    /// The date words of the question, as in `phrases`.
-    let phrase: String
-    /// "today", "this week" or "this month".
+    /// "today", "this week" or "this month", also with the time before it.
     let holdsNow: Bool
+    /// One of `phrases`, or two for "yesterday or today", the older one first.
+    private let words: [String]
 
-    /// Nil when the question names two times, "yesterday and today", and for
-    /// "since last week", "changed from yesterday", "as of today" and "the
-    /// last week", which are other times.
+    /// Nil when the question names two times that do not make one, "from
+    /// yesterday to today" and "today or last week", and for "since last week",
+    /// "changed from yesterday", "as of today" and "the last week", which are
+    /// other times.
     init?(in question: String, now: Date, calendar: Calendar) {
-        let named = Self.phrases.filter { question.holds(Self.pattern($0.words)) }
-        guard let time = named.first, named.count == 1,
-              !question.holds("\\b(?:since|before|until|till|than|versus|vs\\.?|by|after|changed?\\s+from|up\\s+(?:to|through)|as\\s+of|the)\\s+" + Self.pattern(time.words)),
-              let date = calendar.date(byAdding: time.component, value: -time.back, to: now),
-              let interval = calendar.dateInterval(of: time.component, for: date)
+        let named = Array(Self.phrases.filter { question.holds(Self.pattern($0.words)) }.reversed())
+        words = named.map(\.words)
+        let intervals = named.compactMap { time in
+            calendar.date(byAdding: time.component, value: -time.back, to: now).flatMap { calendar.dateInterval(of: time.component, for: $0) }
+        }
+        guard named.count <= 2, Set(named.map(\.component)).count == 1, let first = intervals.first, let last = intervals.last,
+              question.holds(Self.pattern(words)),
+              !question.holds("\\b(?:since|before|until|till|than|versus|vs\\.?|by|after|changed?\\s+from|up\\s+(?:to|through)|as\\s+of|the)\\s+" + Self.pattern(words))
         else { return nil }
-        self.interval = interval
-        phrase = time.words
-        holdsNow = time.back == 0
+        interval = DateInterval(start: first.start, end: last.end)
+        holdsNow = named.last?.back == 0
     }
 
+    /// "yesterday", or "yesterday or today".
+    var phrase: String { words.joined(separator: " or ") }
+
     /// Finds `phrase` in a question.
-    var pattern: String { Self.pattern(phrase) }
+    var pattern: String { Self.pattern(words) }
 
     /// Finds "last week's" in a question.
-    var possessive: String { Self.pattern(phrase, ending: "['’]?s") }
+    var possessive: String { Self.pattern(words, ending: "['’]?s") }
 
     /// The time holds `date`: it starts in the time, not at its end.
     func holds(_ date: Date) -> Bool {
@@ -401,9 +409,19 @@ struct MeetingDateWords {
 
     /// Many people write "todays tasks" for "today's tasks". "Recap last
     /// months" asks for more than one.
-    private static func pattern(_ words: String, ending: String = "(?:s(?=\\s+\\w))?") -> String {
+    private static let plural = "(?:s(?=\\s+\\w))?"
+
+    private static func pattern(_ words: String, ending: String = plural) -> String {
         "\\b\(words.replacing(" ", with: "\\s+"))\(ending)\\b"
     }
+
+    /// Two times stand in both orders: "today or yesterday".
+    private static func pattern(_ words: [String], ending: String = plural) -> String {
+        guard words.count == 2 else { return pattern(words.first ?? "", ending: ending) }
+        return "(?:" + [words, words.reversed()].map { "\(pattern($0[0]))\(joint)\(pattern($0[1], ending: ending))" }.joined(separator: "|") + ")"
+    }
+
+    private static let joint = "(?:['’]s)?\\s*(?:\\bor\\b|\\band\\b|/)\\s*"
 
     private static let phrases: [(words: String, component: Calendar.Component, back: Int)] = [
         ("today", .day, 0),

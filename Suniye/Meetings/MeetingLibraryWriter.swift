@@ -342,7 +342,7 @@ actor MeetingLibraryWriter {
     /// Nil when `meeting` has none, and when Suniye cannot read it.
     private func savedSummary(of meeting: MeetingLibraryMeeting) async -> String? {
         do {
-            return try await store.savedSummary(of: meeting.id)
+            return try await store.savedSummary(of: meeting.id).map(MeetingActionItems.withDoneInWords)
         } catch {
             AppLogger.shared.log(.error, "meeting library ask skips an unreadable summary: \(error.localizedDescription)")
             return nil
