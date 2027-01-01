@@ -2063,6 +2063,7 @@ final class MeetingFlowTests: XCTestCase {
             ("¿Qué decidimos el 5 de enero?", "What did we decide on 5 January?", [10]),
             ("¿Qué decidimos el martes 5 de enero?", "What did we decide on Tuesday 5 January?", [10]),
             ("¿Qué acordamos el 5 de enero?", "What did we agree on 6 January?", all),
+            ("December aur pichhle hafte kya hua?", "What happened in December and last week?", all),
             ("¿Qué decidimos el viernes 5 de enero?", nil, all),
             ("Was ist seit letztem Monat passiert?", nil, all),
             ("Was haben wir vor Dezember entschieden?", nil, all),

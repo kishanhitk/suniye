@@ -169,6 +169,11 @@ struct MeetingForeignTime {
         if let report = MeetingReportTime(in: text, now: now, calendar: calendar) {
             return report.interval == interval ? English(text: text, report: report) : nil
         }
+        // "What happened in December and last week?" names two times. "Jan" in "What did Jan say last week?" is a person.
+        let others = MeetingTime.all(in: text, now: now, calendar: calendar).filter {
+            $0.kind != .name || text[..<$0.range.lowerBound].contains(/\b(?:in|during|since|after|before|from|of) $/.ignoresCase())
+        }
+        guard others.isEmpty else { return nil }
         return MeetingDateWords(in: text, now: now, calendar: calendar)?.interval == interval ? English(text: text, report: nil) : nil
     }
 
