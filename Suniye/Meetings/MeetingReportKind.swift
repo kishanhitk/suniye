@@ -9,16 +9,6 @@ import Foundation
 struct MeetingReportKind {
     enum Kind: Equatable {
         case decisions, tasks, openQuestions, datesAndNumbers
-
-        /// The headings of the sections of this kind in the built-in templates.
-        var sections: Set<String> {
-            switch self {
-            case .decisions: ["decisions"]
-            case .tasks: MeetingActionItems.sectionNames
-            case .openQuestions: ["open questions"]
-            case .datesAndNumbers: ["dates and numbers"]
-            }
-        }
     }
 
     enum Owners { case everyone, user, others }
@@ -159,8 +149,12 @@ struct MeetingReportKind {
     /// The items of `kind` in `summary`. Action items are the task lines of
     /// all sections, as in Open action items.
     private static func items(of kind: Kind, in summary: String) -> [MeetingSectionItem] {
-        guard kind == .tasks else { return MeetingActionItems.sectionItems(named: kind.sections, in: summary) }
-        return MeetingActionItems.uniqueItems(in: summary).map { MeetingSectionItem(text: $0.text, isDone: $0.isDone) }
+        switch kind {
+        case .tasks: MeetingActionItems.uniqueItems(in: summary).map { MeetingSectionItem(text: $0.text, isDone: $0.isDone) }
+        case .decisions: MeetingActionItems.sectionItems(named: ["decisions"], in: summary)
+        case .openQuestions: MeetingActionItems.sectionItems(named: ["open questions"], in: summary)
+        case .datesAndNumbers: MeetingActionItems.sectionItems(named: ["dates and numbers"], in: summary)
+        }
     }
 
     private static let they = /(?i)(?:they|them)\b/
