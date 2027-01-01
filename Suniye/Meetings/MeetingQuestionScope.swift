@@ -252,7 +252,7 @@ struct MeetingQuestionScope {
     /// its answer in a meeting of this month. A time that holds now limits
     /// only a question about the past, a report, or the tasks "from" it.
     /// `isRecap`: the question asks for everything, as in "a rundown of today".
-    private static func limits(_ question: String, to dates: MeetingDateWords, isRecap: Bool) -> Bool {
+    static func limits(_ question: String, to dates: MeetingDateWords, isRecap: Bool = false) -> Bool {
         let rest = MeetingDateWords.removed(from: question)
         guard !asksForWork(question, by: dates), !asksForState(question, of: dates),
               !question.holds("\\b(?:on\\s+leave|who\\s+left)\\b") else { return false }

@@ -8,7 +8,6 @@ struct MeetingLibraryAsk: View {
     let scope: MeetingLibraryScope
     let placeholder: String
     @FocusState private var focused: Bool
-    @State private var showsModelPanel = false
 
     var body: some View {
         let availability = MeetingSummaryAvailability(
@@ -26,27 +25,27 @@ struct MeetingLibraryAsk: View {
                 placeholder: placeholder,
                 text: question,
                 focus: $focused,
-                hasModel: (availability != .needsDownload && availability != .unavailable) || meetings.libraryMeetings(in: scope).isEmpty,
+                // The lists of the saved summaries need no model.
+                hasModel: (availability != .needsDownload && availability != .unavailable) || meetings.libraryMeetings(in: scope).isEmpty
+                    || meetings.libraryMeetings(of: .transcriptsAndSummaries, in: scope).contains { $0.summaryEngine != nil },
                 canAsk: true,
                 ask: { text in
                     if ask(.question(text)) {
                         question.wrappedValue = ""
                     }
                 },
-                showNeedsModel: { showsModelPanel = true }
+                showNeedsModel: { meetings.asks.showNeedsModel(in: scope) }
             )
         }
         .onChange(of: availability) { _, availability in
             if case .ready = availability {
-                showsModelPanel = false
+                meetings.asks.modelBecameReady()
             }
         }
     }
 
     private func ask(_ request: MeetingAskRequest) -> Bool {
-        let asked = meetings.askLibrary(request, in: scope)
-        showsModelPanel = !asked
-        return asked
+        meetings.askLibrary(request, in: scope)
     }
 
     @ViewBuilder
@@ -67,8 +66,8 @@ struct MeetingLibraryAsk: View {
                     .keyboardShortcut(.cancelAction)
                 }
             }
-        } else if showsModelPanel, availability == .needsDownload || availability == .unavailable {
-            MeetingAskModelCard(availability: availability, appState: appState) { showsModelPanel = false }
+        } else if asks.needsModel.contains(scope), availability == .needsDownload || availability == .unavailable {
+            MeetingAskModelCard(availability: availability, appState: appState) { asks.closeNeedsModel(in: scope) }
         } else if let failure = asks.libraryFailure, failure.submission.scope == scope {
             MeetingAskCard(title: failure.submission.request.title, close: asks.closeLibrary) {
                 MeetingAskFailureContent(
@@ -78,7 +77,7 @@ struct MeetingLibraryAsk: View {
                     appState: appState,
                     tryAgain: {
                         if await !meetings.tryAgainLibrary() {
-                            showsModelPanel = true
+                            asks.showNeedsModel(in: scope)
                         }
                     },
                     askOnThisMac: meetings.askLibraryOnThisMac

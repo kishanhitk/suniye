@@ -13,6 +13,12 @@ struct MeetingActionItem: Equatable, Sendable {
 struct MeetingSectionItem: Equatable, Sendable {
     let text: String
     let isDone: Bool
+
+    /// The item in a list that the app writes: a checked task ends with
+    /// "(done)".
+    var listedText: String {
+        isDone ? MeetingActionItems.saidDone(text) : text
+    }
 }
 
 /// The action items and the open questions of one meeting's saved
