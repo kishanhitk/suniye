@@ -9290,6 +9290,8 @@ final class MeetingFlowTests: XCTestCase {
           - [ ] Send the recording
         - Meera checks the contract
         - [ ] Priya renames the tab to "Your files"
+        - [ ] Omar writes “Thank You” on the last slide and sends it to You
+        - [ ] Sana changes the banner to ‘Don’t lose your work’
         - [ ] Arjun sends the invite to you@example.com
         - [ ] You will send the deck
         - [ ] Lena will send the numbers to you.
@@ -9316,6 +9318,7 @@ final class MeetingFlowTests: XCTestCase {
         let body = "Hi all,\n\nThanks for your time. Here is what we agreed:\n- Ship on Friday\n- Tom and I will run the demo\n"
             + "- The team agreed I should lead the review\n- Priya owns design and I am responsible for QA\n\n"
             + "Next steps:\n- Priya sends the test steps\n- Meera checks the contract\n- Priya renames the tab to \"Your files\"\n"
+            + "- Omar writes “Thank You” on the last slide and sends it to me\n- Sana changes the banner to ‘Don’t lose your work’\n"
             + "- Arjun sends the invite to you@example.com\n"
             + "- I will send the deck\n- Lena will send the numbers to me\n"
             + "- They will call the bank\n- They and I will book the bus\n- Me to book the hall\n- Lena will keep me posted on the pricing\n"

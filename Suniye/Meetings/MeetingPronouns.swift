@@ -72,9 +72,12 @@ enum MeetingPronouns {
     /// "email it to you". A "You" after a colon stays: "Standup: You will call".
     static func withoutLabels(_ text: String) -> String {
         guard text.contains("Them") || text.dropFirst().contains("You") else { return text }
+        var shown = withoutLiterals(text)
         // "Them: send the deck"
-        let text = text.hasPrefix("Them:") ? labelForms(text, you: MeetingTrack.you.speakerLabel, others: [MeetingTrack.them.speakerLabel]) : text
-        let start = #"(?<=^|[.!?:] )"#, inside = #"(?<=\(|[\p{L}\p{N},;)”] )"#
+        if shown.hasPrefix("Them:") {
+            shown = labelForms(shown, you: MeetingTrack.you.speakerLabel, others: [MeetingTrack.them.speakerLabel])
+        }
+        let start = #"(?<=^|[.!?:] )"#, inside = #"(?<=\(|[\p{L}\p{N},;)”\#(placeholder)] )"#
         let changes = [
             (start + #"Them to(?= \p{Ll})"#, "They will"),
             (start + #"Them(?= \p{Ll})"#, "They"),
@@ -82,7 +85,11 @@ enum MeetingPronouns {
             (inside + #"Them\b(?!['’])"#, "them"),
             (inside + #"You\b"#, "you"),
         ]
-        return changes.reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
+        shown = changes.reduce(shown) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
+        for match in text.matches(of: literal) {
+            shown.replace(placeholder, with: text[match.range], maxReplacements: 1)
+        }
+        return shown
     }
 
     /// The forms of a label that `replacing` does not read as a person: an
@@ -489,9 +496,15 @@ enum MeetingPronouns {
     /// "you" of more people than the user, or of a goodbye.
     private static let toOthers = /(?i:\b(?:all|both|each) of you\b|\byou (?:all|both|two|three|four|five)\b(?! (?:the|these|those|my|our|his|her|their|its|a|an|\p{L}+s)\b))|(?:^|[.!?:] )See you\b/
     private static let youWord = /\b([Yy]ou)(?:(r|rs|rself)\b|(['’])(re|ll|ve|d)\b|\b)(?: (are|were)(n['’]t)?\b)?/
+    /// `text` with `placeholder` for each `literal`.
+    private static func withoutLiterals(_ text: String) -> String {
+        text.replacing(literal, with: placeholder)
+    }
+
+    private static let placeholder = "\u{E000}"
     /// Quotes, code spans, links and email addresses, which a rewrite must
     /// not change.
-    private static let literal = /"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’|(?:^|[\s(])'[^'\n]*'(?!\w)|`[^`\n]*`|\S+:\/\/\S+|\bwww\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
+    private static let literal = /"[^"\n]*"|“[^”\n]*”|‘(?:[^’\n]|’(?=\w))*’|(?:^|[\s(])'(?:[^'\n]|'(?=\w))*'(?!\w)|`[^`\n]*`|(?:\S+:\/\/|\bwww\.)\S*[^\s.,;:!?)]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
     /// `conjunctions` and the other words that the tagger takes for
     /// prepositions before a subject: "before you leave", "as soon as you
     /// approve" and "better than you thought".
