@@ -139,6 +139,7 @@ struct MeetingReportKind {
     /// people by their names or "They".
     func items(in summary: String, selfNames: Set<String>) -> Found {
         var found = Found(items: [], unowned: 0)
+        var keys: Set<String> = []
         for kind in kinds {
             let items = Self.items(of: kind, in: summary).filter { item in
                 switch kind {
@@ -154,10 +155,11 @@ struct MeetingReportKind {
                 if named.isEmpty { found.unowned += 1 }
                 return owners == .user ? named.contains(.user) : named.contains { $0 != .user }
             }
-            // A summary of an older version can start an item with "Them will".
-            // A task line under "Open questions" is also an action item.
-            for text in kept.map({ $0.listedText.replacing(/^Them(?= \p{Ll})/, with: "They") }) where !found.items.contains(text) {
-                found.items.append(text)
+            // A task line under "Open questions" is also an action item, and
+            // can have another end in "Action items".
+            for item in kept where keys.insert(MeetingActionItems.key(of: item.text)).inserted {
+                // A summary of an older version can start an item with "Them will".
+                found.items.append(item.listedText.replacing(/^Them(?= \p{Ll})/, with: "They"))
             }
         }
         return found
