@@ -20,14 +20,19 @@ enum MeetingEmailRequest {
     }
 
     /// "Follow-up email: when is it due?", "Write a follow-up email. What
-    /// did we decide?", "The follow-up email was sent?"; but "Can you send
+    /// did we decide?", "The follow-up email was sent?", "Can you draft the
+    /// follow-up? Could you include who owns the tasks?"; but "Can you send
     /// the usual follow-up?" asks for it.
     private static func asksAQuestion(_ question: String) -> Bool {
-        let parts = question.split { ".!:;\n".contains($0) }.filter { $0.contains("?") }
-        return parts.contains { part in
-            let words = part.lowercased().split { !($0.isLetter || $0 == "'") }.map(String.init).drop(while: fillerWords.contains)
-            guard let first = words.first else { return false }
-            if modals.contains(first) {
+        // Each clause that ends in "?", with the words after the last "?" left out.
+        let clauses = question.split { ".!:;\n".contains($0) }
+            .flatMap { $0.split(separator: "?", omittingEmptySubsequences: false).dropLast() }
+            .map { $0.lowercased().split { !($0.isLetter || $0 == "'") }.map(String.init).drop(while: fillerWords.contains) }
+            .filter { !$0.isEmpty }
+        return clauses.enumerated().contains { index, words in
+            let first = words[words.startIndex]
+            // Only the first question can be a request: "Can you draft it?"
+            if index == 0, modals.contains(first) {
                 return !words.dropFirst().prefix(1).contains(where: ["you", "u"].contains)
             }
             return questionWords.contains(first) || !writingVerbs.contains(first) && !sendingVerbs.contains(first) && !["i", "we", "i'd"].contains(first)
@@ -70,7 +75,12 @@ enum MeetingEmailRequest {
     private static func hasOwnTopic(_ words: [String]) -> Bool {
         words.indices.contains { index in
             guard words[index] == "about" || words[index] == "on" && index > 0 && mailWords.union(["up", "followup"]).contains(words[index - 1]) else { return false }
-            let phrase = words.dropFirst(index + 1).drop(while: determiners.contains).prefix { !receiverWords.union(["and", "who", "that", "which"]).contains($0) }
+            let lead = words.dropFirst(index + 1).prefix(while: determiners.contains)
+            let phrase = words.dropFirst(index + 1 + lead.count).prefix { !receiverWords.union(["and", "who", "that", "which"]).contains($0) }
+            // "about Monday" is a topic; "about the Monday meeting" is the meeting.
+            if words[index] == "about", let day = lead.last, weekdays.contains(day), phrase.first.map(meetingWords.contains) != true {
+                return true
+            }
             guard let next = phrase.first, next != "everything" else { return false }
             if ["what", "how"].contains(next), phrase.dropFirst().prefix(2).contains(where: ["we", "discussed", "decided", "agreed"].contains) {
                 return false
@@ -135,7 +145,8 @@ enum MeetingEmailRequest {
     private static let openingWords = list("please pls plz kindly can could would will you u i i'd want need like to help me appreciate it if")
     /// Words that change nothing, like "the": the follow-up email is short
     /// and professional already.
-    private static let determiners = list("the a an all this one of today's today monday tuesday wednesday thursday friday whole same normal standard short quick professional")
+    private static let determiners = list("the a an all this one of today's today whole same normal standard short quick professional").union(weekdays)
+    private static let weekdays = list("monday tuesday wednesday thursday friday")
     private static let peopleWords = list("everyone everybody all attendees attendee attendes participants participant team group folks members people them us whoever")
     private static let meetingWords = list("meeting call session sync standup discussion mtg here huddle handover kickoff review interview invite planning")
     /// What a follow-up email holds anyway.

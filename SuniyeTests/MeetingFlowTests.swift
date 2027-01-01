@@ -9291,6 +9291,9 @@ final class MeetingFlowTests: XCTestCase {
             "Send a follow-up email to everyone who has action items.",
             "Do I need to send a follow-up email",
             "Draft an email about what is due on Friday.",
+            "Can you draft a follow-up email? Who owns the action items?",
+            "Could you draft a follow-up email? Could you include who owns the action items?",
+            "Write an email about Monday.",
         ]
         for question in others {
             XCTAssertTrue(ask(question) { request in sent.append(request); return true })
