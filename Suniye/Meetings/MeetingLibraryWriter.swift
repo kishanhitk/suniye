@@ -744,11 +744,6 @@ struct MeetingLibraryPrompt {
                 )
             }
         }
-
-        /// Each line as the check reads it after its time: "User: text".
-        var spokenLines: [String] {
-            askLines.map { MeetingAnswerPrompt.spoken($0, speakerLabels: meeting.speakerLabels, user: nil) }
-        }
     }
 
     let request: MeetingAskRequest

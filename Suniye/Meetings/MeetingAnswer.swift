@@ -785,11 +785,6 @@ struct MeetingAnswerPrompt {
 
     /// "User: text" for a line of a call, "Priya Shah: text" for an imported
     /// transcript, and the text alone for a meeting with no labels.
-    static func spoken(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
-        spoken(line, as: line.text, speakerLabels: speakerLabels, user: user)
-    }
-
-    /// The label of `line` before `text`.
     static func spoken(_ line: MeetingAskLine, as text: String, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
         speaker(of: line, speakerLabels: speakerLabels, user: user).map { "\($0): " + text } ?? text
     }
