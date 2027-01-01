@@ -84,6 +84,8 @@ struct MeetingActionItemsList: View {
 /// row keeps its size under the pointer.
 struct MeetingActionItemRowView: View {
     let row: MeetingActionItemRow
+    /// The text to show, when it is not the item's own words.
+    var text: String?
     /// The meeting of the item, under its text, where no header names it.
     var detail: String?
     let done: Bool
@@ -105,11 +107,11 @@ struct MeetingActionItemRowView: View {
                 }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-                .accessibilityLabel(row.item.text)
+                .accessibilityLabel(text ?? row.item.text)
             }
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.item.text)
+                    Text(text ?? row.item.text)
                         .font(AppTypography.body)
                         .strikethrough(done)
                         .foregroundStyle(done || !canCheck ? MainWindowPalette.secondaryText : Color.primary)

@@ -1551,7 +1551,6 @@ final class MeetingFlowTests: XCTestCase {
             ("Who was on leave yesterday?", all, "\(day(1)) (yesterday).", 2, true),
             ("Are yesterday's tasks done?", all, "\(day(1)) (yesterday).", 2, true),
             ("Did we do yesterdays tasks?", all, "\(day(1)) (yesterday).", 2, true),
-            ("Which tasks from yesterday are open?", all, "\(day(1)) (yesterday).", 2, true),
             ("What is still open as of today?", all, "(today)", 0, false),
             ("Anything new since yesterday?", all, "(yesterday)", 0, false),
             ("Who orders the badges, as we said yesterday or today?", all, "(yesterday or today).", 3, true),
@@ -1568,6 +1567,7 @@ final class MeetingFlowTests: XCTestCase {
         }
         for (question, picked, heading) in [
             ("What are the action items from yesterday?", yesterday, "Open action items from yesterday’s meetings"),
+            ("Which tasks from yesterday are open?", yesterday, "Open action items from yesterday’s meetings"),
             ("What did I commit to for today?", all, "Your open action items due today"),
             ("Summarize my tasks for today.", all, "Your open action items due today"),
         ] {
@@ -1752,15 +1752,28 @@ final class MeetingFlowTests: XCTestCase {
             "You will book the room.",
             "Found none listed in 2 other summaries.",
         ], "a summary with only the items of other people is counted")
+        func shown(_ question: String) async -> String {
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
+            XCTAssertTrue(answered, question)
+            return String(describing: coordinator.asks.libraryAnswer?.content)
+        }
+        let december = await shown("What did we decide in December?")
+        let typed = await shown("What did we decide in Decemeber?")
+        XCTAssertEqual(typed, december, "a typing error in a month name")
+        XCTAssertTrue(december.contains("Move the office in March."), december)
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "the lists need no model")
 
-        for question in ["What was our biggest decision?", "What was the decision?", "What did we decide in the Monday meetings?", "What did I say I'd do today?", "What were the December numbers?", "What numbers came up last week?"] {
+        for question in ["What was our biggest decision?", "What was the decision?", "What did we decide in the Monday meetings?", "What did we decide in the Monday Meetings?", "What did I say I'd do today?", "What were the December numbers?", "What numbers came up last week?"] {
             await summaryModel.answerQuestions(with: ["Keep the old pricing [1]."])
             XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
             let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
             XCTAssertTrue(answered, question)
             XCTAssertNotEqual(event("meeting_asked")?["outcome"], .label("summary_items"), "a question for one item, a weekly meeting, work that is due or the numbers of a time gets no list: \(question)")
+            if case .noMeetingsFrom = coordinator.asks.libraryAnswer?.content {
+                XCTFail("the model reads it, not one day with no meetings: \(question)")
+            }
         }
 
         await summaryModel.answerQuestions(with: ["You agreed to ship the Android release on Thursday [1]."])
@@ -1803,6 +1816,11 @@ final class MeetingFlowTests: XCTestCase {
         summaryAvailability = .unavailable
         let others = try await libraryAnswer("What did others promise yesterday?", in: coordinator)
         XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "Tom will send the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done; \"tomorrow\" of yesterday's meeting is today's date")
+        let due = try await openWork("What is due today?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.copy(due.list.rows, done: { _ in false }, label: { _ in "Release sync" }), "- [ ] Them will send the contract \(today). (Release sync)", "\"tomorrow\" of yesterday's meeting is today's date next to \"due today\"")
+        XCTAssertEqual(due.list.rows.map(\.row.item.text), ["Them will send the contract tomorrow."], "a check and the reminders keep the item's own words")
+        let all = try await libraryAnswer("Show me all tasks from yesterday", in: coordinator)
+        XCTAssertEqual(all.sentences.map(\.text), ["Action items in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "You will book the room.", "Tom will send the invoice (done)."], "\"all\" with a time of meetings asks for the done items too, not for the open work")
         await summaryModel.open()
         await summary.value
     }
@@ -1997,7 +2015,7 @@ final class MeetingFlowTests: XCTestCase {
                               "What do we need to do for Tom?", "What do I need to do at the end of the day?",
                               "Get me all open tasks.", "Which of Tom's tasks haven't I done yet?", "What is due at the end of the week?",
                               "What are my action items from the release syncs this week?", "What do I need to take care of this week?",
-                              "What did I promise to do today?", "What did I agree to do this week?"]
+                              "What did I promise to do today?", "What did I agree to do this week?", "What are my open tasks from the Monday meetings?"]
         await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: modelQuestions.count))
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -2072,6 +2090,7 @@ final class MeetingFlowTests: XCTestCase {
         ## Action items
         - [ ] Priya will send the deck by Friday.
         - [ ] Tom will ship the build next week.
+        - [x] Lena will book the hall.
         """, for: lastWeek.id)
         try await store.saveSummary("""
         ## Action items
@@ -2114,6 +2133,16 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(MeetingOpenWorkText.heading(tomThisWeek.ask.work), "Tom’s open action items due from today to the end of this week")
         XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build next week."], "not Monday's item, and not the items of others")
         XCTAssertEqual(tomThisWeek.list.overdue, 1)
+        let across = try await openWork("What are Tom's tasks across all meetings from last week?", in: coordinator)
+        XCTAssertEqual(across.list.rows.map(\.row.item.text), ["Tom will ship the build next week."], "\"all\" of the meetings asks for no done items")
+        let stillOpen = try await openWork("Which tasks from last week are still open?", in: coordinator)
+        XCTAssertEqual(stillOpen.list.rows.map(\.row.item.text), ["Priya will send the deck by Friday.", "Tom will ship the build next week."])
+        let allLastWeek = try await libraryAnswer("List all action items from last week", in: coordinator).sentences.map(\.text)
+        XCTAssertEqual(allLastWeek.count, 5, "a heading, the meeting and its 3 items: \(allLastWeek)")
+        XCTAssertEqual(allLastWeek.first, "Action items in the summary of 1 meeting from last week:")
+        XCTAssertTrue(allLastWeek.contains("Lena will book the hall (done)."), "\"all\" with a time of meetings keeps the done items: \(allLastWeek)")
+        let mine = try await openWork("What are my upcoming deadlines this week?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask.work), "Your open action items due from today to the end of this week")
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [])
 
@@ -2125,6 +2154,16 @@ final class MeetingFlowTests: XCTestCase {
         }
         kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, Array(repeating: [.topic, .searchWords, .answer], count: 3).flatMap { $0 })
+
+        _ = try await transcribedMeeting(status: .noSpeech, daysAgo: 1, [(.them, "Hi.")])
+        try await store.saveSummary(" \n", for: monday.id)
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+        let yesterday = try await openWork("Tom's tasks from yesterday", in: relaunched)
+        XCTAssertEqual(yesterday.list.meetingCount, 1, "a meeting with too little speech is a meeting of yesterday, as in the kind lists")
+        XCTAssertEqual(MeetingOpenWorkText.lines(yesterday.ask.work, list: yesterday.list, shownRows: 20), ["No summary was read for 1 meeting."])
+        let blank = try await openWork("What are Tom's tasks from Monday?", in: relaunched)
+        XCTAssertEqual(MeetingOpenWorkText.lines(blank.ask.work, list: blank.list, shownRows: 20), ["No summary was read for 1 meeting."], "a summary with no text is not read")
     }
 
     func testAskYourMeetingsAboutNoSubjectReadsTheSummariesOfTheNewestMeetings() async throws {
@@ -2386,7 +2425,7 @@ final class MeetingFlowTests: XCTestCase {
 
         for (question, asked, read) in [
             ("What came up in December?", "What came up?", [15, 20, 40]),
-            ("What did we decide in Decembr?", "What did we decide?", [15, 20, 40]),
+            ("What came up in Decembr?", "What came up?", [15, 20, 40]),
             ("Outcomes since 31 December", "Outcomes", [1, 4, 10, 15]),
             ("What happened after 25 December?", "What happened?", [1, 4, 10, 15, 20]),
             ("What did we decide before December?", "What did we decide?", [75, 100, 380]),
@@ -9304,6 +9343,9 @@ final class MeetingFlowTests: XCTestCase {
         actions.emailing = nil
         XCTAssertTrue(ask("Create a follow-up email.") { _ in XCTFail("no Ask runs"); return true })
         XCTAssertNotNil(actions.emailing)
+        actions.emailing = nil
+        XCTAssertTrue(ask("Please draft a follow-up email?") { _ in XCTFail("no Ask runs"); return true }, "\"Please\" asks for it")
+        XCTAssertNotNil(actions.emailing)
 
         actions.emailing = nil
         let others = [
@@ -9338,6 +9380,10 @@ final class MeetingFlowTests: XCTestCase {
             "Send a follow-up email to everyone who has action items.",
             "Do I need to send a follow-up email",
             "Draft an email about what is due on Friday.",
+            "Can you draft a follow-up email? Who owns the action items?",
+            "Could you draft a follow-up email? Could you include who owns the action items?",
+            "Please draft a follow-up email? I should send it today?",
+            "Write an email about Monday.",
         ]
         for question in others {
             XCTAssertTrue(ask(question) { request in sent.append(request); return true })

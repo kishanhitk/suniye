@@ -77,7 +77,7 @@ struct MeetingReportTime {
 
     /// `question` with single spaces and straight apostrophes, and with no
     /// typing errors in long words that a report needs.
-    private static func corrected(_ question: String) -> String {
+    static func corrected(_ question: String) -> String {
         let names = (MeetingTime.months + MeetingTime.weekdays + ["summary", "decisions", "happened"]).filter { $0.count >= 7 }
         return question
             .replacing(/\s+/, with: " ")

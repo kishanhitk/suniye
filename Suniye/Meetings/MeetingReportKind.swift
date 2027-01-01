@@ -25,7 +25,7 @@ struct MeetingReportKind {
 
     init?(in question: String, now: Date, calendar: Calendar) {
         guard question.count <= 200 else { return nil }
-        let text = question.replacing(/\s+/, with: " ").replacing("’", with: "'").trimmingCharacters(in: .whitespaces)
+        let text = MeetingReportTime.corrected(question).trimmingCharacters(in: .whitespaces)
         guard let (core, relation, time) = Self.time(in: text, now: now, calendar: calendar),
               let (kinds, owners, openOnly) = Self.kinds(of: core.lowercased()) else { return nil }
         guard let time else {
@@ -218,7 +218,7 @@ struct MeetingReportKind {
         guard let match = masked.firstMatch(of: timePhrase) else { return nil }
         let relation = isSince ? "since" : match.output.relation.map { $0.lowercased() }
         // "the Monday meetings" can be a weekly meeting.
-        if found.1.isWeekday, match.output.0.contains(/<time> (?:meetings|calls)\b/) { return nil }
+        if found.1.isWeekday, match.output.0.contains(/(?i)<time> (?:meetings|calls)\b/) { return nil }
         // "Jan's decisions" and "Action items from Jan" can name a person.
         if times.first?.kind == .name, !["in", "during", "since"].contains(relation ?? "") || match.output.0.contains("'") { return nil }
         let core = masked.replacingCharacters(in: match.range, with: " ").replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)

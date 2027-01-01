@@ -1034,16 +1034,15 @@ final class MeetingCoordinator {
     /// reads their sections: when they answer it, no model runs. False when
     /// no model can answer.
     func askLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope) -> Bool {
-        if case let .question(question) = request, MeetingOpenWork.mayAsk(question) {
-            let records = summarizedMeetings(in: scope)
-            if !records.isEmpty {
-                let started = ContinuousClock.now
-                let asked = environment.now()
-                asks.startLibraryRead(question, in: scope, meetings: Set(records.map(\.id)), of: .summaries) { read in
-                    await self.askOpenWork(question, in: scope, records: records, read: read, asked: asked, started: started)
-                }
-                return true
+        if case let .question(question) = request, MeetingOpenWork.mayAsk(question), !summarizedMeetings(in: scope).isEmpty {
+            // The meetings of the kind lists: a meeting with no summary counts as not read.
+            let records = libraryMeetings(of: .transcriptsAndSummaries, in: scope)
+            let started = ContinuousClock.now
+            let asked = environment.now()
+            asks.startLibraryRead(question, in: scope, meetings: Set(records.map(\.id)), of: .transcriptsAndSummaries) { read in
+                await self.askOpenWork(question, in: scope, records: records, read: read, asked: asked, started: started)
             }
+            return true
         }
         let asked = listSummaryItems(request, in: scope, started: .now) || asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite)
         if !asked {

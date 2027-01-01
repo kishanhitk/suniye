@@ -55,6 +55,8 @@ struct MeetingOpenWork: Hashable, Sendable {
             let before = match.output.1.map(String.init)
             let previous = s[..<match.range.lowerBound].split(separator: " ").last.map(String.init)
             let isMeetingPhrase = match.output.2 != nil || s[match.range.upperBound...].prefixMatch(of: Self.meetingAfter) != nil
+            // "the Monday meetings" can be a weekly meeting, not one Monday.
+            guard kind != .weekday || match.output.2 != nil || s[match.range.upperBound...].prefixMatch(of: Self.pluralMeetings) == nil else { return nil }
             // "since Monday", "after today", "yesterday and today": no one time.
             let joined = previous.map { ["and", "or", "since"].contains($0) || ($0 == "after" && !isMeetingPhrase) } == true
             // "before Friday's meeting": the list does not know when that meeting starts.
@@ -96,6 +98,8 @@ struct MeetingOpenWork: Hashable, Sendable {
         let denies = q.replacing(Self.notDoneWork, with: " ").split(separator: " ").contains { Self.negations.contains(String($0)) || $0.hasSuffix("n't") }
         guard !denies else { return nil }
         s = s.replacing(Self.workNoun, with: " W ")
+        // "all action items from last week" asks for the done ones too.
+        guard meetings == nil || due != nil || !s.contains(Self.everyItem) || q.contains(Self.duty) || q.contains(Self.stillOpen) || q.contains(Self.openWord) || q.contains(Self.notDoneWork) else { return nil }
         // "haven't I done" keeps its owner.
         s = s.replacing(Self.notDoneWork) { match in " N " + match.output.split(separator: " ").filter { Self.userWords.contains(String($0)) || Self.groupWords.contains(String($0)) }.joined(separator: " ") + " " }
         // A name next to other words can be the receiver of the work: "What
@@ -281,7 +285,7 @@ struct MeetingOpenWork: Hashable, Sendable {
         let time = #"(?<time>today|tomorrow|this week|next week|(?:on )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))"#
         let forms = [
             // "deadlines this week", "what deadlines do I have tomorrow"
-            "(?:\(what)|any |are there any )?\(whose)\(deadline) (?:due |for )?\(time)",
+            "(?:\(what)|any |are there any )?\(whose)(?:upcoming )?\(deadline) (?:due |for )?\(time)",
             "(?:what|which) \(deadline) \(has) (?:due )?\(time)",
             // "any deadlines coming up", "are there any upcoming deadlines"
             "(?:are there |is there )?any (?:upcoming \(deadline)|\(deadline) (?:coming up|ahead))\(tail)",
@@ -311,6 +315,10 @@ struct MeetingOpenWork: Hashable, Sendable {
     private static let notDone = /\b(?:not|isn't|aren't|haven't|hasn't|never|yet)\b|\bget(?:ting)? (?:\w+ )?done\b/.wordBoundaryKind(.simple)
     private static let owesSomeone = /\bowe[sd]? (?:him|her|them|the|my|our|his|their|you|us|me)\b|\bneeds? from\b|\bwants? from\b|\bwaiting (?:on|for)\b|\bget back to\b/.wordBoundaryKind(.simple)
     private static let meetingAfter = #/ (?:(?!from |in |of |at |during |on |for |by )\w+ )?(?:meetings?|calls?|sessions?|standups?|syncs?|reviews?|check-ins?|one-to-ones?|1:1s?)\b/#.wordBoundaryKind(.simple)
+    private static let pluralMeetings = #/ (?:meetings|calls)\b/#.wordBoundaryKind(.simple)
+    /// "all action items", "every one of Tom's tasks", after the work nouns are W.
+    private static let everyItem = /\b(?:all|every)(?:\s+(?:of|the|my|our|your|one|\S+'s))*\s+W\b/.wordBoundaryKind(.simple)
+    private static let openWord = /\b(?:open|still|remaining)\b/.wordBoundaryKind(.simple)
     private static let myMeetings = /\bmy (?:\w+ )?(?:meetings?|calls?|calendar|notes|summar(?:y|ies)|day|week)\b/.wordBoundaryKind(.simple)
     /// Times that the list does not read: "tonight", "this morning", "end of the month", "the last 3 calls".
     private static let otherTime = /\b(?:tonight|(?:this|last|next|yesterday|today|tonight|tomorrow|tommorow|tomorow|tmrw)(?:'s)? (?:morning|afternoon|evening|night|month|quarter|year|weekend)|end of (?:the )?(?:month|quarter|year)|(?:last|latest|previous|most recent)(?: \w+)? (?:meetings?|calls?|sessions?|conversations?|chats?))\b/.wordBoundaryKind(.simple)
@@ -361,7 +369,8 @@ struct MeetingOpenWork: Hashable, Sendable {
             // "Tom's tasks", "my open action items from the standup"
             show + "?" + work + tail,
             // "which tasks are due today", "which tasks are still open"
-            #"(?:which|what) (?:of O's |of P )?W (?:are|is) (?:still )?(?:open|remaining|outstanding|pending|unfinished|unchecked|still W|N yet|N|"# + due + ")" + tail,
+            // "which tasks from last week are still open"
+            #"(?:which|what) (?:of O's |of P )?W(?: (?:from |of )P(?: M)?"# + meetings + #"?)? (?:are|is) (?:still )?(?:open|remaining|outstanding|pending|unfinished|unchecked|still W|N yet|N|"# + due + ")" + tail,
             // "which tasks haven't I done yet"
             #"(?:which|what) W N "# + subject + tail,
             // "what tasks does Tom have"
