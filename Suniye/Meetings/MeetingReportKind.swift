@@ -158,10 +158,9 @@ struct MeetingReportKind {
                 return owners == .user ? named.contains(.user) : named.contains { $0 != .user }
             }
             // A task line under "Open questions" is also an action item, and
-            // its line under "Action items" can end in another way. A summary
-            // of an older version can start an item with "Them will".
+            // its line under "Action items" can end in another way.
             for item in kept {
-                let text = item.text.replacing(/^Them(?= \p{Ll})/, with: "They")
+                let text = MeetingPronouns.withoutLabels(item.text)
                 if keys.insert(MeetingActionItems.key(of: text)).inserted {
                     found.items.append(MeetingSectionItem(text: text, isDone: item.isDone).listedText)
                 }

@@ -1797,7 +1797,7 @@ final class MeetingFlowTests: XCTestCase {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         let yesterday = try await transcribedMeeting(daysAgo: 1)
         _ = try await store.update(yesterday.id) { $0.endedAt = $0.startedAt.addingTimeInterval(1_800) }
-        try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract tomorrow.\n- [ ] You will book the room.\n- [x] Tom will send the invoice.", for: yesterday.id)
+        try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract tomorrow.\n- [ ] You will book the room.\n- [x] Tom will send You the invoice.", for: yesterday.id)
         let running = try await transcribedMeeting(daysAgo: 2)
         await summaryModel.close()
         let coordinator = makeCoordinator()
@@ -1815,12 +1815,12 @@ final class MeetingFlowTests: XCTestCase {
 
         summaryAvailability = .unavailable
         let others = try await libraryAnswer("What did others promise yesterday?", in: coordinator)
-        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "Tom will send the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done; \"tomorrow\" of yesterday's meeting is today's date")
+        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "Tom will send you the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done; \"tomorrow\" of yesterday's meeting is today's date")
         let due = try await openWork("What is due today?", in: coordinator)
-        XCTAssertEqual(MeetingOpenWorkText.copy(due.list.rows, done: { _ in false }, label: { _ in "Release sync" }), "- [ ] Them will send the contract \(today). (Release sync)", "\"tomorrow\" of yesterday's meeting is today's date next to \"due today\"")
+        XCTAssertEqual(MeetingOpenWorkText.copy(due.list.rows, done: { _ in false }, label: { _ in "Release sync" }), "- [ ] They will send the contract \(today). (Release sync)", "\"tomorrow\" of yesterday's meeting is today's date next to \"due today\", and an old label is a pronoun")
         XCTAssertEqual(due.list.rows.map(\.row.item.text), ["Them will send the contract tomorrow."], "a check and the reminders keep the item's own words")
         let all = try await libraryAnswer("Show me all tasks from yesterday", in: coordinator)
-        XCTAssertEqual(all.sentences.map(\.text), ["Action items in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "You will book the room.", "Tom will send the invoice (done)."], "\"all\" with a time of meetings asks for the done items too, not for the open work")
+        XCTAssertEqual(all.sentences.map(\.text), ["Action items in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "You will book the room.", "Tom will send you the invoice (done)."], "\"all\" with a time of meetings asks for the done items too, not for the open work")
         await summaryModel.open()
         await summary.value
     }
@@ -2789,6 +2789,20 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(answered)
         guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(text.plainText, "Priya owns the pricing page copy for the launch.")
+    }
+
+    func testAskYourMeetingsShowsTheSpeakerLabelsOfAnOlderSummaryAsPronouns() async throws {
+        let release = try await transcribedMeeting()
+        try await store.saveSummary("## Overview\nThem will send the pricing copy to You on Friday.", for: release.id)
+        _ = try await transcribedMeeting(daysAgo: 1, [(.them, "The budget review moves to January.")])
+        await summaryModel.answerQuestions(with: ["Them to send the pricing copy to You on Friday [1]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let answer = try await libraryAnswer("Who sends the pricing copy?", in: coordinator)
+
+        XCTAssertEqual(answer.sentences.map(\.text), ["They will send the pricing copy to you on Friday."])
+        XCTAssertEqual(answer.sentences.map(\.summaryOf), [release.id])
     }
 
     func testAskYourMeetingsReadsAnHourThatRepeatsTheMeetingNumberAsMinutes() async throws {

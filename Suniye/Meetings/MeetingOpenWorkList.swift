@@ -17,9 +17,9 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         let row: MeetingActionItemRow
         let meeting: Meeting
         let due: DateInterval?
-        /// The item with the dates of its day words: "tomorrow" of
-        /// yesterday's meeting is today's date. The row keeps the item's
-        /// own words for its key.
+        /// The item as the list shows it: "tomorrow" of yesterday's meeting
+        /// is today's date, and a label of an older summary is a pronoun.
+        /// The row keeps the item's own words for its key.
         let text: String
         var id: String { row.id }
     }
@@ -82,7 +82,7 @@ struct MeetingOpenWorkList: Equatable, Sendable {
                 }
                 switch fit {
                 case .inside:
-                    let text = MeetingTime.dated(row.item.text, startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: ask.asked, calendar: calendar)
+                    let text = MeetingTime.dated(MeetingPronouns.withoutLabels(row.item.text), startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: ask.asked, calendar: calendar)
                     rows.append(Row(row: row, meeting: meeting, due: due, text: text))
                 case .unplaced: undated += row.item.isDone ? 0 : 1
                 case .overdue: overdue += row.item.isDone ? 0 : 1
