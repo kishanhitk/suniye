@@ -72,6 +72,7 @@ struct MeetingOpenWorkAnswer: View {
         let detail = [label(of: row.meeting), row.due.map(MeetingOpenWorkText.due)].compactMap(\.self).joined(separator: " · ")
         return MeetingActionItemRowView(
             row: row.row,
+            text: row.text,
             detail: detail,
             done: checks.isDone(row.row),
             canCheck: meetings.canCheckActionItems(of: id),

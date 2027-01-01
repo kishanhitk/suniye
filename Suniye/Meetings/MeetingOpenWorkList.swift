@@ -17,6 +17,10 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         let row: MeetingActionItemRow
         let meeting: Meeting
         let due: DateInterval?
+        /// The item with the dates of its day words: "tomorrow" of
+        /// yesterday's meeting is today's date. The row keeps the item's
+        /// own words for its key.
+        let text: String
         var id: String { row.id }
     }
 
@@ -26,6 +30,7 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         let id: UUID
         let title: String
         let startedAt: Date
+        let endedAt: Date?
         let other: String?
     }
 
@@ -76,7 +81,9 @@ struct MeetingOpenWorkList: Equatable, Sendable {
                     guard !owners.isDisjoint(with: work.owners) else { continue }
                 }
                 switch fit {
-                case .inside: rows.append(Row(row: row, meeting: meeting, due: due))
+                case .inside:
+                    let text = MeetingTime.dated(row.item.text, startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: ask.asked, calendar: calendar)
+                    rows.append(Row(row: row, meeting: meeting, due: due, text: text))
                 case .unplaced: undated += row.item.isDone ? 0 : 1
                 case .overdue: overdue += row.item.isDone ? 0 : 1
                 case .outside: break
@@ -179,7 +186,7 @@ enum MeetingOpenWorkText {
 
     /// One task line per row: "- [ ] text (Standup · Today)".
     static func copy(_ rows: [MeetingOpenWorkList.Row], done: (MeetingOpenWorkList.Row) -> Bool, label: (MeetingOpenWorkList.Row) -> String) -> String {
-        rows.map { "- \(done($0) ? "[x]" : "[ ]") \($0.row.item.text) (\(label($0)))" }.joined(separator: "\n")
+        rows.map { "- \(done($0) ? "[x]" : "[ ]") \($0.text) (\(label($0)))" }.joined(separator: "\n")
     }
 
     private static func dueTime(_ due: MeetingOpenWork.Due) -> String {
@@ -230,6 +237,6 @@ extension MeetingOpenWork {
 
 extension MeetingOpenWorkList.Meeting {
     init(_ record: MeetingRecord) {
-        self.init(id: record.id, title: record.title, startedAt: record.startedAt, other: MeetingAnswerPrompt.otherPerson(record.speakerLabels)?.lowercased())
+        self.init(id: record.id, title: record.title, startedAt: record.startedAt, endedAt: record.endedAt, other: MeetingAnswerPrompt.otherPerson(record.speakerLabels)?.lowercased())
     }
 }
