@@ -32,8 +32,9 @@ struct MeetingReportKind {
             self.init(kinds: kinds, owners: owners, openOnly: openOnly, interval: nil, phrase: nil)
             return
         }
-        // "the December numbers" can be the numbers of December, from a later
-        // meeting. "numbers mentioned in December" are those of its meetings.
+        // "the December dates and numbers" can be those of December, from a
+        // later meeting. "dates and numbers mentioned in December" are those
+        // of its meetings.
         guard kinds != [.datesAndNumbers] || core.lowercased().contains(/\b(?:came up|mentioned|raised|discussed|given|brought up)\b/) else { return nil }
         let today = calendar.startOfDay(for: now)
         guard time.days.lowerBound <= today else { return nil }
@@ -59,11 +60,19 @@ struct MeetingReportKind {
     }
 
     /// The action items for a question to which the short request `wanted`
-    /// replies "tasks". A word of openness keeps only the open items.
+    /// replies "tasks". A word of openness keeps only the open items. Nil
+    /// when the question also asks for another kind of content: "my tasks
+    /// and open questions". Updates count only when "and" or "plus"
+    /// joins them to another part of the question ("tasks and updates"): "an
+    /// update to the client" can be a task, and so can "the January summary",
+    /// "the changes", "the recap" and "the results".
     init?(wanted reply: String, question: String, interval: DateInterval?, phrase: String?) {
-        guard reply.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).wholeMatch(of: /(?:wants:\s*)?tasks/) != nil else { return nil }
+        guard reply.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).wholeMatch(of: /(?:wants:\s*)?tasks/) != nil,
+              !question.contains(Self.otherContent) else { return nil }
         self.init(kinds: [.tasks], owners: .everyone, openOnly: question.contains(Self.openness), interval: interval, phrase: phrase)
     }
+
+    private static let otherContent = /(?i)\b(?:decisions?|decided?|agreements?|conclusions?|questions?|open points|numbers|figures|dates|risks?|problems?|issues?|blockers?|concerns?|ideas?|takeaways?|(?:and|plus|as well as) (?:(?:the|my|our|any|all|key|main|latest|recent|status) )*updates?|updates? (?:and|plus)|highlights?|topics?|outcomes?)\b/
 
     private static let openness = /(?i)\b(?:still|open|pending|unresolved|outstanding|unfinished|waiting|yet|not|left)\b|n['’]t\b/
 
@@ -100,7 +109,7 @@ struct MeetingReportKind {
                 summary = nil
             }
             try Task.checkCancellation()
-            guard let summary else { continue }
+            guard let summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             read.append(meeting.id)
             let found = items(in: summary, selfNames: selfNames)
             unowned += found.unowned
@@ -132,6 +141,7 @@ struct MeetingReportKind {
     /// people by their names or "They".
     func items(in summary: String, selfNames: Set<String>) -> Found {
         var found = Found(items: [], unowned: 0)
+        var keys: Set<String> = []
         for kind in kinds {
             let items = Self.items(of: kind, in: summary).filter { item in
                 switch kind {
@@ -147,8 +157,15 @@ struct MeetingReportKind {
                 if named.isEmpty { found.unowned += 1 }
                 return owners == .user ? named.contains(.user) : named.contains { $0 != .user }
             }
-            // A summary of an older version can start an item with "Them will".
-            found.items += kept.map { $0.listedText.replacing(/^Them(?= \p{Ll})/, with: "They") }
+            // A task line under "Open questions" is also an action item, and
+            // its line under "Action items" can end in another way. A summary
+            // of an older version can start an item with "Them will".
+            for item in kept {
+                let text = item.text.replacing(/^Them(?= \p{Ll})/, with: "They")
+                if keys.insert(MeetingActionItems.key(of: text)).inserted {
+                    found.items.append(MeetingSectionItem(text: text, isDone: item.isDone).listedText)
+                }
+            }
         }
         return found
     }
@@ -248,7 +265,9 @@ struct MeetingReportKind {
         (.decisions, "decisions|agreements|conclusions", "decision|agreement|conclusion"),
         (.tasks, "action (?:items|points)|tasks|to[- ]?dos?|todos|follow[- ]?ups|commitments|promises|next steps|assignments", "action (?:item|point)|task|follow[- ]?up|commitment|assignment"),
         (.openQuestions, "(?:open|unanswered|unresolved|outstanding) questions|open points", "(?:open|unanswered|unresolved|outstanding) question"),
-        (.datesAndNumbers, "numbers|figures|dates and numbers|numbers and dates", nil),
+        // Only the section name: a summary writes a number that fits another
+        // section in that section.
+        (.datesAndNumbers, "dates and numbers|numbers and dates", nil),
     ].map { kind, plural, singular in
         let one = singular.map { "|\(modifiers)(?:any|every) (?:\($0))" } ?? ""
         return (kind, try! Regex("(?:\(modifiers)(?:\(plural))\(one))\(tail)"))

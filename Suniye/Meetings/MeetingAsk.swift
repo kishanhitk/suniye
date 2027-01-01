@@ -287,7 +287,7 @@ enum MeetingLibrarySource: Equatable {
     case transcripts
     /// Those with a saved summary, also with no transcript.
     case summaries
-    /// Those of both.
+    /// Those with a transcript or a saved summary.
     case transcriptsAndSummaries
 }
 
@@ -349,6 +349,9 @@ extension MeetingAnswer {
         let target: Sentence.Target
         /// The heading above its list, and its line up to the link.
         let context: String
+        /// The link shown before it goes to the same meeting, and no sentence
+        /// without a link is between them.
+        let repeatsMeeting: Bool
     }
 }
 
@@ -358,6 +361,7 @@ extension [MeetingAnswer.Sentence] {
     var links: [MeetingAnswer.Link?] {
         var heading = ""
         var line = ""
+        var linkedMeeting: UUID?
         return indices.map { index in
             let sentence = self[index]
             if sentence.start == .sameLine {
@@ -367,8 +371,13 @@ extension [MeetingAnswer.Sentence] {
                 line = sentence.text
             }
             let next = index + 1 < count ? self[index + 1] : nil
-            guard let target = sentence.target, next?.start != .sameLine || next?.target != target else { return nil }
-            return MeetingAnswer.Link(target: target, context: heading + "\n" + line)
+            guard let target = sentence.target else {
+                linkedMeeting = nil
+                return nil
+            }
+            guard next?.start != .sameLine || next?.target != target else { return nil }
+            defer { linkedMeeting = target.meetingID }
+            return MeetingAnswer.Link(target: target, context: heading + "\n" + line, repeatsMeeting: linkedMeeting == target.meetingID)
         }
     }
 }

@@ -316,6 +316,43 @@ extension MeetingTime {
         formatter.timeZone = calendar.timeZone
         return formatter
     }
+
+    /// `text` with the short month and weekday of a date in full, "Fri 8 Jan"
+    /// and "Sat, Jan 9" as "Friday 8 January" and "Saturday, January 9", and
+    /// each number of one or two digits with no ending, "8th" as "8", so that
+    /// an answer check finds the date of a sentence in a source that writes
+    /// it the other way.
+    /// Not short the other way round: the tagger takes "Sat" for "sit". Not
+    /// for the search index, whose rows keep the words of the line.
+    static func writtenOut(_ text: String) -> String {
+        guard text.contains(where: \.isNumber) else { return text }
+        return text
+            .replacing(dayNumber) { $0.output.1 }
+            .replacing(dayMonth) { "\($0.output.1) \(fullName($0.output.2))" }
+            .replacing(monthDay) { "\(fullName($0.output.1)) \($0.output.2)" }
+            .replacing(shortWeekday) { fullName($0.output.1) }
+    }
+
+    /// `text` without its dates, for a test of the names in it: the month of
+    /// "Apr 8" or "Wed 13 Jan" is no person April or Jan.
+    static func withoutDates(_ text: String) -> String {
+        guard text.contains(where: \.isNumber) else { return text }
+        return writtenOut(text).replacing(fullDate, with: "")
+    }
+
+    private static func fullName(_ short: Substring) -> String {
+        fullNames[String(short), default: String(short)]
+    }
+
+    private static let dayNumber = /\b([0-9]{1,2})(?:st|nd|rd|th)\b/
+    private static let dayMonth = /\b([0-9]{1,2}) (Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/
+    private static let monthDay = /\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ([0-9]{1,2})\b/
+    private static let shortWeekday = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=,? (?:[0-9]{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December)\b|(?:January|February|March|April|May|June|July|August|September|October|November|December) [0-9]))/
+    private static let fullDate = /\b(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),? )?(?:[0-9]{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December)|(?:January|February|March|April|May|June|July|August|September|October|November|December) [0-9]{1,2})\b/
+    private static let fullNames: [String: String] = {
+        let names = formatter(calendar: Calendar(identifier: .gregorian))
+        return Dictionary(uniqueKeysWithValues: zip(names.shortWeekdaySymbols + names.shortMonthSymbols, names.weekdaySymbols + names.monthSymbols))
+    }()
 }
 
 /// The days of the Gregorian calendar, seen from today, with the week of the

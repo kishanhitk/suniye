@@ -346,6 +346,8 @@ struct MeetingAnswerText: NSViewRepresentable {
     var label: (MeetingAnswer.Link) -> String = { $0.target.label }
     /// The tooltip of a cited time; nil when its line is gone.
     let source: (MeetingAnswer.Cite) -> String?
+    /// The first row of the tooltip of a link: its meeting.
+    var meeting: (MeetingAnswer.Link) -> String? = { _ in nil }
     let open: (MeetingAnswer.Sentence.Target) -> Void
 
     func makeNSView(context: Context) -> NSTextView {
@@ -369,7 +371,7 @@ struct MeetingAnswerText: NSViewRepresentable {
         let links = sentences.links
         context.coordinator.open = open
         context.coordinator.targets = links.compactMap { $0?.target }
-        let text = Self.text(sentences, links: links, label: label, source: source)
+        let text = Self.text(sentences, links: links, label: label, source: source, meeting: meeting)
         if textView.textStorage?.isEqual(to: text) != true {
             textView.textStorage?.setAttributedString(text)
         }
@@ -389,7 +391,7 @@ struct MeetingAnswerText: NSViewRepresentable {
         Coordinator(open: open)
     }
 
-    private static func text(_ sentences: [MeetingAnswer.Sentence], links: [MeetingAnswer.Link?], label: (MeetingAnswer.Link) -> String, source: (MeetingAnswer.Cite) -> String?) -> NSAttributedString {
+    private static func text(_ sentences: [MeetingAnswer.Sentence], links: [MeetingAnswer.Link?], label: (MeetingAnswer.Link) -> String, source: (MeetingAnswer.Cite) -> String?, meeting: (MeetingAnswer.Link) -> String?) -> NSAttributedString {
         let font = NSFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
         let text = NSMutableAttributedString()
@@ -411,10 +413,13 @@ struct MeetingAnswerText: NSViewRepresentable {
             case let .line(cite):
                 if let line = source(cite) {
                     time[.link] = Coordinator.url(targetIndex)
-                    time[.toolTip] = line
+                    time[.toolTip] = [meeting(link), line].compactMap(\.self).joined(separator: "\n")
                 }
             case .summary:
                 time[.link] = Coordinator.url(targetIndex)
+                if let meeting = meeting(link) {
+                    time[.toolTip] = meeting
+                }
             }
             text.append(NSAttributedString(string: "\u{202F}\(label(link))\u{202F}", attributes: time))
             text.append(NSAttributedString(string: end, attributes: plain))
