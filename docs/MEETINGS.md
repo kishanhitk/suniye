@@ -738,20 +738,47 @@ Ask your meetings, v0.0.106, on A-45 and B-45 with two short meetings, one this 
 - The check on the Mac keeps such a sentence, because it shares the words of its line.
 - Hosted models are not measured.
 
-Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their saved summaries: 13 broad questions, 21 fact questions and 8 questions that the calls do not answer. Each version asked them with its own Ask code: the local model on Linux, Apple Intelligence on a Mac. A blind judge (Claude Opus 5.6) graded the answers of v0.0.107 and this version together, against the transcripts, in 2 passes. A good answer is right and gives the main points; a false claim is a sentence that the calls do not support. Where a cell has two numbers, the two passes differ.
+Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their saved summaries: 13 broad questions, 21 fact questions and 8 questions that the calls do not answer. Each version asked them with its own Ask code: the local model on Linux, Apple Intelligence on a Mac. A blind judge (Claude Opus 5.6) graded the answers of v0.0.107 and of a development version before v0.0.108 together, against the transcripts, in 2 passes. A good answer has a score of 2 or 3 of 3: it is right, but it can miss a part. A false claim is a sentence that the calls do not support. Where a cell has two numbers, the two passes differ.
 
 | Model | Version | Good broad answers | Good fact answers | Right answers when the calls do not say | Answers with a false claim | "Your meetings do not say" when they do |
 |---|---|---|---|---|---|---|
 | The local model | v0.0.107 | 0 of 13 | 16 of 21 | 5 of 8 | 7 of 42 | 6 of 34 |
-| The local model | This | 7 of 13 | 16 of 21 | 6 of 8 | 11 of 42 | 0 of 34 |
+| The local model | Before v0.0.108 | 7 of 13 | 16 of 21 | 6 of 8 | 11 of 42 | 0 of 34 |
 | Apple Intelligence | v0.0.107 | 1 of 13 | 14 or 13 of 21 | 4 of 8 | 12 or 13 of 42 | 11 of 34 |
-| Apple Intelligence | This | 3 or 2 of 13 | 17 of 21 | 6 of 8 | 20 of 42 | 0 of 34 |
+| Apple Intelligence | Before v0.0.108 | 3 or 2 of 13 | 17 of 21 | 6 of 8 | 20 of 42 | 0 of 34 |
 
-- This version gives more answers with a false claim than v0.0.107: the local model 11 against 7, Apple 20 against 12 or 13.
+- The development version gives more answers with a false claim than v0.0.107: the local model 11 against 7, Apple 20 against 12 or 13.
 - Most of the new false claims are one wrong detail in a longer answer that is right in its other parts: 7 of 8 with the local model, 11 of 13 or 10 of 12 with Apple. The most frequent wrong detail gives a task or a sentence of one person to another.
 - Of the answers with a new false claim, v0.0.107 said "Your meetings do not say." to 3 of 8 with the local model and to 7 of 13 or 7 of 12 with Apple.
-- A line can hold a relative date. The local model in both versions and Apple in this version answered "When did the sync hotfix ship?" with "yesterday" from a line of 19 Dec.
-- A sentence in English that cites a summary in Hindi shares no word with it, so the check drops it. The local model lost the date of the QA interviews this way.
+
+Ask your meetings, 2 Jan 2027, on 36 meetings of 7 weeks with their saved summaries: 26 calls and talks that we wrote, and 10 public recordings. Each version asked the questions with its own Ask code: the local model on Linux, Apple Intelligence on a Mac. A blind judge (GPT-6.3 Astra) graded the answers of v0.0.108 and v0.0.109 together, in 2 passes. For the general questions, the questions with a time and the recaps it read the saved summaries. For the other questions it also read the transcripts of the meetings that hold the answer, or that come closest to it. A good answer has a score of 2 or 3 of 3: it is right, but it can miss a part. Where a cell has two numbers, the two passes differ.
+
+The local model:
+
+| Questions | Count | Good answers, v0.0.108 | Good answers, v0.0.109 | With a false claim, v0.0.108 | With a false claim, v0.0.109 |
+|---|---|---|---|---|---|
+| General questions, 100 in English and 32 in Hinglish, Hindi, Spanish and German | 132 | 57 or 60 | 67 or 68 | 38 | 24 or 25 |
+| The same 100 in English over 8 meetings | 100 | 53 or 56 | 63 or 60 | 27 or 26 | 25 or 19 |
+| Questions with a time, such as "What did we decide on 26 December?" | 56 | 10 or 11 | 33 or 35 | 24 or 20 | 10 |
+| Questions about a subject that one to seven meetings hold | 60 | 39 | 38 | 27 or 28 | 26 or 25 |
+| Questions in another language than the meeting | 56 | 29 or 31 | 30 or 31 | 20 or 18 | 20 or 18 |
+| Questions that the meetings do not answer: honest answers | 60 | 31 | 32 | 14 or 13 | 15 |
+| Recaps of a time, such as "What did we discuss in the week of 15 December?" | 20 | 0 | 20 | 4 | 2 |
+| Questions about 8 calls, asked over 8 meetings and twice over 36 meetings | 147 | 114 or 111 | 109 or 107 | 44 of 171 | 48 or 47 of 171 |
+
+Apple Intelligence:
+
+| Questions | Count | Good answers, v0.0.108 | Good answers, v0.0.109 | With a false claim, v0.0.108 | With a false claim, v0.0.109 |
+|---|---|---|---|---|---|
+| General questions in English | 100 | 37 or 38 | 37 | 31 or 32 | 36 or 38 |
+| The same 100 in English over 8 meetings | 100 | 30 or 32 | 39 or 40 | 49 | 58 or 57 |
+| Questions with a time, such as "What did we decide on 26 December?" | 30 | 4 | 18 | 6 or 7 | 11 |
+| Questions about a subject that one to seven meetings hold | 60 | 33 or 32 | 33 or 34 | 30 or 29 | 28 or 29 |
+| Questions in another language than the meeting | 56 | 26 | 26 | 31 or 30 | 35 or 34 |
+| Questions that the meetings do not answer: honest answers | 60 | 29 or 30 | 27 or 28 | 24 | 27 or 28 |
+
+- These tests leave out the lists that the app writes. In the app, 19 of the 100 general questions and 16 of the 56 questions with a time get such a list from the saved summaries.
+- With Apple Intelligence, v0.0.109 gives more answers with a false claim than v0.0.108: 195 or 197 of 406 against 171. The two passes agree on 54 questions with a false claim only in v0.0.109, and on 33 with one only in v0.0.108. 15 of the 54 answers tell about 4 or more meetings.
 
 ### Not in this version
 
