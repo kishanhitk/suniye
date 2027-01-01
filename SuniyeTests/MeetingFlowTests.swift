@@ -1831,12 +1831,13 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(event("meeting_asked")?["outcome"], .label("summary_items"))
         XCTAssertNil(event("meeting_asked")?["provider"])
 
-        let question = "What unfinished work and open questions came out of last week?"
-        await summaryModel.answerQuestions(with: ["Tom will send the deck [1]."])
-        XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
-        let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
-        XCTAssertTrue(answered, question)
-        XCTAssertNotEqual(event("meeting_asked")?["outcome"], .label("summary_items"), "a question for two kinds gets no list of action items")
+        for question in ["What unfinished work and open questions came out of last week?", "What unfinished work and key takeaways came out of last week?"] {
+            await summaryModel.answerQuestions(with: ["Tom will send the deck [1]."])
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
+            XCTAssertTrue(answered, question)
+            XCTAssertNotEqual(event("meeting_asked")?["outcome"], .label("summary_items"), "a question for two kinds gets no list of action items: \(question)")
+        }
     }
 
     func testTheFieldOfAskYourMeetingsAnswersFromTheSummariesWithNoModel() async throws {
