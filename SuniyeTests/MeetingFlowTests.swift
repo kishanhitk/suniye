@@ -1775,7 +1775,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNotEqual(cleared.sentences.first?.text, "Found no listed decisions in the summary of 1 meeting from today.", "a blank summary is no summary, so the model reads the transcript")
         XCTAssertNotEqual(event("meeting_asked")?["outcome"], .label("summary_items"))
 
-        try await store.saveSummary("## Open questions\n- [ ] Tom will send the deck\n\n## Action items\n- [ ] Tom will send the deck.", for: today.id)
+        try await store.saveSummary("## Action items\n- [ ] Tom will send the deck.\n\n## Open questions\n- [ ] Tom will send the deck", for: today.id)
         let open = try await libraryAnswer("What is still open from today?", in: coordinator)
         XCTAssertEqual(open.sentences.map(\.text).filter { $0.hasPrefix("Tom will send the deck") }, ["Tom will send the deck"], "a line under two sections shows once, in its first wording")
     }
