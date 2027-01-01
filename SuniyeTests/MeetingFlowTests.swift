@@ -1274,7 +1274,7 @@ final class MeetingFlowTests: XCTestCase {
         let older = try await transcribedMeeting(daysAgo: 2, [(.you, "Morning everyone, thanks for joining the call today.")])
         let standup = try await transcribedMeeting(daysAgo: 1, [(.them, "We ship the Android release on Thursday.")])
         let release = try await transcribedMeeting()
-        try await store.saveSummary("## Overview\nThe team agreed to ship the Android release on Thursday.", for: release.id)
+        try await store.saveSummary("## Overview\nThe team agreed to ship the Android release on Thursday.\n\n## Action items\n- [ ] Tom tests the phones.\n- [x] Priya books the lab.", for: release.id)
         try await store.saveSummary("## Overview\nThe team planned the hiring budget for January.", for: older.id)
         await summaryModel.answerQuestions(with: [
             """
@@ -1307,7 +1307,7 @@ final class MeetingFlowTests: XCTestCase {
         ], "two sentences of one item with the same source show it once")
         let inputs = await summaryModel.inputs
         let input = try XCTUnwrap(inputs.last)
-        XCTAssertTrue(input.contains("Summary:\n## Overview\nThe team agreed to ship the Android release on Thursday."))
+        XCTAssertTrue(input.contains("Summary:\n## Overview\nThe team agreed to ship the Android release on Thursday.\n\n## Action items\n- Tom tests the phones.\n- Priya books the lab (done).\n"), "a small model copies a checkbox into its answer")
         XCTAssertTrue(input.contains("[3 00:15] Others: We ship the Android release on Thursday."))
 
         coordinator.openSummary(of: try XCTUnwrap(text.sentences.first?.summaryOf))
