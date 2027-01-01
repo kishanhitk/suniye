@@ -29,7 +29,8 @@ struct MeetingLibraryCheck {
     private struct Line {
         let ask: MeetingAskLine
         let position: Int
-        /// As the prompt shows it, after its time.
+        /// As the prompt shows it, after its time, but with the words of the
+        /// line and not its dates: "Jan" of "Wed 13 Jan" is no name.
         let spoken: String
         /// Of the text as the prompt shows it, without the speaker.
         let terms: Set<String>
@@ -47,9 +48,10 @@ struct MeetingLibraryCheck {
         let terms: Set<String>
         /// Of the title, the day and the attendees, as `copyTerms` gives them.
         let header: Set<String>
-        /// The words of the header as they are. They give no term in a text
-        /// that is compared with it: the tagger can give a word another base
-        /// form in each text, "hire" for "Hiring" and "sit" for "Sat".
+        /// The words of the header as they are and with its date written out.
+        /// They give no term in a text that is compared with it: the tagger
+        /// can give a word another base form in each text, "hire" for
+        /// "Hiring" and "sit" for "Sat".
         let headerWords: Set<String>
         /// The question asks only about the meeting itself: "When did I last
         /// talk to Priya?", but not "When did Priya approve the discount?".
@@ -89,9 +91,8 @@ struct MeetingLibraryCheck {
             } else {
                 false
             }
-            let lines = zip(group.lines, zip(group.askLines, prompt.shownLines(of: group))).map { indexed, line in
-                let (ask, spoken) = line
-                return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: prompt.dated(ask.text, of: group.meeting), tagger: tagger), isOthers: others && ask.track == .them)
+            let lines = zip(group.lines, group.askLines).map { indexed, ask in
+                Line(ask: ask, position: indexed.position, spoken: MeetingAnswerPrompt.spoken(ask, as: ask.text, speakerLabels: group.meeting.speakerLabels, user: nil), terms: Self.terms(in: prompt.dated(ask.text, of: group.meeting), tagger: tagger), isOthers: others && ask.track == .them)
             }
             // A speaker is no source of a line, but of the meeting, as an
             // attendee of the header is: "Priya owns the contract." with no
@@ -104,7 +105,7 @@ struct MeetingLibraryCheck {
             // header of the meeting.
             let facts = prompt.facts(group)
             let header = Self.copyTerms(in: facts, tagger: tagger)
-            let headerWords = Set(MeetingTerms.words(in: facts))
+            let headerWords = Set(MeetingTerms.words(in: facts) + MeetingTerms.words(in: MeetingTime.writtenOut(facts)))
             return Meeting(
                 id: group.meeting.id,
                 summary: summary,
@@ -274,7 +275,7 @@ struct MeetingLibraryCheck {
         let shown = titled(sentence.text)
         // No mark alone proves "Your meetings do not say who owns it [2]."
         let languages = Self.startsNotSaid(sentence.text) ? [:] : Self.languages(of: sentence.text)
-        let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: sentence.text))
+        let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: MeetingTime.writtenOut(sentence.text)))
         // Only the bracket of another sentence names the meeting.
         let isBorrowed = { (number: Int) in !sentence.isMarked && number != labeled && !labels.contains(number) }
         for mark in marks {
@@ -425,7 +426,7 @@ struct MeetingLibraryCheck {
     /// move it, which the tagger drops: "The Corvel review was without
     /// Priya." "Not" and "never" are terms.
     private static func copyTerms(in text: String, except: Set<String> = [], tagger: NLTagger) -> Set<String> {
-        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false, except: except)
+        MeetingTerms.terms(in: MeetingTime.writtenOut(text), tagger: tagger, keepsAuxiliaries: false, except: except)
             .union(negations.intersection(MeetingTerms.words(in: text)).subtracting(except))
     }
 
@@ -512,7 +513,7 @@ struct MeetingLibraryCheck {
     }
 
     private static func terms(in text: String, except: Set<String> = [], tagger: NLTagger) -> Set<String> {
-        MeetingTerms.terms(in: text, tagger: tagger, keepsAuxiliaries: false, except: except).subtracting(plainWords)
+        MeetingTerms.terms(in: MeetingTime.writtenOut(text), tagger: tagger, keepsAuxiliaries: false, except: except).subtracting(plainWords)
     }
 
     /// A sentence that tells what a person said or does.

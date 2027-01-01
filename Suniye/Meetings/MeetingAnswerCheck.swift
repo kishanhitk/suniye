@@ -265,9 +265,9 @@ struct MeetingAnswerRelevance {
 
     init(question: String, searchWords: String, isBroad: Bool, tagger: NLTagger) {
         let frame = NLLanguageRecognizer.dominantLanguage(for: question) == .english ? Self.frameWords : []
-        asked = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false)
+        asked = MeetingTerms.terms(in: MeetingTime.writtenOut(question), tagger: tagger, keepsAuxiliaries: false)
         let own = asked.subtracting(frame)
-        wanted = own.union(MeetingTerms.terms(in: searchWords, tagger: tagger, keepsAuxiliaries: false).subtracting(frame))
+        wanted = own.union(MeetingTerms.terms(in: MeetingTime.writtenOut(searchWords), tagger: tagger, keepsAuxiliaries: false).subtracting(frame))
         self.isBroad = isBroad
     }
 
@@ -401,9 +401,9 @@ struct MeetingAnswerCheck {
     init(_ input: MeetingAskInput, question: String, searchWords: String) {
         lines = input.lines
         self.question = question
-        transcript = MeetingTerms(lines: input.lines.map { input.shown($0.text) })
-        notes = MeetingTerms(lines: input.notes.map(input.shown))
-        facts = MeetingTerms(lines: [input.facts.text])
+        transcript = MeetingTerms(lines: input.lines.map { MeetingTime.writtenOut(input.shown($0.text)) })
+        notes = MeetingTerms(lines: input.notes.map { MeetingTime.writtenOut(input.shown($0)) })
+        facts = MeetingTerms(lines: [MeetingTime.writtenOut(input.facts.text)])
         relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, isBroad: MeetingQuestionScope.namesNoSubject(question, tagger: tagger), tagger: tagger)
     }
 
@@ -496,13 +496,13 @@ struct MeetingAnswerCheck {
     }
 
     private func source(of sentence: MeetingReply.Sentence, read: [Int], replyLanguage: NLLanguage?) -> Source {
-        let terms = MeetingTerms.terms(in: sentence.text, tagger: tagger)
+        let terms = MeetingTerms.terms(in: MeetingTime.writtenOut(sentence.text), tagger: tagger)
         let named = sentence.times.map { time in read.filter { lines[$0].seconds == time.seconds } }
         let timedMatches = named.compactMap { transcript.best(for: terms, in: $0) }
         let timed = timedMatches.map(\.index)
         // Without the auxiliary verbs: "Where is the release?" is not the
         // line of "The release is planned for Tuesday."
-        let content = MeetingTerms.terms(in: sentence.text, tagger: tagger, keepsAuxiliaries: false)
+        let content = MeetingTerms.terms(in: MeetingTime.writtenOut(sentence.text), tagger: tagger, keepsAuxiliaries: false)
         let line = transcript.best(for: terms, in: read.filter { content.intersection(transcript.lines[$0]).count >= min(2, content.count) })
         let bestNote = notes.best(for: terms, in: notes.lines.indices)
         let isAnswer = (timed + [line?.index].compactMap { $0 }).contains {
