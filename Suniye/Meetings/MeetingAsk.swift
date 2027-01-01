@@ -264,6 +264,9 @@ struct MeetingLibraryAnswer {
         /// The question asks for a list of open work: the open action items
         /// answer it, and no model ran.
         case openWork(MeetingOpenWorkAsk)
+        /// The question asks about the meetings themselves: their titles,
+        /// starts, lengths and invitations answer it, and no model ran.
+        case meetingFacts(MeetingFacts)
     }
 
     let request: MeetingAskRequest

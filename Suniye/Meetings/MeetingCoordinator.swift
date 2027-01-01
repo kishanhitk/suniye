@@ -1030,9 +1030,10 @@ final class MeetingCoordinator {
 
     /// Asks across the finished meetings of `scope`, after the index writes
     /// that wait now. A question for a list of open work reads the action
-    /// items of the meetings first, and a question for the items of one kind
-    /// reads their sections: when they answer it, no model runs. False when
-    /// no model can answer.
+    /// items of the meetings first, a question about the meetings themselves
+    /// reads their titles, starts, lengths and invitations, and a question
+    /// for the items of one kind reads their sections: when they answer it,
+    /// no model runs. False when no model can answer.
     func askLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope) -> Bool {
         if case let .question(question) = request, MeetingOpenWork.mayAsk(question), !summarizedMeetings(in: scope).isEmpty {
             // The meetings of the kind lists: a meeting with no summary counts as not read.
@@ -1044,16 +1045,44 @@ final class MeetingCoordinator {
             }
             return true
         }
-        let asked = listSummaryItems(request, in: scope, started: .now) || asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite)
+        let asked = answerWithNoModel(request, in: scope, started: .now) || asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite)
         if !asked {
             asks.refuse(in: scope)
         }
         return asked
     }
 
+    /// Answers a question about the meetings themselves or for the items of
+    /// one kind, also when no model is ready or another model work runs.
+    /// False for another question: then a model answers.
+    private func answerWithNoModel(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, started: ContinuousClock.Instant) -> Bool {
+        answerMeetingFacts(request, in: scope, started: started) || listSummaryItems(request, in: scope, started: started)
+    }
+
+    private func answerMeetingFacts(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, started: ContinuousClock.Instant) -> Bool {
+        guard case let .question(question) = request, let facts = MeetingFacts(in: question, now: environment.now(), calendar: .current) else { return false }
+        let records = libraryMeetings(of: .transcriptsAndSummaries, in: scope)
+        guard !records.isEmpty else { return false }
+        asks.answerMeetingFacts(request, in: scope, meetings: Set(records.map(\.id)), with: facts, started: started)
+        return true
+    }
+
+    /// The answer of `facts` over the meetings of `answer` as they are now:
+    /// a rename or a new invitation shows at once.
+    func factsAnswer(_ facts: MeetingFacts, of answer: MeetingLibraryAnswer) -> MeetingFactsAnswer {
+        let me = Set(settings.selfAddresses)
+        let scope: String? = switch answer.scope {
+        case .all: nil
+        case .folder: "in this folder"
+        case let .person(key): people.person(key).map { "with \($0.name)" }
+        case let .company(domain): people.company(domain).map { "with \($0.name)" }
+        }
+        let picked = records.filter { answer.meetings.contains($0.id) && $0.trashedAt == nil }
+        return MeetingFactsAnswer(facts, meetings: picked.map { MeetingFactsAnswer.Meeting($0, me: me) }, scope: scope, calendar: .current)
+    }
+
     /// Reads the sections of the saved summaries for a question for the
-    /// items of one kind, also when no model is ready or another model work
-    /// runs. False for another question: then a model answers.
+    /// items of one kind.
     private func listSummaryItems(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, started: ContinuousClock.Instant) -> Bool {
         let now = environment.now()
         guard case let .question(question) = request, !MeetingLibraryPrompt.namesLength(question),
@@ -1112,7 +1141,7 @@ final class MeetingCoordinator {
             let titled = work.titles.map { titles in Set(records.filter { titles.contains($0.title) }.map(\.id)) }
             let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames, titled: titled)
             asks.answerOpenWork(request, in: scope, meetings: Set(records.map(\.id)), with: ask, started: started)
-        } else if !listSummaryItems(request, in: scope, started: started), !asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: me, index: index, after: indexWrite) {
+        } else if !answerWithNoModel(request, in: scope, started: started), !asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: me, index: index, after: indexWrite) {
             asks.showNeedsModel(in: scope, givingBack: question)
         }
     }

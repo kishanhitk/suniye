@@ -350,6 +350,9 @@ struct MeetingDateWords {
     /// "yesterday", or "yesterday or today".
     var phrase: String { words.joined(separator: " or ") }
 
+    /// Two times make this one: "yesterday or today".
+    var isJoined: Bool { words.count > 1 }
+
     /// Finds `phrase` in a question.
     var pattern: String { Self.pattern(words) }
 

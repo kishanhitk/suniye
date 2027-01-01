@@ -1971,7 +1971,7 @@ final class MeetingFlowTests: XCTestCase {
         NSApp.activate(ignoringOtherApps: true)
         let placeholder = "Ask your meetings"
 
-        for (scope, isOn) in [(MeetingLibraryScope.folder(folder), false), (.all, true)] {
+        for scope in [MeetingLibraryScope.folder(folder), .all] {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             defer { window.close() }
@@ -1985,11 +1985,7 @@ final class MeetingFlowTests: XCTestCase {
             }
             XCTAssertTrue(shown)
             let field = try XCTUnwrap(found)
-            XCTAssertEqual(field.isEnabled, isOn, "the field works with no model when a meeting of the page has a summary")
-            guard isOn else {
-                window.contentView = nil
-                continue
-            }
+            XCTAssertTrue(field.isEnabled, "the field works with no model")
 
             func ask(_ question: String) async throws {
                 XCTAssertTrue(window.makeFirstResponder(field))
@@ -1997,6 +1993,18 @@ final class MeetingFlowTests: XCTestCase {
                 editor.insertText(question, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
                 editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
                 _ = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) || coordinator.asks.needsModel.contains(scope) }
+            }
+
+            try await ask("How many meetings did I have?")
+            guard case let .meetingFacts(facts) = coordinator.asks.libraryAnswer?.content, let answer = coordinator.asks.libraryAnswer else { return XCTFail("the facts of the meetings answer") }
+            XCTAssertEqual(coordinator.factsAnswer(facts, of: answer).heading.components(separatedBy: ",").first, scope == .all ? "2 meetings" : "1 meeting in this folder")
+            guard scope == .all else {
+                try await ask("Who owns the budget?")
+                XCTAssertTrue(coordinator.asks.needsModel.contains(scope), "the page shows that the answer needs a model")
+                XCTAssertEqual(coordinator.asks.libraryDraft(in: scope), "Who owns the budget?", "the question stays in the field")
+                window.makeFirstResponder(nil)
+                window.contentView = nil
+                continue
             }
 
             try await ask("What did we decide yesterday?")
@@ -2013,6 +2021,89 @@ final class MeetingFlowTests: XCTestCase {
             window.makeFirstResponder(nil)
             window.contentView = nil
         }
+        await coordinator.indexWrites?.value
+    }
+
+    func testAskYourMeetingsAnswersQuestionsAboutTheMeetingsThemselvesWithNoModel() async throws {
+        summaryAvailability = .unavailable
+        let week = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock))
+        clock = try XCTUnwrap(Calendar.current.nextDate(after: week.start, matching: DateComponents(hour: 12, weekday: 4), matchingPolicy: .nextTime))
+        let me = MeetingAttendee(name: "Sam Rivera", email: "sam@example.com", isMe: true)
+        let design = try await linkedMeeting(daysAgo: 2, attendees: [me, MeetingAttendee(name: "priya shah", email: "priya@acme.co.uk", isMe: false), MeetingAttendee(name: "tom@acme.co.uk", email: "tom@acme.co.uk", isMe: false)])
+        _ = try await store.update(design.id) {
+            $0.title = "Design review"
+            $0.endedAt = $0.startedAt.addingTimeInterval(45 * 60)
+        }
+        let sync = try await linkedMeeting(daysAgo: 1, attendees: [me, MeetingAttendee(name: "Priya Shah", email: "priya@acme.co.uk", isMe: false), MeetingAttendee(name: "Dev Patel", email: "dev@acme.co.uk", isMe: false)])
+        _ = try await store.update(sync.id) {
+            $0.title = "Weekly sync"
+            $0.endedAt = $0.startedAt.addingTimeInterval(90 * 60)
+            $0.pauses = [MeetingPause(start: 30 * 60, end: 50 * 60, endedMeeting: true)]
+        }
+        let noEnd = try await transcribedMeeting()
+        _ = try await store.update(noEnd.id) {
+            $0.title = "Imported call"
+            $0.endedAt = nil
+        }
+        let older = try await transcribedMeeting(daysAgo: 8)
+        _ = try await store.update(older.id) {
+            $0.title = "Budget call"
+            $0.endedAt = $0.startedAt.addingTimeInterval(30 * 60)
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        func answer(_ question: String) throws -> MeetingFactsAnswer {
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all), question)
+            let shown = try XCTUnwrap(coordinator.asks.libraryAnswer, question)
+            guard shown.request == .question(question), case let .meetingFacts(facts) = shown.content else { return try XCTUnwrap(nil, "no facts answer for \(question)") }
+            return coordinator.factsAnswer(facts, of: shown)
+        }
+
+        let count = try answer("How many meetings did I have this week?")
+        XCTAssertEqual(count.heading, "3 meetings from this week, 1 h 55 min in the 2 with a length:")
+        XCTAssertEqual(count.rows.map(\.meeting), [noEnd.id, sync.id, design.id], "newest first")
+        XCTAssertTrue(count.rows[1].text.hasPrefix("Weekly sync, ") && count.rows[1].text.hasSuffix(", 1 h 10 min"), "the time between the end and the continuation is left out")
+        XCTAssertEqual(count.notes, ["1 meeting has no length."])
+        XCTAssertEqual(event("meeting_asked")?["outcome"], .label("meeting_facts"))
+        XCTAssertNil(event("meeting_asked")?["provider"], "no model ran")
+
+        XCTAssertEqual(try answer("how much time did i spend in meetings in the last 30 days").heading, "2 h 25 min in 3 of the 4 meetings from the last 30 days:")
+        let longest = try answer("What was my longest meeting this week?")
+        XCTAssertEqual(longest.heading, "The longest of the 2 meetings from this week with a length:")
+        XCTAssertEqual(longest.rows.map(\.meeting), [sync.id, design.id])
+        XCTAssertEqual(try answer("shortest call in the last 30 days").rows.map(\.meeting), [older.id, design.id, sync.id])
+        XCTAssertEqual(try answer("How many meetings did I have last month?").heading, "No meetings from last month.")
+
+        let people = try answer("Who did I meet this week?")
+        XCTAssertEqual(people.heading, "The invitations of 2 of the 3 meetings from this week list 2 names:")
+        XCTAssertEqual(people.rows.map(\.text), ["Priya Shah, 2 meetings", "Dev Patel, 1 meeting"], "a name counts once for each meeting, in any case, as the newest invitation writes it; an email address is no name")
+        XCTAssertEqual(people.notes, ["1 meeting has no invitation.", "Invitations do not show who joined."])
+        func shownNow() throws -> MeetingFactsAnswer {
+            let shown = try XCTUnwrap(coordinator.asks.libraryAnswer, "the answer stays")
+            guard case let .meetingFacts(facts) = shown.content else { return try XCTUnwrap(nil, "the answer stays") }
+            return coordinator.factsAnswer(facts, of: shown)
+        }
+        await coordinator.link(sync.id, to: nil)
+        let unlinked = try shownNow()
+        XCTAssertEqual(unlinked.heading, "The invitation of 1 of the 3 meetings from this week lists 1 name:", "the answer shows the invitations as they are now")
+        XCTAssertEqual(unlinked.rows.map(\.text), ["priya shah, 1 meeting"])
+
+        _ = try answer("Which meetings did I have this week?")
+        try await coordinator.rename(design.id, to: "Pricing review")
+        XCTAssertTrue(try shownNow().rows[2].text.hasPrefix("Pricing review, "), "a row shows the title as it is now")
+
+        XCTAssertFalse(coordinator.askLibrary(.question("How many calls with Priya this week?"), in: .all), "a question that names a person needs a model")
+        XCTAssertTrue(coordinator.asks.needsModel.contains(.all))
+
+        // "late" can ask for open work: when no action item answers, the facts answer.
+        try await store.saveSummary("## Action items\n- [ ] Priya will send the deck.", for: older.id)
+        XCTAssertTrue(coordinator.askLibrary(.question("List meetings in late December"), in: .all))
+        let late = await waitUntil {
+            if case .meetingFacts = coordinator.asks.libraryAnswer?.content { return true }
+            return false
+        }
+        XCTAssertTrue(late, "the facts answer after the open work reads no list")
+        XCTAssertEqual(try shownNow().heading, "No meetings from late December.")
         await coordinator.indexWrites?.value
     }
 

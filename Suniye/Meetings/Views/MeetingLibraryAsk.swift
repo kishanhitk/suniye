@@ -25,16 +25,15 @@ struct MeetingLibraryAsk: View {
                 placeholder: placeholder,
                 text: question,
                 focus: $focused,
-                // The lists of the saved summaries need no model.
-                hasModel: (availability != .needsDownload && availability != .unavailable) || meetings.libraryMeetings(in: scope).isEmpty
-                    || meetings.libraryMeetings(of: .transcriptsAndSummaries, in: scope).contains { $0.summaryEngine != nil },
                 canAsk: true,
                 ask: { text in
                     if ask(.question(text)) {
                         question.wrappedValue = ""
                     }
                 },
-                showNeedsModel: { meetings.asks.showNeedsModel(in: scope) }
+                // The facts of the meetings need no model: a question that
+                // needs one shows why after the user asks.
+                showNeedsModel: nil
             )
         }
         .onChange(of: availability) { _, availability in
@@ -111,6 +110,8 @@ struct MeetingLibraryAsk: View {
                 case let .openWork(ask):
                     MeetingOpenWorkAnswer(meetings: meetings, ask: ask, meetingIDs: answer.meetings)
                         .id(ask)
+                case let .meetingFacts(facts):
+                    MeetingFactsAnswerView(meetings: meetings, facts: facts, answer: answer)
                 }
             }
         }

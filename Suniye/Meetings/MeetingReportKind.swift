@@ -36,19 +36,18 @@ struct MeetingReportKind {
         // later meeting. "dates and numbers mentioned in December" are those
         // of its meetings.
         guard kinds != [.datesAndNumbers] || core.lowercased().contains(/\b(?:came up|mentioned|raised|discussed|given|brought up)\b/) else { return nil }
+        guard let interval = time.interval(relation: relation, now: now, calendar: calendar) else { return nil }
         let today = calendar.startOfDay(for: now)
-        guard time.days.lowerBound <= today else { return nil }
         // "Tasks this week" can be the work that is due this week.
         // "Tasks on Friday" can be the work of next Friday.
-        let mayBeDue = today <= time.days.upperBound || time.isWeekday
+        let mayBeDue = today <= time.days.upperBound || time.kind == .weekday
         // "What did I promise to do today?" asks for the work of today, not
         // "agree to do in the last two weeks".
         let isDue = core.lowercased().contains(/\bdo\W*$/) && !["in", "during", "over", "from", "since"].contains(relation ?? "")
         guard !kinds.contains(.tasks) || !mayBeDue || !isDue && (relation == "from" || relation == "since" || core.lowercased().contains(Self.pastWords)) else { return nil }
-        let last = relation == "since" ? today : min(time.days.upperBound, today)
-        let end = calendar.date(byAdding: .day, value: 1, to: last) ?? last
+        let last = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.end
         let style = Date.IntervalFormatStyle(date: .long, time: .omitted, calendar: calendar, timeZone: calendar.timeZone)
-        self.init(kinds: kinds, owners: owners, openOnly: openOnly, interval: DateInterval(start: time.days.lowerBound, end: end), phrase: time.phrase ?? (time.days.lowerBound ..< last).formatted(style))
+        self.init(kinds: kinds, owners: owners, openOnly: openOnly, interval: interval, phrase: time.dateWords ?? (interval.start ..< last).formatted(style))
     }
 
     private init(kinds: [Kind], owners: Owners, openOnly: Bool, interval: DateInterval?, phrase: String?) {
@@ -224,47 +223,25 @@ struct MeetingReportKind {
 
     // MARK: - The time
 
-    private struct Time {
-        let days: ClosedRange<Date>
-        /// The words of a time that `MeetingDateWords` knows.
-        let phrase: String?
-        var isWeekday = false
-    }
-
     /// The question without its one time and the words that tie the time to
     /// it, and "since" when that word does. The question itself when it names
     /// no time.
-    private static func time(in question: String, now: Date, calendar: Calendar) -> (String, String?, Time?)? {
-        // `MeetingDateWords` takes no "since": "since last week" runs to today.
-        let isSince = question.contains(sinceWords)
-        let text = question.replacing(sinceWords, with: "in ")
-        let times = MeetingTime.all(in: text, now: now, calendar: calendar)
-        let words = MeetingDateWords(in: text, now: now, calendar: calendar)
-        if times.isEmpty, words == nil {
+    private static func time(in question: String, now: Date, calendar: Calendar) -> (String, String?, MeetingQuestionTime?)? {
+        switch MeetingQuestionTime.find(in: question, now: now, calendar: calendar) {
+        case .unclear:
+            return nil
+        case let .none(text):
             // The newest meetings answer a question with no time.
             return (text.replacing(recently, with: "").replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces), nil, nil)
+        case let .one(masked, time):
+            guard let match = masked.firstMatch(of: timePhrase) else { return nil }
+            let relation = time.isSince ? "since" : match.output.relation.map { $0.lowercased() }
+            guard !time.isUnclear(in: masked, relation: relation) else { return nil }
+            let core = masked.replacingCharacters(in: match.range, with: " ").replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
+            return (core, relation, time)
         }
-        let found: (Range<String.Index>, Time)
-        if let words, times.isEmpty, let range = text.range(of: words.pattern, options: [.regularExpression, .caseInsensitive]) {
-            let last = calendar.date(byAdding: .second, value: -1, to: words.interval.end) ?? words.interval.end
-            found = (range, Time(days: calendar.startOfDay(for: words.interval.start) ... calendar.startOfDay(for: last), phrase: isSince ? nil : words.phrase))
-        } else if words == nil, times.count == 1, let days = times[0].days, times[0].isNearest {
-            found = (times[0].range, Time(days: days, phrase: nil, isWeekday: times[0].kind == .weekday))
-        } else {
-            return nil
-        }
-        let masked = text.replacingCharacters(in: found.0, with: "<time>")
-        guard let match = masked.firstMatch(of: timePhrase) else { return nil }
-        let relation = isSince ? "since" : match.output.relation.map { $0.lowercased() }
-        // "the Monday meetings" can be a weekly meeting.
-        if found.1.isWeekday, match.output.0.contains(/(?i)<time> (?:meetings|calls)\b/) { return nil }
-        // "Jan's decisions" and "Action items from Jan" can name a person.
-        if times.first?.kind == .name, !["in", "during", "since"].contains(relation ?? "") || match.output.0.contains("'") { return nil }
-        let core = masked.replacingCharacters(in: match.range, with: " ").replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
-        return (core, relation, found.1)
     }
 
-    private static let sinceWords = #/(?i)\bsince (?=(?:yesterday|last week|last month)\b)/#
     private static let recently = #/(?i),? *\b(?:recently|lately|so far|in (?:the|our) (?:last|past) few (?:meetings|calls)|in (?:our )?recent (?:meetings|calls))\b/#
 
     /// The time with the words that tie it to the question: "from last

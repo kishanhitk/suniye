@@ -476,14 +476,13 @@ struct MeetingPage: View {
                     placeholder: live == nil ? "Ask about this meeting" : "Ask about this meeting so far",
                     text: $question,
                     focus: $askFocused,
-                    hasModel: availability != .needsDownload && availability != .unavailable,
                     canAsk: canAsk,
                     ask: { text in
                         if ask(.question(text), about: record) {
                             question = ""
                         }
                     },
-                    showNeedsModel: { showsModelPanel = true }
+                    showNeedsModel: availability == .needsDownload || availability == .unavailable ? { showsModelPanel = true } : nil
                 )
             }
         }

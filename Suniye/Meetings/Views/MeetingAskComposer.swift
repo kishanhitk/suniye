@@ -7,12 +7,15 @@ struct MeetingAskComposer: View {
     let placeholder: String
     @Binding var text: String
     var focus: FocusState<Bool>.Binding
-    /// False: no model can answer.
-    let hasModel: Bool
     /// False until the page has read what an Ask reads.
     let canAsk: Bool
     let ask: (String) -> Void
-    let showNeedsModel: () -> Void
+    /// Shows why no model can answer; nil when the field takes questions.
+    let showNeedsModel: (() -> Void)?
+
+    private var hasModel: Bool {
+        showNeedsModel == nil
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -55,10 +58,10 @@ struct MeetingAskComposer: View {
     }
 
     private func open() {
-        if hasModel {
-            focus.wrappedValue = true
-        } else {
+        if let showNeedsModel {
             showNeedsModel()
+        } else {
+            focus.wrappedValue = true
         }
     }
 }

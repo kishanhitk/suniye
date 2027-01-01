@@ -389,6 +389,9 @@ public enum MeetingAskOutcome: String, Sendable, CaseIterable {
     /// The items of one kind of the saved summaries answered. No model wrote
     /// the answer; a local model can have picked the kind.
     case summaryItems = "summary_items"
+    /// The titles, starts, lengths and invitations of the meetings answered,
+    /// with no model.
+    case meetingFacts = "meeting_facts"
 }
 
 /// The text of a meeting that the user can change on its page.

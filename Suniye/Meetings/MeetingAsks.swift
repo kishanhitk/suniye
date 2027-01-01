@@ -274,6 +274,21 @@ final class MeetingAsks {
         ))
     }
 
+    /// Shows the facts of the meetings that answer `request`: no model runs.
+    /// The answer reads the meetings again at each change, so a change of
+    /// one does not close it.
+    func answerMeetingFacts(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with facts: MeetingFacts, started: ContinuousClock.Instant) {
+        answerLibrary(request, in: scope, meetings: meetings, of: .transcriptsAndSummaries, with: .meetingFacts(facts))
+        analytics.track(.meetingAsked(
+            provider: nil,
+            kind: MeetingAskKind(request),
+            scope: scope.analytics,
+            outcome: .meetingFacts,
+            reason: nil,
+            durationMs: Int((ContinuousClock.now - started) / .milliseconds(1))
+        ))
+    }
+
     /// No meeting of `scope` is from `time`: the page says so, and no model
     /// runs.
     func answerNoMeetings(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, of source: MeetingLibrarySource, from time: String) {

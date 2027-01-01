@@ -78,15 +78,10 @@ struct MeetingReportTime {
     /// `question` with single spaces and straight apostrophes, and with no
     /// typing errors in long words that a report needs.
     static func corrected(_ question: String) -> String {
-        let names = (MeetingTime.months + MeetingTime.weekdays + ["summary", "decisions", "happened"]).filter { $0.count >= 7 }
-        return question
+        question
             .replacing(/\s+/, with: " ")
             .replacing("’", with: "'")
-            .replacing(/[A-Za-z]{6,}/) { match in
-                let word = match.0.lowercased()
-                // "Happen" and "decision" are right.
-                return names.first { !$0.hasPrefix(word) && !word.hasPrefix($0) && $0.difference(from: word).count <= 2 } ?? String(match.0)
-            }
+            .correctingTypingErrors(toward: (MeetingTime.months + MeetingTime.weekdays + ["summary", "decisions", "happened"]).filter { $0.count >= 7 })
     }
 
     // MARK: - Sentence forms
@@ -197,4 +192,17 @@ struct MeetingReportTime {
         // "Catch me up on December", "Friday's meeting", "2025"
         "(?<cut>(?:\(tell))?(?:\(modifiers)(?:(?:on )?\(ofTime)|<year>)|\(timedMeeting)))",
     ].map { try! NSRegularExpression(pattern: "^\(opening)*(?<core>\($0))(?: for (?:me|us))?(?<closing>\(closing)*)[?!. ]*$", options: .caseInsensitive) }
+}
+
+extension String {
+    /// With each word of 6 or more letters that is 2 changes or fewer from
+    /// one of `words`, lowercased, in place of that word: "meetigns" is
+    /// "meetings". A start of a word of `words`, or a word that starts with
+    /// one, stays: "happen" and "decision" are right.
+    func correctingTypingErrors(toward words: [String]) -> String {
+        replacing(/[A-Za-z]{6,}/) { match in
+            let word = match.0.lowercased()
+            return words.first { !$0.hasPrefix(word) && !word.hasPrefix($0) && $0.difference(from: word).count <= 2 } ?? String(match.0)
+        }
+    }
 }
