@@ -1031,9 +1031,10 @@ final class MeetingCoordinator {
     /// Asks across the finished meetings of `scope`, after the index writes
     /// that wait now. A question for a list of open work reads the action
     /// items of the meetings first, a question about the meetings themselves
-    /// reads their titles, starts, lengths and invitations, and a question
-    /// for the items of one kind reads their sections: when they answer it,
-    /// no model runs. False when no model can answer.
+    /// reads their titles, starts, lengths and invitations, a question for
+    /// the items of one kind reads their sections, and a question for the
+    /// meetings of a subject reads the search index: when they answer it, no
+    /// model runs. False when no model can answer.
     func askLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope) -> Bool {
         if case let .question(question) = request, MeetingOpenWork.mayAsk(question), !summarizedMeetings(in: scope).isEmpty {
             // The meetings of the kind lists: a meeting with no summary counts as not read.
@@ -1052,11 +1053,44 @@ final class MeetingCoordinator {
         return asked
     }
 
-    /// Answers a question about the meetings themselves or for the items of
-    /// one kind, also when no model is ready or another model work runs.
+    /// Answers a question about the meetings themselves, for the items of one
+    /// kind or for the meetings of a subject, also when no model is ready or
+    /// another model work runs.
     /// False for another question: then a model answers.
     private func answerWithNoModel(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, started: ContinuousClock.Instant) -> Bool {
         answerMeetingFacts(request, in: scope, started: started) || listSummaryItems(request, in: scope, started: started)
+            || listTopicMeetings(request, in: scope, started: started)
+    }
+
+    /// Lists the meetings that hold the subject of a question for the
+    /// meetings in which it came up, after the index writes that wait now.
+    /// False for another question.
+    private func listTopicMeetings(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, started: ContinuousClock.Instant) -> Bool {
+        guard case let .question(question) = request, let topic = MeetingTopicMeetings(in: question, now: environment.now(), calendar: .current) else { return false }
+        let records = libraryMeetings(of: .transcriptsAndSummaries, in: scope)
+        guard !records.isEmpty else { return false }
+        let me = Set(settings.selfAddresses)
+        let meetings = records.map { MeetingLibraryMeeting($0, me: me) }
+        let ids = Set(records.map(\.id))
+        let write = indexWrite
+        asks.startLibraryRead(question, in: scope, meetings: ids, of: .transcriptsAndSummaries) { read in
+            let result: MeetingLibraryResult?
+            do {
+                result = try await topic.list(of: meetings, question: question, index: self.index, after: write, store: self.store, calendar: .current)
+            } catch is CancellationError {
+                return
+            } catch {
+                // The search failed: the model's path reads the meetings.
+                result = nil
+            }
+            guard self.asks.endLibraryRead(read) else { return }
+            if let result {
+                self.asks.answerSummaryItems(request, in: scope, meetings: ids, with: result, outcome: .topicMeetings, started: started)
+            } else if !self.asks.askLibrary(request, in: scope, meetings: self.libraryMeetings(in: scope), me: me, index: self.index, after: self.indexWrite) {
+                self.asks.showNeedsModel(in: scope, givingBack: question)
+            }
+        }
+        return true
     }
 
     private func answerMeetingFacts(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, started: ContinuousClock.Instant) -> Bool {
@@ -1107,7 +1141,7 @@ final class MeetingCoordinator {
             }
             guard self.asks.endLibraryRead(read) else { return }
             if let result {
-                self.asks.answerSummaryItems(request, in: scope, meetings: Set(records.map(\.id)), with: result, started: started)
+                self.asks.answerSummaryItems(request, in: scope, meetings: Set(records.map(\.id)), with: result, outcome: .summaryItems, started: started)
             } else if !self.asks.askLibrary(request, in: scope, meetings: self.libraryMeetings(in: scope), me: me, index: self.index, after: self.indexWrite) {
                 self.asks.showNeedsModel(in: scope, givingBack: question)
             }

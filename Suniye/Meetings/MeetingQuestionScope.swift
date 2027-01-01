@@ -116,24 +116,12 @@ struct MeetingQuestionScope {
     /// meeting after "last month" can tell what happened in it. `lines`: how
     /// many lines of each meeting hold a word.
     func holding(_ subject: Subject, lines: [String: [UUID: Int]], summaries: [UUID: String]) -> Holders? {
-        let weight = { (holders: Int) in log(1 + Double(all.count) / Double(holders)) }
-        let named = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.names(in: subject.names).union(titles[$0.id] ?? [])) })
+        let named = names(in: subject)
         var telling: Set<UUID> = []
         var scores: [UUID: Double] = [:]
         var time = weight(inTime.count)
         for word in subject.words.sorted() {
-            let pattern = Self.pattern(of: word)
-            let shares = all.reduce(into: [UUID: Double]()) { shares, meeting in
-                if named[meeting.id]?.contains(word) == true {
-                    shares[meeting.id] = 1
-                    return
-                }
-                let isTold = summaries[meeting.id].flatMap { pattern?.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) } != nil
-                let count = Double(lines[word]?[meeting.id] ?? 0) + (isTold ? 1 : 0)
-                if count > 0 {
-                    shares[meeting.id] = count / (count + 1)
-                }
-            }
+            let shares = shares(of: word, named: named, lines: lines, summaries: summaries)
             guard !shares.isEmpty else { continue }
             time = min(time, weight(shares.count))
             if !subject.names.contains(word) {
@@ -154,6 +142,95 @@ struct MeetingQuestionScope {
             meetings: all.filter { scores[$0.id, default: 0] >= MeetingLineSearch.cutoff * best },
             telling: all.filter { telling.contains($0.id) }
         )
+    }
+
+    private func weight(_ holders: Int) -> Double {
+        log(1 + Double(all.count) / Double(holders))
+    }
+
+    /// The names of `subject` that each meeting of `all` holds.
+    private func names(in subject: Subject) -> [UUID: Set<String>] {
+        Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.names(in: subject.names)) })
+    }
+
+    /// The share of `word` of each meeting of `all` that holds it, as
+    /// `holding` weighs it. `named`: the names that each meeting holds.
+    private func shares(of word: String, named: [UUID: Set<String>], lines: [String: [UUID: Int]], summaries: [UUID: String]) -> [UUID: Double] {
+        let pattern = Self.pattern(of: word)
+        return all.reduce(into: [UUID: Double]()) { shares, meeting in
+            if named[meeting.id]?.contains(word) == true || titles[meeting.id]?.contains(word) == true {
+                shares[meeting.id] = 1
+                return
+            }
+            let isTold = summaries[meeting.id].flatMap { pattern?.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) } != nil
+            let count = Double(lines[word]?[meeting.id] ?? 0) + (isTold ? 1 : 0)
+            if count > 0 {
+                shares[meeting.id] = count / (count + 1)
+            }
+        }
+    }
+
+    /// The words of `topic`, the subject that a question names in its own
+    /// words, as the tagger reads them in `question`, with the people and
+    /// companies of `topic`. Unlike `subject(of:in:tagger:)`, no report or
+    /// frame word goes: the question's frame is not in `topic`, so "risk" in
+    /// "the security risk" is subject. Nil when it has no word beside them.
+    func subject(named topic: String, in question: String, tagger: NLTagger) -> Subject? {
+        let words = MeetingTerms.terms(in: question, tagger: tagger, keepsAuxiliaries: false, only: Set(MeetingTerms.words(in: topic)))
+        let named = Set(MeetingLibraryMeeting.nameWords(in: topic)).subtracting(phraseWords)
+        let names = asksFor.union(all.flatMap { $0.names(in: named) })
+        guard !words.subtracting(names).isEmpty, !MeetingDateWords.areTime(words) else { return nil }
+        return Subject(words: words.union(names), names: names)
+    }
+
+    /// The meetings of `all` that hold each word of `subject` in their
+    /// title, people, companies, lines or summary, best first. When some hold
+    /// them together, in the title, in the best line or in one line of the
+    /// summary, only those: "kitchen cabinets" and "bathroom leak" in two
+    /// lines are no "kitchen leak". The people and companies of a meeting
+    /// are together with each of its texts. The title matches first, then the
+    /// score of `holding`, then the newest. With `newestFirst`: the newest
+    /// first.
+    /// `best`: the line of each meeting with the most of the words.
+    /// `summaries` have no heading lines: "## Dates and numbers" holds no
+    /// subject.
+    func meetings(
+        holding subject: Subject,
+        lines: [String: [UUID: Int]],
+        best: [UUID: Set<String>],
+        summaries: [UUID: String],
+        newestFirst: Bool
+    ) -> [MeetingLibraryMeeting] {
+        let named = names(in: subject)
+        var held = Dictionary(uniqueKeysWithValues: all.map { ($0.id, 0) })
+        var scores: [UUID: Double] = [:]
+        for word in subject.words.sorted() {
+            let shares = shares(of: word, named: named, lines: lines, summaries: summaries)
+            for (id, share) in shares {
+                held[id, default: 0] += 1
+                scores[id, default: 0] += share * weight(shares.count)
+            }
+        }
+        let rows = all.filter { held[$0.id] == subject.words.count }.map { meeting in
+            let rest = subject.words.subtracting(named[meeting.id] ?? [])
+            let patterns = rest.compactMap(Self.pattern)
+            let told = summaries[meeting.id].map { summary in
+                summary.split(whereSeparator: \.isNewline).contains { line in
+                    patterns.allSatisfy { $0.firstMatch(in: String(line), range: NSRange(line.startIndex..., in: line)) != nil }
+                }
+            } ?? false
+            let inTitle = rest.isSubset(of: titles[meeting.id] ?? [])
+            let together = inTitle || best[meeting.id].map(rest.isSubset) == true || told
+            return (meeting: meeting, together: together, inTitle: inTitle, score: scores[meeting.id] ?? 0)
+        }
+        let shown = rows.contains(where: \.together) ? rows.filter(\.together) : rows
+        return shown.sorted { a, b in
+            if !newestFirst {
+                if a.inTitle != b.inTitle { return a.inTitle }
+                if a.score != b.score { return a.score > b.score }
+            }
+            return a.meeting.startedAt > b.meeting.startedAt
+        }.map(\.meeting)
     }
 
     /// Finds `word`, a base form, with its English endings: "ship" in

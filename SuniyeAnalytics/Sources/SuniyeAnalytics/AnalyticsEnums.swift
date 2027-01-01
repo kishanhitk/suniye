@@ -392,6 +392,9 @@ public enum MeetingAskOutcome: String, Sendable, CaseIterable {
     /// The titles, starts, lengths and invitations of the meetings answered,
     /// with no model.
     case meetingFacts = "meeting_facts"
+    /// The titles and days of the meetings that hold the subject of the
+    /// question answered, with no model.
+    case topicMeetings = "topic_meetings"
 }
 
 /// The text of a meeting that the user can change on its page.

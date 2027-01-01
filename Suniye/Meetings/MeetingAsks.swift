@@ -295,15 +295,16 @@ final class MeetingAsks {
         answerLibrary(request, in: scope, meetings: meetings, of: source, with: .noMeetingsFrom(time))
     }
 
-    /// Shows the items of one kind of the saved summaries that answer
-    /// `request`: no model runs. `started`: when the user asked.
-    func answerSummaryItems(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with result: MeetingLibraryResult, started: ContinuousClock.Instant) {
-        answerLibrary(request, in: scope, meetings: meetings, of: .transcriptsAndSummaries, with: .answer(result.result.answer), read: result.read, coverage: result.coverage)
+    /// Shows a list that answers `request` with no model: the items of one
+    /// kind of the saved summaries, or the meetings that hold a subject.
+    /// `started`: when the user asked.
+    func answerSummaryItems(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with result: MeetingLibraryResult, outcome: MeetingAskOutcome, started: ContinuousClock.Instant) {
+        answerLibrary(request, in: scope, meetings: meetings, of: .transcriptsAndSummaries, with: .answer(result.result.answer), read: result.read, lines: result.lines, coverage: result.coverage)
         analytics.track(.meetingAsked(
             provider: nil,
             kind: MeetingAskKind(request),
             scope: scope.analytics,
-            outcome: .summaryItems,
+            outcome: outcome,
             reason: nil,
             durationMs: Int((ContinuousClock.now - started) / .milliseconds(1))
         ))
@@ -337,12 +338,12 @@ final class MeetingAsks {
     }
 
     /// Stops any Ask and shows `content`, which no model wrote.
-    private func answerLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, of source: MeetingLibrarySource, with content: MeetingLibraryAnswer.Content, read: Set<UUID> = [], coverage: String? = nil) {
+    private func answerLibrary(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, of source: MeetingLibrarySource, with content: MeetingLibraryAnswer.Content, read: Set<UUID> = [], lines: [UUID: String] = [:], coverage: String? = nil) {
         if working != nil || libraryWorking != nil {
             modelWork.cancelAsk()
         }
         replaceLibraryAsk(in: scope)
-        libraryAnswer = MeetingLibraryAnswer(request: request, scope: scope, meetings: meetings, source: source, content: content, read: read, coverage: coverage)
+        libraryAnswer = MeetingLibraryAnswer(request: request, scope: scope, meetings: meetings, source: source, content: content, read: read, lines: lines, coverage: coverage)
     }
 
     /// A model can answer Ask your meetings.

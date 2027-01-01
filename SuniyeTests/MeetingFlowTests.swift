@@ -2107,6 +2107,68 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.indexWrites?.value
     }
 
+    func testAskYourMeetingsNamesTheMeetingsAndDaysOfASubjectWithNoModel() async throws {
+        summaryAvailability = .unavailable
+        func meeting(_ title: String, daysAgo: Int, _ lines: [String], summary: String? = nil) async throws -> MeetingRecord {
+            let meeting = try await transcribedMeeting(daysAgo: daysAgo, lines.map { (.them, $0) })
+            _ = try await store.update(meeting.id) { $0.title = title }
+            if let summary {
+                try await store.saveSummary(summary, for: meeting.id)
+            }
+            return meeting
+        }
+        let catering = try await meeting("Wedding catering", daysAgo: 20, ["The caterer wants the guest count by Friday."], summary: "## Decisions\n- Book the caterer for the wedding.")
+        let leak = try await meeting("Kitchen leak", daysAgo: 10, ["The kitchen leak still drips under the sink."])
+        let repairs = try await meeting("Home repairs", daysAgo: 2, ["Order the kitchen cabinets.", "Fix the bathroom leak.", "The kitchen floor is fine."])
+        let risk = try await meeting("Security review", daysAgo: 5, ["The security risk is the old password store."])
+        _ = try await meeting("Security training", daysAgo: 1, ["Everyone does the security training."], summary: "## Security risks\n- Nothing new.")
+        var parking: [MeetingRecord] = []
+        for day in 11 ... 16 {
+            parking.append(try await meeting("Residents \(day)", daysAgo: day, ["The parking is full again."]))
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let day = { (meeting: MeetingRecord) in MeetingLibraryPrompt.day(meeting.startedAt, calendar: .current) }
+
+        let wedding = try await libraryAnswer("When did we talk about the wedding catering?", in: coordinator)
+        XCTAssertEqual(wedding.sentences.map(\.text), ["Meetings that mention the wedding catering:", "Wedding catering, \(day(catering))"])
+        XCTAssertEqual(wedding.sentences.map(\.summaryOf), [nil, catering.id], "the row opens the summary")
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.read.count, 11, "every meeting was read, so a change of any of them clears the answer")
+        XCTAssertEqual(event("meeting_asked")?["outcome"], .label("topic_meetings"))
+        XCTAssertNil(event("meeting_asked")?["provider"], "no model ran")
+
+        let kitchen = try await libraryAnswer("When did we discuss the kitchen leak last?", in: coordinator)
+        XCTAssertEqual(kitchen.sentences.map(\.text), ["Meetings that mention the kitchen leak, newest first:", "Kitchen leak, \(day(leak))"], "the newer meeting with the words in two lines is no row")
+        let leakLines = try await store.savedSegments(of: leak.id)
+        let leakCite = try XCTUnwrap(kitchen.sentences.last?.cite)
+        XCTAssertEqual(leakCite.line, leakLines[0].id, "with no summary, the row opens the transcript")
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.lines[leakCite.line], "Them: The kitchen leak still drips under the sink.", "the link shows its line")
+
+        let cabinets = try await libraryAnswer("When did we talk about the bathroom cabinets?", in: coordinator)
+        XCTAssertEqual(cabinets.sentences.map(\.text), ["Meetings that mention the bathroom cabinets:", "Home repairs, \(day(repairs))"], "with no meeting that holds the words together, the words in two lines count")
+        let repairLines = try await store.savedSegments(of: repairs.id)
+        XCTAssertEqual(cabinets.sentences.last?.cite?.line, repairLines[0].id, "the first line with the most words")
+
+        let security = try await libraryAnswer("When was the security risk discussed?", in: coordinator)
+        XCTAssertEqual(security.sentences.map(\.text), ["Meetings that mention the security risk:", "Security review, \(day(risk))"], "a heading of a summary holds no subject")
+
+        let parked = try await libraryAnswer("In which meeting did we talk about parking?", in: coordinator)
+        XCTAssertEqual(parked.sentences.count, 7)
+        XCTAssertEqual(parked.sentences[1].text, "Shows 5 of 6 meetings.")
+        XCTAssertEqual(parked.sentences[2].text, "Residents 11, \(day(parking[0]))", "the newest first of equal matches")
+
+        try await coordinator.editTranscript(repairs.id, texts: [repairLines[2].id: "The parking is full."], deleteEmpty: true)
+        XCTAssertNil(coordinator.asks.libraryAnswer, "an edited transcript can add a row")
+
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we talk about pricing yesterday?"), in: .all), "a question with a time needs a model")
+        let unknown = "When did we talk about the flux capacitor?"
+        XCTAssertTrue(coordinator.askLibrary(.question(unknown), in: .all), "the meetings are read first")
+        let refused = await waitUntil { coordinator.asks.needsModel.contains(.all) }
+        XCTAssertTrue(refused, "no meeting holds the words, and no model can find other words")
+        XCTAssertEqual(coordinator.asks.libraryDraft(in: .all), unknown, "the question goes back to the field")
+        await coordinator.indexWrites?.value
+    }
+
     private static func textField(in view: NSView?, placeholder: String) -> NSTextField? {
         guard let view else { return nil }
         if let field = view as? NSTextField, field.placeholderString == placeholder {
