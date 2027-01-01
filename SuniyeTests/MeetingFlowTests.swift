@@ -1755,12 +1755,12 @@ final class MeetingFlowTests: XCTestCase {
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "the lists need no model")
 
-        for question in ["What was our biggest decision?", "What was the decision?", "What did we decide in the Monday meetings?", "What did I say I'd do today?"] {
+        for question in ["What was our biggest decision?", "What was the decision?", "What did we decide in the Monday meetings?", "What did I say I'd do today?", "What were the December numbers?"] {
             await summaryModel.answerQuestions(with: ["Keep the old pricing [1]."])
             XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
             let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
             XCTAssertTrue(answered, question)
-            XCTAssertNotEqual(event("meeting_asked")?["outcome"], .label("summary_items"), "a question for one item, a weekly meeting or work that is due gets no list: \(question)")
+            XCTAssertNotEqual(event("meeting_asked")?["outcome"], .label("summary_items"), "a question for one item, a weekly meeting, work that is due or the numbers of a time gets no list: \(question)")
         }
 
         await summaryModel.answerQuestions(with: ["You agreed to ship the Android release on Thursday [1]."])

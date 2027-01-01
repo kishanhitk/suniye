@@ -32,6 +32,9 @@ struct MeetingReportKind {
             self.init(kinds: kinds, owners: owners, openOnly: openOnly, interval: nil, phrase: nil)
             return
         }
+        // "the December numbers" can be the numbers of December, from a later
+        // meeting. "numbers mentioned in December" are those of its meetings.
+        guard kinds != [.datesAndNumbers] || core.lowercased().contains(/\b(?:came up|mentioned|raised|discussed|given|brought up)\b/) else { return nil }
         let today = calendar.startOfDay(for: now)
         guard time.days.lowerBound <= today else { return nil }
         // "Tasks this week" can be the work that is due this week.
