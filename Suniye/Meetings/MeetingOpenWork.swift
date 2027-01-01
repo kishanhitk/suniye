@@ -285,7 +285,7 @@ struct MeetingOpenWork: Hashable, Sendable {
         let time = #"(?<time>today|tomorrow|this week|next week|(?:on )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))"#
         let forms = [
             // "deadlines this week", "what deadlines do I have tomorrow"
-            "(?:\(what)|any |are there any )?\(whose)\(deadline) (?:due |for )?\(time)",
+            "(?:\(what)|any |are there any )?\(whose)(?:upcoming )?\(deadline) (?:due |for )?\(time)",
             "(?:what|which) \(deadline) \(has) (?:due )?\(time)",
             // "any deadlines coming up", "are there any upcoming deadlines"
             "(?:are there |is there )?any (?:upcoming \(deadline)|\(deadline) (?:coming up|ahead))\(tail)",
@@ -368,7 +368,8 @@ struct MeetingOpenWork: Hashable, Sendable {
             // "Tom's tasks", "my open action items from the standup"
             show + "?" + work + tail,
             // "which tasks are due today", "which tasks are still open"
-            #"(?:which|what) (?:of O's |of P )?W (?:are|is) (?:still )?(?:open|remaining|outstanding|pending|unfinished|unchecked|still W|N yet|N|"# + due + ")" + tail,
+            // "which tasks from last week are still open"
+            #"(?:which|what) (?:of O's |of P )?W(?: (?:from |of )P(?: M)?"# + meetings + #"?)? (?:are|is) (?:still )?(?:open|remaining|outstanding|pending|unfinished|unchecked|still W|N yet|N|"# + due + ")" + tail,
             // "which tasks haven't I done yet"
             #"(?:which|what) W N "# + subject + tail,
             // "what tasks does Tom have"

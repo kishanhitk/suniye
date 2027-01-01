@@ -27,7 +27,7 @@ enum MeetingEmailRequest {
         // Each clause that ends in "?", with the words after the last "?" left out.
         let clauses = question.split { ".!:;\n".contains($0) }
             .flatMap { $0.split(separator: "?", omittingEmptySubsequences: false).dropLast() }
-            .map { $0.lowercased().split { !($0.isLetter || $0 == "'") }.map(String.init).drop(while: fillerWords.contains) }
+            .map { $0.lowercased().split { !($0.isLetter || $0 == "'") }.map(String.init).drop { fillerWords.contains($0) || politeWords.contains($0) } }
             .filter { !$0.isEmpty }
         return clauses.enumerated().contains { index, words in
             let first = words[words.startIndex]
@@ -40,6 +40,7 @@ enum MeetingEmailRequest {
     }
 
     private static let fillerWords = list("hi hey just")
+    private static let politeWords = list("please pls plz kindly")
     private static let questionWords = list("what whats what's who whom whose who's when where why how which did does do is are was were has have had should shall am")
     private static let modals = list("can could will would shall should might must")
 

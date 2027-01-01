@@ -1752,6 +1752,16 @@ final class MeetingFlowTests: XCTestCase {
             "You will book the room.",
             "Found none listed in 2 other summaries.",
         ], "a summary with only the items of other people is counted")
+        func shown(_ question: String) async -> String {
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
+            XCTAssertTrue(answered, question)
+            return String(describing: coordinator.asks.libraryAnswer?.content)
+        }
+        let december = await shown("What did we decide in December?")
+        let typed = await shown("What did we decide in Decemeber?")
+        XCTAssertEqual(typed, december, "a typing error in a month name")
+        XCTAssertTrue(december.contains("Move the office in March."), december)
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "the lists need no model")
 
@@ -2095,6 +2105,10 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(MeetingOpenWorkText.heading(tomThisWeek.ask.work), "Tom’s open action items due from today to the end of this week")
         XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build next week."], "not Monday's item, and not the items of others")
         XCTAssertEqual(tomThisWeek.list.overdue, 1)
+        let stillOpen = try await openWork("Which tasks from last week are still open?", in: coordinator)
+        XCTAssertEqual(stillOpen.list.rows.map(\.row.item.text), ["Priya will send the deck by Friday.", "Tom will ship the build next week."])
+        let mine = try await openWork("What are my upcoming deadlines this week?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask.work), "Your open action items due from today to the end of this week")
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [])
 
@@ -9271,6 +9285,9 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNotNil(actions.emailing)
         actions.emailing = nil
         XCTAssertTrue(ask("Create a follow-up email.") { _ in XCTFail("no Ask runs"); return true })
+        XCTAssertNotNil(actions.emailing)
+        actions.emailing = nil
+        XCTAssertTrue(ask("Please draft a follow-up email?") { _ in XCTFail("no Ask runs"); return true }, "\"Please\" asks for it")
         XCTAssertNotNil(actions.emailing)
 
         actions.emailing = nil

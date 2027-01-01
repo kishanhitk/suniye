@@ -25,7 +25,7 @@ struct MeetingReportKind {
 
     init?(in question: String, now: Date, calendar: Calendar) {
         guard question.count <= 200 else { return nil }
-        let text = question.replacing(/\s+/, with: " ").replacing("’", with: "'").trimmingCharacters(in: .whitespaces)
+        let text = MeetingReportTime.corrected(question).trimmingCharacters(in: .whitespaces)
         guard let (core, relation, time) = Self.time(in: text, now: now, calendar: calendar),
               let (kinds, owners, openOnly) = Self.kinds(of: core.lowercased()) else { return nil }
         guard let time else {
