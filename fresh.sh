@@ -304,12 +304,17 @@ ask_field() {
   done
 }
 
+# The processes that use the processor: on a machine that is slow as a whole, no process of the app stands out.
+processor() { # <when>
+  note "PROCESSOR $1: $(top -l 2 -s 3 -n 6 -o cpu -stats command,cpu | awk '/^COMMAND/ { n++; next } n == 2' | tr -s ' ' | tr '\n' ';')"
+}
 # A question as a user types it: a click into the field, the keys, Return. The page says "Reading ..." while the model works.
 ask() { # <picture> <field> <question>
   local before from took; before=$(./ui text "$(app)" | sort)
   note "$(./ui click "$(app)" "$2" 5 | tail -1)"; sleep 1
   ./ui type "$3"; sleep 0.5; ./ui key 36; from=$(date +%s)
   ./ui wait "$(app)" "Reading " 5 || note "!! nothing reads after Return"
+  processor "$1" &
   while ./ui has "$(app)" "Reading " && [ $(($(date +%s) - from)) -lt 300 ]; do sleep 1; done
   took=$(($(date +%s) - from)); sleep 1; shot "$1"
   note "\"$3\" took $took s: $(comm -13 <(echo "$before") <(./ui text "$(app)" | sort) | tr '\n' '|')"
