@@ -9330,7 +9330,7 @@ final class MeetingFlowTests: XCTestCase {
             + "- Lena confirmed I own the rollout\n\nThanks"
         let meeting = try await summarizedMeeting(saved, attendees: [])
         let earlier = try await finishedMeeting(status: .done, endedDaysAgo: 2)
-        try await store.saveSummary("## Action items\n- [ ] Lena will send the contract tomorrow.", for: earlier.id)
+        try await store.saveSummary("## Action items\n- [ ] Lena will send the contract tomorrow.\n- [ ] Tom adds the filter `today` tomorrow", for: earlier.id)
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -9352,8 +9352,8 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(nothing.text, "Hi all,\n\nThanks for your time.", "no decision and no open item")
         let dated = try await openFollowUpEmail(earlier, pageSummary: nil, in: coordinator)
         XCTAssertEqual(
-            dated.text, "Hi all,\n\nThanks for your time.\n\nNext steps:\n- Lena will send the contract Thu 14 Jan\n\nThanks",
-            "the day after a meeting of an earlier day is its date"
+            dated.text, "Hi all,\n\nThanks for your time.\n\nNext steps:\n- Lena will send the contract Thu 14 Jan\n- Tom adds the filter `today` Thu 14 Jan\n\nThanks",
+            "the day after a meeting of an earlier day is its date, but not in code"
         )
 
         let unread = try await transcribedMeeting()
