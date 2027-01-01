@@ -361,6 +361,13 @@ struct MeetingDateWords {
         interval.start <= date && date < interval.end
     }
 
+    /// The date words of `text`, as in `phrases`, and where they stand.
+    static func found(in text: String) -> [(range: Range<String.Index>, words: String)] {
+        phrases.compactMap { phrase in
+            text.range(of: pattern(phrase.words), options: [.regularExpression, .caseInsensitive]).map { ($0, phrase.words) }
+        }
+    }
+
     /// `text` without any date words: they set the time, and a line that
     /// only shares them is no match.
     static func removed(from text: String) -> String {
