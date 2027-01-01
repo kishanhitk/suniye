@@ -1682,6 +1682,49 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(alex.list.rows.map(\.row.item.text), ["Alex Chen will submit the budget."])
     }
 
+    func testAskYourMeetingsListsTheOpenWorkOfTheUserOrOfOtherPeopleForQuestionsWithNoWorkWord() async throws {
+        _ = try await summarizedMeeting("""
+        ## Action items
+        - [ ] You will send the contract.
+        - [ ] They will review the draft.
+        - [ ] Tom will send the budget.
+        - [x] Tom will book the room.
+        - [ ] Check the SIM cards.
+        """, attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
+            MeetingAttendee(name: "Tom Lee", email: "tom@acme.co.uk", isMe: false),
+            MeetingAttendee(name: "Priya Shah", email: "priya@acme.co.uk", isMe: false),
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for question in ["What did they ask me to do?", "did i forget anything"] {
+            let mine = try await openWork(question, in: coordinator)
+            XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask.work), "Your open action items", question)
+            XCTAssertEqual(mine.list.rows.map(\.row.item.text), ["You will send the contract."], question)
+            XCTAssertEqual(MeetingOpenWorkText.lines(mine.ask.work, list: mine.list, shownRows: 20), [
+                "From the summary of 1 meeting.",
+                "1 open item does not say who does it. It can be yours.",
+            ], "the item of \"They\" is not the user's, also in a group call")
+        }
+        let owed = try await openWork("Who owes me something?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(owed.ask.work), "Open action items of other people")
+        XCTAssertEqual(owed.list.rows.map(\.row.item.text), ["They will review the draft.", "Tom will send the budget."], "a summary calls the user \"You\", so \"They\" is other people")
+        XCTAssertEqual(MeetingOpenWorkText.lines(owed.ask.work, list: owed.list, shownRows: 20), [
+            "From the summary of 1 meeting.",
+            "1 open item does not say who does it. It can be work of other people.",
+        ])
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [], "the lists need no model")
+
+        let asked = "What did Tom ask me to do?"
+        await summaryModel.answerQuestions(with: ["Tom asked you to send the contract."])
+        XCTAssertTrue(coordinator.askLibrary(.question(asked), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(asked) }
+        XCTAssertTrue(answered)
+        guard case .answer = coordinator.asks.libraryAnswer?.content else { return XCTFail("the list cannot tell who asked for an item, so the model answers") }
+    }
+
     func testAskYourMeetingsListsTheDecisionsOfATimeFromTheSummariesWithNoModel() async throws {
         // Last week is 7 and 8 days ago, whatever day the week starts on.
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)

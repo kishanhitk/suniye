@@ -68,12 +68,12 @@ struct MeetingOpenWorkList: Equatable, Sendable {
                 } else {
                     window == nil ? .inside : .unplaced
                 }
-                if !work.owners.isEmpty {
-                    let owners = MeetingOpenWork.owners(of: row.item.text, selfNames: ask.selfNames, other: meeting.other)
-                    if owners.isEmpty, fit != .outside, !row.item.isDone {
+                if work.whose != .everyone {
+                    let holds = work.whose.holds(MeetingOpenWork.itemOwners(of: row.item.text, selfNames: ask.selfNames), other: meeting.other)
+                    if holds == nil, fit != .outside, !row.item.isDone {
                         unnamed += 1
                     }
-                    guard !owners.isDisjoint(with: work.owners) else { continue }
+                    guard holds == true else { continue }
                 }
                 switch fit {
                 case .inside: rows.append(Row(row: row, meeting: meeting, due: due))
@@ -109,12 +109,15 @@ enum MeetingOpenWorkText {
     /// "Your open action items due today", "Tom’s open action items from
     /// Standup", "Open action items of Tom and you from yesterday’s meetings".
     static func heading(_ work: MeetingOpenWork) -> String {
-        let names = people(work.owners, possessive: false)
-        var text = switch names.count {
-        case 0: "Open action items"
-        case 1 where names[0] == "you": "Your open action items"
-        case 1: "\(names[0])’s open action items"
-        default: "Open action items of \(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
+        var text = switch work.whose {
+        case .everyone: "Open action items"
+        case .others: "Open action items of other people"
+        case let .owners(owners):
+            switch people(owners, possessive: false) {
+            case ["you"]: "Your open action items"
+            case let names where names.count == 1: "\(names[0])’s open action items"
+            case let names: "Open action items of \(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
+            }
         }
         text += work.due.map { $0 == .overdue ? " that are overdue" : " due " + dueTime($0) } ?? ""
         if let titles = work.titles {
@@ -132,10 +135,19 @@ enum MeetingOpenWorkText {
         if !list.rows.isEmpty {
             if list.rows.count <= shownRows { lines.append("From the \(summaries).") }
         } else if list.summaryCount > 0, let due = work.due {
-            let owner = work.owners.isEmpty ? "" : " of " + or(people(work.owners, possessive: true))
+            let owner = switch work.whose {
+            case .everyone: ""
+            case .others: " of other people"
+            case let .owners(owners): " of " + or(people(owners, possessive: true))
+            }
             lines.append("No open action item\(owner) in the \(summaries) says that it " + (due == .overdue ? "was due before today." : "is due \(dueTime(due))."))
         } else if list.summaryCount > 0 {
-            lines.append(work.owners.isEmpty ? "The \(summaries) \(list.summaryCount == 1 ? "has" : "have") no open action items." : "No open action item in the \(summaries) names \(or(people(work.owners, possessive: false))).")
+            let none = switch work.whose {
+            case .everyone: "The \(summaries) \(list.summaryCount == 1 ? "has" : "have") no open action items."
+            case .others: "No open action item in the \(summaries) names another person."
+            case let .owners(owners): "No open action item in the \(summaries) names \(or(people(owners, possessive: false)))."
+            }
+            lines.append(none)
         }
         let unread = list.meetingCount - list.summaryCount
         if unread > 0 {
@@ -159,8 +171,13 @@ enum MeetingOpenWorkText {
         if list.undated > 0, let due = work.due {
             notes.append(items(list.undated, "does not give a due day. It", "do not give a due day. They") + " can be \(due == .overdue ? "overdue" : "due " + dueTime(due)).")
         }
-        if list.unnamed > 0, !work.owners.isEmpty {
-            notes.append(items(list.unnamed, "does not say who does it. It", "do not say who does them. They") + " can be \(or(people(work.owners, possessive: true))).")
+        let whose: String? = switch work.whose {
+        case .everyone: nil
+        case .others: "work of other people"
+        case let .owners(owners): or(people(owners, possessive: true))
+        }
+        if list.unnamed > 0, let whose {
+            notes.append(items(list.unnamed, "does not say who does it. It", "do not say who does them. They") + " can be \(whose).")
         }
         return notes
     }

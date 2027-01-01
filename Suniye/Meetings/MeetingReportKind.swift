@@ -152,10 +152,12 @@ struct MeetingReportKind {
             }
             let kept = items.filter { item in
                 guard kind == .tasks, owners != .everyone else { return true }
-                // "They" of a group call is not the user.
-                let named = item.text.prefixMatch(of: Self.they) == nil ? MeetingOpenWork.owners(of: item.text, selfNames: selfNames) : [.person("they")]
-                if named.isEmpty { found.unowned += 1 }
-                return owners == .user ? named.contains(.user) : named.contains { $0 != .user }
+                let whose: MeetingOpenWork.Whose = owners == .user ? .owners([.user]) : .others
+                guard let holds = whose.holds(MeetingOpenWork.itemOwners(of: item.text, selfNames: selfNames), other: nil) else {
+                    found.unowned += 1
+                    return false
+                }
+                return holds
             }
             // A task line under "Open questions" is also an action item, and
             // its line under "Action items" can end in another way. A summary
@@ -180,8 +182,6 @@ struct MeetingReportKind {
         case .datesAndNumbers: MeetingActionItems.sectionItems(named: ["dates and numbers"], in: summary)
         }
     }
-
-    private static let they = /(?i)(?:they|them)\b/
 
     // MARK: - The time
 

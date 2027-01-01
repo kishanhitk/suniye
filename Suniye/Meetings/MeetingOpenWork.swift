@@ -20,8 +20,46 @@ struct MeetingOpenWork: Hashable, Sendable {
     /// the time if there is one.
     enum Due: Hashable, Sendable { case within(Time), by(Time), before(Time), overdue, upcoming(Time?) }
 
-    /// Empty: the items of everyone.
-    let owners: Set<Owner>
+    /// Whose open items the question asks for.
+    enum Whose: Hashable, Sendable {
+        case everyone
+        /// The items that name one of these owners.
+        case owners(Set<Owner>)
+        /// The items of people who are not the user.
+        case others
+
+        init(_ owners: Set<Owner>) {
+            self = owners.isEmpty ? .everyone : .owners(owners)
+        }
+
+        /// True when an item of `owners` is one that the question asks for;
+        /// nil when the item does not say. `other`: the one other person of
+        /// a call, whom "They" names. "They" is never the user.
+        func holds(_ owners: ItemOwners, other: String?) -> Bool? {
+            switch (self, owners) {
+            case (.everyone, _), (.others, .they): true
+            case let (.owners(wanted), .they):
+                if let other {
+                    wanted.contains(.person(other))
+                } else {
+                    wanted.contains { $0 != .user } ? nil : false
+                }
+            case (_, .unnamed): nil
+            case let (.owners(wanted), .named(named)): !named.isDisjoint(with: wanted)
+            case let (.others, .named(named)): named.contains { $0 != .user }
+            }
+        }
+    }
+
+    /// Who does an action item, as its summary says it.
+    enum ItemOwners: Equatable, Sendable {
+        case named(Set<Owner>)
+        /// "They will review the draft": the other people of the meeting.
+        case they
+        case unnamed
+    }
+
+    let whose: Whose
     let due: Due?
     let meetings: Time?
     let titles: [String]?
@@ -32,11 +70,18 @@ struct MeetingOpenWork: Hashable, Sendable {
     init?(question: String, names: Set<String>, titles: [String], selfNames: Set<String> = []) {
         guard Self.mayAsk(question) else { return nil }
         let q = Self.normalized(question)
+        if let whose = Self.askedWork(q) {
+            self.whose = whose
+            self.due = nil
+            self.meetings = nil
+            self.titles = nil
+            return
+        }
         if let deadlines = Self.deadlines(q) {
             let words = deadlines.owners.filter { $0 != "the" }
             // "my deadlines for Tom" and "our deadlines for Tom" name two parties.
             guard words.count < 2, let owners = Self.owners(words.first, names: names, selfNames: selfNames) else { return nil }
-            self.owners = owners
+            self.whose = Whose(owners)
             self.due = deadlines.due
             self.meetings = nil
             self.titles = nil
@@ -178,7 +223,7 @@ struct MeetingOpenWork: Hashable, Sendable {
         guard rest.isEmpty || Set(named).count == 1 && Self.picksMeeting(before: rest, in: words) else { return nil }
         let joined = shape.joined(separator: " ").replacing(/M(?: M)*/, with: "M")
         guard Self.forms.contains(where: { joined.wholeMatch(of: $0) != nil }) else { return nil }
-        self.owners = owners
+        self.whose = Whose(owners)
         self.due = due
         self.meetings = meetings
         self.titles = rest.isEmpty ? nil : Set(named).sorted()
@@ -190,8 +235,10 @@ struct MeetingOpenWork: Hashable, Sendable {
     static func read(_ question: String, items: [String], names: Set<String>, titles: [String], selfNames: Set<String>) async -> MeetingOpenWork? {
         var names = names.union(selfNames)
         for item in items {
-            for case let .person(name) in owners(of: item, selfNames: selfNames) {
-                names.insert(name)
+            if case let .named(owners) = itemOwners(of: item, selfNames: selfNames) {
+                for case let .person(name) in owners {
+                    names.insert(name)
+                }
             }
         }
         return MeetingOpenWork(question: question, names: names, titles: titles, selfNames: selfNames)
@@ -227,7 +274,7 @@ struct MeetingOpenWork: Hashable, Sendable {
     /// A first check of the words, before the names and titles are read.
     static func mayAsk(_ question: String) -> Bool {
         let q = normalized(question)
-        if deadlines(q) != nil {
+        if askedWork(q) != nil || deadlines(q) != nil {
             return true
         }
         guard q.prefixMatch(of: oneFact) == nil, q.prefixMatch(of: yesNo) == nil || q.prefixMatch(of: yesNoList) != nil, q.contains(workNoun) || q.contains(duty),
@@ -259,6 +306,28 @@ struct MeetingOpenWork: Hashable, Sendable {
         }
         return nil
     }
+
+    /// A question for the open work of the user or of other people in one of
+    /// its whole forms, with no work noun: "did i forget anything", "What did
+    /// they ask me to do?", "Who owes me something?". It names no time,
+    /// person, title or subject. The list tells who does an item, not to whom
+    /// it is owed.
+    private static func askedWork(_ q: String) -> Whose? {
+        if q.wholeMatch(of: askedOfUser) != nil {
+            return .owners([.user])
+        }
+        if q.wholeMatch(of: owedToUser) != nil {
+            return .others
+        }
+        return q.wholeMatch(of: toFollowUp) != nil ? .everyone : nil
+    }
+
+    /// Not "what did i forget": it can ask what the user forgot to say.
+    private static let askedOfUser = /what (?:did|have|has) (?:they|people|others|everyone|the team|anyone) (?:ask|asked) me to do|what (?:was|have) i (?:been )?asked to do|what (?:do|does) (?:they|people|others|everyone|the team) (?:want|need|expect) me to do|(?:did|have) i (?:forget|forgot|forgotten) (?:anything|something)(?: to do)?|(?:did|have) i (?:forget|forgot|forgotten) to follow up(?: on (?:anything|something))?|anything i (?:forgot|forgot to do|forgot to follow up on)|what did i forget to do|what do i (?:still )?(?:need|have) to follow up on|what (?:still )?needs my follow-?up|(?:what|anything) (?:do )?i (?:still )?owe (?:people|anyone|everyone|others|the team)/
+    /// Not "what am i waiting for": it can ask for a blocker, such as an
+    /// approval. Not "us": the list cannot tell who is in it.
+    private static let owedToUser = /who am i (?:still )?waiting (?:on|for)(?: to get back to me)?|who (?:still )?owes me(?: anything| something)?|what (?:do|does) (?:people|others|the others|they|everyone) (?:still )?owe me|what(?: is|'s) (?:still )?owed to me|who (?:still )?(?:has|needs) to get back to me/
+    private static let toFollowUp = /(?:things|stuff|anything|everything) (?:still )?to follow up(?: on)?/
 
     /// Nil when `word` names someone whose items the list cannot pick.
     private static func owners(_ word: String?, names: Set<String>, selfNames: Set<String>) -> Set<Owner>? {
@@ -472,20 +541,22 @@ extension MeetingOpenWork {
 
 extension MeetingOpenWork {
     /// The names first ("Tom will", "Arjun and Tom to", "Lena:") or after the
-    /// last comma ("Write the note, Tom by Wednesday"). "They" and "Them" are
-    /// `other`. Empty for "We", "Everyone" and an item with no name.
-    static func owners(of item: String, selfNames: Set<String>, other: String? = nil) -> Set<Owner> {
-        guard item.prefixMatch(of: theUser) == nil else { return [.user] }
+    /// last comma ("Write the note, Tom by Wednesday"). A summary calls the
+    /// user "You", so "They" and "Them" are other people. `unnamed` for "We",
+    /// "Everyone" and an item with no name.
+    static func itemOwners(of item: String, selfNames: Set<String>) -> ItemOwners {
+        guard item.prefixMatch(of: theUser) == nil else { return .named([.user]) }
+        guard item.prefixMatch(of: they) == nil else { return .they }
         let first = item.prefixMatch(of: itemOwner).flatMap { startsWithName($0.output.1, beforeTo: item[$0.range.upperBound...].hasPrefix(" to ")) ? $0.output.1 : nil }
         // "Send the minutes to Alice, Bob and Carol": the names get the minutes, so they own nothing.
         let last = item.firstMatch(of: lastOwner).flatMap { $0.output.1.contains(nameSeparator) && item[..<$0.range.lowerBound].contains(receiverList) ? nil : $0.output.1 }
-        guard let names = first ?? last else { return [] }
+        guard let names = first ?? last else { return .unnamed }
         let owners = names.split(separator: nameSeparator).compactMap { $0.split(separator: " ").first?.lowercased() }
-        if owners == ["they"] || owners == ["them"], let other {
-            return [.person(other)]
+        if owners == ["they"] || owners == ["them"] {
+            return .they
         }
-        guard !owners.isEmpty, !owners.contains(where: notOwners.contains) else { return [] }
-        return Set(owners.map { ["you", "i", "me"].contains($0) || selfNames.contains($0) ? .user : .person($0) })
+        guard !owners.isEmpty, !owners.contains(where: notOwners.contains) else { return .unnamed }
+        return .named(Set(owners.map { ["you", "i", "me"].contains($0) || selfNames.contains($0) ? .user : .person($0) }))
     }
 
     /// False for an item that starts with a verb or a label: "Need to renew
@@ -618,6 +689,7 @@ extension MeetingOpenWork {
     private static let clockHints = ["by ", "at ", "before ", "until ", "till ", "after this", "in a minute"]
     private static let nextWeek = /\bnext week\b/.wordBoundaryKind(.simple)
     private static let theUser = /\s*the user\b/.ignoresCase().wordBoundaryKind(.simple)
+    private static let they = /(?i)(?:they|them)\b/
     private static let nameSeparator = /\s*(?:,|&|\band\b)\s*/
     private static let weekdayPattern = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.wordBoundaryKind(.simple)
     private static let possessiveDay = /(?:\b(\w+) )?\b(?:today|tomorrow|tonight|this (?:morning|afternoon|evening|week)|next week|sunday|monday|tuesday|wednesday|thursday|friday|saturday)['’]s\b/.wordBoundaryKind(.simple)
