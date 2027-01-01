@@ -2103,6 +2103,84 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual([1, 4, 10, 15, 20, 40, 75, 100, 380].filter { lines.contains("Android release \($0).") }, [15, 20, 40], "after a refusal, only the lines of December")
     }
 
+    func testAskYourMeetingsInAnotherLanguageReadsTheMeetingsOfItsTimeByItsEnglishText() async throws {
+        // A Friday.
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        var meetings: [Int: MeetingRecord] = [:]
+        for daysAgo in [1, 4, 10, 15, 20, 40, 75, 380] {
+            let meeting = try await transcribedMeeting(daysAgo: daysAgo, [(.them, "We ship the Android release \(daysAgo)."), (.you, "Thanks, that is all.")])
+            try await store.saveSummary("## Action items\n- Tom tests phone \(daysAgo).", for: meeting.id)
+            meetings[daysAgo] = meeting
+        }
+        let all = [1, 4, 10, 15, 20, 40, 75, 380]
+        await summaryModel.nameTopic("none")
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        // The English text of the model, nil for no request, and the meetings read.
+        for (question, english, read) in [
+            ("Was haben wir im Dezember entschieden?", "What did we decide in December?", [15, 20, 40]),
+            ("pichhle mahine kya decide hua?", "What was decided last month?", [15, 20, 40]),
+            ("Qu'avons-nous décidé en décembre ?", "What did we decide in December?", [15, 20, 40]),
+            ("दिसंबर में क्या तय हुआ?", "What did we decide in December?", [15, 20, 40]),
+            ("Was haben wir seit letztem Freitag beschlossen?", "What did we decide since last Friday?", [1, 4]),
+            ("pichhle shukravar se kya decide hua?", "What did we decide since last Friday?", [1, 4]),
+            ("¿Qué decidimos el 5 de enero?", "What did we decide on 5 January?", [10]),
+            ("¿Qué decidimos el martes 5 de enero?", "What did we decide on Tuesday 5 January?", [10]),
+            ("¿Qué acordamos el 5 de enero?", "What did we agree on 6 January?", all),
+            ("December aur pichhle hafte kya hua?", "What happened in December and last week?", all),
+            ("¿Qué decidimos el viernes 5 de enero?", nil, all),
+            ("Was ist seit letztem Monat passiert?", nil, all),
+            ("Was haben wir vor Dezember entschieden?", nil, all),
+            ("Qu'avons-nous décidé le 05/01/26 ?", nil, all),
+            ("¿Qué decidimos del 5 al día 9 de enero?", nil, all),
+            ("Qu'avons-nous décidé le mardi 05/01/26 ?", nil, all),
+            ("¿Qué decidimos en enero del año pasado?", nil, all),
+            ("Can you tell me what we decided about the Mardi Gras campaign?", nil, all),
+            ("What did Diya say about the Mardi Gras campaign?", nil, all),
+            ("What's the plan for Mardi Gras?", nil, all),
+            ("Notes from the Tuesday SE sync", nil, all),
+            ("Was haben wir vor letzter Woche entschieden?", nil, all),
+            ("december ke pehle kya decide hua?", nil, all),
+            ("Qu’avons-nous décidé en janvier l’an dernier ?", nil, all),
+            ("What did Sam say on 3 November?", nil, all),
+            ("What did we decide about the Mardi Gras campaign?", nil, all),
+        ] {
+            await summaryModel.translate(to: english ?? "")
+            await summaryModel.answerQuestions(with: [read.count == 1 ? "You ship the Android release \(read[0]) [00:15]." : "Tom tests phone \(read[0]) [1]."])
+            let requests = await summaryModel.kinds.count
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+
+            XCTAssertTrue(answered, question)
+            XCTAssertEqual(coordinator.asks.libraryAnswer?.read, Set(read.compactMap { meetings[$0]?.id }), question)
+            let kinds = await summaryModel.kinds.dropFirst(requests)
+            XCTAssertEqual(kinds.contains(.inEnglish), english != nil, question)
+            let input = await summaryModel.inputs.last ?? ""
+            XCTAssertTrue(input.contains(question), "the answer keeps the language of the question: \(input)")
+        }
+
+        // No meeting is from 3 January or from last Friday, 8 January.
+        for (question, english) in [("¿Qué decidimos el 3 de enero?", "What did we decide on 3 January?"), ("Was haben wir letzten Freitag beschlossen?", "What did we decide last Friday?")] {
+            await summaryModel.translate(to: english)
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let empty = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+            XCTAssertTrue(empty, question)
+            guard case .noMeetingsFrom = coordinator.asks.libraryAnswer?.content else { return XCTFail(question) }
+        }
+
+        await summaryModel.translate(to: "Summarize December in two sentences")
+        await summaryModel.nameWanted("summary")
+        await summaryModel.answerQuestions(with: ["Tom tests phone 15 [1]."])
+        let question = "Fasse den Dezember in zwei Sätzen zusammen"
+        XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+        let summarized = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+        XCTAssertTrue(summarized)
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.read, Set([15, 20, 40].compactMap { meetings[$0]?.id }))
+        let recap = await summaryModel.inputs.last ?? ""
+        XCTAssertFalse(recap.contains("one list item for each meeting"), "the English text names the length: \(recap)")
+    }
+
     func testAskYourMeetingsAboutTheDecisionsOfTodayReadsTheWholeLongMeetingOfToday() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         summaryModel = GatedSummaryModel(contextTokens: 16_384)
@@ -11336,6 +11414,7 @@ private actor GatedSummaryModel: MeetingSummaryModel {
     /// No meeting holds it, so all meetings stay.
     private var topic = "gondola"
     private var wanted = "other"
+    private var inEnglish = ""
     private var partItems: String?
     private var notesItems: String?
     /// The part whose reply the output limit cuts, and the reply before the cut.
@@ -11399,6 +11478,10 @@ private actor GatedSummaryModel: MeetingSummaryModel {
 
     func nameWanted(_ wanted: String) {
         self.wanted = wanted
+    }
+
+    func translate(to english: String) {
+        inEnglish = english
     }
 
     func failWords(with failure: MeetingSummaryFailure) {
@@ -11476,6 +11559,8 @@ private actor GatedSummaryModel: MeetingSummaryModel {
             return topic
         case .wanted:
             return wanted
+        case .inEnglish:
+            return inEnglish
         case .answer, .recap:
             return answers.isEmpty ? "" : try answers.removeFirst().get()
         case .followUpEmail:
