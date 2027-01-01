@@ -30,7 +30,7 @@ struct MeetingLibraryCheck {
         let ask: MeetingAskLine
         let position: Int
         /// As the prompt shows it, after its time, but with the words of the
-        /// line and not its dates: "Jan" of "Wed 13 Jan" is no name.
+        /// line and not its dates.
         let spoken: String
         /// Of the text as the prompt shows it, without the speaker.
         let terms: Set<String>
@@ -275,7 +275,7 @@ struct MeetingLibraryCheck {
         let shown = titled(sentence.text)
         // No mark alone proves "Your meetings do not say who owns it [2]."
         let languages = Self.startsNotSaid(sentence.text) ? [:] : Self.languages(of: sentence.text)
-        let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: MeetingTime.writtenOut(sentence.text)))
+        let named = sentence.text.firstMatch(of: Self.speaks) == nil ? [] : names.intersection(MeetingLibraryMeeting.nameWords(in: MeetingTime.withoutDates(sentence.text)))
         // Only the bracket of another sentence names the meeting.
         let isBorrowed = { (number: Int) in !sentence.isMarked && number != labeled && !labels.contains(number) }
         for mark in marks {
@@ -440,7 +440,7 @@ struct MeetingLibraryCheck {
     private func source(at seconds: Int, in meeting: Int, wanted: Set<String>, named: Set<String>, replyLanguage: NLLanguage?) -> (index: Int, shared: Int)? {
         let lines = meetings[meeting].lines
         guard let index = lines.firstIndex(where: { $0.ask.seconds == seconds }) else { return nil }
-        if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.nameWords(in: lines[index].spoken)) {
+        if lines[index].isOthers, !named.isEmpty, named.isDisjoint(with: MeetingLibraryMeeting.nameWords(in: MeetingTime.withoutDates(lines[index].spoken))) {
             return nil
         }
         let shared = Self.near(index, in: lines).intersection(wanted).count
