@@ -1116,21 +1116,21 @@ final class MeetingCoordinator {
     /// one of another meeting that the model read, and a title of one word
     /// always stays: "Design starts on Monday."
     func linkText(in answer: MeetingLibraryAnswer) -> (MeetingAnswer.Link) -> String {
-        let read = answer.read.compactMap(record)
+        let read = answer.read.compactMap(record).map { (meeting: $0, day: MeetingLibraryPrompt.day($0.startedAt, calendar: .current)) }
         let today = agenda.today
         return { link in
-            guard let meeting = read.first(where: { $0.id == link.target.meetingID }) else { return link.target.label }
+            guard let (meeting, day) = read.first(where: { $0.meeting.id == link.target.meetingID }) else { return link.target.label }
             // "Release 1" is not in "Release 10 ships."
             let isWhole = { (title: String) in
+                guard link.context.range(of: title, options: .literal) != nil else { return false }
                 let words = NSRegularExpression.escapedPattern(for: title)
                 return link.context.range(of: "(?<![\\p{L}\\p{N}])\(words)(?![\\p{L}\\p{N}])", options: .regularExpression) != nil
             }
-            let titles = Set(read.map(\.title).filter(isWhole))
-            let day = { (meeting: MeetingRecord) in MeetingLibraryPrompt.day(meeting.startedAt, calendar: .current) }
-            let days = Set(read.map(day).filter { link.context.contains($0) })
+            let hasTitle = meeting.title.contains(" ") && isWhole(meeting.title) && !read.contains { $0.meeting.title != meeting.title && isWhole($0.meeting.title) }
+            let hasDay = link.context.contains(day) && !read.contains { $0.day != day && link.context.contains($0.day) }
             return [
-                titles == [meeting.title] && meeting.title.contains(" ") ? nil : meeting.title,
-                days == [day(meeting)] ? nil : MeetingDayText.text(meeting.startedAt, now: today),
+                hasTitle ? nil : meeting.title,
+                hasDay ? nil : MeetingDayText.text(meeting.startedAt, now: today),
                 link.target.label,
             ].compactMap(\.self).joined(separator: " · ")
         }
