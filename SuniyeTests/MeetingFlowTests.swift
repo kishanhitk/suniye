@@ -1945,9 +1945,9 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(answered)
         let inputs = await summaryModel.inputs
         let input = try XCTUnwrap(inputs.last)
-        XCTAssertTrue(input.contains("Summary:\n## Action items\n- [ ] Meera brings the badge Thu 14 Jan."), "a summary of an older day")
+        XCTAssertTrue(input.contains("Summary:\n## Action items\n- Meera brings the badge Thu 14 Jan."), "a summary of an older day")
         XCTAssertTrue(input.contains("Others: Please send the pitch deck Wed 13 Jan."), "a line of an older day")
-        XCTAssertTrue(input.contains("Summary:\n## Action items\n- [ ] Lena sends the notes tomorrow.\n"), "a meeting of today keeps its words")
+        XCTAssertTrue(input.contains("Summary:\n## Action items\n- Lena sends the notes tomorrow.\n"), "a meeting of today keeps its words")
         guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
         XCTAssertEqual(text.sentences.map { $0.cite?.meetingID ?? $0.summaryOf }, [notes.id, badge.id, deck.id], "a sentence with the date keeps its link")
         XCTAssertEqual(text.sentences.map(\.text), [
