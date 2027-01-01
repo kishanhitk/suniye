@@ -1545,7 +1545,9 @@ final class MeetingFlowTests: XCTestCase {
             ("Which tasks from yesterday are open?", all, "\(day(1)) (yesterday).", 2, true),
             ("What is still open as of today?", all, "(today)", 0, false),
             ("What did we decide since yesterday?", all, "(yesterday)", 0, false),
-            ("What did we decide yesterday and today?", all, "day)", 0, false),
+            ("Who orders the badges, as we said yesterday or today?", all, "(yesterday or today).", 3, true),
+            ("What did we discuss today and yesterday?", all.subtracting([meetings[0].id]), "(yesterday or today).", 3, false),
+            ("What changed from yesterday to today?", all, "day)", 0, false),
         ] {
             XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
             let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
@@ -1825,6 +1827,7 @@ final class MeetingFlowTests: XCTestCase {
             ("Any updates?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("Any feedback for me yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
             ("Which tasks were due yesterday?", ["Tom tests phone 1 [1]."], 0 ..< 10),
+            ("Which tasks were due yesterday or today?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("In yesterday's call, what did we say was due yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
             ("Is anything still open from last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("Did anything slip?", ["Your meetings do not say.", "The Android release 1 ships [1 00:15]."], 0 ..< 11),
