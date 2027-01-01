@@ -173,12 +173,17 @@ actor MeetingLibraryWriter {
     ) async throws -> MeetingLibraryResult {
         await index.wait(through: indexWrite)
         try Task.checkCancellation()
-        let report = MeetingReportTime(in: MeetingLibraryPrompt.searchText(of: request), now: now, calendar: calendar)
-        var prompt = MeetingLibraryPrompt(request: report.map { .question($0.question) } ?? request, now: now, calendar: calendar, namesAttendees: namesAttendees)
+        let reportInQuestion = MeetingReportTime(in: MeetingLibraryPrompt.searchText(of: request), now: now, calendar: calendar)
+        let english = reportInQuestion == nil ? try await MeetingForeignTime.english(of: MeetingLibraryPrompt.searchText(of: request), model: model, now: now, calendar: calendar) : nil
+        let report = reportInQuestion ?? english?.report
+        // The answer of a question in another language keeps its language.
+        var prompt = english.map { MeetingLibraryPrompt(request: request, rules: $0.rules, now: now, calendar: calendar, namesAttendees: namesAttendees) }
+            ?? MeetingLibraryPrompt(request: report.map { .question($0.question) } ?? request, now: now, calendar: calendar, namesAttendees: namesAttendees)
+        let rules = prompt.rules
         var (budget, required) = try await limits(of: prompt)
 
         let tagger = MeetingTerms.tagger()
-        let scope = MeetingQuestionScope(question: prompt.searchText, meetings: meetings.filter { report?.holds($0.startedAt) ?? true }, dates: prompt.dates, tagger: tagger)
+        let scope = MeetingQuestionScope(question: rules, meetings: meetings.filter { report?.holds($0.startedAt) ?? true }, dates: prompt.dates, tagger: tagger)
         // Nil when the model was not asked, and when it gave no reply.
         let topic = report == nil && scope.namesSubject && scope.all.count > 1 ? try await self.topic(of: prompt.searchText) : nil
         let subject = scope.subject(of: topic ?? "", in: prompt.searchText, tagger: tagger)
@@ -190,14 +195,14 @@ actor MeetingLibraryWriter {
             // Any meeting can answer "Any updates?": the title "Weekly update"
             // puts no meeting first.
             all.sort { $0.startedAt > $1.startedAt }
-            var limited = MeetingQuestionScope.limited(all, by: prompt.dates, of: prompt.searchText)
+            var limited = MeetingQuestionScope.limited(all, by: prompt.dates, of: rules)
             var wantedReply: String?
-            if limited.count > 1, let reply = try await wanted(prompt.searchText) {
+            if limited.count > 1, let reply = try await wanted(rules) {
                 // A larger model can repeat the label before the word.
                 if reply.prefixMatch(of: /(?:answer:\s*)?(?:summary|yes)/.ignoresCase()) != nil {
                     prompt.isRecap = true
                     (budget, required) = try await limits(of: prompt)
-                    limited = MeetingQuestionScope.limited(all, by: prompt.dates, of: prompt.searchText, isRecap: true)
+                    limited = MeetingQuestionScope.limited(all, by: prompt.dates, of: rules, isRecap: true)
                 } else {
                     wantedReply = reply
                 }
@@ -205,13 +210,13 @@ actor MeetingLibraryWriter {
             all = limited
             guard !all.isEmpty else {
                 guard await selected([]) else { throw CancellationError() }
-                return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: prompt.dates?.phrase)
+                return MeetingLibraryResult(result: MeetingAnswerResult(sentences: [], unreadableTimes: 0), numbered: [], noMeetingsFrom: report?.phrase ?? prompt.dates?.phrase)
             }
             // "Is anything open from October?" can mean older meetings, and
             // Suniye knows such words only in English: then the newest ones
             // can be the wrong ones.
-            let otherWords = prompt.dates == nil ? prompt.searchText : MeetingDateWords.removed(from: prompt.searchText)
-            let isRecent = report == nil && NLLanguageRecognizer.dominantLanguage(for: prompt.searchText) == .english && !MeetingDateWords.namesOlderTime(otherWords)
+            let otherWords = prompt.dates == nil ? rules : MeetingDateWords.removed(from: rules)
+            let isRecent = report == nil && NLLanguageRecognizer.dominantLanguage(for: rules) == .english && !MeetingDateWords.namesOlderTime(otherWords)
             let recent = isRecent ? now.addingTimeInterval(-Self.recentDays * 86_400) : .distantPast
             // A meeting after last month can tell what became of its tasks.
             let start = min(recent, prompt.dates?.interval.start ?? recent)
@@ -219,9 +224,9 @@ actor MeetingLibraryWriter {
             // A time that does not limit the question, as in "What do I need to
             // do this week?", and an older time that only the model can find,
             // as in "since October", are no time of a list.
-            let timeLimits = report != nil || prompt.dates.map { MeetingQuestionScope.limits(prompt.searchText, to: $0) } ?? isRecent
-            if let wantedReply, model.learnsFromExamples, prompt.isEnglish, !MeetingLibraryPrompt.namesLength(prompt.searchText), timeLimits,
-               let tasks = MeetingReportKind(wanted: wantedReply, question: prompt.searchText, interval: report?.interval ?? prompt.dates?.interval, phrase: report?.phrase ?? prompt.dates?.phrase) {
+            let timeLimits = report != nil || prompt.dates.map { MeetingQuestionScope.limits(rules, to: $0) } ?? isRecent
+            if let wantedReply, model.learnsFromExamples, prompt.isEnglish, !MeetingLibraryPrompt.namesLength(rules), timeLimits,
+               let tasks = MeetingReportKind(wanted: wantedReply, question: rules, interval: report?.interval ?? prompt.dates?.interval, phrase: report?.phrase ?? prompt.dates?.phrase) {
                 let picked = tasks.interval == nil ? about : all
                 guard await selected(Set(picked.map(\.id))) else { throw CancellationError() }
                 if let listed = try await tasks.list(of: picked, selfNames: MeetingLibraryMeeting.selfNames(in: meetings), calendar: calendar, store: store) {
@@ -240,7 +245,7 @@ actor MeetingLibraryWriter {
             budget: budget,
             required: required
         )
-        var answer = try await answer(from: about, orAll: all, of: meetings.count, question: scope.pageQuestion, asking: &asking, selected: selected)
+        var answer = try await answer(from: about, orAll: all, of: meetings.count, question: english == nil ? scope.pageQuestion : prompt.searchText, asking: &asking, selected: selected)
         if prompt.listsMeetings, (1 ..< all.count).contains(answer.cited.count) {
             answer.coverage = MeetingLibraryPrompt.covers(answer.cited.count, of: all.count)
         }
@@ -365,7 +370,7 @@ actor MeetingLibraryWriter {
     /// Nil when `meeting` has none, and when Suniye cannot read it.
     private func savedSummary(of meeting: MeetingLibraryMeeting) async -> String? {
         do {
-            return try await store.savedSummary(of: meeting.id)
+            return try await store.savedSummary(of: meeting.id).map(MeetingActionItems.withDoneInWords)
         } catch {
             AppLogger.shared.log(.error, "meeting library ask skips an unreadable summary: \(error.localizedDescription)")
             return nil
@@ -752,6 +757,9 @@ struct MeetingLibraryPrompt {
     let now: Date
     let calendar: Calendar
     let namesAttendees: Bool
+    /// The words of the question that the rules of Ask your meetings read:
+    /// for a question in another language, its English text.
+    let rules: String
     /// The time that the question names.
     let dates: MeetingDateWords?
     /// The answer of earlier meetings, and the day of the newest of them:
@@ -762,12 +770,13 @@ struct MeetingLibraryPrompt {
     /// The request holds only some of the meetings of a long recap.
     var isPart = false
 
-    init(request: MeetingAskRequest, now: Date, calendar: Calendar, namesAttendees: Bool) {
+    init(request: MeetingAskRequest, rules: String? = nil, now: Date, calendar: Calendar, namesAttendees: Bool) {
         self.request = request
         self.now = now
         self.calendar = calendar
         self.namesAttendees = namesAttendees
-        dates = MeetingDateWords(in: Self.searchText(of: request), now: now, calendar: calendar)
+        self.rules = rules ?? Self.searchText(of: request)
+        dates = MeetingDateWords(in: self.rules, now: now, calendar: calendar)
     }
 
     /// The words that find the lines.
@@ -784,7 +793,7 @@ struct MeetingLibraryPrompt {
     /// The answer has one list item for each meeting. A question that names
     /// its length gets that length.
     var listsMeetings: Bool {
-        isRecap && !Self.namesLength(searchText)
+        isRecap && !Self.namesLength(rules)
     }
 
     /// "in two sentences".

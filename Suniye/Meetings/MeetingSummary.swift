@@ -63,6 +63,8 @@ struct MeetingSummaryRequest: Hashable, Sendable {
         case topic
         /// What a question asks for: everything, or one kind of content.
         case wanted
+        /// A question in another language, in English.
+        case inEnglish
         /// A follow-up email from the summary.
         case followUpEmail
     }
@@ -91,6 +93,8 @@ struct MeetingSummaryRequest: Hashable, Sendable {
             return MeetingLibraryWriter.topicOutputTokens
         case .wanted:
             return MeetingLibraryWriter.wantedOutputTokens
+        case .inEnglish:
+            return MeetingForeignTime.outputTokens
         case .followUpEmail:
             return MeetingFollowUpEmail.outputTokens
         }

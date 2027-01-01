@@ -134,6 +134,18 @@ enum MeetingActionItems {
         MarkdownOutline(markdown).withOpenTasksOnly
     }
 
+    /// The markdown for a question to a model: no task marks, which a small
+    /// model copies into its answer. A done task gets " (done)" at its end.
+    static func withDoneInWords(_ markdown: String) -> String {
+        MarkdownOutline(markdown).withDoneInWords
+    }
+
+    /// "Tom books the lab (done)." for the done item "Tom books the lab."
+    static func saidDone(_ text: String) -> String {
+        guard let stop = text.last, ".。।".contains(stop), !text.hasSuffix("..") else { return "\(text) (done)" }
+        return "\(text.dropLast()) (done)\(stop)"
+    }
+
     /// `markdown` with every task line of `key` set to `done`; nil when no
     /// line has the key.
     static func settingKey(_ markdown: String, _ key: String, done: Bool) -> String? {
@@ -291,6 +303,14 @@ private struct MarkdownOutline {
             }
         }
         return kept.indices.filter { !removed.contains($0) }.map { kept[$0] }.joined(separator: "\n")
+    }
+
+    var withDoneInWords: String {
+        var lines = lines
+        for (index, task) in tasks {
+            lines[index] = "\(task.prefix)\(task.isDone ? MeetingActionItems.saidDone(task.text) : String(task.rest))"
+        }
+        return lines.joined(separator: "\n")
     }
 
     private static func indent(of line: String) -> Int {
