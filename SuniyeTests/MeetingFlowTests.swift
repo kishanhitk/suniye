@@ -2105,6 +2105,8 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(MeetingOpenWorkText.heading(tomThisWeek.ask.work), "Tom’s open action items due from today to the end of this week")
         XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build next week."], "not Monday's item, and not the items of others")
         XCTAssertEqual(tomThisWeek.list.overdue, 1)
+        let across = try await openWork("What are Tom's tasks across all meetings from last week?", in: coordinator)
+        XCTAssertEqual(across.list.rows.map(\.row.item.text), ["Tom will ship the build next week."], "\"all\" of the meetings asks for no done items")
         let stillOpen = try await openWork("Which tasks from last week are still open?", in: coordinator)
         XCTAssertEqual(stillOpen.list.rows.map(\.row.item.text), ["Priya will send the deck by Friday.", "Tom will ship the build next week."])
         let mine = try await openWork("What are my upcoming deadlines this week?", in: coordinator)
