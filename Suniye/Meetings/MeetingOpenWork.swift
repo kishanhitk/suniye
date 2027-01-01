@@ -83,6 +83,8 @@ struct MeetingOpenWork: Hashable, Sendable {
             let tag = picksMeetings ? "P" : kind == .week && s[match.range].contains("end of") ? "E" : "D"
             s.replaceSubrange(match.range, with: " \(before.map { "\($0) " } ?? "")\(tag) ")
         }
+        // "all action items from last week" asks for the done ones too.
+        guard meetings == nil || due != nil || !q.contains(Self.everyItem) || q.contains(Self.duty) || q.contains(Self.stillOpen) || q.contains(Self.openWord) || q.contains(Self.notDoneWork) else { return nil }
         if s.contains(Self.late) {
             guard due == nil else { return nil }
             due = .overdue
@@ -311,6 +313,8 @@ struct MeetingOpenWork: Hashable, Sendable {
     private static let notDone = /\b(?:not|isn't|aren't|haven't|hasn't|never|yet)\b|\bget(?:ting)? (?:\w+ )?done\b/.wordBoundaryKind(.simple)
     private static let owesSomeone = /\bowe[sd]? (?:him|her|them|the|my|our|his|their|you|us|me)\b|\bneeds? from\b|\bwants? from\b|\bwaiting (?:on|for)\b|\bget back to\b/.wordBoundaryKind(.simple)
     private static let meetingAfter = #/ (?:(?!from |in |of |at |during |on |for |by )\w+ )?(?:meetings?|calls?|sessions?|standups?|syncs?|reviews?|check-ins?|one-to-ones?|1:1s?)\b/#.wordBoundaryKind(.simple)
+    private static let everyItem = /\b(?:all|every)\b/.wordBoundaryKind(.simple)
+    private static let openWord = /\b(?:open|still|remaining)\b/.wordBoundaryKind(.simple)
     private static let myMeetings = /\bmy (?:\w+ )?(?:meetings?|calls?|calendar|notes|summar(?:y|ies)|day|week)\b/.wordBoundaryKind(.simple)
     /// Times that the list does not read: "tonight", "this morning", "end of the month", "the last 3 calls".
     private static let otherTime = /\b(?:tonight|(?:this|last|next|yesterday|today|tonight|tomorrow|tommorow|tomorow|tmrw)(?:'s)? (?:morning|afternoon|evening|night|month|quarter|year|weekend)|end of (?:the )?(?:month|quarter|year)|(?:last|latest|previous|most recent)(?: \w+)? (?:meetings?|calls?|sessions?|conversations?|chats?))\b/.wordBoundaryKind(.simple)

@@ -1792,6 +1792,8 @@ final class MeetingFlowTests: XCTestCase {
         summaryAvailability = .unavailable
         let others = try await libraryAnswer("What did others promise yesterday?", in: coordinator)
         XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "Tom will send the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done; \"tomorrow\" of yesterday's meeting is today's date")
+        let all = try await libraryAnswer("Show me all tasks from yesterday", in: coordinator)
+        XCTAssertEqual(all.sentences.map(\.text), ["Action items in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "You will book the room.", "Tom will send the invoice (done)."], "\"all\" with a time of meetings asks for the done items too, not for the open work")
         await summaryModel.open()
         await summary.value
     }
