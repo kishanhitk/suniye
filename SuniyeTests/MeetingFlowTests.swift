@@ -1805,6 +1805,71 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), thisWeek.list.rows.map(\.row.item.text))
     }
 
+    func testAskYourMeetingsListsTheComingDeadlinesNearestFirstWithNoModel() async throws {
+        let week = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock))
+        clock = try XCTUnwrap(Calendar.current.nextDate(after: week.start, matching: DateComponents(hour: 12, weekday: 4), matchingPolicy: .nextTime))
+        let lastWeek = try await transcribedMeeting(daysAgo: 7)
+        let monday = try await transcribedMeeting(daysAgo: 2)
+        let today = try await transcribedMeeting()
+        try await store.saveSummary("""
+        ## Action items
+        - [ ] Priya will send the deck by Friday.
+        - [ ] Tom will ship the build next week.
+        """, for: lastWeek.id)
+        try await store.saveSummary("""
+        ## Action items
+        - [ ] Tom will send the invoice today.
+        """, for: monday.id)
+        try await store.saveSummary("""
+        ## Action items
+        - [ ] Lena will book the room on Friday next week.
+        - [ ] Tom will send the phone models tomorrow.
+        - [ ] Arjun will add the retry test today.
+        - [ ] Priya will book the test lab.
+        - [x] Tom will send the invoice tomorrow.
+        - [ ] Lena will ask Nina about Friday at five.
+        - [ ] Arjun will ask Nina about the first draft by Friday.
+        - [ ] Lena will ask Nina about Friday’s launch tomorrow.
+        """, for: today.id)
+        await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: 3))
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let coming = try await openWork("Any deadlines coming up?", in: coordinator)
+
+        XCTAssertEqual(MeetingOpenWorkText.heading(coming.ask.work), "Open action items due from today on")
+        XCTAssertEqual(coming.list.rows.map(\.row.item.text), [
+            "Arjun will add the retry test today.",
+            "Tom will send the phone models tomorrow.",
+            "Lena will ask Nina about Friday’s launch tomorrow.",
+            "Arjun will ask Nina about the first draft by Friday.",
+            "Tom will ship the build next week.",
+            "Lena will book the room on Friday next week.",
+        ], "nearest due day first; next week of last week's meeting is this week; not the passed days, the checked item, or a day right after \"about\"")
+        XCTAssertEqual(MeetingOpenWorkText.lines(coming.ask.work, list: coming.list, shownRows: 20), [
+            "From the summaries of 3 meetings.",
+            "2 open items give a due day before today.",
+            "2 open items do not give a due day. They can be due from today on.",
+        ])
+        let next = try await openWork("When is the next deadline?", in: coordinator)
+        XCTAssertEqual(next.list.rows, coming.list.rows)
+        let tomThisWeek = try await openWork("Tom's deadlines this week?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(tomThisWeek.ask.work), "Tom’s open action items due from today to the end of this week")
+        XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build next week."], "not Monday's item, and not the items of others")
+        XCTAssertEqual(tomThisWeek.list.overdue, 1)
+        var kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [])
+
+        for question in ["What deadlines did we set last week?", "What are my deadlines for Tom?", "What are our deadlines for Tom?"] {
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+            XCTAssertTrue(answered, question)
+            guard case .answer = coordinator.asks.libraryAnswer?.content else { return XCTFail("a time that is over or two parties go to the model: \(question)") }
+        }
+        kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, Array(repeating: [.topic, .searchWords, .answer], count: 3).flatMap { $0 })
+    }
+
     func testAskYourMeetingsAboutNoSubjectReadsTheSummariesOfTheNewestMeetings() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         var meetings: [MeetingRecord] = []
@@ -8824,6 +8889,147 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(refused)
         XCTAssertEqual(actions.failure?.title, "Couldn’t read the summary")
         XCTAssertNil(actions.emailing, "the sheet does not open")
+    }
+
+    func testAQuestionForTheFollowUpEmailOpensItsSheet() async throws {
+        let saved = "## Decisions\n- Ship on Friday"
+        let edited = "## Decisions\n- Ship on Monday"
+        let meeting = try await summarizedMeeting(saved, attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
+            MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let segments = try await coordinator.transcript(of: meeting.id)
+        coordinator.summaryDrafts.open(meeting.id)
+        let read = await waitUntil { coordinator.summaryDrafts.text(meeting.id) != nil }
+        XCTAssertTrue(read)
+        XCTAssertNotNil(coordinator.summaryDrafts.edit(meeting.id, markdown: edited, base: saved, ended: false))
+        await summaryModel.answerQuestions(with: ["This meeting does not say.", "This meeting does not say."])
+        XCTAssertTrue(coordinator.asks.ask(.question("When do we ship?"), about: meeting, segments: segments, notes: ""))
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+        XCTAssertTrue(answered)
+        let before = coordinator.asks.answers[meeting.id]
+        let asked = await summaryModel.kinds
+        let actions = MeetingActions()
+        var sent: [MeetingAskRequest] = []
+        func ask(_ question: String, send: (MeetingAskRequest) -> Bool) -> Bool {
+            actions.ask(.question(question), about: meeting, isLive: false, meetings: coordinator, send: send)
+        }
+
+        XCTAssertTrue(ask("can you draft a quick recap email for the team?") { _ in XCTFail("no Ask runs"); return true }, "the field clears")
+        let email = try XCTUnwrap(actions.emailing)
+        let editor = MeetingFollowUpEmailEditor(meetings: coordinator, record: email.record, summary: email.summary)
+        await editor.write()
+        XCTAssertEqual(editor.recipients.map(\.label), ["Priya Shah"])
+        let kinds = await summaryModel.kinds
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(kinds, asked + [.followUpEmail], "the sheet writes the email, and no Ask runs")
+        XCTAssertTrue(inputs.last?.hasSuffix("<summary>\n\(edited)\n</summary>") == true, "the summary as the page shows it, with its edit")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id], before, "the last answer stays")
+
+        for question in ["Write a follow-up email to Priya.", "Write a follow-up email to Priya Shah."] {
+            actions.emailing = nil
+            XCTAssertTrue(ask(question) { _ in XCTFail("no Ask runs"); return true }, "Priya is the one other person of the meeting")
+            XCTAssertNotNil(actions.emailing)
+        }
+
+        actions.emailing = nil
+        XCTAssertTrue(ask("Send the minutes of today's quarterly budget review.") { _ in XCTFail("no Ask runs"); return true }, "words before a meeting word name the meeting")
+        XCTAssertNotNil(actions.emailing)
+        actions.emailing = nil
+        XCTAssertTrue(ask("Create a follow-up email.") { _ in XCTFail("no Ask runs"); return true })
+        XCTAssertNotNil(actions.emailing)
+
+        actions.emailing = nil
+        let others = [
+            "Write an email to Marcus about the battery",
+            "Write Marcus a follow-up email.",
+            "Write a follow-up email to Priya and Marcus.",
+            "Write a follow-up email to Will.",
+            "Write a follow-up email about next quarter.",
+            "Write a follow-up email for next week's budget review.",
+            "Write a budget recap email.",
+            "Write a formal follow-up email.",
+            "Write a follow-up email in 50 characters.",
+            "Write a follow-up email to the owners.",
+            "Write a follow-up email to me.",
+            "Write a follow-up email for tomorrow's meeting.",
+            "Write a follow-up email about the deadline.",
+            "Show me the follow-up email.",
+            "What should the follow-up email say?",
+            "Will the team send the follow-up email?",
+            "Summarize the meeting email.",
+            "Can you send me the email we discussed?",
+            "Create a follow-up meeting.",
+            "Write the follow-up tasks.",
+            "Follow-up email: when is it due?",
+            "Write a follow-up email for the other meeting.",
+            "Email everyone that the meeting is on Friday.",
+            "Write a follow-up email for each attendee.",
+            "Make a note to send the follow-up email.",
+            "follow-up email owner",
+            "Email my notes to the team.",
+            "Send a follow-up meeting invite.",
+            "Send a follow-up email to everyone who has action items.",
+            "Do I need to send a follow-up email",
+            "Draft an email about what is due on Friday.",
+        ]
+        for question in others {
+            XCTAssertTrue(ask(question) { request in sent.append(request); return true })
+        }
+        XCTAssertEqual(sent, others.map(MeetingAskRequest.question), "each goes to the Ask as it is")
+        XCTAssertNil(actions.emailing)
+        XCTAssertNil(actions.failure)
+    }
+
+    func testAQuestionForTheFollowUpEmailSaysWhyWithNoSummary() async throws {
+        let summarized = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [])
+        let unsummarized = try await transcribedMeeting()
+        let unreadable = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [])
+        let file = store.folder(for: unreadable.id).appendingPathComponent("summary.md")
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: file.path)
+        // As the page sees them, with a summary that it can read: the store keeps the meeting finished, so the start resumes no work.
+        var recording = summarized, summarizing = summarized
+        recording.status = .recording
+        summarizing.status = .summarizing
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        var sent = 0
+        func failure(_ meeting: MeetingRecord, isLive: Bool = false) -> MeetingActionFailure? {
+            let actions = MeetingActions()
+            let cleared = actions.ask(.question("Write a follow-up email."), about: meeting, isLive: isLive, meetings: coordinator) { _ in
+                sent += 1
+                return true
+            }
+            XCTAssertFalse(cleared, "the question stays in the field")
+            XCTAssertNil(actions.emailing)
+            return actions.failure
+        }
+        for meeting in [summarized, unsummarized, unreadable] {
+            coordinator.summaryDrafts.open(meeting.id)
+        }
+        let reading = failure(unsummarized)
+        let readAll = await waitUntil {
+            coordinator.summaryDrafts.text(summarized.id) != nil && coordinator.summaryDrafts.isUnreadable(unreadable.id)
+                && !coordinator.summaryDrafts.isReading(unsummarized.id)
+        }
+        XCTAssertTrue(readAll)
+
+        let live = failure(recording, isLive: true)
+        let notReady = failure(summarizing)
+        let none = failure(unsummarized)
+        let notRead = failure(unreadable)
+
+        XCTAssertEqual(live, MeetingActionFailure(title: "Couldn’t write the follow-up email", message: "The email comes from the summary. Ask again when the meeting ends."))
+        XCTAssertEqual(notReady, MeetingActionFailure(title: "Couldn’t write the follow-up email", message: "The summary isn’t ready yet. Ask again when it’s done."))
+        XCTAssertEqual(reading, notReady, "while the summary is read")
+        XCTAssertEqual(none, MeetingActionFailure(title: "Couldn’t write the follow-up email", message: "This meeting has no summary. The email comes from the summary."))
+        XCTAssertEqual(notRead, MeetingActionFailure(title: "Couldn’t read the summary", message: "Open the meeting again to try again."))
+        XCTAssertEqual(sent, 0, "no Ask runs")
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [])
     }
 
     func testMarkdownCopyFollowsTheMeetingAndLeavesOtherFiles() async throws {

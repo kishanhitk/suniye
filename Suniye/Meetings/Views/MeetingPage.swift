@@ -543,9 +543,11 @@ struct MeetingPage: View {
 
     @discardableResult
     private func ask(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
-        let asked = send(request, about: record)
-        showsModelPanel = !asked
-        return asked
+        actions.ask(request, about: record, isLive: live != nil, meetings: meetings) { request in
+            let asked = send(request, about: record)
+            showsModelPanel = !asked
+            return asked
+        }
     }
 
     private func send(_ request: MeetingAskRequest, about record: MeetingRecord) -> Bool {
