@@ -1766,8 +1766,6 @@ final class MeetingFlowTests: XCTestCase {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         let yesterday = try await transcribedMeeting(daysAgo: 1)
         try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract.\n- [ ] You will book the room.\n- [x] Tom will send the invoice.", for: yesterday.id)
-        let today = try await transcribedMeeting()
-        try await store.saveSummary("## Done\n- The pricing page moved to the new design.", for: today.id)
         let running = try await transcribedMeeting(daysAgo: 2)
         await summaryModel.close()
         let coordinator = makeCoordinator()
@@ -1787,14 +1785,6 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract.", "Tom will send the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done")
         await summaryModel.open()
         await summary.value
-
-        summaryAvailability = .ready(.localModel)
-        let before = await summaryModel.kinds.count
-        await summaryModel.answerQuestions(with: ["The pricing page moved to the new design [1]."])
-        let changed = try await libraryAnswer("What changed today?", in: coordinator)
-        let kinds = Array(await summaryModel.kinds.dropFirst(before))
-        XCTAssertFalse(kinds.isEmpty, "no summary of today lists a decision, so the model reads the Done section")
-        XCTAssertNotEqual(changed.sentences.first?.text, "Found no listed decisions in the summary of 1 meeting from today.")
     }
 
     func testAskYourMeetingsListsTheOpenActionItemsWhenTheLocalModelAsksForTasks() async throws {

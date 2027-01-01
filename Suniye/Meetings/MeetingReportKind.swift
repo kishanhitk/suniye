@@ -32,19 +32,14 @@ struct MeetingReportKind {
     let interval: DateInterval?
     /// "last week", "1 – 31 December 2025".
     let phrase: String?
-    /// "What changed?": the model answers when no summary lists a decision,
-    /// because a stand-up has "Done" and a 1:1 has "Updates".
-    var asksForChanges = false
 
     init?(in question: String, now: Date, calendar: Calendar) {
         guard question.count <= 200 else { return nil }
         let text = question.replacing(/\s+/, with: " ").replacing("’", with: "'").trimmingCharacters(in: .whitespaces)
         guard let (core, relation, time) = Self.time(in: text, now: now, calendar: calendar),
               let (kinds, owners, openOnly) = Self.kinds(of: core.lowercased()) else { return nil }
-        let asksForChanges = core.lowercased().contains(/^what(?: has| have)? changed\b/)
         guard let time else {
             self.init(kinds: kinds, owners: owners, openOnly: openOnly, interval: nil, phrase: nil)
-            self.asksForChanges = asksForChanges
             return
         }
         let today = calendar.startOfDay(for: now)
@@ -60,7 +55,6 @@ struct MeetingReportKind {
         let end = calendar.date(byAdding: .day, value: 1, to: last) ?? last
         let style = Date.IntervalFormatStyle(date: .long, time: .omitted, calendar: calendar, timeZone: calendar.timeZone)
         self.init(kinds: kinds, owners: owners, openOnly: openOnly, interval: DateInterval(start: time.days.lowerBound, end: end), phrase: time.phrase ?? (time.days.lowerBound ..< last).formatted(style))
-        self.asksForChanges = asksForChanges
     }
 
     private init(kinds: [Kind], owners: Owners, openOnly: Bool, interval: DateInterval?, phrase: String?) {
@@ -96,7 +90,6 @@ struct MeetingReportKind {
     /// The items of this kind in the saved summaries of `picked`, the
     /// meetings newest first, under the title and the day of each: no model
     /// runs. Nil when no summary was read: the model reads the transcripts.
-    /// Nil for "What changed?" when no summary lists a decision.
     @concurrent
     func list(of picked: [MeetingLibraryMeeting], selfNames: Set<String>, calendar: Calendar, store: MeetingStore) async throws -> MeetingLibraryResult? {
         try Task.checkCancellation()
@@ -122,7 +115,7 @@ struct MeetingReportKind {
             listed.append(MeetingAnswerResult.Sentence(text: "\(meeting.title), \(MeetingLibraryPrompt.day(meeting.startedAt, calendar: calendar)):", outcome: .summary(meeting.id), start: .line))
             listed += items.map { MeetingAnswerResult.Sentence(text: $0, outcome: .noLine, start: .item) }
         }
-        guard !read.isEmpty, !listed.isEmpty || !asksForChanges else { return nil }
+        guard !read.isEmpty else { return nil }
         let text = Text(kind: self, meetings: picked.count, summaries: read.count, withNone: withNone, unowned: unowned)
         let line = { (text: String) in MeetingAnswerResult.Sentence(text: text, outcome: .noLine, start: .line) }
         let sentences = listed.isEmpty ? text.none.map(line) : [line(text.heading)] + listed + text.notes.map(line)
@@ -261,7 +254,7 @@ struct MeetingReportKind {
     private static let group = "(?:we|people|everyone|everybody|the team|anyone)"
     private static let verbs: [(([Kind], Owners, Bool), Regex<AnyRegexOutput>)] = [
         (([.openQuestions], .everyone, true), "(?:what|which) questions (?:are|were|is) (?:still )?(?:open|unresolved|unanswered)"),
-        (([.decisions], .everyone, false), "(?:what|which things) (?:did|have|had) \(group) (?:decided?|agreed? (?:on|upon)|agreed?|settled? on|concluded?)|what (?:was|were|got|has been|have been) (?:decided|agreed(?: on)?|settled(?: on)?)|did \(group) (?:decide|agree on|settle on|agree) (?:on )?anything(?: (?:important|new|big|major|else))?|what(?: has| have)? changed|(?:was|has) anything (?:been )?(?:decided|agreed)"),
+        (([.decisions], .everyone, false), "(?:what|which things) (?:did|have|had) \(group) (?:decided?|agreed? (?:on|upon)|agreed?|settled? on|concluded?)|what (?:was|were|got|has been|have been) (?:decided|agreed(?: on)?|settled(?: on)?)|did \(group) (?:decide|agree on|settle on|agree) (?:on )?anything(?: (?:important|new|big|major|else))?|(?:was|has) anything (?:been )?(?:decided|agreed)"),
         (([.tasks], .everyone, false), "who (?:promised|committed to|agreed to do|took on|is doing|was doing|got) what(?: to whom)?|what (?:was|were|got) (?:assigned|promised|handed out)"),
         (([.tasks], .others, false), "what (?:did|have) (?:other people|others|the others|everyone else|they|people) (?:promised?(?: to do)?|agreed? to do|commit(?:ted)? to|say they(?:'d| would) do|take on|took on)"),
         (([.tasks], .user, false), "what (?:did|have) i (?:promised?(?: to do)?|agreed? to do|commit(?:ted)? to|say i(?:'d| would) do|take on|took on)(?: people)?"),
