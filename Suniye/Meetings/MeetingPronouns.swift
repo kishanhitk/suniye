@@ -433,8 +433,10 @@ enum MeetingPronouns {
     /// preposition or a verb of `causatives` it is an object: "send it to
     /// you", "help you do it". After another verb it is a subject only before
     /// "are", a modal, "have" or "do": "confirmed you will lead", but "keep
-    /// you posted". After a conjunction, it is also a subject before a verb
-    /// in the form of "you": "before you leave" and "Tom and you own".
+    /// you posted". After a conjunction or a verb of `clauseVerbs`, it is
+    /// also a subject before a verb in the form of "you": "before you leave",
+    /// "Tom and you own" and "said you need the login", but "mentioned you
+    /// leading the pilot".
     private static func isSubject(after before: Token?, next: Token?, hasBe: Bool, in text: String) -> Bool {
         let isClauseStart = before.map { clauseStarts.contains($0.word.lowercased()) } ?? true
         if !isClauseStart, [.preposition, .particle].contains(before?.tag) || before.map({ isCausative($0, in: text) }) == true {
@@ -448,8 +450,9 @@ enum MeetingPronouns {
         if modals.contains(word) || ["have", "had", "do", "did"].contains(word) {
             return true
         }
-        guard isClauseStart || before?.tag != .verb, next.tag == .verb else { return false }
-        return next.lemma.map { word != $0 + "s" && word != $0 + "es" } ?? true
+        let isSaid = before.map { clauseVerbs.contains($0.lemma ?? $0.word.lowercased()) } ?? false
+        guard isClauseStart || isSaid || before?.tag != .verb, next.tag == .verb else { return false }
+        return next.lemma.map { word == $0 || !["s", "ing"].contains(where: word.hasSuffix) } ?? true
     }
 
     /// "you" at `index` is the second of two subjects, so "are" stays: "Tom
@@ -484,7 +487,10 @@ enum MeetingPronouns {
 
     /// The verbs after which a name and "you" are the subjects of what was
     /// said: "confirmed Tom and you are".
-    private static let reportingVerbs: Set<String> = ["confirm", "agree", "say", "decide", "note", "think", "expect", "mention", "announce", "report", "believe"]
+    private static let reportingVerbs: Set<String> = ["confirm", "agree", "say", "decide", "note", "think", "expect", "mention", "announce", "report", "believe", "hope", "assume"]
+    /// The verbs after which "you" alone is such a subject. A name after one
+    /// of the added verbs is an object: "recommends Tom and you are".
+    private static let clauseVerbs = reportingVerbs.union(["suggest", "recommend", "propose", "know"])
     /// "You and Tom", "You and they", "You and the sales team" and "You and
     /// your team" before a verb as the words in the order of the user: "Tom
     /// and I".

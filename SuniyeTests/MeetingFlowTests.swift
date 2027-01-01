@@ -9311,6 +9311,7 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Send the slides to all of you
         - [ ] Lena will send you all the recordings
         - [ ] Priya will do your code review
+        - [ ] Lena confirmed you own the rollout
 
         ## Blockers
         - You wait for the quote
@@ -9325,7 +9326,8 @@ final class MeetingFlowTests: XCTestCase {
             + "- Tom presents to Marcus and I am taking notes\n- Budget approved. My team owns QA\n- I am not presenting on Friday\n"
             + "- The team and I will review the plan\n- Tom and I are running the demo\n- Priya will help me do the migration\n"
             + "- Sign the NDA by 5 p.m.\n- Tom said it went better than I thought\n- Femi, can you send your slides?\n"
-            + "- Send the slides to all of you\n- Lena will send me all the recordings\n- Priya will do my code review\n\nThanks"
+            + "- Send the slides to all of you\n- Lena will send me all the recordings\n- Priya will do my code review\n"
+            + "- Lena confirmed I own the rollout\n\nThanks"
         let meeting = try await summarizedMeeting(saved, attendees: [])
         let earlier = try await finishedMeeting(status: .done, endedDaysAgo: 2)
         try await store.saveSummary("## Action items\n- [ ] Lena will send the contract tomorrow.", for: earlier.id)
