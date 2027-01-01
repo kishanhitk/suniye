@@ -429,6 +429,8 @@ forget_answer() { # the next recording asks again
 . ./offline.sh
 . ./library.sh
 . ./lists.sh
+. ./drawing.sh
+. ./slowlist.sh
 . ./update.sh
 . ./space.sh
 
@@ -453,6 +455,7 @@ fi
 step offline && offline
 step model && model
 step library && library
+step slowlist && slowlist
 step granted && call granted call 1 Allow 0 0
 step devices && call devices "by hand" 2 Allow 0 0 "25:rate 24000" "50:rate 48000" "75:restart"
 step pause && call pause menu 1 Allow 0 0 "25:pause" "40:resume" "60:pause" "70:resume"

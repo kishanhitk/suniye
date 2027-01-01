@@ -1,0 +1,24 @@
+name: Measure the model while the list of the meetings is open
+
+on:
+  push:
+    branches: [check-slowlist]
+
+permissions:
+  contents: read
+
+jobs:
+  new:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: first slowlist
+      machines: '["macos-15"]'
+      name: -slowlist
+  released:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: 0.0.108
+      steps: first slowlist
+      machines: '["macos-15"]'
+      name: -slowlist

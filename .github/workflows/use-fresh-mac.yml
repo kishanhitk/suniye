@@ -55,6 +55,7 @@ jobs:
           swiftc -O zoom.swift -o us.zoom.xos
           swiftc -O answer.swift -o answer
           clang -O2 hiccup.c -o hiccup
+          clang -fobjc-arc -dynamiclib -framework AppKit -framework QuartzCore probe.m -o probe.dylib
           python3 call.py call
           case "$STEPS" in *hour*) python3 call.py hour ;; esac
 
