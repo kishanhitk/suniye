@@ -1755,7 +1755,7 @@ final class MeetingFlowTests: XCTestCase {
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "the lists need no model")
 
-        for question in ["What was our biggest decision?", "What was the decision?", "What did we decide in the Monday meetings?", "What did I say I'd do today?", "What were the December numbers?"] {
+        for question in ["What was our biggest decision?", "What was the decision?", "What did we decide in the Monday meetings?", "What did we decide in the Monday Meetings?", "What did I say I'd do today?", "What were the December numbers?"] {
             await summaryModel.answerQuestions(with: ["Keep the old pricing [1]."])
             XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
             let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
@@ -1980,7 +1980,7 @@ final class MeetingFlowTests: XCTestCase {
                               "What do we need to do for Tom?", "What do I need to do at the end of the day?",
                               "Get me all open tasks.", "Which of Tom's tasks haven't I done yet?", "What is due at the end of the week?",
                               "What are my action items from the release syncs this week?", "What do I need to take care of this week?",
-                              "What did I promise to do today?", "What did I agree to do this week?"]
+                              "What did I promise to do today?", "What did I agree to do this week?", "What are my open tasks from the Monday meetings?"]
         await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: modelQuestions.count))
         let coordinator = makeCoordinator()
         await coordinator.start()

@@ -55,6 +55,8 @@ struct MeetingOpenWork: Hashable, Sendable {
             let before = match.output.1.map(String.init)
             let previous = s[..<match.range.lowerBound].split(separator: " ").last.map(String.init)
             let isMeetingPhrase = match.output.2 != nil || s[match.range.upperBound...].prefixMatch(of: Self.meetingAfter) != nil
+            // "the Monday meetings" can be a weekly meeting, not one Monday.
+            guard kind != .weekday || match.output.2 != nil || s[match.range.upperBound...].prefixMatch(of: Self.pluralMeetings) == nil else { return nil }
             // "since Monday", "after today", "yesterday and today": no one time.
             let joined = previous.map { ["and", "or", "since"].contains($0) || ($0 == "after" && !isMeetingPhrase) } == true
             // "before Friday's meeting": the list does not know when that meeting starts.
@@ -313,6 +315,7 @@ struct MeetingOpenWork: Hashable, Sendable {
     private static let notDone = /\b(?:not|isn't|aren't|haven't|hasn't|never|yet)\b|\bget(?:ting)? (?:\w+ )?done\b/.wordBoundaryKind(.simple)
     private static let owesSomeone = /\bowe[sd]? (?:him|her|them|the|my|our|his|their|you|us|me)\b|\bneeds? from\b|\bwants? from\b|\bwaiting (?:on|for)\b|\bget back to\b/.wordBoundaryKind(.simple)
     private static let meetingAfter = #/ (?:(?!from |in |of |at |during |on |for |by )\w+ )?(?:meetings?|calls?|sessions?|standups?|syncs?|reviews?|check-ins?|one-to-ones?|1:1s?)\b/#.wordBoundaryKind(.simple)
+    private static let pluralMeetings = #/ (?:meetings|calls)\b/#.wordBoundaryKind(.simple)
     private static let everyItem = /\b(?:all|every)\b/.wordBoundaryKind(.simple)
     private static let openWord = /\b(?:open|still|remaining)\b/.wordBoundaryKind(.simple)
     private static let myMeetings = /\bmy (?:\w+ )?(?:meetings?|calls?|calendar|notes|summar(?:y|ies)|day|week)\b/.wordBoundaryKind(.simple)
