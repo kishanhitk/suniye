@@ -1773,12 +1773,13 @@ final class MeetingFlowTests: XCTestCase {
     func testAskYourMeetingsListsTheItemsOfOneKindWhileASummaryRunsAndWithNoModel() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         let yesterday = try await transcribedMeeting(daysAgo: 1)
-        try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract.\n- [ ] You will book the room.\n- [x] Tom will send the invoice.", for: yesterday.id)
+        try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract tomorrow.\n- [ ] You will book the room.\n- [x] Tom will send the invoice.", for: yesterday.id)
         let running = try await transcribedMeeting(daysAgo: 2)
         await summaryModel.close()
         let coordinator = makeCoordinator()
         await coordinator.start()
         let day = MeetingLibraryPrompt.day(yesterday.startedAt, calendar: .current)
+        let today = clock.formatted(Date.VerbatimFormatStyle(format: "\(weekday: .abbreviated) \(day: .defaultDigits) \(month: .abbreviated)", locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: .current))
         let summary = Task { await coordinator.regenerate(running.id) }
         let held = await waitUntil { await self.summaryModel.waiting }
         XCTAssertTrue(held)
@@ -1790,7 +1791,7 @@ final class MeetingFlowTests: XCTestCase {
 
         summaryAvailability = .unavailable
         let others = try await libraryAnswer("What did others promise yesterday?", in: coordinator)
-        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract.", "Tom will send the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done")
+        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "Tom will send the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done; \"tomorrow\" of yesterday's meeting is today's date")
         await summaryModel.open()
         await summary.value
     }

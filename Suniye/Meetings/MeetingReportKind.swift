@@ -79,9 +79,11 @@ struct MeetingReportKind {
 
     /// The items of this kind in the saved summaries of `picked`, the
     /// meetings newest first, under the title and the day of each: no model
-    /// runs. Nil when no summary was read: the model reads the transcripts.
+    /// runs. An item of an older meeting has the date in place of a day word
+    /// (`MeetingTime.dated`). Nil when no summary was read: the model reads
+    /// the transcripts.
     @concurrent
-    func list(of picked: [MeetingLibraryMeeting], selfNames: Set<String>, calendar: Calendar, store: MeetingStore) async throws -> MeetingLibraryResult? {
+    func list(of picked: [MeetingLibraryMeeting], selfNames: Set<String>, now: Date, calendar: Calendar, store: MeetingStore) async throws -> MeetingLibraryResult? {
         try Task.checkCancellation()
         var listed: [MeetingAnswerResult.Sentence] = []
         var read: [UUID] = []
@@ -105,7 +107,9 @@ struct MeetingReportKind {
                 continue
             }
             listed.append(MeetingAnswerResult.Sentence(text: "\(meeting.title), \(MeetingLibraryPrompt.day(meeting.startedAt, calendar: calendar)):", outcome: .summary(meeting.id), start: .line))
-            listed += items.map { MeetingAnswerResult.Sentence(text: $0, outcome: .noLine, start: .item) }
+            listed += items.map {
+                MeetingAnswerResult.Sentence(text: MeetingTime.dated($0, startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: now, calendar: calendar), outcome: .noLine, start: .item)
+            }
         }
         guard !read.isEmpty else { return nil }
         let text = Text(kind: self, meetings: picked.count, summaries: read.count, withNone: withNone, unowned: unowned)

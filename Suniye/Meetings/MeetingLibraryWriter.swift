@@ -232,7 +232,7 @@ actor MeetingLibraryWriter {
                let tasks = MeetingReportKind(wanted: wantedReply, question: rules, interval: report?.interval ?? prompt.dates?.interval, phrase: report?.phrase ?? prompt.dates?.phrase) {
                 let picked = tasks.interval == nil ? about : all
                 guard await selected(Set(picked.map(\.id))) else { throw CancellationError() }
-                if let listed = try await tasks.list(of: picked, selfNames: MeetingLibraryMeeting.selfNames(in: meetings), calendar: calendar, store: store) {
+                if let listed = try await tasks.list(of: picked, selfNames: MeetingLibraryMeeting.selfNames(in: meetings), now: now, calendar: calendar, store: store) {
                     return listed
                 }
             }

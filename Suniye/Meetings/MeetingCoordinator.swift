@@ -1056,15 +1056,16 @@ final class MeetingCoordinator {
     /// items of one kind, also when no model is ready or another model work
     /// runs. False for another question: then a model answers.
     private func listSummaryItems(_ request: MeetingAskRequest, in scope: MeetingLibraryScope) -> Bool {
+        let now = environment.now()
         guard case let .question(question) = request, !MeetingLibraryPrompt.namesLength(question),
-              let kind = MeetingReportKind(in: question, now: environment.now(), calendar: .current)
+              let kind = MeetingReportKind(in: question, now: now, calendar: .current)
         else { return false }
         let records = libraryMeetings(of: .transcriptsAndSummaries, in: scope)
         guard !records.isEmpty else { return false }
         let started = ContinuousClock.now
         let me = Set(settings.selfAddresses)
         let meetings = records.map { MeetingLibraryMeeting($0, me: me) }
-        let picked = kind.meetings(of: meetings, now: environment.now())
+        let picked = kind.meetings(of: meetings, now: now)
         if picked.isEmpty, let time = kind.phrase {
             asks.answerNoMeetings(request, in: scope, meetings: Set(records.map(\.id)), of: .transcriptsAndSummaries, from: time)
             return true
@@ -1072,7 +1073,7 @@ final class MeetingCoordinator {
         asks.startLibraryRead(question, in: scope, meetings: Set(records.map(\.id)), of: .transcriptsAndSummaries) { read in
             let result: MeetingLibraryResult?
             do {
-                result = try await kind.list(of: picked, selfNames: MeetingLibraryMeeting.selfNames(in: meetings), calendar: .current, store: self.store)
+                result = try await kind.list(of: picked, selfNames: MeetingLibraryMeeting.selfNames(in: meetings), now: now, calendar: .current, store: self.store)
             } catch {
                 return
             }
