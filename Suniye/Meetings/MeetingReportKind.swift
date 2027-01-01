@@ -109,9 +109,11 @@ struct MeetingReportKind {
             read.append(meeting.id)
             let found = items(in: summary, selfNames: selfNames)
             unowned += found.unowned
-            if found.all == 0 { withNone += 1 }
             let items = found.kinds.flatMap(\.items)
-            guard !items.isEmpty else { continue }
+            guard !items.isEmpty else {
+                withNone += 1
+                continue
+            }
             listed.append(MeetingAnswerResult.Sentence(text: "\(meeting.title), \(MeetingLibraryPrompt.day(meeting.startedAt, calendar: calendar)):", outcome: .summary(meeting.id), start: .line))
             listed += items.map { MeetingAnswerResult.Sentence(text: $0, outcome: .noLine, start: .item) }
         }
@@ -125,8 +127,6 @@ struct MeetingReportKind {
     /// The items of these kinds in `summary`.
     struct Found {
         var kinds: [(kind: Kind, items: [String])]
-        /// The items of the kinds before the owner filter.
-        var all: Int
         /// The action items whose owner the filter cannot read.
         var unowned: Int
     }
@@ -134,7 +134,7 @@ struct MeetingReportKind {
     /// A summary calls the user "You" or by a name of `selfNames`, and other
     /// people by their names or "They".
     func items(in summary: String, selfNames: Set<String>) -> Found {
-        var found = Found(kinds: [], all: 0, unowned: 0)
+        var found = Found(kinds: [], unowned: 0)
         for kind in kinds {
             let items = Self.items(of: kind, in: summary).filter { item in
                 switch kind {
@@ -143,7 +143,6 @@ struct MeetingReportKind {
                 case .decisions, .datesAndNumbers: true
                 }
             }
-            found.all += items.count
             let kept = items.filter { item in
                 guard kind == .tasks, owners != .everyone else { return true }
                 // "They" of a group call is not the user.
