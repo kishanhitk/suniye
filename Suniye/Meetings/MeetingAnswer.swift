@@ -25,6 +25,8 @@ struct MeetingAskFacts: Equatable, Sendable {
     let startedAt: Date
     /// Nil while the meeting records.
     let length: TimeInterval?
+    /// Nil while the meeting records.
+    let endedAt: Date?
     /// The names of the event's people without the user. Only a model on the
     /// Mac may read them.
     var invited: [String]
@@ -56,6 +58,20 @@ struct MeetingAskInput: Sendable {
     /// The plain lines of the user's notes.
     var notes: [String]
     let speakerLabels: MeetingSpeakerLabels?
+    /// For Ask your meetings, the prompt shows the date in place of a day
+    /// word of a line or of the notes (`MeetingTime.dated`). Nil on the
+    /// meeting's page, which shows the day of the meeting.
+    var asked: Asked?
+
+    struct Asked: Sendable {
+        let now: Date
+        let calendar: Calendar
+    }
+
+    /// `text` of the meeting as the prompt shows it.
+    func shown(_ text: String) -> String {
+        asked.map { MeetingTime.dated(text, startedAt: facts.startedAt, endedAt: facts.endedAt, now: $0.now, calendar: $0.calendar) } ?? text
+    }
 }
 
 extension MeetingAskInput {
@@ -69,6 +85,7 @@ extension MeetingAskInput {
                 title: record.title,
                 startedAt: record.startedAt,
                 length: record.meetingLength,
+                endedAt: record.endedAt,
                 invited: record.event?.others.map(\.name) ?? []
             ),
             lines: segments.map { segment in
@@ -585,7 +602,7 @@ struct MeetingAnswerPrompt {
         self.user = user
         self.addsToAnswers = addsToAnswers
         self.justNow = justNow
-        lines = input.lines.map { Self.line($0, speakerLabels: input.speakerLabels, user: user) }
+        lines = input.lines.map { Self.line($0, of: input, user: user) }
     }
 
     var withoutNotes: MeetingAnswerPrompt {
@@ -705,7 +722,7 @@ struct MeetingAnswerPrompt {
 
     private func request(_ part: Part, lastRules: String) -> MeetingSummaryRequest {
         let isEarlierSection = if case let .section(_, number, count) = part { number < count } else { false }
-        let shownNotes = isEarlierSection ? [] : input.notes
+        let shownNotes = isEarlierSection ? [] : input.notes.map(input.shown)
         let hasNotes = !shownNotes.isEmpty
         let notes = hasNotes ? "\n\n<notes>\n\(shownNotes.joined(separator: "\n"))\n</notes>" : ""
         let repeatsJustNow = if case .whole(repeatsJustNow: true) = part { true } else { false }
@@ -758,8 +775,8 @@ struct MeetingAnswerPrompt {
 
     /// "[04:05] User: text", and "[63:14]" after one hour: a small model
     /// copies "1:03:14" as "103:14".
-    private static func line(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
-        time(line.seconds) + " " + spoken(line, speakerLabels: speakerLabels, user: user)
+    private static func line(_ line: MeetingAskLine, of input: MeetingAskInput, user: MeetingAskUser?) -> String {
+        time(line.seconds) + " " + spoken(line, as: input.shown(line.text), speakerLabels: input.speakerLabels, user: user)
     }
 
     private static func time(_ seconds: Int) -> String {
@@ -768,8 +785,8 @@ struct MeetingAnswerPrompt {
 
     /// "User: text" for a line of a call, "Priya Shah: text" for an imported
     /// transcript, and the text alone for a meeting with no labels.
-    static func spoken(_ line: MeetingAskLine, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
-        speaker(of: line, speakerLabels: speakerLabels, user: user).map { "\($0): " + line.text } ?? line.text
+    static func spoken(_ line: MeetingAskLine, as text: String, speakerLabels: MeetingSpeakerLabels?, user: MeetingAskUser?) -> String {
+        speaker(of: line, speakerLabels: speakerLabels, user: user).map { "\($0): " + text } ?? text
     }
 
     /// The label before the line's text; nil for a meeting with no labels.

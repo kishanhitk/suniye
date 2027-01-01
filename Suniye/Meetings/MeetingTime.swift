@@ -246,13 +246,122 @@ struct MeetingTime {
     }
 }
 
+// MARK: - Day words of a meeting
+
+extension MeetingTime {
+    /// `text` of a meeting, with the date in place of each word that names a
+    /// day from the day of the meeting: "tomorrow" is "Wed 24 Dec", "tonight"
+    /// is "Tue 23 Dec in the evening". The model takes such a word as from
+    /// `now`. The text of a meeting of today stays, and so does that of a
+    /// meeting that goes on past midnight, which has two such days. A weekday
+    /// and a week stay: "Monday" in a summary can be the Monday before the
+    /// meeting. English only.
+    static func dated(_ text: String, startedAt: Date, endedAt: Date?, now: Date, calendar: Calendar) -> String {
+        guard !calendar.isDate(startedAt, inSameDayAs: now), calendar.isDate(startedAt, inSameDayAs: endedAt ?? startedAt) else { return text }
+        let matches = dayWords.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard !matches.isEmpty else { return text }
+        let clock = MeetingClock(now: startedAt, calendar: calendar)
+        let formatter = formatter(calendar: clock.calendar)
+        var text = text
+        for match in matches.reversed() {
+            guard let range = Range(match.range, in: text), isDayWord(at: range, in: text) else { continue }
+            let group = Groups(text: text, match: match)
+            let date = clock.adding(group["tomorrow"] != nil ? 1 : group["yesterday"] != nil ? -1 : 0, .day, to: clock.today)
+            // "Thu 25 Dec" names the nearest 25 Dec, which is one of another
+            // year from half a year on.
+            let year = abs(clock.calendar.dateComponents([.day], from: date, to: now).day ?? 0) < 183 ? "" : " yyyy"
+            let word = text[range].lowercased()
+            let part = if word == "tonight" {
+                " in the evening"
+            } else if let part = ["morning", "afternoon", "evening"].first(where: word.hasSuffix) {
+                " in the \(part)"
+            } else {
+                word.hasSuffix("night") ? " at night" : ""
+            }
+            formatter.dateFormat = "EEE d MMM" + year
+            text.replaceSubrange(range, with: formatter.string(from: date) + part)
+        }
+        return text
+    }
+
+    private static let dayWords = try! NSRegularExpression(
+        pattern: "(?<![\\w'’-])(?:today|tonight|this\\h+(?:morning|afternoon|evening)|(?<tomorrow>tomorrow)|(?<yesterday>yesterday))(?:\\h+(?:morning|afternoon|evening|night))?+(?![\\w'’-])",
+        options: .caseInsensitive
+    )
+
+    /// Not in a line with a quote, which can tell what was said on another
+    /// day; not in "the day after tomorrow" or "the day before yesterday"; not in a
+    /// link, an email address or a name with a dot: "today.com"; and not
+    /// "Today" in the middle of a sentence, which is a name: "the Today show".
+    private static func isDayWord(at range: Range<String.Index>, in text: String) -> Bool {
+        let before = text[..<range.lowerBound]
+        let line = before[(before.lastIndex(of: "\n").map(before.index(after:)) ?? before.startIndex)...]
+        let after = text[range.upperBound...].prefix { $0 != "\n" }
+        guard !(line + after).contains(where: { "\"“”‘".contains($0) }), before.firstMatch(of: /(?i)\bday[\s*_]+(?:after|before)[\s*_]*$/) == nil else { return false }
+        let token = String(line.reversed().prefix { !$0.isWhitespace }.reversed()) + text[range] + after.prefix { !$0.isWhitespace }
+        guard !token.contains(where: { "/@=".contains($0) }), !token.trimmingCharacters(in: .punctuationCharacters).contains(".") else { return false }
+        return (text[range].first?.isLowercase ?? false) || line.firstMatch(of: /(?:^|[.!?:*•\]-])\s*$/) != nil
+    }
+
+    static func format(_ date: Date, _ pattern: String, calendar: Calendar) -> String {
+        let formatter = formatter(calendar: calendar)
+        formatter.dateFormat = pattern
+        return formatter.string(from: date)
+    }
+
+    private static func formatter(calendar: Calendar) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        return formatter
+    }
+
+    /// `text` with the short month and weekday of a date in full, "Fri 8 Jan"
+    /// and "Sat, Jan 9" as "Friday 8 January" and "Saturday, January 9", and
+    /// each number of one or two digits with no ending, "8th" as "8", so that
+    /// an answer check finds the date of a sentence in a source that writes
+    /// it the other way.
+    /// Not short the other way round: the tagger takes "Sat" for "sit". Not
+    /// for the search index, whose rows keep the words of the line.
+    static func writtenOut(_ text: String) -> String {
+        guard text.contains(where: \.isNumber) else { return text }
+        return text
+            .replacing(dayNumber) { $0.output.1 }
+            .replacing(dayMonth) { "\($0.output.1) \(fullName($0.output.2))" }
+            .replacing(monthDay) { "\(fullName($0.output.1)) \($0.output.2)" }
+            .replacing(shortWeekday) { fullName($0.output.1) }
+    }
+
+    /// `text` without its dates, for a test of the names in it: the month of
+    /// "Apr 8" or "Wed 13 Jan" is no person April or Jan.
+    static func withoutDates(_ text: String) -> String {
+        guard text.contains(where: \.isNumber) else { return text }
+        return writtenOut(text).replacing(fullDate, with: "")
+    }
+
+    private static func fullName(_ short: Substring) -> String {
+        fullNames[String(short), default: String(short)]
+    }
+
+    private static let dayNumber = /\b([0-9]{1,2})(?:st|nd|rd|th)\b/
+    private static let dayMonth = /\b([0-9]{1,2}) (Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/
+    private static let monthDay = /\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ([0-9]{1,2})\b/
+    private static let shortWeekday = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?=,? (?:[0-9]{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December)\b|(?:January|February|March|April|May|June|July|August|September|October|November|December) [0-9]))/
+    private static let fullDate = /\b(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),? )?(?:[0-9]{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December)|(?:January|February|March|April|May|June|July|August|September|October|November|December) [0-9]{1,2})\b/
+    private static let fullNames: [String: String] = {
+        let names = formatter(calendar: Calendar(identifier: .gregorian))
+        return Dictionary(uniqueKeysWithValues: zip(names.shortWeekdaySymbols + names.shortMonthSymbols, names.weekdaySymbols + names.monthSymbols))
+    }()
+}
+
 /// The days of the Gregorian calendar, seen from today, with the week of the
 /// user.
 private struct MeetingClock {
     let today: Date
     /// "5/6" is 5 June where the user lives, not 6 May.
     let isDayFirst: Bool
-    private let calendar: Calendar
+    let calendar: Calendar
 
     init(now: Date, calendar: Calendar) {
         var gregorian = Calendar(identifier: .gregorian)

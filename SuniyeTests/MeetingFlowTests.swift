@@ -1918,6 +1918,87 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(first.contains("Others: We ship the Android release 2."))
     }
 
+    func testAskYourMeetingsShowsTheDateOfADayWordOfAnOlderMeeting() async throws {
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        let badge = try await transcribedMeeting(daysAgo: 2, [(.them, "Meera has the badge."), (.you, "Thanks, that is all.")])
+        try await store.saveSummary("## Action items\n- Meera brings the badge tomorrow.", for: badge.id)
+        let deck = try await transcribedMeeting(daysAgo: 3, [(.them, "Please send the pitch deck tomorrow."), (.you, "Thanks, that is all.")])
+        for meeting in [badge, deck] {
+            _ = try await store.update(meeting.id) { $0.endedAt = $0.startedAt.addingTimeInterval(1_800) }
+        }
+        let notes = try await transcribedMeeting(daysAgo: 0, [(.them, "Lena has the notes."), (.you, "Thanks, that is all.")])
+        try await store.saveSummary("## Action items\n- Lena sends the notes tomorrow.", for: notes.id)
+        await summaryModel.nameTopic("none")
+        await summaryModel.answerQuestions(with: [
+            """
+            - Lena sends the notes tomorrow [1].
+            - Meera brings the badge Thu 14 Jan [2].
+            - They asked you to send the pitch deck Wed 13 Jan [3 00:15].
+            """,
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("Who brings the badge, sends the notes and sends the deck?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let inputs = await summaryModel.inputs
+        let input = try XCTUnwrap(inputs.last)
+        XCTAssertTrue(input.contains("Summary:\n## Action items\n- Meera brings the badge Thu 14 Jan."), "a summary of an older day")
+        XCTAssertTrue(input.contains("Others: Please send the pitch deck Wed 13 Jan."), "a line of an older day")
+        XCTAssertTrue(input.contains("Summary:\n## Action items\n- Lena sends the notes tomorrow.\n"), "a meeting of today keeps its words")
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID ?? $0.summaryOf }, [notes.id, badge.id, deck.id], "a sentence with the date keeps its link")
+        XCTAssertEqual(text.sentences.map(\.text), [
+            "Lena sends the notes tomorrow.",
+            "Meera brings the badge Thu 14 Jan.",
+            "They asked you to send the pitch deck Wed 13 Jan.",
+        ])
+    }
+
+    func testAskYourMeetingsKeepsTheDateOfADayWordThatAnswersTheQuestion() async throws {
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        let badge = try await transcribedMeeting(daysAgo: 2, [(.them, "Meera has the badge."), (.you, "Thanks, that is all.")])
+        try await store.saveSummary("## Action items\n- Meera brings the badge tomorrow.", for: badge.id)
+        let deck = try await transcribedMeeting(daysAgo: 3, [(.them, "Please send the pitch deck tomorrow."), (.you, "Thanks, that is all.")])
+        for meeting in [badge, deck] {
+            _ = try await store.update(meeting.id) { $0.endedAt = $0.startedAt.addingTimeInterval(1_800) }
+        }
+        await summaryModel.nameTopic("none")
+        await summaryModel.answerQuestions(with: ["- Meera brings the badge on Thursday, January 14th [1].\n- Send the pitch deck Wed 13 Jan [2 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When does Meera bring the badge, and when should I send the pitch deck?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["Meera brings the badge on Thursday, January 14th.", "Send the pitch deck Wed 13 Jan."], "the date, in either form, is the word that each sentence shares with its source")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID ?? $0.summaryOf }, [badge.id, deck.id])
+    }
+
+    func testAskYourMeetingsWithOneOlderMeetingShowsTheDateOfADayWord() async throws {
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        let deck = try await transcribedMeeting(daysAgo: 3, [(.them, "Please send the pitch deck tomorrow."), (.you, "Thanks, that is all.")])
+        _ = try await store.update(deck.id) { $0.endedAt = $0.startedAt.addingTimeInterval(1_800) }
+        await summaryModel.answerQuestions(with: ["On Wednesday, January 13th."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When should I send the pitch deck?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        let inputs = await summaryModel.inputs
+        let input = try XCTUnwrap(inputs.last)
+        XCTAssertTrue(input.contains("Please send the pitch deck Wed 13 Jan."), "the page's request of an older meeting")
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["On Wednesday, January 13th."])
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [deck.id], "the date is the word that the sentence shares with its line")
+    }
+
     func testAskYourMeetingsWritesARecapOnlyForAQuestionAboutEverything() async throws {
         // Midday of the fourth day of the week, so 2 days ago is this week,
         // whatever day the week starts on.
