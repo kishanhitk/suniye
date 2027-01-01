@@ -36,6 +36,9 @@ final class MeetingAsks {
     /// The scopes whose last Ask needs a model that is not ready: their page
     /// shows why, and the question stays in the field.
     private(set) var needsModel: Set<MeetingLibraryScope> = []
+    /// The read of a meeting's saved summary for the Ask that `working`
+    /// holds, until its answer shows or its model Ask starts.
+    private var summaryRead: Task<Void, Never>?
 
     private struct LibraryRead {
         let id: UUID
@@ -129,9 +132,18 @@ final class MeetingAsks {
 
     /// Asks about a meeting, from the transcript lines and the notes as its
     /// page shows them. With `cutoff`, the Ask reads only the lines that end
-    /// by it. The answer replaces the meeting's last answer. False when no
-    /// model can answer, or when the transcript was deleted.
-    func ask(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String, cutoff: Int? = nil) -> Bool {
+    /// by it. With `summaryAnswer`, the answer that the saved summary gives
+    /// comes first: when it gives one, no model runs. The answer replaces
+    /// the meeting's last answer. False when no model can answer, or when the
+    /// transcript was deleted.
+    func ask(
+        _ request: MeetingAskRequest,
+        about record: MeetingRecord,
+        segments: [MeetingSegment],
+        notes: String,
+        cutoff: Int? = nil,
+        summaryAnswer: (() async -> MeetingAnswer?)? = nil
+    ) -> Bool {
         guard record.transcriptDeletedAt == nil, case let .ready(engine) = availability(choice(record.id)) else { return false }
         let submission = MeetingAskSubmission(
             meetingID: record.id,
@@ -142,7 +154,7 @@ final class MeetingAsks {
             cutoff: cutoff,
             engine: engine
         )
-        submit(submission)
+        submit(submission, summaryAnswer: summaryAnswer)
         return true
     }
 
@@ -563,10 +575,37 @@ final class MeetingAsks {
         known.remove(id)
     }
 
-    private func submit(_ submission: MeetingAskSubmission) {
+    /// Works on `submission` as the Ask of the meeting. With
+    /// `summaryAnswer`, the scheduled Ask stops and `summaryAnswer` reads the
+    /// saved summary: its answer shows, or with none the model gets
+    /// `submission`. A read that Cancel or a new Ask stopped changes nothing.
+    private func submit(_ submission: MeetingAskSubmission, summaryAnswer: (() async -> MeetingAnswer?)? = nil) {
+        let asking = working != nil || libraryWorking != nil
         clearForAsk(submission.meetingID)
         working = submission
-        modelWork.submit(.meeting(submission))
+        guard let summaryAnswer else {
+            modelWork.submit(.meeting(submission))
+            return
+        }
+        if asking {
+            modelWork.cancelAsk()
+        }
+        summaryRead = Task { [weak self] in
+            let found = await summaryAnswer()
+            guard let self, self.working?.id == submission.id, !Task.isCancelled else { return }
+            self.summaryRead = nil
+            guard let found else {
+                self.modelWork.submit(.meeting(submission))
+                return
+            }
+            self.save(MeetingSavedAnswer(submission, answer: found, date: self.now(), isFromSummary: true), for: submission.meetingID)
+            self.track(submission, outcome: .openItems)
+        }
+    }
+
+    /// The Ask of the meeting reads the saved summary, not the transcript.
+    var readsSummary: Bool {
+        summaryRead != nil
     }
 
     /// A new Ask of the meeting replaces its answer and failure, and the Ask
@@ -593,6 +632,8 @@ final class MeetingAsks {
             libraryRead.task.cancel()
             libraryComposers[libraryRead.scope, default: MeetingLibraryComposer()].giveBack(libraryRead.question)
         }
+        summaryRead?.cancel()
+        summaryRead = nil
         working = nil
         libraryWorking = nil
         libraryRead = nil
@@ -604,23 +645,33 @@ final class MeetingAsks {
         case .success(.library):
             return
         case let .success(.answer(result)):
-            let saved = MeetingSavedAnswer(submission, answer: result.answer, date: now())
-            working = nil
-            answers[submission.meetingID] = saved
-            write(saved, for: submission.meetingID)
-            outcome = saved.answer.sentences.isEmpty ? .notSaid : .answered
+            save(MeetingSavedAnswer(submission, answer: result.answer, date: now()), for: submission.meetingID)
+            outcome = result.answer.sentences.isEmpty ? .notSaid : .answered
         case let .failure(error):
             working = nil
             failures[submission.meetingID] = MeetingAskFailure(submission: submission, error: error)
             outcome = MeetingAskOutcome(error)
             AppLogger.shared.log(.error, "meeting ask failed engine=\(submission.engine.rawValue) outcome=\(outcome.rawValue)")
         }
+        track(submission, outcome: outcome, reason: result.failure)
+    }
+
+    /// The answer of the Ask that works shows, and `answer.json` keeps it.
+    private func save(_ saved: MeetingSavedAnswer, for id: UUID) {
+        working = nil
+        answers[id] = saved
+        write(saved, for: id)
+    }
+
+    /// Sends `meeting_asked`. A list from the summary used no model, so it
+    /// has no provider.
+    private func track(_ submission: MeetingAskSubmission, outcome: MeetingAskOutcome, reason: MeetingSummaryFailure? = nil) {
         analytics.track(.meetingAsked(
-            provider: submission.engine,
+            provider: outcome == .openItems ? nil : submission.engine,
             kind: MeetingAskKind(submission.request),
             scope: .meeting,
             outcome: outcome,
-            reason: result.failure,
+            reason: reason,
             durationMs: Int((ContinuousClock.now - submission.started) / .milliseconds(1))
         ))
     }

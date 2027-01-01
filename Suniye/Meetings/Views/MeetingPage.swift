@@ -461,6 +461,7 @@ struct MeetingPage: View {
                 canPlay: isFinal && meetings.hasPlayableAudio(record) && !meetings.playback.isBlocked,
                 play: playLine,
                 show: showLines,
+                openSummary: live == nil && record.status == .done ? { tab = .summary } : nil,
                 cancelled: { askFocused = true },
                 askAgain: { request in ask(request, about: record) },
                 send: canAsk ? { request in send(request, about: record) } : nil,
@@ -555,7 +556,7 @@ struct MeetingPage: View {
         if live != nil {
             return meetings.askLive(request, notes: notes)
         }
-        return meetings.asks.ask(request, about: record, segments: segments, notes: notes)
+        return meetings.askMeeting(request, about: record, segments: segments, notes: notes)
     }
 
     /// Nil notes are not read yet, and a summary that an older build wrote

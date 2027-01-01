@@ -271,6 +271,13 @@ struct MeetingOpenWork: Hashable, Sendable {
             .trimmingCharacters(in: .whitespaces).replacing(opening, with: "", maxReplacements: 1)
     }
 
+    /// The question names more than one meeting: "across all my meetings",
+    /// "from my calls". The page of one meeting does not answer it.
+    static func namesMeetings(_ question: String) -> Bool {
+        let q = normalized(question)
+        return q.contains(meetingsWord) || q.contains(myMeetings)
+    }
+
     /// A first check of the words, before the names and titles are read.
     static func mayAsk(_ question: String) -> Bool {
         let q = normalized(question)
@@ -380,6 +387,7 @@ struct MeetingOpenWork: Hashable, Sendable {
     private static let notDone = /\b(?:not|isn't|aren't|haven't|hasn't|never|yet)\b|\bget(?:ting)? (?:\w+ )?done\b/.wordBoundaryKind(.simple)
     private static let owesSomeone = /\bowe[sd]? (?:him|her|them|the|my|our|his|their|you|us|me)\b|\bneeds? from\b|\bwants? from\b|\bwaiting (?:on|for)\b|\bget back to\b/.wordBoundaryKind(.simple)
     private static let meetingAfter = #/ (?:(?!from |in |of |at |during |on |for |by )\w+ )?(?:meetings?|calls?|sessions?|standups?|syncs?|reviews?|check-ins?|one-to-ones?|1:1s?)\b/#.wordBoundaryKind(.simple)
+    private static let meetingsWord = /\b(?:meetings|calls|sessions|standups|syncs|conversations|chats|summaries)\b/.wordBoundaryKind(.simple)
     private static let myMeetings = /\bmy (?:\w+ )?(?:meetings?|calls?|calendar|notes|summar(?:y|ies)|day|week)\b/.wordBoundaryKind(.simple)
     /// Times that the list does not read: "tonight", "this morning", "end of the month", "the last 3 calls".
     private static let otherTime = /\b(?:tonight|(?:this|last|next|yesterday|today|tonight|tomorrow|tommorow|tomorow|tmrw)(?:'s)? (?:morning|afternoon|evening|night|month|quarter|year|weekend)|end of (?:the )?(?:month|quarter|year)|(?:last|latest|previous|most recent)(?: \w+)? (?:meetings?|calls?|sessions?|conversations?|chats?))\b/.wordBoundaryKind(.simple)

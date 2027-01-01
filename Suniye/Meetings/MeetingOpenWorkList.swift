@@ -106,6 +106,9 @@ struct MeetingOpenWorkList: Equatable, Sendable {
 /// The text of an open work answer. It tells what the summaries hold, never
 /// that the user has nothing to do.
 enum MeetingOpenWorkText {
+    /// The rows that an answer shows; the notes count the rest.
+    static let shownRows = 20
+
     /// "Your open action items due today", "Tom’s open action items from
     /// Standup", "Open action items of Tom and you from yesterday’s meetings".
     static func heading(_ work: MeetingOpenWork) -> String {
@@ -126,6 +129,16 @@ enum MeetingOpenWorkText {
             text += " from \(time)’s meetings"
         }
         return text
+    }
+
+    /// The answer on the page of one meeting: the heading, each shown row as
+    /// a list item with a link to the summary, and the lines. `dated` gives
+    /// the text of an item with the date of each day word.
+    static func answer(_ work: MeetingOpenWork, list: MeetingOpenWorkList, dated: (String) -> String) -> MeetingAnswer {
+        let heading = MeetingAnswer.Sentence(text: heading(work), cite: nil, start: .line)
+        let rows = list.rows.prefix(shownRows).map { MeetingAnswer.Sentence(text: dated($0.row.item.text), cite: nil, summaryOf: $0.meeting.id, start: .item) }
+        let lines = lines(work, list: list, shownRows: shownRows).map { MeetingAnswer.Sentence(text: $0, cite: nil, start: .line) }
+        return MeetingAnswer(sentences: [heading] + rows + lines)
     }
 
     /// The source of the rows, the meetings with no summary, and `notes`.

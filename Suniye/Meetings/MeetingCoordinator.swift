@@ -893,6 +893,38 @@ final class MeetingCoordinator {
         return asks.ask(request, about: session.record, segments: MeetingTranscript.ordered(session.lines), notes: notes, cutoff: cutoff)
     }
 
+    /// Asks about a finished meeting. A question for a list of open work
+    /// reads the action items of its saved summary first: when they answer
+    /// it, no model runs. False when no model can answer.
+    func askMeeting(_ request: MeetingAskRequest, about record: MeetingRecord, segments: [MeetingSegment], notes: String) -> Bool {
+        guard case let .question(question) = request, MeetingOpenWork.mayAsk(question), !MeetingOpenWork.namesMeetings(question) else {
+            return asks.ask(request, about: record, segments: segments, notes: notes)
+        }
+        let asked = environment.now()
+        return asks.ask(request, about: record, segments: segments, notes: notes) { [weak self] in
+            await self?.openWorkAnswer(question, of: record, asked: asked)
+        }
+    }
+
+    /// The open action items of the saved summary of `record` that answer
+    /// `question`, each with a link to the summary. Nil when the summary
+    /// cannot answer it: an edit of it is not saved, it cannot be read, it
+    /// has no action item, or the question names a time or a title of
+    /// meetings.
+    private func openWorkAnswer(_ question: String, of record: MeetingRecord, asked: Date) async -> MeetingAnswer? {
+        guard await summaryDrafts.flush(record.id), let items = await followUpItems(of: record.id), items.isSaved, !items.items.isEmpty else { return nil }
+        let (names, selfNames) = people(of: [record])
+        guard let work = await MeetingOpenWork.read(question, items: items.items.map(\.text), names: names, titles: [record.title], selfNames: selfNames),
+              work.meetings == nil, work.titles == nil
+        else { return nil }
+        let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames, titled: nil)
+        let group = MeetingActionItemGroup(meetingID: record.id, items: items.items)
+        let list = await MeetingOpenWorkList.make(ask, groups: [group], meetings: [MeetingOpenWorkList.Meeting(record)], checkedHere: [], calendar: .current)
+        return MeetingOpenWorkText.answer(work, list: list) { text in
+            MeetingTime.dated(text, startedAt: record.startedAt, endedAt: record.endedAt, now: asked, calendar: .current)
+        }
+    }
+
     /// The end of the call while the call-ended card counts down to the
     /// stop, which ends the meeting there.
     private var countdownEnd: Date? {

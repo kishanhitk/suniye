@@ -9390,6 +9390,112 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(actions.failure)
     }
 
+    func testTheMeetingPageListsTheOpenActionItemsOfItsSummaryWithNoModel() async throws {
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        let saved = """
+        ## Action items
+        - [ ] You will send the contract.
+        - [ ] They will update the pricing page by Wednesday.
+        - [x] You will book the room.
+        """
+        let meeting = try await summarizedMeeting(saved, attendees: [
+            MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
+            MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false),
+        ])
+        let older = try await store.update(try await transcribedMeeting(daysAgo: 1).id) { $0.endedAt = $0.startedAt.addingTimeInterval(1_800) }
+        try await store.saveSummary("## Action items\n- [ ] You will send the deck tomorrow.", for: older.id)
+        let decided = try await transcribedMeeting(daysAgo: 2)
+        try await store.saveSummary("## Decisions\n- Ship on Friday.", for: decided.id)
+        await summaryModel.answerQuestions(with: ["We ship on Thursday [1 00:45].", "You will send the contract [1 00:45].", "You will send the contract [1 00:45]."])
+        await summaryModel.hold(.answer)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let actions = MeetingActions()
+        func ask(_ request: MeetingAskRequest, about record: MeetingRecord? = nil) async throws -> Bool {
+            let record = record ?? meeting
+            let segments = try await coordinator.transcript(of: record.id)
+            return actions.ask(request, about: record, isLive: false, meetings: coordinator) { coordinator.askMeeting($0, about: record, segments: segments, notes: "") }
+        }
+        /// Cancel before the summary read can start, as a click right after the ask.
+        func askAndCancel(about record: MeetingRecord) async throws {
+            let segments = try await coordinator.transcript(of: record.id)
+            XCTAssertTrue(actions.ask(.question("What do I have to do?"), about: record, isLive: false, meetings: coordinator) { coordinator.askMeeting($0, about: record, segments: segments, notes: "") })
+            coordinator.asks.cancel()
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertNil(coordinator.asks.working)
+            XCTAssertNil(coordinator.asks.answers[record.id], "a cancelled read saves no answer")
+            XCTAssertEqual(coordinator.asks.takeQuestionBack(record.id), "What do I have to do?")
+        }
+        func answer(_ question: String, of record: MeetingRecord? = nil) async throws -> MeetingSavedAnswer {
+            let id = (record ?? meeting).id
+            let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[id] != nil }
+            XCTAssertTrue(answered, question)
+            let answer = try XCTUnwrap(coordinator.asks.answers[id])
+            XCTAssertEqual(answer.request, .question(question))
+            return answer
+        }
+
+        let asksModel = try await ask(.question("When do we ship?"))
+        let modelAsks = await waitUntil { await self.summaryModel.waiting }
+        let cleared = try await ask(.question("What do I have to do?"))
+        let mine = try await answer("What do I have to do?")
+        await summaryModel.open()
+        try await Task.sleep(for: .milliseconds(50))
+        let saves = await waitUntil { await self.store.answer(of: meeting.id) == mine }
+
+        XCTAssertTrue(asksModel)
+        XCTAssertTrue(modelAsks)
+        XCTAssertTrue(cleared, "the field clears")
+        XCTAssertEqual(mine.answer.sentences.map(\.text), ["Your open action items", "You will send the contract.", "From the summary of 1 meeting."], "no item of Priya, and no done item")
+        XCTAssertEqual(mine.answer.sentences.map(\.summaryOf), [nil, meeting.id, nil], "the item links to the summary")
+        XCTAssertEqual(mine.answer.plainText, "Your open action items\n- You will send the contract (Summary).\nFrom the summary of 1 meeting.")
+        XCTAssertEqual(mine.isFromSummary, true)
+        XCTAssertTrue(saves, "answer.json keeps the list")
+        XCTAssertEqual(coordinator.asks.answers[meeting.id], mine, "the model Ask that the list replaced never shows")
+        XCTAssertNil(coordinator.asks.takeQuestionBack(meeting.id), "the new question takes the place of the one before")
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.answer], "only the replaced Ask reached the model")
+        XCTAssertEqual(event("meeting_asked")?["outcome"], .label("open_items"))
+        XCTAssertNil(event("meeting_asked")?["provider"])
+
+        coordinator.summaryDrafts.open(meeting.id)
+        let read = await waitUntil { coordinator.summaryDrafts.text(meeting.id) != nil }
+        XCTAssertTrue(read)
+        XCTAssertNotNil(coordinator.summaryDrafts.edit(meeting.id, markdown: saved.replacingOccurrences(of: "- [ ] You will send", with: "- [x] You will send"), base: saved, ended: false))
+        let askedAgain = try await ask(mine.request)
+        XCTAssertTrue(askedAgain, "Ask Again at once after a check on the Summary tab")
+        let checked = try await answer("What do I have to do?")
+        XCTAssertEqual(checked.answer.sentences.map(\.text), ["Your open action items", "No open action item in the summary of 1 meeting names you."], "the check is in the summary before the read")
+
+        let askedOwed = try await ask(.question("Who owes me something?"))
+        XCTAssertTrue(askedOwed)
+        let owed = try await answer("Who owes me something?")
+        XCTAssertEqual(owed.answer.sentences.map(\.text), ["Open action items of other people", "They will update the pricing page by Wednesday.", "From the summary of 1 meeting."], "the page shows \"Them\": \"They\" is another person, never the user")
+
+        try await askAndCancel(about: meeting)
+
+        let askedAll = try await ask(.question("What are my tasks across all my meetings?"))
+        XCTAssertTrue(askedAll)
+        let all = try await answer("What are my tasks across all my meetings?")
+        XCTAssertNil(all.isFromSummary, "the page does not answer for all meetings")
+
+        let askedOlder = try await ask(.question("What do I have to do?"), about: older)
+        XCTAssertTrue(askedOlder)
+        let dated = try await answer("What do I have to do?", of: older)
+        XCTAssertEqual(dated.answer.sentences.map(\.text), ["Your open action items", "You will send the deck Fri 15 Jan.", "From the summary of 1 meeting."], "a day word of an older meeting shows with its date")
+
+        try await askAndCancel(about: decided)
+        let cancelledKinds = await summaryModel.kinds
+        XCTAssertEqual(cancelledKinds, [.answer, .answer], "a cancelled read with no item does not reach the model")
+
+        let askedDecided = try await ask(.question("What do I have to do?"), about: decided)
+        XCTAssertTrue(askedDecided)
+        let fromModel = try await answer("What do I have to do?", of: decided)
+        XCTAssertNil(fromModel.isFromSummary, "a summary with no action item: the model reads the transcript")
+        let allKinds = await summaryModel.kinds
+        XCTAssertEqual(allKinds, [.answer, .answer, .answer])
+    }
+
     func testAQuestionForTheFollowUpEmailSaysWhyWithNoSummary() async throws {
         let summarized = try await summarizedMeeting("## Decisions\n- Ship on Friday", attendees: [])
         let unsummarized = try await transcribedMeeting()

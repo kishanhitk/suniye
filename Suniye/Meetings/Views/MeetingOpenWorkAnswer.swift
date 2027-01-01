@@ -5,7 +5,6 @@ import SwiftUI
 /// change of a summary. A row that the user checks here stays, struck
 /// through, while this view shows.
 struct MeetingOpenWorkAnswer: View {
-    static let shownRows = 20
 
     let meetings: MeetingCoordinator
     let ask: MeetingOpenWorkAsk
@@ -44,18 +43,18 @@ struct MeetingOpenWorkAnswer: View {
             if !list.rows.isEmpty {
                 MeetingAnswerScroll {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(list.rows.prefix(Self.shownRows)) { row in
+                        ForEach(list.rows.prefix(MeetingOpenWorkText.shownRows)) { row in
                             rowView(row)
                         }
                     }
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(MeetingOpenWorkText.lines(ask.work, list: list, shownRows: Self.shownRows), id: \.self) { Text(numbers: $0) }
+                ForEach(MeetingOpenWorkText.lines(ask.work, list: list, shownRows: MeetingOpenWorkText.shownRows), id: \.self) { Text(numbers: $0) }
             }
             .foregroundStyle(MainWindowPalette.secondaryText)
             HStack(spacing: 12) {
-                if !MeetingOpenWorkText.notes(ask.work, list: list, shownRows: Self.shownRows).isEmpty {
+                if !MeetingOpenWorkText.notes(ask.work, list: list, shownRows: MeetingOpenWorkText.shownRows).isEmpty {
                     Button("Open action items") {
                         meetings.listScope = .openActionItems
                     }

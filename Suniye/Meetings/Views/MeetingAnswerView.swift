@@ -22,6 +22,8 @@ struct MeetingAskPanel: View {
     let canPlay: Bool
     let play: (UUID) -> Void
     let show: ([UUID]) -> Void
+    /// Opens the Summary tab; nil while the page cannot show the summary.
+    let openSummary: (() -> Void)?
     let cancelled: () -> Void
     let askAgain: (MeetingAskRequest) -> Void
     /// Sends a request over the meeting as the page shows it now. False
@@ -53,7 +55,7 @@ struct MeetingAskPanel: View {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("Reading the transcript…")
+                    Text(asks.readsSummary ? "Reading the summary…" : "Reading the transcript…")
                         .foregroundStyle(MainWindowPalette.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Cancel") {
@@ -80,12 +82,17 @@ struct MeetingAskPanel: View {
                 Text(saved.emptyText)
             } else {
                 MeetingAnswerScroll {
-                    MeetingAnswerText(sentences: saved.answer.sentences, source: source) { target in
-                        guard case let .line(cite) = target, let segment = cite.segment(in: segments) else { return }
-                        if canPlay {
-                            play(segment.id)
-                        } else {
-                            show([segment.id])
+                    MeetingAnswerText(sentences: saved.answer.sentences, source: source, opensSummary: openSummary != nil) { target in
+                        switch target {
+                        case let .line(cite):
+                            guard let segment = cite.segment(in: segments) else { return }
+                            if canPlay {
+                                play(segment.id)
+                            } else {
+                                show([segment.id])
+                            }
+                        case .summary:
+                            openSummary?()
                         }
                     }
                 }
@@ -93,7 +100,8 @@ struct MeetingAskPanel: View {
             if let question = saved.questionForAllMeetings, let askAllMeetings {
                 Button("Ask All Meetings") { askAllMeetings(question) }
             }
-            if showsChanges, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
+            // The notes and the transcript are not the source of a list from the summary.
+            if showsChanges, saved.isFromSummary != true, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
                 notice(message, action: "Ask Again") { askAgain(saved.request) }
             }
             if !saved.answer.sentences.isEmpty {
@@ -112,6 +120,10 @@ struct MeetingAskPanel: View {
                         }
                     }
                     .disabled(adding)
+                    if saved.isFromSummary == true {
+                        Button("Ask Again") { askAgain(saved.request) }
+                            .disabled(send == nil)
+                    }
                 }
                 .alert("Couldn’t add the answer to your notes", isPresented: $addFailed) {
                     Button("OK", role: .cancel) {}
@@ -346,6 +358,8 @@ struct MeetingAnswerText: NSViewRepresentable {
     var label: (MeetingAnswer.Link) -> String = { $0.target.label }
     /// The tooltip of a cited time; nil when its line is gone.
     let source: (MeetingAnswer.Cite) -> String?
+    /// A Summary link opens the summary; false shows it as plain text.
+    var opensSummary = true
     /// The first row of the tooltip of a link: its meeting.
     var meeting: (MeetingAnswer.Link) -> String? = { _ in nil }
     let open: (MeetingAnswer.Sentence.Target) -> Void
@@ -371,7 +385,7 @@ struct MeetingAnswerText: NSViewRepresentable {
         let links = sentences.links
         context.coordinator.open = open
         context.coordinator.targets = links.compactMap { $0?.target }
-        let text = Self.text(sentences, links: links, label: label, source: source, meeting: meeting)
+        let text = Self.text(sentences, links: links, label: label, source: source, meeting: meeting, opensSummary: opensSummary)
         if textView.textStorage?.isEqual(to: text) != true {
             textView.textStorage?.setAttributedString(text)
         }
@@ -391,7 +405,7 @@ struct MeetingAnswerText: NSViewRepresentable {
         Coordinator(open: open)
     }
 
-    private static func text(_ sentences: [MeetingAnswer.Sentence], links: [MeetingAnswer.Link?], label: (MeetingAnswer.Link) -> String, source: (MeetingAnswer.Cite) -> String?, meeting: (MeetingAnswer.Link) -> String?) -> NSAttributedString {
+    private static func text(_ sentences: [MeetingAnswer.Sentence], links: [MeetingAnswer.Link?], label: (MeetingAnswer.Link) -> String, source: (MeetingAnswer.Cite) -> String?, meeting: (MeetingAnswer.Link) -> String?, opensSummary: Bool) -> NSAttributedString {
         let font = NSFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
         let text = NSMutableAttributedString()
@@ -416,7 +430,9 @@ struct MeetingAnswerText: NSViewRepresentable {
                     time[.toolTip] = [meeting(link), line].compactMap(\.self).joined(separator: "\n")
                 }
             case .summary:
-                time[.link] = Coordinator.url(targetIndex)
+                if opensSummary {
+                    time[.link] = Coordinator.url(targetIndex)
+                }
                 if let meeting = meeting(link) {
                     time[.toolTip] = meeting
                 }
