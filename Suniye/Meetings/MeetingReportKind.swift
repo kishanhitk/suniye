@@ -62,9 +62,10 @@ struct MeetingReportKind {
     /// The action items for a question to which the short request `wanted`
     /// replies "tasks". A word of openness keeps only the open items. Nil
     /// when the question also asks for another kind of content: "my tasks
-    /// and open questions". Updates count only joined to the list
-    /// ("tasks and updates"): "an update to the client" can be a task, and so
-    /// can "the January summary", "the changes", "the recap" and "the results".
+    /// and open questions". Updates count only when "and" or "plus"
+    /// joins them to another part of the question ("tasks and updates"): "an
+    /// update to the client" can be a task, and so can "the January summary",
+    /// "the changes", "the recap" and "the results".
     init?(wanted reply: String, question: String, interval: DateInterval?, phrase: String?) {
         guard reply.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).wholeMatch(of: /(?:wants:\s*)?tasks/) != nil,
               !question.contains(Self.otherContent) else { return nil }
