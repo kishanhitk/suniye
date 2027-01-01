@@ -140,7 +140,7 @@ struct MeetingLibraryCheck {
         }
         let result = MeetingAnswerResult(reply) { index, _ in outcomes[index] }
         return MeetingAnswerResult(
-            sentences: result.sentences.map { MeetingAnswerResult.Sentence(text: titled($0.text), outcome: $0.outcome, start: $0.start) },
+            sentences: result.sentences.map { MeetingAnswerResult.Sentence(text: MeetingPronouns.withoutLabels(titled($0.text)), outcome: $0.outcome, start: $0.start) },
             unreadableTimes: result.unreadableTimes
         )
     }

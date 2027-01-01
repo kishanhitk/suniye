@@ -227,7 +227,7 @@ struct MeetingReply {
     private static let numberedMarker = /[\s,]*\[(\s*(?:(?i:meeting)\s+)?\d+(?:\s*,\s*(?:(?i:meeting)\s+)?\d+)*\s*(?=\])|[^\[\]]*?\d+(?:\s*:\s*\d+)+(?:[^\[\]]*(?=\])|(?:[\s,–-]+\d+(?:\s*:\s*\d+)+)*)|\s*(?:(?i:meeting)\s+)?\d+(?:\s+|,\s+(?=\p{Lu}))[^\[\]]+(?=\]))\]*/
     /// Words of the prompt that a model writes as the source of a sentence. The
     /// "[Meeting]" of an email is a placeholder, and it stays.
-    private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|<\/?(?:meeting|notes|transcript)>)/
+    private static let copiedMark = /[\s,]*(?:\[(?:mm:ss|meeting|notes|end of notes|transcript)\]|\[Part [12]\](?=\s*(?:[.,;:!?\[]|$))|<\/?(?:meeting|notes|transcript)>)/
     /// Apple's model starts sentences with these words of the prompt as the
     /// prompt writes them, and the tokenizer finds no sentence that starts in
     /// lower case.

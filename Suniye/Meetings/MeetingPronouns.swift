@@ -66,6 +66,25 @@ enum MeetingPronouns {
         return MeetingSummary(title: summary.title.map(pronouns), body: body.joined(separator: "\n"), parts: summary.parts)
     }
 
+    /// `text` of a summary of an older version as a list or an answer shows
+    /// it, with pronouns in place of the labels: "Them to call" is "They will
+    /// call", "let Them know" is "let them know" and "email it to You" is
+    /// "email it to you". A "You" after a colon stays: "Standup: You will call".
+    static func withoutLabels(_ text: String) -> String {
+        guard text.contains("Them") || text.dropFirst().contains("You") else { return text }
+        // "Them: send the deck"
+        let text = text.hasPrefix("Them:") ? labelForms(text, you: MeetingTrack.you.speakerLabel, others: [MeetingTrack.them.speakerLabel]) : text
+        let start = #"(?<=^|[.!?:] )"#, inside = #"(?<=\(|[\p{L}\p{N},;)”] )"#
+        let changes = [
+            (start + #"Them to(?= \p{Ll})"#, "They will"),
+            (start + #"Them(?= \p{Ll})"#, "They"),
+            (inside + #"Them(?= (?:\#(modals.joined(separator: "|")))\b)"#, "they"),
+            (inside + #"Them\b(?!['’])"#, "them"),
+            (inside + #"You\b"#, "you"),
+        ]
+        return changes.reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
+    }
+
     /// The forms of a label that `replacing` does not read as a person: an
     /// owner in front of a task, "Them: send the deck" or "Them to send the
     /// deck", an owner after it, "(Them)" or "for You and Them", and "User
