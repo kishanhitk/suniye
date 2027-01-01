@@ -1807,6 +1807,71 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), thisWeek.list.rows.map(\.row.item.text))
     }
 
+    func testAskYourMeetingsListsTheComingDeadlinesNearestFirstWithNoModel() async throws {
+        let week = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock))
+        clock = try XCTUnwrap(Calendar.current.nextDate(after: week.start, matching: DateComponents(hour: 12, weekday: 4), matchingPolicy: .nextTime))
+        let lastWeek = try await transcribedMeeting(daysAgo: 7)
+        let monday = try await transcribedMeeting(daysAgo: 2)
+        let today = try await transcribedMeeting()
+        try await store.saveSummary("""
+        ## Action items
+        - [ ] Priya will send the deck by Friday.
+        - [ ] Tom will ship the build next week.
+        """, for: lastWeek.id)
+        try await store.saveSummary("""
+        ## Action items
+        - [ ] Tom will send the invoice today.
+        """, for: monday.id)
+        try await store.saveSummary("""
+        ## Action items
+        - [ ] Lena will book the room on Friday next week.
+        - [ ] Tom will send the phone models tomorrow.
+        - [ ] Arjun will add the retry test today.
+        - [ ] Priya will book the test lab.
+        - [x] Tom will send the invoice tomorrow.
+        - [ ] Lena will ask Nina about Friday at five.
+        - [ ] Arjun will ask Nina about the first draft by Friday.
+        - [ ] Lena will ask Nina about Friday’s launch tomorrow.
+        """, for: today.id)
+        await summaryModel.answerQuestions(with: Array(repeating: "Arjun adds the retry test today [1 00:15].", count: 3))
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let coming = try await openWork("Any deadlines coming up?", in: coordinator)
+
+        XCTAssertEqual(MeetingOpenWorkText.heading(coming.ask.work), "Open action items due from today on")
+        XCTAssertEqual(coming.list.rows.map(\.row.item.text), [
+            "Arjun will add the retry test today.",
+            "Tom will send the phone models tomorrow.",
+            "Lena will ask Nina about Friday’s launch tomorrow.",
+            "Arjun will ask Nina about the first draft by Friday.",
+            "Tom will ship the build next week.",
+            "Lena will book the room on Friday next week.",
+        ], "nearest due day first; next week of last week's meeting is this week; not the passed days, the checked item, or a day right after \"about\"")
+        XCTAssertEqual(MeetingOpenWorkText.lines(coming.ask.work, list: coming.list, shownRows: 20), [
+            "From the summaries of 3 meetings.",
+            "2 open items give a due day before today.",
+            "2 open items do not give a due day. They can be due from today on.",
+        ])
+        let next = try await openWork("When is the next deadline?", in: coordinator)
+        XCTAssertEqual(next.list.rows, coming.list.rows)
+        let tomThisWeek = try await openWork("Tom's deadlines this week?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(tomThisWeek.ask.work), "Tom’s open action items due from today to the end of this week")
+        XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build next week."], "not Monday's item, and not the items of others")
+        XCTAssertEqual(tomThisWeek.list.overdue, 1)
+        var kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [])
+
+        for question in ["What deadlines did we set last week?", "What are my deadlines for Tom?", "What are our deadlines for Tom?"] {
+            XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
+            let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) }
+            XCTAssertTrue(answered, question)
+            guard case .answer = coordinator.asks.libraryAnswer?.content else { return XCTFail("a time that is over or two parties go to the model: \(question)") }
+        }
+        kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, Array(repeating: [.topic, .searchWords, .answer], count: 3).flatMap { $0 })
+    }
+
     func testAskYourMeetingsAboutNoSubjectReadsTheSummariesOfTheNewestMeetings() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         var meetings: [MeetingRecord] = []
