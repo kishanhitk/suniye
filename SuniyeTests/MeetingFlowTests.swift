@@ -9303,6 +9303,11 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Tom and you are running the demo
         - [ ] Priya will help you do the migration
         - [ ] Sign the NDA by 5 p.m.
+        - [ ] Tom said it went better than you thought
+        - [ ] Femi, can you ping the auditors?
+        - [ ] Send the slides to all of you
+        - [ ] Lena will send you all the recordings
+        - [ ] Priya will do your code review
 
         ## Blockers
         - You wait for the quote
@@ -9315,7 +9320,8 @@ final class MeetingFlowTests: XCTestCase {
             + "- They will call the bank\n- They and I will book the bus\n- Me to book the hall\n- Lena will keep me posted on the pricing\n"
             + "- Tom presents to Marcus and I am taking notes\n- Budget approved. My team owns QA\n- I am not presenting on Friday\n"
             + "- The team and I will review the plan\n- Tom and I are running the demo\n- Priya will help me do the migration\n"
-            + "- Sign the NDA by 5 p.m.\n\nThanks"
+            + "- Sign the NDA by 5 p.m.\n- Tom said it went better than I thought\n- Femi, can you ping the auditors?\n"
+            + "- Send the slides to all of you\n- Lena will send me all the recordings\n- Priya will do my code review\n\nThanks"
         let meeting = try await summarizedMeeting(saved, attendees: [])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -9323,7 +9329,7 @@ final class MeetingFlowTests: XCTestCase {
         let local = try await openFollowUpEmail(meeting, pageSummary: shown, in: coordinator)
         XCTAssertEqual(
             local.text, body,
-            "the page's text, with its edit that is not saved, no done item or item under one, no other section, in the user's words but for a quote and an address, with no label of an older summary, with no final period"
+            "the page's text, with its edit that is not saved, no done item or item under one, no other section, in the user's words but for a quote, an address, a question and others, with no label of an older summary, with no final period"
         )
         coordinator.updateSettings { $0.summaryModel = .apiEndpoint }
         let hosted = try await openFollowUpEmail(meeting, pageSummary: shown, in: coordinator)

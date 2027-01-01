@@ -380,8 +380,12 @@ enum MeetingPronouns {
     /// call me", "You and Tom will meet" is "Tom and I will meet", and "You
     /// to send the deck" is "Me to send the deck". "You" is "I" at the start
     /// of a sentence and where it is a subject, else "me". Quotes, code,
-    /// links and email addresses stay.
+    /// links and email addresses stay. An item that speaks to others stays
+    /// whole: "all of you", "you three", "See you at the next meeting", but
+    /// not "send you all the notes". A "you" after a modal, "do" or "did"
+    /// also stays: "can you ping the auditors".
     static func firstPerson(_ item: String) -> String {
+        guard !item.contains(toOthers) else { return item }
         let text = item.replacing(pairAtStart) { match in
             let other = match.1 == "them" ? "they" : match.1
             return "\(other.prefix(1).uppercased())\(other.dropFirst()) and I "
@@ -394,6 +398,9 @@ enum MeetingPronouns {
             guard !literals.contains(where: { $0.overlaps(match.range) }) else { return String(whole) }
             let index = tokens.firstIndex { $0.range.lowerBound == match.range.lowerBound }
             let before = index.flatMap { $0 > 0 ? tokens[$0 - 1] : nil }
+            if own == nil, mark == nil, let before, modals.union(["do", "does", "did"]).contains(before.word.lowercased()) {
+                return String(whole)
+            }
             let isStart = match.range.lowerBound == text.startIndex || before?.tag == .sentenceTerminator
             switch own?.lowercased() {
             case "r": return isStart ? "My" : "my"
@@ -479,14 +486,16 @@ enum MeetingPronouns {
     /// your team" before a verb as the words in the order of the user: "Tom
     /// and I".
     private static let pairAtStart = #/^[Yy]ou and (they|them(?= to\b)|(?:the|your)(?: \p{Ll}[\w-]*){1,3}(?= (?:will|would|can|could|should|must|may|might|shall|to|are|were|have|had)\b)|\p{Lu}[\w-]*(?:['’]\p{Lu}[\w-]*)?(?: \p{Lu}[\w-]*(?:['’]\p{Lu}[\w-]*)?)?) /#
+    /// "you" of more people than the user, or of a goodbye.
+    private static let toOthers = /(?i:\b(?:all|both|each) of you\b|\byou (?:all|both|two|three|four|five)\b(?! (?:the|these|those|my|our|his|her|their|its|a|an|\p{L}+s)\b))|(?:^|[.!?:] )See you\b/
     private static let youWord = /\b([Yy]ou)(?:(r|rs|rself)\b|(['’])(re|ll|ve|d)\b|\b)(?: (are|were)(n['’]t)?\b)?/
     /// Quotes, code spans, links and email addresses, which a rewrite must
     /// not change.
     private static let literal = /"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’|(?:^|[\s(])'[^'\n]*'(?!\w)|`[^`\n]*`|\S+:\/\/\S+|\bwww\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/
     /// `conjunctions` and the other words that the tagger takes for
-    /// prepositions before a subject: "before you leave" and "as soon as
-    /// you approve".
-    private static let clauseStarts = conjunctions.union(["before", "after", "as"])
+    /// prepositions before a subject: "before you leave", "as soon as you
+    /// approve" and "better than you thought".
+    private static let clauseStarts = conjunctions.union(["before", "after", "as", "than"])
 
     /// The verb after the name does not belong to it: "The next step for Alex is".
     private static let beforeObject: Set<String> = ["for", "to", "of", "from", "with", "by", "about"]
