@@ -216,7 +216,7 @@ func type(_ text: String) {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func argument(_ index: Int) -> String {
-    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right|accessory <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | windows | trusted", 2) }
+    guard index < arguments.count else { fail("usage: ui text|titles|ping|close <pid> | has|wait|press|menu|action <pid> <name> [seconds] | click <pid> <name> <seconds> [share of the width] | over|left|right|accessory <pid> <text> [seconds] | area <pid> | window <pid> <x> <y> <width> <height> | drag <pid> <text> <pid of the target> | fn <seconds> | key <code> [command] [shift] | type <text> | clickat <x> <y> | windows | trusted", 2) }
     return arguments[index]
 }
 func pid() -> pid_t {
@@ -323,6 +323,8 @@ case "key":
     if arguments.contains("command") { flags.insert(.maskCommand) }
     if arguments.contains("shift") { flags.insert(.maskShift) }
     key(CGKeyCode(argument(1)) ?? 0, flags)
+case "clickat":
+    for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { mouse(type, CGPoint(x: seconds(1), y: seconds(2))) }
 case "type":
     type(argument(1))
 case "fn":

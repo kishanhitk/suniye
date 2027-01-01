@@ -1,0 +1,17 @@
+name: Pictures of the lists of Ask your meetings
+
+on:
+  push:
+    branches: [check-list-speed]
+
+permissions:
+  contents: read
+
+jobs:
+  speed:
+    uses: ./.github/workflows/use-fresh-mac.yml
+    with:
+      app: tip
+      steps: listspeed
+      machines: '["macos-15", "macos-26"]'
+      name: -listspeed

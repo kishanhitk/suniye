@@ -449,6 +449,7 @@ onboarding
 note "macOS has: $(permissions)"
 step nospace && blocked_recording
 step lists && lists
+step listspeed && listspeed
 if step first; then
   call first "by hand" 1 Allow 8 0
   # This Mac has no model that writes summaries or answers.
