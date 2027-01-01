@@ -17,8 +17,21 @@ struct MeetingOpenWork: Hashable, Sendable {
 
     /// "today": in the time; "by Friday": up to its end; "before Friday": up
     /// to its start; "overdue": before today; "upcoming": from today on, in
-    /// the time if there is one.
-    enum Due: Hashable, Sendable { case within(Time), by(Time), before(Time), overdue, upcoming(Time?) }
+    /// the time if there is one; "was due last week": in a time that ended
+    /// before today, done items too unless `openOnly`.
+    enum Due: Hashable, Sendable {
+        case within(Time), by(Time), before(Time), overdue, upcoming(Time?)
+        case passed(Time, openOnly: Bool)
+
+        var isPassed: Bool {
+            if case .passed = self { true } else { false }
+        }
+
+        /// The list holds the done items of the time too.
+        var includesDone: Bool {
+            if case .passed(_, openOnly: false) = self { true } else { false }
+        }
+    }
 
     /// Whose open items the question asks for.
     enum Whose: Hashable, Sendable {
@@ -134,6 +147,13 @@ struct MeetingOpenWork: Hashable, Sendable {
             guard due == nil else { return nil }
             due = .overdue
             s = s.replacing(Self.late, with: " L ")
+        }
+        // "What was due last week?", "tasks due yesterday": a due time that ended.
+        let wasDue = q.contains(Self.wasDue)
+        if case let .within(time) = due, time.kind == .weekday ? wasDue : time.offset < 0 {
+            due = .passed(time, openOnly: q.contains(Self.openStatus) || q.contains(Self.notDoneWork))
+        } else if wasDue {
+            return nil
         }
         guard !s.contains(Self.deadlineWord) else { return nil }
         // "this meeting" and "about shipping" name what the list cannot pick.
@@ -293,14 +313,18 @@ struct MeetingOpenWork: Hashable, Sendable {
         else { return false }
         let tokens = q.split(separator: " ").map(String.init)
         let past = tokens.contains { ["did", "was", "were", "had"].contains($0) || $0.hasSuffix("ed") && !["need", "needed", "owed"].contains($0) }
-        return !past || !takenOn.isDisjoint(with: tokens) || q.contains(stillOpen)
+        return !past || !takenOn.isDisjoint(with: tokens) || q.contains(stillOpen) || q.contains(wasDue)
     }
 
     /// A question for the coming deadlines, in one of its whole forms: "any
     /// deadlines coming up", "When is the next deadline?", "What is due
-    /// soon?", "Tom's deadlines this week". It names no meeting, title or past
-    /// time. `owners`: the words that name whose deadlines they are.
+    /// soon?", "Tom's deadlines this week"; or for the missed ones: "Which
+    /// deadlines did we miss?". It names no meeting, title or past time.
+    /// `owners`: the words that name whose deadlines they are.
     private static func deadlines(_ q: String) -> (owners: [String], due: Due)? {
+        if let match = q.wholeMatch(of: missedDeadlines) {
+            return (match.output.1.map { [String($0)] } ?? [], .overdue)
+        }
         for form in deadlineForms {
             guard let match = q.wholeMatch(of: form) else { continue }
             let owners = ["owner", "for"].compactMap { match.output[$0]?.substring.map(String.init) }
@@ -350,6 +374,11 @@ struct MeetingOpenWork: Hashable, Sendable {
         guard names.contains(name), !notOwners.contains(name) else { return nil }
         return [selfNames.contains(name) ? .user : .person(name)]
     }
+
+    /// "Which deadlines did we miss?", "What deadlines have passed?": the
+    /// open items that are overdue. A done item missed no due day that the
+    /// list can see.
+    private static let missedDeadlines = /(?:which|what) (?:deadlines?|due dates?) (?:(?:did|have|has) (the team|\w+) (?:miss|missed)|(?:have |has |are |is )?passed)/
 
     private static let deadlineForms: [Regex<AnyRegexOutput>] = {
         let deadline = "(?:deadlines?|due dates?)"
@@ -448,6 +477,8 @@ struct MeetingOpenWork: Hashable, Sendable {
             // "which tasks are due today", "which tasks are still open"
             // "which tasks from last week are still open"
             #"(?:which|what) (?:of O's |of P )?W(?: (?:from |of )P(?: M)?"# + meetings + #"?)? (?:are|is) (?:still )?(?:open|remaining|outstanding|pending|unfinished|unchecked|still W|N yet|N|"# + due + ")" + tail,
+            // "which tasks were due yesterday", "what was due last week": a passed due time only.
+            #"(?:which W|what W|what|anything) (?:was|were) "# + due + tail,
             // "which tasks haven't I done yet"
             #"(?:which|what) W N "# + subject + tail,
             // "what tasks does Tom have"
@@ -476,7 +507,7 @@ struct MeetingOpenWork: Hashable, Sendable {
             #"(?:everything|things|stuff|what) "# + subject + #" (?:committed to|promised)(?: to)? (?:do|doing)"# + plainTail,
             #"(?:everything|things|stuff|what) "# + subject + #" (?:has to do|have to do|still need to do|still needs to do|still has to do|still have to do)"# + tail,
             // "do I have any tasks"
-            #"do "# + subject + #" (?:still )?have any (?:open )?W"# + tail,
+            #"do "# + subject + #" (?:still )?have (?:any (?:open )?|(?:any )?L )W"# + tail,
             // "Tom still has open tasks"
             subject + #" (?:still )?(?:has|have) (?:any )?open W"# + tail,
         ]
@@ -487,6 +518,9 @@ struct MeetingOpenWork: Hashable, Sendable {
     private static let deadlineWord = /\b(?:by|before|until|till)\b(?! [DEP]\b)|\bdue after\b/.wordBoundaryKind(.simple)
     private static let together = /\b(?:together|jointly|both of us|between us)\b/.wordBoundaryKind(.simple)
     private static let late = /\b(?:overdue|past due|late|behind)\b/.wordBoundaryKind(.simple)
+    private static let wasDue = /\b(?:was|were) due\b/.wordBoundaryKind(.simple)
+    /// Words that ask for the open items of a passed time only.
+    private static let openStatus = /\b(?:open|still|remaining|left|unfinished|unchecked|pending|outstanding)\b/.wordBoundaryKind(.simple)
     private static let takenOn: Set<String> = ["promised", "committed", "assigned", "supposed", "promise", "agree", "commit"]
     private static let pastWords: Set<String> = ["did", "had", "promised", "committed", "agreed", "assigned", "said", "asked", "told", "came", "mentioned", "decided", "signed",
         "discussed", "volunteered", "offered", "handed", "gave", "took"]
@@ -531,6 +565,10 @@ extension MeetingOpenWork {
     static func dueWindow(of due: Due, now: Date, calendar: Calendar) -> DateInterval? {
         switch due {
         case .overdue: calendar.dateInterval(of: .day, for: now).map { DateInterval(start: .distantPast, end: $0.start) }
+        // "was due on Friday" on a Friday: the Friday before today.
+        case let .passed(time, _) where time.kind == .weekday:
+            calendar.date(byAdding: .day, value: -1, to: now).flatMap { days(of: time, now: $0, calendar: calendar, back: true) }
+        case let .passed(time, _): days(of: time, now: now, calendar: calendar)
         case let .upcoming(time):
             calendar.dateInterval(of: .day, for: now).flatMap { today in
                 guard let time else { return DateInterval(start: today.start, end: .distantFuture) }

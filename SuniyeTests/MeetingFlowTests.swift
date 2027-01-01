@@ -1725,6 +1725,38 @@ final class MeetingFlowTests: XCTestCase {
         guard case .answer = coordinator.asks.libraryAnswer?.content else { return XCTFail("the list cannot tell who asked for an item, so the model answers") }
     }
 
+    func testAskYourMeetingsListsTheItemsOfADueDayThatPassed() async throws {
+        // A Friday: "Friday" in a past question is the Friday before it.
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        let lastFriday = try await transcribedMeeting(daysAgo: 7)
+        try await store.saveSummary("""
+        ## Action items
+        - [x] Tom will send the deck today.
+        - [ ] Priya will post the job today.
+        """, for: lastFriday.id)
+        let today = try await transcribedMeeting()
+        try await store.saveSummary("## Action items\n- [ ] You will book the room today.", for: today.id)
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, heading) in [("What was due on Friday?", "Action items due last Friday"), ("What was due last week?", "Action items due last week")] {
+            let passed = try await openWork(question, in: coordinator)
+            XCTAssertEqual(MeetingOpenWorkText.heading(passed.ask.work), heading, question)
+            XCTAssertEqual(passed.list.rows.map(\.row.item.text), ["Tom will send the deck today.", "Priya will post the job today."], "done and open items of the passed day, not today's: \(question)")
+            XCTAssertEqual(passed.list.rows.map(\.row.item.isDone), [true, false], question)
+        }
+        let open = try await openWork("pending tasks due last week", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(open.ask.work), "Open action items due last week")
+        XCTAssertEqual(open.list.rows.map(\.row.item.text), ["Priya will post the job today."])
+        let missed = try await openWork("Which deadlines did we miss?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(missed.ask.work), "Open action items that are overdue")
+        XCTAssertEqual(missed.list.rows.map(\.row.item.text), ["Priya will post the job today."], "a done item is not late")
+        let coming = try await openWork("What is due on Friday?", in: coordinator)
+        XCTAssertEqual(coming.list.rows.map(\.row.item.text), ["You will book the room today."], "\"is due on Friday\" is today")
+        let kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [], "the lists need no model")
+    }
+
     func testAskYourMeetingsListsTheDecisionsOfATimeFromTheSummariesWithNoModel() async throws {
         // Last week is 7 and 8 days ago, whatever day the week starts on.
         clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
@@ -2228,7 +2260,6 @@ final class MeetingFlowTests: XCTestCase {
             ("What should I focus on first?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("Any updates?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("Any feedback for me yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
-            ("Which tasks were due yesterday?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("Which tasks were due yesterday or today?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("In yesterday's call, what did we say was due yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
             ("Which problems are still open from last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),

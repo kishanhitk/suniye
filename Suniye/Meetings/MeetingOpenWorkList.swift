@@ -61,14 +61,15 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         for group in groups {
             guard let meeting = picks[group.meetingID] else { continue }
             summaryCount += 1
-            for row in group.rows where !row.item.isDone || checkedHere.contains(row.id) {
+            for row in group.rows where !row.item.isDone || work.due?.includesDone == true || checkedHere.contains(row.id) {
                 let due = MeetingOpenWork.due(of: row.item.text, said: meeting.startedAt, calendar: calendar)
                 // "this week", said on Monday, is still to come on Wednesday.
                 let open = if case .upcoming = work.due, let due, due.end > today { DateInterval(start: max(due.start, today), end: due.end) } else { due }
                 let fit: Fit = if let window, let due = open {
                     if due.start >= window.start && due.end <= window.end { .inside }
                     else if due.start < window.end && window.start < due.end { .unplaced }
-                    else if due.end <= min(window.start, today) { .overdue }
+                    // An item due before a passed time is outside it, not overdue.
+                    else if due.end <= min(window.start, today), work.due?.isPassed != true { .overdue }
                     else { .outside }
                 } else {
                     window == nil ? .inside : .unplaced
@@ -119,14 +120,16 @@ enum MeetingOpenWorkText {
     /// "Your open action items due today", "Tom’s open action items from
     /// Standup", "Open action items of Tom and you from yesterday’s meetings".
     static func heading(_ work: MeetingOpenWork) -> String {
+        let all = work.due?.includesDone == true
+        let items = all ? "action items" : "open action items", first = all ? "Action items" : "Open action items"
         var text = switch work.whose {
-        case .everyone: "Open action items"
-        case .others: "Open action items of other people"
+        case .everyone: first
+        case .others: "\(first) of other people"
         case let .owners(owners):
             switch people(owners, possessive: false) {
-            case ["you"]: "Your open action items"
-            case let names where names.count == 1: "\(names[0])’s open action items"
-            case let names: "Open action items of \(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
+            case ["you"]: "Your \(items)"
+            case let names where names.count == 1: "\(names[0])’s \(items)"
+            case let names: "\(first) of \(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
             }
         }
         text += work.due.map { $0 == .overdue ? " that are overdue" : " due " + dueTime($0) } ?? ""
@@ -139,10 +142,13 @@ enum MeetingOpenWorkText {
     }
 
     /// The answer on the page of one meeting: the heading, each shown row as
-    /// a list item with a link to the summary, and the lines.
+    /// a list item with a link to the summary, and the lines. A done item
+    /// ends with "(done)".
     static func answer(_ work: MeetingOpenWork, list: MeetingOpenWorkList) -> MeetingAnswer {
         let heading = MeetingAnswer.Sentence(text: heading(work), cite: nil, start: .line)
-        let rows = list.rows.prefix(shownRows).map { MeetingAnswer.Sentence(text: $0.text, cite: nil, summaryOf: $0.meeting.id, start: .item) }
+        let rows = list.rows.prefix(shownRows).map { row in
+            MeetingAnswer.Sentence(text: row.row.item.isDone ? MeetingActionItems.saidDone(row.text) : row.text, cite: nil, summaryOf: row.meeting.id, start: .item)
+        }
         let lines = lines(work, list: list, shownRows: shownRows).map { MeetingAnswer.Sentence(text: $0, cite: nil, start: .line) }
         return MeetingAnswer(sentences: [heading] + rows + lines)
     }
@@ -159,7 +165,12 @@ enum MeetingOpenWorkText {
             case .others: " of other people"
             case let .owners(owners): " of " + or(people(owners, possessive: true))
             }
-            lines.append("No open action item\(owner) in the \(summaries) says that it " + (due == .overdue ? "was due before today." : "is due \(dueTime(due))."))
+            let said = switch due {
+            case .overdue: "was due before today."
+            case .passed: "was due \(dueTime(due))."
+            default: "is due \(dueTime(due))."
+            }
+            lines.append("No \(due.includesDone ? "" : "open ")action item\(owner) in the \(summaries) says that it " + said)
         } else if list.summaryCount > 0 {
             let none = switch work.whose {
             case .everyone: "The \(summaries) \(list.summaryCount == 1 ? "has" : "have") no open action items."
@@ -175,7 +186,7 @@ enum MeetingOpenWorkText {
         return lines + notes(work, list: list, shownRows: shownRows)
     }
 
-    /// The open items that the rows do not show; Open action items lists them.
+    /// The items that the rows do not show; Open action items lists the open ones.
     static func notes(_ work: MeetingOpenWork, list: MeetingOpenWorkList, shownRows: Int) -> [String] {
         var notes: [String] = []
         if list.rows.count > shownRows {
@@ -188,7 +199,12 @@ enum MeetingOpenWorkText {
             notes.append(items(list.overdue, "gives", "give") + " a due day before today.")
         }
         if list.undated > 0, let due = work.due {
-            notes.append(items(list.undated, "does not give a due day. It", "do not give a due day. They") + " can be \(due == .overdue ? "overdue" : "due " + dueTime(due)).")
+            let could = switch due {
+            case .overdue: "be overdue"
+            case .passed: "have been due " + dueTime(due)
+            default: "be due " + dueTime(due)
+            }
+            notes.append(items(list.undated, "does not give a due day. It", "do not give a due day. They") + " can \(could).")
         }
         let whose: String? = switch work.whose {
         case .everyone: nil
@@ -224,6 +240,8 @@ enum MeetingOpenWorkText {
         case let .by(time): "by " + MeetingOpenWork.phrase(of: time)
         case let .before(time): "before " + MeetingOpenWork.phrase(of: time)
         case .overdue: "before today"
+        case let .passed(time, _) where time.kind == .weekday: "last " + MeetingOpenWork.phrase(of: time)
+        case let .passed(time, _): MeetingOpenWork.phrase(of: time)
         // The list of "this week" starts today.
         case .upcoming(MeetingOpenWork.Time(kind: .week, offset: 0)): "from today to the end of this week"
         case let .upcoming(time): time.map(MeetingOpenWork.phrase(of:)) ?? "from today on"
