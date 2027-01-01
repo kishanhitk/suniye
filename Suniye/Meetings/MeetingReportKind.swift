@@ -238,12 +238,18 @@ struct MeetingReportKind {
     private static let modifiers = "(?:(?:what|which) )?(?:(?:a|an|the|all|any|every|some|our|my|of|main|key|big|major|important|new|final) )*"
     private static let tail = "(?: (?:that )?(?:came up|were (?:made|taken|reached|raised|asked|mentioned|given|set|agreed|agreed on|discussed|assigned|handed out)|was (?:made|taken|reached|raised|asked|mentioned|given|set|agreed|discussed|assigned)|did (?:we|i) (?:make|take|reach|have|get|agree on|raise|set)|(?:we|i|they) (?:made|took|reached|had|got|agreed on|raised|set)|got (?:made|assigned|raised|mentioned|asked|given|set)|(?:were|was) brought up|happened|(?:were|was) there))?"
 
+    /// The plural nouns of each kind, and the singular ones. A singular noun
+    /// asks for one item ("What was the decision?") except after "any" or
+    /// "every".
     private static let nouns: [(Kind, Regex<AnyRegexOutput>)] = [
-        (.decisions, "decisions?|agreements?|conclusions?"),
-        (.tasks, "action (?:items?|points?)|tasks?|to[- ]?dos?|todos|follow[- ]?ups?|commitments?|promises|next steps|assignments?"),
-        (.openQuestions, "(?:open|unanswered|unresolved|outstanding) questions?|open points"),
-        (.datesAndNumbers, "numbers|figures|dates and numbers|numbers and dates"),
-    ].map { kind, noun in (kind, try! Regex("\(modifiers)(?:\(noun))\(tail)")) }
+        (.decisions, "decisions|agreements|conclusions", "decision|agreement|conclusion"),
+        (.tasks, "action (?:items|points)|tasks|to[- ]?dos?|todos|follow[- ]?ups|commitments|promises|next steps|assignments", "action (?:item|point)|task|follow[- ]?up|commitment|assignment"),
+        (.openQuestions, "(?:open|unanswered|unresolved|outstanding) questions|open points", "(?:open|unanswered|unresolved|outstanding) question"),
+        (.datesAndNumbers, "numbers|figures|dates and numbers|numbers and dates", nil),
+    ].map { kind, plural, singular in
+        let one = singular.map { "|\(modifiers)(?:any|every) (?:\($0))" } ?? ""
+        return (kind, try! Regex("(?:\(modifiers)(?:\(plural))\(one))\(tail)"))
+    }
 
     private static let pastWords = #/\b(?:did|was|were|got|came|promised|agreed|took|assigned|made|had|said|raised|mentioned|given|decided|committed)\b/#
 
