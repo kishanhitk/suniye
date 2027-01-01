@@ -324,10 +324,11 @@ struct MeetingAnswerScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        let content = content()
         ViewThatFits(in: .vertical) {
-            content()
+            content
             ScrollView {
-                content()
+                content
                     .subtleEnclosingScroller()
             }
             .contentMargins(.bottom, Self.fade, for: .scrollContent)
@@ -352,17 +353,28 @@ struct MeetingAnswerScroll<Content: View>: View {
 /// VoiceOver lists the links, and a time's tooltip shows its line. A time
 /// whose line is gone is plain text.
 struct MeetingAnswerText: NSViewRepresentable {
-    let sentences: [MeetingAnswer.Sentence]
-    /// The text of a link: its time or "Summary", or for Ask your meetings
-    /// also its meeting and day.
-    var label: (MeetingAnswer.Link) -> String = { $0.target.label }
-    /// The tooltip of a cited time; nil when its line is gone.
-    let source: (MeetingAnswer.Cite) -> String?
-    /// A Summary link opens the summary; false shows it as plain text.
-    var opensSummary = true
-    /// The first row of the tooltip of a link: its meeting.
-    var meeting: (MeetingAnswer.Link) -> String? = { _ in nil }
-    let open: (MeetingAnswer.Sentence.Target) -> Void
+    private let text: NSAttributedString
+    private let targets: [MeetingAnswer.Sentence.Target]
+    private let open: (MeetingAnswer.Sentence.Target) -> Void
+
+    /// `label`: the text of a link, its time or "Summary", or for Ask your
+    /// meetings also its meeting and day. `source`: the tooltip of a cited
+    /// time; nil when its line is gone. `opensSummary`: false shows a Summary
+    /// link as plain text. `meeting`: the first row of the tooltip of a link,
+    /// its meeting.
+    init(
+        sentences: [MeetingAnswer.Sentence],
+        label: (MeetingAnswer.Link) -> String = { $0.target.label },
+        source: (MeetingAnswer.Cite) -> String?,
+        opensSummary: Bool = true,
+        meeting: (MeetingAnswer.Link) -> String? = { _ in nil },
+        open: @escaping (MeetingAnswer.Sentence.Target) -> Void
+    ) {
+        let links = sentences.links
+        text = Self.text(sentences, links: links, label: label, source: source, meeting: meeting, opensSummary: opensSummary)
+        targets = links.compactMap { $0?.target }
+        self.open = open
+    }
 
     func makeNSView(context: Context) -> NSTextView {
         let textView = NSTextView(usingTextLayoutManager: false)
@@ -382,23 +394,28 @@ struct MeetingAnswerText: NSViewRepresentable {
     }
 
     func updateNSView(_ textView: NSTextView, context: Context) {
-        let links = sentences.links
         context.coordinator.open = open
-        context.coordinator.targets = links.compactMap { $0?.target }
-        let text = Self.text(sentences, links: links, label: label, source: source, meeting: meeting, opensSummary: opensSummary)
-        if textView.textStorage?.isEqual(to: text) != true {
-            textView.textStorage?.setAttributedString(text)
-        }
+        context.coordinator.targets = targets
+        guard context.coordinator.text !== text else { return }
+        context.coordinator.text = text
+        guard textView.textStorage?.isEqual(to: text) != true else { return }
+        textView.textStorage?.setAttributedString(text)
+        context.coordinator.heights = [:]
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextView, context: Context) -> CGSize? {
         guard let container = nsView.textContainer, let layout = nsView.layoutManager else { return nil }
         let width = proposal.width ?? 400
+        if let height = context.coordinator.heights[width] {
+            return CGSize(width: width, height: height)
+        }
         // SwiftUI also measures widths that the view does not get.
         defer { container.containerSize.width = nsView.frame.width }
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
-        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
+        let height = ceil(layout.usedRect(for: container).height)
+        context.coordinator.heights[width] = height
+        return CGSize(width: width, height: height)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -463,6 +480,10 @@ struct MeetingAnswerText: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var open: (MeetingAnswer.Sentence.Target) -> Void
         var targets: [MeetingAnswer.Sentence.Target] = []
+        /// The text that the view shows, and its height at each width that
+        /// SwiftUI measured: a layout of a long text takes long.
+        var text: NSAttributedString?
+        var heights: [CGFloat: CGFloat] = [:]
 
         init(open: @escaping (MeetingAnswer.Sentence.Target) -> Void) {
             self.open = open

@@ -17,6 +17,10 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         let row: MeetingActionItemRow
         let meeting: Meeting
         let due: DateInterval?
+        /// The item as the list shows it: "tomorrow" of yesterday's meeting
+        /// is today's date, and a label of an older summary is a pronoun.
+        /// The row keeps the item's own words for its key.
+        let text: String
         var id: String { row.id }
     }
 
@@ -26,6 +30,7 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         let id: UUID
         let title: String
         let startedAt: Date
+        let endedAt: Date?
         let other: String?
     }
 
@@ -76,7 +81,9 @@ struct MeetingOpenWorkList: Equatable, Sendable {
                     guard holds == true else { continue }
                 }
                 switch fit {
-                case .inside: rows.append(Row(row: row, meeting: meeting, due: due))
+                case .inside:
+                    let text = MeetingTime.dated(MeetingPronouns.withoutLabels(row.item.text), startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: ask.asked, calendar: calendar)
+                    rows.append(Row(row: row, meeting: meeting, due: due, text: text))
                 case .unplaced: undated += row.item.isDone ? 0 : 1
                 case .overdue: overdue += row.item.isDone ? 0 : 1
                 case .outside: break
@@ -132,11 +139,10 @@ enum MeetingOpenWorkText {
     }
 
     /// The answer on the page of one meeting: the heading, each shown row as
-    /// a list item with a link to the summary, and the lines. `dated` gives
-    /// the text of an item with the date of each day word.
-    static func answer(_ work: MeetingOpenWork, list: MeetingOpenWorkList, dated: (String) -> String) -> MeetingAnswer {
+    /// a list item with a link to the summary, and the lines.
+    static func answer(_ work: MeetingOpenWork, list: MeetingOpenWorkList) -> MeetingAnswer {
         let heading = MeetingAnswer.Sentence(text: heading(work), cite: nil, start: .line)
-        let rows = list.rows.prefix(shownRows).map { MeetingAnswer.Sentence(text: dated($0.row.item.text), cite: nil, summaryOf: $0.meeting.id, start: .item) }
+        let rows = list.rows.prefix(shownRows).map { MeetingAnswer.Sentence(text: $0.text, cite: nil, summaryOf: $0.meeting.id, start: .item) }
         let lines = lines(work, list: list, shownRows: shownRows).map { MeetingAnswer.Sentence(text: $0, cite: nil, start: .line) }
         return MeetingAnswer(sentences: [heading] + rows + lines)
     }
@@ -209,7 +215,7 @@ enum MeetingOpenWorkText {
 
     /// One task line per row: "- [ ] text (Standup · Today)".
     static func copy(_ rows: [MeetingOpenWorkList.Row], done: (MeetingOpenWorkList.Row) -> Bool, label: (MeetingOpenWorkList.Row) -> String) -> String {
-        rows.map { "- \(done($0) ? "[x]" : "[ ]") \($0.row.item.text) (\(label($0)))" }.joined(separator: "\n")
+        rows.map { "- \(done($0) ? "[x]" : "[ ]") \($0.text) (\(label($0)))" }.joined(separator: "\n")
     }
 
     private static func dueTime(_ due: MeetingOpenWork.Due) -> String {
@@ -260,6 +266,6 @@ extension MeetingOpenWork {
 
 extension MeetingOpenWorkList.Meeting {
     init(_ record: MeetingRecord) {
-        self.init(id: record.id, title: record.title, startedAt: record.startedAt, other: MeetingAnswerPrompt.otherPerson(record.speakerLabels)?.lowercased())
+        self.init(id: record.id, title: record.title, startedAt: record.startedAt, endedAt: record.endedAt, other: MeetingAnswerPrompt.otherPerson(record.speakerLabels)?.lowercased())
     }
 }
