@@ -1161,14 +1161,20 @@ final class MeetingCoordinator {
     /// 2025. Priya sends the draft." Each stays when that text also holds the
     /// one of another meeting that the model read, and a title of one word
     /// always stays: "Design starts on Monday." A link to the meeting of the
-    /// link directly before it shows only "00:47" or "Summary".
+    /// link directly before it shows only "00:47" or "Summary". The link of a
+    /// meeting's title row never repeats the title: "16 Jan · Summary".
     func linkText(in answer: MeetingLibraryAnswer) -> (MeetingAnswer.Link) -> String {
         let shown = shownRecords()
-        let read = Dictionary(answer.read.compactMap { shown[$0] }.map { ($0.id, (meeting: $0, day: MeetingLibraryPrompt.day($0.startedAt, calendar: .current))) }, uniquingKeysWith: { first, _ in first })
-        let allDays = Set(read.values.map(\.day))
-        let titles = MeetingTitleSearch(read.values.map(\.meeting.title))
+        // Built at the first link behind a sentence: the title rows of a list
+        // do not need them.
+        lazy var read = Dictionary(answer.read.compactMap { shown[$0] }.map { ($0.id, (meeting: $0, day: MeetingLibraryPrompt.day($0.startedAt, calendar: .current))) }, uniquingKeysWith: { first, _ in first })
+        lazy var allDays = Set(read.values.map(\.day))
+        lazy var titles = MeetingTitleSearch(read.values.map(\.meeting.title))
         let today = agenda.today
         return { link in
+            if link.start == .meeting, let meeting = shown[link.target.meetingID] {
+                return "\(MeetingDayText.text(meeting.startedAt, now: today)) · \(link.target.label)"
+            }
             guard !link.repeatsMeeting, let (meeting, day) = read[link.target.meetingID] else { return link.target.label }
             let hasTitle = meeting.title.contains(" ") && MeetingTitleSearch.holds(link.context, whole: meeting.title) && titles.titles(in: link.context).allSatisfy { $0 == meeting.title }
             let hasDay = link.context.contains(day) && !allDays.contains { $0 != day && link.context.contains($0) }

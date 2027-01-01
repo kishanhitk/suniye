@@ -332,11 +332,11 @@ extension MeetingAnswer {
     }
 
     /// The answer as text, each link before its sentence's end mark as
-    /// `link` writes it.
+    /// `link` writes it. A meeting's title keeps its end mark before its link.
     func text(link write: (Link) -> String) -> String {
         zip(sentences, sentences.links).enumerated().map { index, item in
             let (sentence, link) = item
-            let lead = sentence.lead(first: index == 0, bullet: "- ")
+            let lead = sentence.lead(first: index == 0, bullet: "- ", beforeMeeting: "\n\n")
             guard let link else { return lead + sentence.text }
             let (words, end) = sentence.parts
             return "\(lead)\(words) \(write(link))\(end)"
@@ -349,6 +349,8 @@ extension MeetingAnswer {
         let target: Sentence.Target
         /// The heading above its list, and its line up to the link.
         let context: String
+        /// The start of the sentence that the link is behind.
+        let start: Sentence.Start
         /// The link shown before it goes to the same meeting, and no sentence
         /// without a link is between them.
         let repeatsMeeting: Bool
@@ -377,26 +379,27 @@ extension [MeetingAnswer.Sentence] {
             }
             guard next?.start != .sameLine || next?.target != target else { return nil }
             defer { linkedMeeting = target.meetingID }
-            return MeetingAnswer.Link(target: target, context: heading + "\n" + line, repeatsMeeting: linkedMeeting == target.meetingID)
+            return MeetingAnswer.Link(target: target, context: heading + "\n" + line, start: sentence.start, repeatsMeeting: linkedMeeting == target.meetingID)
         }
     }
 }
 
 extension MeetingAnswer.Sentence {
-    /// What goes before the sentence: a space, a line break, or a line break
-    /// and `bullet` for a list item.
-    func lead(first: Bool, bullet: String) -> String {
+    /// What goes before the sentence: a space, a line break, a line break
+    /// and `bullet` for a list item, or `beforeMeeting` for a meeting's title.
+    func lead(first: Bool, bullet: String, beforeMeeting: String) -> String {
         switch start {
         case .sameLine: first ? "" : " "
-        case .line: first ? "" : "\n"
+        case .line, .section: first ? "" : "\n"
         case .item: (first ? "" : "\n") + bullet
+        case .meeting: first ? "" : beforeMeeting
         }
     }
 
     /// The words, and the end mark that the time goes before; "" when the
-    /// sentence has none.
+    /// sentence has none. A meeting's title keeps its own end mark.
     var parts: (words: String, end: String) {
-        guard let last = text.last, ".!?".contains(last) else { return (text, "") }
+        guard start != .meeting, let last = text.last, ".!?".contains(last) else { return (text, "") }
         return (String(text.dropLast()), String(last))
     }
 }

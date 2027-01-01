@@ -90,14 +90,18 @@ struct MeetingReportKind {
     }
 
     /// The items of this kind in the saved summaries of `picked`, the
-    /// meetings newest first, under the title and the day of each: no model
-    /// runs. An item of an older meeting has the date in place of a day word
-    /// (`MeetingTime.dated`). Nil when no summary was read: the model reads
-    /// the transcripts.
+    /// meetings newest first, under the title of each and, for more than one
+    /// kind, under the name of each kind: no model runs. An item of an older
+    /// meeting has the date in place of a day word (`MeetingTime.dated`). The
+    /// list stops before the meeting that takes it past `shownRows`, and a
+    /// line under the heading says so. The notes go below the list. Nil when
+    /// no summary was read: the model reads the transcripts.
     @concurrent
     func list(of picked: [MeetingLibraryMeeting], selfNames: Set<String>, now: Date, calendar: Calendar, store: MeetingStore) async throws -> MeetingLibraryResult? {
         try Task.checkCancellation()
         var listed: [MeetingAnswerResult.Sentence] = []
+        var shown = 0, withItems = 0
+        var isFull = false
         var read: [UUID] = []
         var withNone = 0, unowned = 0
         for meeting in picked {
@@ -113,26 +117,60 @@ struct MeetingReportKind {
             read.append(meeting.id)
             let found = items(in: summary, selfNames: selfNames)
             unowned += found.unowned
-            let items = found.items
-            guard !items.isEmpty else {
+            let kinds = found.kinds.filter { !$0.items.isEmpty }
+            guard !kinds.isEmpty else {
                 withNone += 1
                 continue
             }
-            listed.append(MeetingAnswerResult.Sentence(text: "\(meeting.title), \(MeetingLibraryPrompt.day(meeting.startedAt, calendar: calendar)):", outcome: .summary(meeting.id), start: .line))
-            listed += items.map {
-                MeetingAnswerResult.Sentence(text: MeetingTime.dated($0, startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: now, calendar: calendar), outcome: .noLine, start: .item)
+            withItems += 1
+            guard !isFull else { continue }
+            var rows = [MeetingAnswerResult.Sentence(text: meeting.title, outcome: .summary(meeting.id), start: .meeting)]
+            for (kind, items) in kinds {
+                if self.kinds.count > 1 {
+                    let name = name(of: kind)
+                    rows.append(MeetingAnswerResult.Sentence(text: name.prefix(1).uppercased() + name.dropFirst(), outcome: .noLine, start: .section))
+                }
+                rows += items.map {
+                    MeetingAnswerResult.Sentence(text: MeetingTime.dated($0, startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: now, calendar: calendar), outcome: .noLine, start: .item)
+                }
             }
+            guard shown == 0 || listed.count + rows.count <= Self.shownRows else {
+                isFull = true
+                continue
+            }
+            shown += 1
+            listed += rows
         }
         guard !read.isEmpty else { return nil }
         let text = Text(kind: self, meetings: picked.count, summaries: read.count, withNone: withNone, unowned: unowned)
         let line = { (text: String) in MeetingAnswerResult.Sentence(text: text, outcome: .noLine, start: .line) }
-        let sentences = listed.isEmpty ? text.none.map(line) : [line(text.heading)] + listed + text.notes.map(line)
-        return MeetingLibraryResult(result: MeetingAnswerResult(sentences: sentences, unreadableTimes: 0), numbered: read, listsSummaryItems: true)
+        let shortened = shown < withItems ? [line("Shows the newest \(shown) of \(withItems) meetings.")] : []
+        let sentences = listed.isEmpty ? text.none.map(line) : [line(text.heading)] + shortened + listed
+        var result = MeetingLibraryResult(result: MeetingAnswerResult(sentences: sentences, unreadableTimes: 0), numbered: read, listsSummaryItems: true)
+        if !listed.isEmpty, !text.notes.isEmpty {
+            result.coverage = text.notes.joined(separator: " ")
+        }
+        return result
+    }
+
+    /// The rows of titles, kind names and items that a list takes: it stops
+    /// before the meeting that would pass them, but the newest meeting always
+    /// shows. More rows stop the page while it draws them.
+    static let shownRows = 400
+
+    /// "decisions", "open action items".
+    func name(of kind: Kind) -> String {
+        switch kind {
+        case .decisions: "decisions"
+        case .tasks: openOnly ? "open action items" : "action items"
+        case .openQuestions: "open questions"
+        case .datesAndNumbers: "dates and numbers"
+        }
     }
 
     /// The items of these kinds in `summary`.
     struct Found {
-        var items: [String]
+        var kinds: [(kind: Kind, items: [String])]
         /// The action items whose owner the filter cannot read.
         var unowned: Int
     }
@@ -140,7 +178,7 @@ struct MeetingReportKind {
     /// A summary calls the user "You" or by a name of `selfNames`, and other
     /// people by their names or "They".
     func items(in summary: String, selfNames: Set<String>) -> Found {
-        var found = Found(items: [], unowned: 0)
+        var found = Found(kinds: [], unowned: 0)
         var keys: Set<String> = []
         for kind in kinds {
             let items = Self.items(of: kind, in: summary).filter { item in
@@ -159,12 +197,14 @@ struct MeetingReportKind {
             }
             // A task line under "Open questions" is also an action item, and
             // its line under "Action items" can end in another way.
+            var listed: [String] = []
             for item in kept {
                 let text = MeetingPronouns.withoutLabels(item.text)
                 if keys.insert(MeetingActionItems.key(of: text)).inserted {
-                    found.items.append(MeetingSectionItem(text: text, isDone: item.isDone).listedText)
+                    listed.append(MeetingSectionItem(text: text, isDone: item.isDone).listedText)
                 }
             }
+            found.kinds.append((kind, listed))
         }
         return found
     }
@@ -342,14 +382,7 @@ struct MeetingReportKind {
         }
 
         private var names: String {
-            kind.kinds.map { kind -> String in
-                switch kind {
-                case .decisions: "decisions"
-                case .tasks: self.kind.openOnly ? "open action items" : "action items"
-                case .openQuestions: "open questions"
-                case .datesAndNumbers: "dates and numbers"
-                }
-            }.joined(separator: " and ")
+            kind.kinds.map(kind.name).joined(separator: " and ")
         }
 
         private func summaryWords(_ count: Int) -> String {
