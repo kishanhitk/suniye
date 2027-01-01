@@ -63,14 +63,15 @@ struct MeetingReportKind {
     /// replies "tasks". A word of openness keeps only the open items. Nil
     /// when the question also asks for another kind of content: "my tasks
     /// and open questions". "updates on the tasks" asks for the tasks, and
-    /// "the January summary" and "the changes" can be tasks.
+    /// "the January summary", "the changes", "the recap" and "the results"
+    /// can be tasks.
     init?(wanted reply: String, question: String, interval: DateInterval?, phrase: String?) {
         guard reply.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).wholeMatch(of: /(?:wants:\s*)?tasks/) != nil,
               !question.contains(Self.otherContent) else { return nil }
         self.init(kinds: [.tasks], owners: .everyone, openOnly: question.contains(Self.openness), interval: interval, phrase: phrase)
     }
 
-    private static let otherContent = /(?i)\b(?:decisions?|decided?|agreements?|conclusions?|questions?|open points|numbers|figures|dates|risks?|problems?|issues?|blockers?|concerns?|ideas?|takeaways?|updates?(?! (?:on|about|to|for|by)\b)|highlights?|topics?|recaps?|outcomes?|results?)\b/
+    private static let otherContent = /(?i)\b(?:decisions?|decided?|agreements?|conclusions?|questions?|open points|numbers|figures|dates|risks?|problems?|issues?|blockers?|concerns?|ideas?|takeaways?|updates?(?! by\b| (?:on|about|to|for) (?:(?:the|my|our|their|any|all|open) )*(?:action (?:items?|points?)|tasks?|to-?dos?|follow-?ups?|next steps|commitments?|promises?|assignments?)\b)|highlights?|topics?|outcomes?)\b/
 
     private static let openness = /(?i)\b(?:still|open|pending|unresolved|outstanding|unfinished|waiting|yet|not|left)\b|n['’]t\b/
 
