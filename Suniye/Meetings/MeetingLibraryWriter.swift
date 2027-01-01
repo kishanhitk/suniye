@@ -7,6 +7,8 @@ struct MeetingLibraryMeeting: Equatable, Sendable {
     let id: UUID
     let title: String
     let startedAt: Date
+    /// Nil while it records.
+    let endedAt: Date?
     let speakerLabels: MeetingSpeakerLabels?
     /// The names of the event's attendees who are not the user. An attendee
     /// whose name is an email address has none.
@@ -20,6 +22,7 @@ struct MeetingLibraryMeeting: Equatable, Sendable {
         id = record.id
         title = record.title
         startedAt = record.startedAt
+        endedAt = record.endedAt
         speakerLabels = record.speakerLabels
         let attendees = record.event?.attendees ?? []
         let others = attendees.filter { !MeetingPeople.isMe($0, me: me) }
@@ -236,7 +239,7 @@ actor MeetingLibraryWriter {
             // The page of a meeting answers better than the parts of it that a
             // library request has room for.
             if let meeting = about.first, about.count == 1,
-               let page = try await answerAsOnPage(meeting, question: question, namesAttendees: asking.prompt.namesAttendees, selected: selected) {
+               let page = try await answerAsOnPage(meeting, question: question, prompt: asking.prompt, selected: selected) {
                 first = page
             } else if asking.prompt.listsMeetings, model.mixesUpMeetings, about.count > Self.fewMeetings {
                 first = try await answerInParts(about, of: count, asking: &asking, selected: selected)
@@ -415,7 +418,7 @@ actor MeetingLibraryWriter {
             let ranked = searched.isEmpty ? [] : try await search(searched, asking: &asking)
             if !ranked.isEmpty {
                 let used = try await model.tokens(in: prompt.request(summaries).text) - asking.required
-                windows = try await fit(ranked, room: room - used)
+                windows = try await fit(ranked, room: room - used, prompt: prompt, meetings: meetings)
             }
         } catch is MeetingIndex.SearchError where !summaries.isEmpty {
             AppLogger.shared.log(.error, "meeting library ask search failed, summaries only")
@@ -478,7 +481,7 @@ actor MeetingLibraryWriter {
     private func answerAsOnPage(
         _ meeting: MeetingLibraryMeeting,
         question: String,
-        namesAttendees: Bool,
+        prompt: MeetingLibraryPrompt,
         selected: @Sendable (Set<UUID>) async -> Bool
     ) async throws -> MeetingLibraryResult? {
         guard let record = await store.record(meeting.id) else {
@@ -499,7 +502,8 @@ actor MeetingLibraryWriter {
             AppLogger.shared.log(.error, "meeting library ask reads no transcript: \(error.localizedDescription)")
             return nil
         }
-        let input = MeetingAskInput(segments: segments, record: record, notes: notes).shown(namesAttendees: namesAttendees)
+        var input = MeetingAskInput(segments: segments, record: record, notes: notes).shown(namesAttendees: prompt.namesAttendees)
+        input.asked = .init(now: prompt.now, calendar: prompt.calendar)
         guard await selected([meeting.id]) else { throw CancellationError() }
         let result = try await MeetingAnswerWriter(model: model).write(question, from: input)
         AppLogger.shared.log(.info, "meeting library ask answered as on the page lines=\(input.lines.count) kept=\(result.answer.sentences.count)")
@@ -636,7 +640,7 @@ actor MeetingLibraryWriter {
     /// The found lines alone, at most `MeetingAnswerWriter.maximumFoundTokens`
     /// of them: the request of the second try.
     private func linesOnly(_ ranked: [MeetingIndexLine], prompt: MeetingLibraryPrompt, room: Int, budget: Int, meetings: [MeetingLibraryMeeting]) async throws -> [MeetingLibraryPrompt.Group] {
-        var windows = try await fit(ranked, room: min(MeetingAnswerWriter.maximumFoundTokens, room))
+        var windows = try await fit(ranked, room: min(MeetingAnswerWriter.maximumFoundTokens, room), prompt: prompt, meetings: meetings)
         while !windows.isEmpty {
             let groups = Self.groups([], windows: windows, meetings: meetings)
             if try await model.tokens(in: prompt.request(groups).text) <= budget {
@@ -648,12 +652,14 @@ actor MeetingLibraryWriter {
     }
 
     /// Each ranked line with the lines around it, best first, while the
-    /// estimate fits `room`.
-    private func fit(_ ranked: [MeetingIndexLine], room: Int) async throws -> [[MeetingIndexLine]] {
-        let sample = ranked.map(\.text).joined(separator: "\n")
+    /// estimate of their text as `prompt` shows it fits `room`.
+    private func fit(_ ranked: [MeetingIndexLine], room: Int, prompt: MeetingLibraryPrompt, meetings: [MeetingLibraryMeeting]) async throws -> [[MeetingIndexLine]] {
+        let byID = Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0) })
+        let shown = { (line: MeetingIndexLine) in byID[line.meetingID].map { prompt.dated(line.text, of: $0) } ?? line.text }
+        let sample = ranked.map(shown).joined(separator: "\n")
         let tokensPerCharacter = Double(try await model.tokens(in: sample)) / Double(max(1, sample.count))
         let windows = try await index.windows(around: ranked, before: Self.linesBefore, after: Self.linesAfter)
-        return MeetingLineSearch.fit(windows, room: room) { Int((Double($0.text.count + 12) * tokensPerCharacter).rounded(.up)) }
+        return MeetingLineSearch.fit(windows, room: room) { Int((Double(shown($0).count + 12) * tokensPerCharacter).rounded(.up)) }
     }
 
     /// The summaries in their order, then the meetings of the windows that
@@ -714,7 +720,7 @@ struct MeetingLibraryPrompt {
             }
         }
 
-        /// Each line as the prompt shows it after its time: "User: text".
+        /// Each line as the check reads it after its time: "User: text".
         var spokenLines: [String] {
             askLines.map { MeetingAnswerPrompt.spoken($0, speakerLabels: meeting.speakerLabels, user: nil) }
         }
@@ -907,7 +913,7 @@ struct MeetingLibraryPrompt {
     func request(_ groups: [Group]) -> MeetingSummaryRequest {
         let numbered = groups.enumerated().map { (number: $0.offset + 1, group: $0.element) }
         let heads = numbered.map { $0.group.summary == nil ? header($0.group, number: $0.number) : summaryBlock($0.group, number: $0.number) }
-        let lines = numbered.filter { !$0.group.lines.isEmpty }.map { Self.lines($0.group, number: $0.number) }
+        let lines = numbered.filter { !$0.group.lines.isEmpty }.map { self.lines($0.group, number: $0.number) }
         let block = heads.joined(separator: "\n\n") + (lines.isEmpty ? "" : "\n\n" + lines.joined(separator: "\n\n"))
         let summaryCite = groups.contains { $0.summary != nil } ? " For a fact from the summary of meeting 2, write [2]." : ""
         let inTime = groups.filter { timeMark($0) != nil }.count
@@ -961,15 +967,24 @@ struct MeetingLibraryPrompt {
     }
 
     func summaryBlock(_ group: Group, number: Int) -> String {
-        "\(header(group, number: number))\nSummary:\n\(group.summary ?? "")"
+        "\(header(group, number: number))\nSummary:\n\(group.summary.map { dated($0, of: group.meeting) } ?? "")"
+    }
+
+    /// Each line as the prompt shows it after its time: "User: text".
+    private func shownLines(of group: Group) -> [String] {
+        group.askLines.map { MeetingAnswerPrompt.spoken($0, as: dated($0.text, of: group.meeting), speakerLabels: group.meeting.speakerLabels, user: nil) }
+    }
+
+    func dated(_ text: String, of meeting: MeetingLibraryMeeting) -> String {
+        MeetingTime.dated(text, startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: now, calendar: calendar)
     }
 
     /// "Lines of meeting 2:", then each line as "[2 04:05] User: text", with
     /// "…" where lines are left out.
-    private static func lines(_ group: Group, number: Int) -> String {
+    private func lines(_ group: Group, number: Int) -> String {
         var text = ["Lines of meeting \(number):"]
         var previous: Int?
-        for (indexed, spoken) in zip(group.lines, group.spokenLines) {
+        for (indexed, spoken) in zip(group.lines, shownLines(of: group)) {
             if indexed.position != (previous.map { $0 + 1 } ?? 0) {
                 text.append("…")
             }
@@ -981,11 +996,6 @@ struct MeetingLibraryPrompt {
 
     /// "Tue 23 Dec 2025".
     static func day(_ date: Date, calendar: Calendar) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "EEE d MMM yyyy"
-        return formatter.string(from: date)
+        MeetingTime.format(date, "EEE d MMM yyyy", calendar: calendar)
     }
 }
