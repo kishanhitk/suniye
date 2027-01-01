@@ -15,11 +15,9 @@ struct MeetingSectionItem: Equatable, Sendable {
     let isDone: Bool
 
     /// The item in a list that the app writes: a checked task ends with
-    /// "(done)", before its full stop, in every language.
+    /// "(done)".
     var listedText: String {
-        guard isDone else { return text }
-        guard let stop = text.last, ".。।".contains(stop), !text.hasSuffix("..") else { return "\(text) (done)" }
-        return "\(text.dropLast()) (done)\(stop)"
+        isDone ? MeetingActionItems.saidDone(text) : text
     }
 }
 
