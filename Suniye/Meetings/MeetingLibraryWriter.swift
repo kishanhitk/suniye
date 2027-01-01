@@ -724,11 +724,6 @@ struct MeetingLibraryPrompt {
                 )
             }
         }
-
-        /// Each line as the check reads it after its time: "User: text".
-        var spokenLines: [String] {
-            askLines.map { MeetingAnswerPrompt.spoken($0, speakerLabels: meeting.speakerLabels, user: nil) }
-        }
     }
 
     let request: MeetingAskRequest
@@ -980,7 +975,7 @@ struct MeetingLibraryPrompt {
     }
 
     /// Each line as the prompt shows it after its time: "User: text".
-    private func shownLines(of group: Group) -> [String] {
+    func shownLines(of group: Group) -> [String] {
         group.askLines.map { MeetingAnswerPrompt.spoken($0, as: dated($0.text, of: group.meeting), speakerLabels: group.meeting.speakerLabels, user: nil) }
     }
 

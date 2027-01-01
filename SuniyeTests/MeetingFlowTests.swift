@@ -1957,15 +1957,37 @@ final class MeetingFlowTests: XCTestCase {
         ])
     }
 
+    func testAskYourMeetingsKeepsTheDateOfADayWordThatAnswersTheQuestion() async throws {
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        let badge = try await transcribedMeeting(daysAgo: 2, [(.them, "Meera has the badge."), (.you, "Thanks, that is all.")])
+        try await store.saveSummary("## Action items\n- Meera brings the badge tomorrow.", for: badge.id)
+        let deck = try await transcribedMeeting(daysAgo: 3, [(.them, "Please send the pitch deck tomorrow."), (.you, "Thanks, that is all.")])
+        for meeting in [badge, deck] {
+            _ = try await store.update(meeting.id) { $0.endedAt = $0.startedAt.addingTimeInterval(1_800) }
+        }
+        await summaryModel.nameTopic("none")
+        await summaryModel.answerQuestions(with: ["- Meera brings the badge Thu 14 Jan [1].\n- Send the pitch deck Wed 13 Jan [2 00:15]."])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        XCTAssertTrue(coordinator.askLibrary(.question("When does Meera bring the badge, and when should I send the pitch deck?"), in: .all))
+        let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
+
+        XCTAssertTrue(answered)
+        guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
+        XCTAssertEqual(text.sentences.map(\.text), ["Meera brings the badge Thu 14 Jan.", "Send the pitch deck Wed 13 Jan."], "the date is the word that each sentence shares with its source")
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID ?? $0.summaryOf }, [badge.id, deck.id])
+    }
+
     func testAskYourMeetingsWithOneOlderMeetingShowsTheDateOfADayWord() async throws {
         clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
         let deck = try await transcribedMeeting(daysAgo: 3, [(.them, "Please send the pitch deck tomorrow."), (.you, "Thanks, that is all.")])
         _ = try await store.update(deck.id) { $0.endedAt = $0.startedAt.addingTimeInterval(1_800) }
-        await summaryModel.answerQuestions(with: ["They asked you to send the pitch deck Wed 13 Jan [00:15]."])
+        await summaryModel.answerQuestions(with: ["Send the pitch deck Wed 13 Jan."])
         let coordinator = makeCoordinator()
         await coordinator.start()
 
-        XCTAssertTrue(coordinator.askLibrary(.question("What did they ask me to send?"), in: .all))
+        XCTAssertTrue(coordinator.askLibrary(.question("When should I send the pitch deck?"), in: .all))
         let answered = await waitUntil { coordinator.asks.libraryAnswer != nil }
 
         XCTAssertTrue(answered)
@@ -1973,8 +1995,8 @@ final class MeetingFlowTests: XCTestCase {
         let input = try XCTUnwrap(inputs.last)
         XCTAssertTrue(input.contains("Please send the pitch deck Wed 13 Jan."), "the page's request of an older meeting")
         guard case let .answer(text) = coordinator.asks.libraryAnswer?.content else { return XCTFail("an answer") }
-        XCTAssertEqual(text.sentences.map(\.text), ["They asked you to send the pitch deck Wed 13 Jan."])
-        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [deck.id], "the link keeps the line of the transcript")
+        XCTAssertEqual(text.sentences.map(\.text), ["Send the pitch deck Wed 13 Jan."])
+        XCTAssertEqual(text.sentences.map { $0.cite?.meetingID }, [deck.id], "the date is the word that the sentence shares with its line")
     }
 
     func testAskYourMeetingsWritesARecapOnlyForAQuestionAboutEverything() async throws {

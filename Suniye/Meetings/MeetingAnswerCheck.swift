@@ -401,8 +401,8 @@ struct MeetingAnswerCheck {
     init(_ input: MeetingAskInput, question: String, searchWords: String) {
         lines = input.lines
         self.question = question
-        transcript = MeetingTerms(lines: input.lines.map(\.text))
-        notes = MeetingTerms(lines: input.notes)
+        transcript = MeetingTerms(lines: input.lines.map { input.shown($0.text) })
+        notes = MeetingTerms(lines: input.notes.map(input.shown))
         facts = MeetingTerms(lines: [input.facts.text])
         relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, isBroad: MeetingQuestionScope.namesNoSubject(question, tagger: tagger), tagger: tagger)
     }

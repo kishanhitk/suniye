@@ -31,7 +31,7 @@ struct MeetingLibraryCheck {
         let position: Int
         /// As the prompt shows it, after its time.
         let spoken: String
-        /// Of the text, without the speaker.
+        /// Of the text as the prompt shows it, without the speaker.
         let terms: Set<String>
         /// The line's speaker shows as "Others".
         let isOthers: Bool
@@ -89,16 +89,17 @@ struct MeetingLibraryCheck {
             } else {
                 false
             }
-            let lines = zip(group.lines, zip(group.askLines, group.spokenLines)).map { indexed, line in
+            let lines = zip(group.lines, zip(group.askLines, prompt.shownLines(of: group))).map { indexed, line in
                 let (ask, spoken) = line
-                return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: ask.text, tagger: tagger), isOthers: others && ask.track == .them)
+                return Line(ask: ask, position: indexed.position, spoken: spoken, terms: Self.terms(in: prompt.dated(ask.text, of: group.meeting), tagger: tagger), isOthers: others && ask.track == .them)
             }
             // A speaker is no source of a line, but of the meeting, as an
             // attendee of the header is: "Priya owns the contract." with no
             // mark, of a transcript whose lines Priya speaks.
             let speakers = Set(group.askLines.compactMap { MeetingAnswerPrompt.speaker(of: $0, speakerLabels: group.meeting.speakerLabels, user: nil) })
                 .reduce(into: Set<String>()) { $0.formUnion(Self.terms(in: $1, tagger: tagger)) }
-            let summary = group.summary.map { Self.lineTerms(of: $0, tagger: tagger) }
+            let shownSummary = group.summary.map { prompt.dated($0, of: group.meeting) }
+            let summary = shownSummary.map { Self.lineTerms(of: $0, tagger: tagger) }
             // "The meeting was on Tue 16 Dec 2025." has its source in the
             // header of the meeting.
             let facts = prompt.facts(group)
@@ -113,7 +114,7 @@ struct MeetingLibraryCheck {
                 headerWords: headerWords,
                 isAskedAbout: Self.terms(in: prompt.searchText, except: headerWords, tagger: tagger).subtracting(Self.meetingWords).isSubset(of: header),
                 language: NLLanguageRecognizer.dominantLanguage(for: group.lines.map(\.text).joined(separator: "\n")),
-                summaryLanguages: Self.languages(of: (group.summary ?? "").replacing(/(?m)^\s*#.*/, with: ""))
+                summaryLanguages: Self.languages(of: (shownSummary ?? "").replacing(/(?m)^\s*#.*/, with: ""))
             )
         }
     }
