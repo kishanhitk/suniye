@@ -20,8 +20,10 @@ struct MeetingForeignTime {
         /// The report that `text` asks for, by the English sentence forms.
         let report: MeetingReportTime?
         /// The question in its own language without its time: "Was ist
-        /// passiert?" for "Was ist letzte Woche passiert?".
-        let withoutTime: String
+        /// passiert?" for "Was ist letzte Woche passiert?". Nil when the
+        /// rest asks nothing ("Und letzte Woche?") and when the question
+        /// names a part of a day ("heute Morgen"), which no interval holds.
+        let withoutTime: String?
 
         /// The words that the rules of Ask your meetings read, as for an
         /// English question: a report without its time.
@@ -31,7 +33,7 @@ struct MeetingForeignTime {
     static let outputTokens = 64
 
     let interval: DateInterval
-    private let withoutTime: String
+    private let withoutTime: String?
 
     init?(in question: String, now: Date, calendar: Calendar) {
         let whole = NSRange(question.startIndex..., in: question)
@@ -48,7 +50,9 @@ struct MeetingForeignTime {
         }
         guard let time = times.first, times.allSatisfy({ $0.range.overlaps(time.range) }),
               !times.contains(where: { Self.isPart($0.range, of: question) || Self.isAfterSince($0, in: question) }) else { return nil }
-        withoutTime = Self.removing(times.dropFirst().map(\.range).reduce(time.range) { min($0.lowerBound, $1.lowerBound) ..< max($0.upperBound, $1.upperBound) }, from: question)
+        let rest = Self.removing(times.dropFirst().map(\.range).reduce(time.range) { min($0.lowerBound, $1.lowerBound) ..< max($0.upperBound, $1.upperBound) }, from: question)
+        let asks = rest.matches(of: /[\p{L}\p{M}]+/).contains { !Self.joining.contains($0.output.lowercased()) }
+        withoutTime = asks && Self.partOfDay.firstMatch(in: question, range: whole) == nil ? rest : nil
 
         if let dates = MeetingDateWords(in: time.english, now: now, calendar: calendar) {
             interval = dates.interval
@@ -70,6 +74,18 @@ struct MeetingForeignTime {
         }
         return text.replacingCharacters(in: range, with: "")
     }
+
+    /// Words that ask nothing alone: "Und im?" from "Und im letzten Monat?".
+    private static let joining: Set = [
+        "und", "in", "im", "am", "an", "aus", "von", "vom", "der", "die", "dem", "den",
+        "y", "lo", "en", "de", "del", "et", "au", "du", "d",
+        "और", "का", "की", "के", "को", "में", "से", "aur", "ka", "ki", "ke", "ko", "mein", "me", "se",
+    ]
+
+    private static let partOfDay = try! NSRegularExpression(
+        pattern: "(?<![\\p{L}\\p{M}])(?:(?:morgen|vormittag|mittag|nachmittag|abend|nacht)s?|fr[üu]h|ma[ñn]ana|mediod[ií]a|tarde|noche|matin(?:[ée]e)?|midi|soir(?:[ée]e)?|nuit|सुबह|दोपहर|शाम|रात|subah|dopahar|shaam|sham|raat|morning|afternoon|evening|night)(?![\\p{L}\\p{M}])",
+        options: .caseInsensitive
+    )
 
     /// "What did we decide about the Cinco de Mayo campaign?": a name of
     /// another language in an English question. A question in Hinglish can

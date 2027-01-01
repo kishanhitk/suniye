@@ -244,12 +244,8 @@ actor MeetingLibraryWriter {
         )
         // The page of the one meeting of the time needs no time words. With
         // them, a small model can refuse "¿De qué se habló anteayer?".
-        let pageQuestion: String
-        if let english {
-            pageQuestion = isOfTime && english.withoutTime.contains(where: \.isLetter) ? english.withoutTime : prompt.searchText
-        } else {
-            pageQuestion = scope.pageQuestion
-        }
+        let withoutTime = isOfTime ? english?.withoutTime : nil
+        let pageQuestion = withoutTime ?? (english == nil ? scope.pageQuestion : prompt.searchText)
         var answer = try await answer(from: about, orAll: all, of: meetings.count, question: pageQuestion, asking: &asking, selected: selected)
         if prompt.listsMeetings, (1 ..< all.count).contains(answer.cited.count) {
             answer.coverage = MeetingLibraryPrompt.covers(answer.cited.count, of: all.count)
