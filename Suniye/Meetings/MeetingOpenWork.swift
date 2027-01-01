@@ -16,8 +16,9 @@ struct MeetingOpenWork: Hashable, Sendable {
     struct Time: Hashable, Sendable { let kind: Kind, offset: Int }
 
     /// "today": in the time; "by Friday": up to its end; "before Friday": up
-    /// to its start; "overdue": before today.
-    enum Due: Hashable, Sendable { case within(Time), by(Time), before(Time), overdue }
+    /// to its start; "overdue": before today; "upcoming": from today on, in
+    /// the time if there is one.
+    enum Due: Hashable, Sendable { case within(Time), by(Time), before(Time), overdue, upcoming(Time?) }
 
     /// Empty: the items of everyone.
     let owners: Set<Owner>
@@ -31,6 +32,16 @@ struct MeetingOpenWork: Hashable, Sendable {
     init?(question: String, names: Set<String>, titles: [String], selfNames: Set<String> = []) {
         guard Self.mayAsk(question) else { return nil }
         let q = Self.normalized(question)
+        if let deadlines = Self.deadlines(q) {
+            let words = deadlines.owners.filter { $0 != "the" }
+            // "my deadlines for Tom" and "our deadlines for Tom" name two parties.
+            guard words.count < 2, let owners = Self.owners(words.first, names: names, selfNames: selfNames) else { return nil }
+            self.owners = owners
+            self.due = deadlines.due
+            self.meetings = nil
+            self.titles = nil
+            return
+        }
         let words = q.split(separator: " ").map(String.init)
         let isPast = zip(words, words.dropFirst() + [""]).contains { word, following in
             Self.pastWords.contains(word) || ["was", "were"].contains(word) && following != "supposed"
@@ -216,6 +227,9 @@ struct MeetingOpenWork: Hashable, Sendable {
     /// A first check of the words, before the names and titles are read.
     static func mayAsk(_ question: String) -> Bool {
         let q = normalized(question)
+        if deadlines(q) != nil {
+            return true
+        }
         guard q.prefixMatch(of: oneFact) == nil, q.prefixMatch(of: yesNo) == nil || q.prefixMatch(of: yesNoList) != nil, q.contains(workNoun) || q.contains(duty),
               !q.contains(owesSomeone), !q.contains(doneWork) || q.contains(notDone), !q.contains(otherTime)
         else { return false }
@@ -223,6 +237,68 @@ struct MeetingOpenWork: Hashable, Sendable {
         let past = tokens.contains { ["did", "was", "were", "had"].contains($0) || $0.hasSuffix("ed") && !["need", "needed", "owed"].contains($0) }
         return !past || !takenOn.isDisjoint(with: tokens) || q.contains(stillOpen)
     }
+
+    /// A question for the coming deadlines, in one of its whole forms: "any
+    /// deadlines coming up", "When is the next deadline?", "What is due
+    /// soon?", "Tom's deadlines this week". It names no meeting, title or past
+    /// time. `owners`: the words that name whose deadlines they are.
+    private static func deadlines(_ q: String) -> (owners: [String], due: Due)? {
+        for form in deadlineForms {
+            guard let match = q.wholeMatch(of: form) else { continue }
+            let owners = ["owner", "for"].compactMap { match.output[$0]?.substring.map(String.init) }
+            guard let time = match.output["time"]?.substring else { return (owners, .upcoming(nil)) }
+            let words = time.split(separator: " ").filter { $0 != "on" }.joined(separator: " ")
+            let found: Time? = switch words {
+            case "today": Time(kind: .day, offset: 0)
+            case "tomorrow": Time(kind: .day, offset: 1)
+            case "this week": Time(kind: .week, offset: 0)
+            case "next week": Time(kind: .week, offset: 1)
+            default: weekdayNames.firstIndex(of: words).map { Time(kind: .weekday, offset: $0 + 1) }
+            }
+            return found.map { (owners, .upcoming($0)) }
+        }
+        return nil
+    }
+
+    /// Nil when `word` names someone whose items the list cannot pick.
+    private static func owners(_ word: String?, names: Set<String>, selfNames: Set<String>) -> Set<Owner>? {
+        guard let word, !["our", "we", "us", "everyone", "the team"].contains(word) else { return [] }
+        if ["my", "i", "me"].contains(word) {
+            return [.user]
+        }
+        let name = word.replacing(possessive, with: "")
+        guard names.contains(name), !notOwners.contains(name) else { return nil }
+        return [selfNames.contains(name) ? .user : .person(name)]
+    }
+
+    private static let deadlineForms: [Regex<AnyRegexOutput>] = {
+        let deadline = "(?:deadlines?|due dates?)"
+        let whose = #"(?:all )?(?:(?<owner>the|my|our|\w+'s) )?"#
+        // "for me", "for Arjun", "please"
+        let tail = #"(?: for (?<for>me|us|everyone|the team|\w+))?(?: please| pls| plz)?"#
+        let has = #"(?:do|does) (?<owner>\w+) have"#
+        let what = "(?:what are|what're|what's|whats|what is) "
+        let time = #"(?<time>today|tomorrow|this week|next week|(?:on )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))"#
+        let forms = [
+            // "deadlines this week", "what deadlines do I have tomorrow"
+            "(?:\(what)|any |are there any )?\(whose)\(deadline) (?:due |for )?\(time)",
+            "(?:what|which) \(deadline) \(has) (?:due )?\(time)",
+            // "any deadlines coming up", "are there any upcoming deadlines"
+            "(?:are there |is there )?any (?:upcoming \(deadline)|\(deadline) (?:coming up|ahead))\(tail)",
+            "\(has) any (?:upcoming \(deadline)|\(deadline) coming up)",
+            "(?:\(what))?\(whose)(?:upcoming \(deadline)|\(deadline) (?:coming up|ahead))\(tail)",
+            "(?:what|which) \(deadline) (?:\(has)|are) coming up\(tail)",
+            // "When is the next deadline?", "my next deadline"
+            "(?:\(what)|when is |when's |whens |when are )?\(whose)next \(deadline)\(tail)",
+            // "What is due soon?", "what's due next"
+            "(?:what's|whats|what is|what are|anything|is anything|is there anything|which tasks are|which action items are) (?:coming )?due (?:soon|next)",
+            // "What are the deadlines?", "are there any deadlines"
+            "(?:\(what))?\(whose)\(deadline)\(tail)",
+            "(?:are there |is there )?any \(deadline)\(tail)",
+            "\(has) any \(deadline)",
+        ]
+        return forms.map { try! Regex($0) }
+    }()
 
     private static let opening = /^(?:(?:ok(?:ay)?|so|um+|uh+|hey|hi|right|well|and|quick question|quick one|summarize|summarise|sum up|recap|can you|could you|would you|please|tell me|remind me|i need to know|i want to know|i'd like to know|let me know|show me|give me|list|i wonder)\b[ ,]*)+/.wordBoundaryKind(.simple)
     private static let oneFact = /^(?:who|whom|whose|why|how|when|where)\b(?! (?:has|have|still has|still have) (?:open|any|unfinished))/.wordBoundaryKind(.simple)
@@ -369,6 +445,11 @@ extension MeetingOpenWork {
     static func dueWindow(of due: Due, now: Date, calendar: Calendar) -> DateInterval? {
         switch due {
         case .overdue: calendar.dateInterval(of: .day, for: now).map { DateInterval(start: .distantPast, end: $0.start) }
+        case let .upcoming(time):
+            calendar.dateInterval(of: .day, for: now).flatMap { today in
+                guard let time else { return DateInterval(start: today.start, end: .distantFuture) }
+                return days(of: time, now: now, calendar: calendar).map { DateInterval(start: max($0.start, today.start), end: $0.end) }
+            }
         case let .within(time): days(of: time, now: now, calendar: calendar)
         case let .by(time): days(of: time, now: now, calendar: calendar).map { DateInterval(start: .distantPast, end: $0.end) }
         case let .before(time): days(of: time, now: now, calendar: calendar).map { DateInterval(start: .distantPast, end: $0.start) }
@@ -435,8 +516,12 @@ extension MeetingOpenWork {
         var text = item.lowercased()
         guard let meetingDay = calendar.dateInterval(of: .day, for: said) else { return nil }
         // "after Friday" says when the work starts; "before Friday" ends at a
-        // day start, which a due day cannot show; "the notes from Friday" names a past day.
+        // day start, which a due day cannot show; "the notes from Friday" names a past day;
+        // "ask Nina about Tuesday at five" names a topic.
         if text.contains("after ") || text.contains("before ") || text.contains("from ") || text.contains("since "), text.contains(beforeOrAfterDay) {
+            return nil
+        }
+        if text.contains(aboutDay) {
             return nil
         }
         // "the December 31st numbers", "due on March 3, 2026" and "on March
@@ -526,6 +611,7 @@ extension MeetingOpenWork {
     private static let pastDay = /\b(?:last|past|previous|[a-z]+ed|sent|held|met|said|told|done|written|given|taken|seen|shown|built|made|found|lost|ran|came|went|wrote|gave|took|saw|spoke|brought|bought|caught|thought|heard|had|broke) (?:on )?(?:today|yesterday|tonight|this (?:morning|afternoon|evening|week)|the \d{1,2}(?:st|nd|rd|th)|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december)\b/.wordBoundaryKind(.simple)
     private static let weekdayOfNextWeek = /\b(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday),? next week\b|\bnext week,? (?:on )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.wordBoundaryKind(.simple)
     private static let alternativeTimes = /\b(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b,? or (?:(?:on|by|at|before|the|early|late|later|mid|sometime) )*(?:today|tonight|tomorrow|eod|end of (?:the )?(?:day|week)|(?:this|next) week|sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}(?:st|nd|rd|th)|(?:twenty[ -]|thirty[ -])?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth))\b/.wordBoundaryKind(.simple)
+    private static let aboutDay = /\babout (?:this |next )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|today|tomorrow|tonight)\b(?!['’])/.wordBoundaryKind(.simple)
     private static let beforeOrAfterDay = /\b(?:after|before|from|since) (?:this |next |the )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|tonight|week|weekend|\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty|thirtieth|thirty)\b/.wordBoundaryKind(.simple)
     /// A numbered day with its month: "march 5th" and "april 5th" are two days.
     private static let numberedDay = /\b(?:(?:january|february|march|april|may|june|july|august|september|october|november|december) )?\d{1,2}(?:st|nd|rd|th)\b/.wordBoundaryKind(.simple)
