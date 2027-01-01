@@ -122,6 +122,12 @@ enum MeetingActionItems {
         return outline.markdown
     }
 
+    /// A summary with no task line, with each list item of an action section
+    /// as an open task line; any other summary as it is.
+    static func withCheckboxes(_ summary: String) -> String {
+        MarkdownOutline(summary).tasks.isEmpty ? marked(summary, keepingChecksOf: nil) : summary
+    }
+
     /// The markdown with no task marks: a done task goes with the lines
     /// indented under it, and an open task stays as a plain list item.
     static func withOpenTasksOnly(_ markdown: String) -> String {

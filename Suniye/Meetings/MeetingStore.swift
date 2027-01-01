@@ -305,10 +305,11 @@ actor MeetingStore {
     }
 
     /// Nil when the meeting has no summary; throws when the file cannot be
-    /// read.
+    /// read. A summary that a version before the checkboxes wrote has them
+    /// here, and on disk after the next save.
     func savedSummary(of id: UUID) throws -> String? {
         do {
-            return try String(contentsOf: summaryURL(id), encoding: .utf8)
+            return MeetingActionItems.withCheckboxes(try String(contentsOf: summaryURL(id), encoding: .utf8))
         } catch CocoaError.fileReadNoSuchFile {
             return nil
         }
