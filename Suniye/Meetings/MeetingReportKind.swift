@@ -54,7 +54,7 @@ struct MeetingReportKind {
         let mayBeDue = today <= time.days.upperBound || time.isWeekday
         // "What did I promise to do today?" asks for the work of today, not
         // "agree to do in the last two weeks".
-        let isDue = core.lowercased().contains(/\bto do\W*$/) && !["in", "during", "over", "from", "since"].contains(relation ?? "")
+        let isDue = core.lowercased().contains(/\bdo\W*$/) && !["in", "during", "over", "from", "since"].contains(relation ?? "")
         guard !kinds.contains(.tasks) || !mayBeDue || !isDue && (relation == "from" || relation == "since" || core.lowercased().contains(Self.pastWords)) else { return nil }
         let last = relation == "since" ? today : min(time.days.upperBound, today)
         let end = calendar.date(byAdding: .day, value: 1, to: last) ?? last
@@ -207,8 +207,10 @@ struct MeetingReportKind {
         let masked = text.replacingCharacters(in: found.0, with: "<time>")
         guard let match = masked.firstMatch(of: timePhrase) else { return nil }
         let relation = isSince ? "since" : match.output.relation.map { $0.lowercased() }
-        // "Jan's decisions" names a person.
-        if times.first?.kind == .name, !["in", "during", "from", "since"].contains(relation ?? "") || match.output.0.contains("'") { return nil }
+        // "the Monday meetings" can be a weekly meeting.
+        if found.1.isWeekday, match.output.0.contains(/<time> (?:meetings|calls)\b/) { return nil }
+        // "Jan's decisions" and "Action items from Jan" can name a person.
+        if times.first?.kind == .name, !["in", "during", "since"].contains(relation ?? "") || match.output.0.contains("'") { return nil }
         let core = masked.replacingCharacters(in: match.range, with: " ").replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
         return (core, relation, found.1)
     }
@@ -241,9 +243,9 @@ struct MeetingReportKind {
     }
 
     /// The words that frame a request, around `body`.
-    private static let form = #/(?:(?:hey|hi|ok|okay|so|please|pls|can you|could you|would you|can i|could i|can we|could we)(?: please)?[, ]+)*(?:(?:please )?(?:give|show|get|tell|send|list|bring|pull up)(?: me| us)?(?: a list of)? |(?:what|which) (?:are|were|was|is) |(?:were|was|are|is) there |(?:do|did) we have |i (?:need|want) |(?:a )?list of )?(?<body>.+?)(?:,? (?:please|pls|thanks|thank you))?/#
+    private static let form = #/(?:(?:hey|hi|ok|okay|so|please|pls|can you|could you|would you|can i|could i|can we|could we)(?: please)?[, ]+)*(?:(?:please )?(?:(?:give|show|get|tell|list|bring|pull up)(?: me| us)?|send (?:me|us))(?: a list of)? |(?:what|which) (?:are|were|was|is) |(?:were|was|are|is) there |(?:do|did) we have |i (?:need|want) |(?:a )?list of )?(?<body>.+?)(?:,? (?:please|pls|thanks|thank you))?/#
 
-    private static let modifiers = "(?:(?:what|which) )?(?:(?:a|an|the|all|any|every|some|our|my|of|main|key|big|biggest|major|important|most important|new|final) )*"
+    private static let modifiers = "(?:(?:what|which) )?(?:(?:a|an|the|all|any|every|some|our|my|of|main|key|big|major|important|new|final) )*"
     private static let tail = "(?: (?:that )?(?:came up|were (?:made|taken|reached|raised|asked|mentioned|given|set|agreed|agreed on|discussed|assigned|handed out)|was (?:made|taken|reached|raised|asked|mentioned|given|set|agreed|discussed|assigned)|did (?:we|i) (?:make|take|reach|have|get|agree on|raise|set)|(?:we|i|they) (?:made|took|reached|had|got|agreed on|raised|set)|got (?:made|assigned|raised|mentioned|asked|given|set)|(?:were|was) brought up|happened|(?:were|was) there))?"
 
     private static let nouns: [(Kind, Regex<AnyRegexOutput>)] = [
