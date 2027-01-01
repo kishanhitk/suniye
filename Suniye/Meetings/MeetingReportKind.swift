@@ -104,7 +104,7 @@ struct MeetingReportKind {
             read.append(meeting.id)
             let found = items(in: summary, selfNames: selfNames)
             unowned += found.unowned
-            let items = found.kinds.flatMap(\.items)
+            let items = found.items
             guard !items.isEmpty else {
                 withNone += 1
                 continue
@@ -123,7 +123,7 @@ struct MeetingReportKind {
 
     /// The items of these kinds in `summary`.
     struct Found {
-        var kinds: [(kind: Kind, items: [String])]
+        var items: [String]
         /// The action items whose owner the filter cannot read.
         var unowned: Int
     }
@@ -131,7 +131,7 @@ struct MeetingReportKind {
     /// A summary calls the user "You" or by a name of `selfNames`, and other
     /// people by their names or "They".
     func items(in summary: String, selfNames: Set<String>) -> Found {
-        var found = Found(kinds: [], unowned: 0)
+        var found = Found(items: [], unowned: 0)
         for kind in kinds {
             let items = Self.items(of: kind, in: summary).filter { item in
                 switch kind {
@@ -148,7 +148,7 @@ struct MeetingReportKind {
                 return owners == .user ? named.contains(.user) : named.contains { $0 != .user }
             }
             // A summary of an older version can start an item with "Them will".
-            found.kinds.append((kind, kept.map { $0.listedText.replacing(/^Them(?= \p{Ll})/, with: "They") }))
+            found.items += kept.map { $0.listedText.replacing(/^Them(?= \p{Ll})/, with: "They") }
         }
         return found
     }
@@ -229,7 +229,7 @@ struct MeetingReportKind {
         guard let body = core.wholeMatch(of: form).map({ String($0.output.body) }) else { return nil }
         for (kind, pattern) in nouns where body.wholeMatch(of: pattern) != nil {
             guard !body.contains(/\b(?:you|your)\b/) else { return nil }
-            let owners: Owners = if body.contains(/\b(?:my|i|me)\b/) { .user } else if body.contains(/\b(?:they|their)\b/) { .others } else { .everyone }
+            let owners: Owners = if body.contains(/\b(?:my|i|me)\b/) { .user } else if body.contains(/\bthey\b/) { .others } else { .everyone }
             return kind == .tasks || owners == .everyone ? ([kind], owners, false) : nil
         }
         return nil
