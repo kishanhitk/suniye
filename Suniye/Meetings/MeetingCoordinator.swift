@@ -1114,12 +1114,13 @@ final class MeetingCoordinator {
     /// the day that the text before it holds: "Weekly product sync, Tue 16 Dec
     /// 2025. Priya sends the draft." Each stays when that text also holds the
     /// one of another meeting that the model read, and a title of one word
-    /// always stays: "Design starts on Monday."
+    /// always stays: "Design starts on Monday." A link to the meeting of the
+    /// link directly before it shows only "00:47" or "Summary".
     func linkText(in answer: MeetingLibraryAnswer) -> (MeetingAnswer.Link) -> String {
         let read = answer.read.compactMap(record).map { (meeting: $0, day: MeetingLibraryPrompt.day($0.startedAt, calendar: .current)) }
         let today = agenda.today
         return { link in
-            guard let (meeting, day) = read.first(where: { $0.meeting.id == link.target.meetingID }) else { return link.target.label }
+            guard !link.repeatsMeeting, let (meeting, day) = read.first(where: { $0.meeting.id == link.target.meetingID }) else { return link.target.label }
             // "Release 1" is not in "Release 10 ships."
             let isWhole = { (title: String) in
                 guard link.context.range(of: title, options: .literal) != nil else { return false }
@@ -1134,6 +1135,12 @@ final class MeetingCoordinator {
                 link.target.label,
             ].compactMap(\.self).joined(separator: " · ")
         }
+    }
+
+    /// "Weekly product sync · Today": the meeting of a link of Ask your
+    /// meetings, for its tooltip.
+    func linkMeeting(_ link: MeetingAnswer.Link) -> String? {
+        record(link.target.meetingID).map { "\($0.title) · \(MeetingDayText.text($0.startedAt, now: agenda.today))" }
     }
 
     /// Opens the cited meeting at its line.

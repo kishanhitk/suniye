@@ -100,6 +100,7 @@ struct MeetingLibraryAsk: View {
                             sentences: text.sentences,
                             label: linkText,
                             source: { answer.lines[$0.line] },
+                            meeting: meetings.linkMeeting,
                             open: open
                         )
                     }
