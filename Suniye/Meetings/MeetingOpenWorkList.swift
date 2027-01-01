@@ -10,7 +10,8 @@ struct MeetingOpenWorkAsk: Hashable, Sendable {
     let titled: Set<UUID>?
 }
 
-/// The rows, newest meeting first, and counts of the items it cannot place.
+/// The rows, newest meeting first, or nearest due day first for upcoming
+/// work, and counts of the items it cannot place.
 struct MeetingOpenWorkList: Equatable, Sendable {
     struct Row: Equatable, Identifiable, Sendable {
         let row: MeetingActionItemRow
@@ -49,6 +50,7 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         }
         let picks = Dictionary(picked.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let window = work.due.flatMap { MeetingOpenWork.dueWindow(of: $0, now: ask.asked, calendar: calendar) }
+        let today = calendar.startOfDay(for: ask.asked)
         var rows: [Row] = []
         var summaryCount = 0, undated = 0, unnamed = 0, overdue = 0
         for group in groups {
@@ -56,10 +58,12 @@ struct MeetingOpenWorkList: Equatable, Sendable {
             summaryCount += 1
             for row in group.rows where !row.item.isDone || checkedHere.contains(row.id) {
                 let due = MeetingOpenWork.due(of: row.item.text, said: meeting.startedAt, calendar: calendar)
-                let fit: Fit = if let window, let due {
+                // "this week", said on Monday, is still to come on Wednesday.
+                let open = if case .upcoming = work.due, let due, due.end > today { DateInterval(start: max(due.start, today), end: due.end) } else { due }
+                let fit: Fit = if let window, let due = open {
                     if due.start >= window.start && due.end <= window.end { .inside }
                     else if due.start < window.end && window.start < due.end { .unplaced }
-                    else if due.end <= min(window.start, calendar.startOfDay(for: ask.asked)) { .overdue }
+                    else if due.end <= min(window.start, today) { .overdue }
                     else { .outside }
                 } else {
                     window == nil ? .inside : .unplaced
@@ -79,7 +83,11 @@ struct MeetingOpenWorkList: Equatable, Sendable {
                 }
             }
         }
-        self.rows = rows
+        self.rows = if case .upcoming = work.due {
+            rows.enumerated().sorted { ($0.element.due?.end ?? .distantFuture, $0.offset) < ($1.element.due?.end ?? .distantFuture, $1.offset) }.map(\.element)
+        } else {
+            rows
+        }
         meetingCount = picked.count
         self.summaryCount = summaryCount
         self.undated = undated
@@ -180,6 +188,9 @@ enum MeetingOpenWorkText {
         case let .by(time): "by " + MeetingOpenWork.phrase(of: time)
         case let .before(time): "before " + MeetingOpenWork.phrase(of: time)
         case .overdue: "before today"
+        // The list of "this week" starts today.
+        case .upcoming(MeetingOpenWork.Time(kind: .week, offset: 0)): "from today to the end of this week"
+        case let .upcoming(time): time.map(MeetingOpenWork.phrase(of:)) ?? "from today on"
         }
     }
 
