@@ -374,7 +374,7 @@ struct MeetingAnswerText: NSViewRepresentable {
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
-        textView.linkTextAttributes = [.foregroundColor: NSColor.secondaryLabelColor, .cursor: NSCursor.pointingHand]
+        textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         textView.delegate = context.coordinator
         return textView
     }
@@ -411,16 +411,31 @@ struct MeetingAnswerText: NSViewRepresentable {
     private static func text(_ sentences: [MeetingAnswer.Sentence], links: [MeetingAnswer.Link?], label: (MeetingAnswer.Link) -> String, source: (MeetingAnswer.Cite) -> String?, meeting: (MeetingAnswer.Link) -> String?) -> NSAttributedString {
         let font = NSFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+        let titleRow: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: font.pointSize, weight: .medium), .foregroundColor: NSColor.labelColor]
+        let sectionRow: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: font.pointSize - 1), .foregroundColor: NSColor.secondaryLabelColor]
         let text = NSMutableAttributedString()
+        var spaces: [(location: Int, before: CGFloat)] = []
         var targetIndex = 0
         for (index, (sentence, link)) in zip(sentences, links).enumerated() {
-            text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: bullet), attributes: plain))
+            text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: bullet, beforeMeeting: "\n"), attributes: plain))
+            let own: [NSAttributedString.Key: Any]
+            switch sentence.start {
+            case .meeting:
+                own = titleRow
+                spaces.append((text.length, 10))
+            case .section:
+                own = sectionRow
+                spaces.append((text.length, 3))
+            case .sameLine, .line, .item:
+                own = plain
+            }
             guard let link else {
-                text.append(NSAttributedString(string: sentence.text, attributes: plain))
+                text.append(NSAttributedString(string: sentence.text, attributes: own))
                 continue
             }
             let (words, end) = sentence.parts
-            text.append(NSAttributedString(string: words + "\u{00A0}", attributes: plain))
+            let titleStart = text.length
+            text.append(NSAttributedString(string: words + "\u{00A0}", attributes: own))
             var time: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: font.pointSize - 1, weight: .medium),
                 .foregroundColor: NSColor.secondaryLabelColor,
@@ -438,11 +453,22 @@ struct MeetingAnswerText: NSViewRepresentable {
                     time[.toolTip] = meeting
                 }
             }
-            text.append(NSAttributedString(string: "\u{202F}\(label(link))\u{202F}", attributes: time))
-            text.append(NSAttributedString(string: end, attributes: plain))
+            let shown = sentence.start == .meeting ? label(link).replacing(" ", with: "\u{00A0}") : label(link)
+            text.append(NSAttributedString(string: "\u{202F}\(shown)\u{202F}", attributes: time))
+            // VoiceOver reads the text of a link: the title and its day.
+            if sentence.start == .meeting {
+                text.addAttribute(.link, value: Coordinator.url(targetIndex), range: NSRange(location: titleStart, length: text.length - titleStart))
+            }
+            text.append(NSAttributedString(string: end, attributes: own))
             targetIndex += 1
         }
         hangItems(in: text, font: font)
+        let string = text.string as NSString
+        for space in spaces {
+            let style = NSMutableParagraphStyle()
+            style.paragraphSpacingBefore = space.before
+            text.addAttribute(.paragraphStyle, value: style, range: string.paragraphRange(for: NSRange(location: space.location, length: 0)))
+        }
         return text
     }
 

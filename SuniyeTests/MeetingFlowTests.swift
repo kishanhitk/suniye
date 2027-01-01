@@ -1706,17 +1706,17 @@ final class MeetingFlowTests: XCTestCase {
         try await store.saveSummary("## Action items\n- [ ] You will book the room.\n- [ ] Tom will send the deck.", for: today.id)
         let coordinator = makeCoordinator()
         await coordinator.start()
-        let day = { (meeting: MeetingRecord) in MeetingLibraryPrompt.day(meeting.startedAt, calendar: .current) }
 
         let lastWeek = try await libraryAnswer("What did we decide last week?", in: coordinator)
         XCTAssertEqual(lastWeek.sentences.map(\.text), [
             "Decisions in the summaries of 2 meetings from last week:",
-            "Launch plan, \(day(launch)):",
+            "Launch plan",
             "Ship the Android release on Thursday.",
             "Keep the old pricing.",
-            "Found none listed in 1 other summary.",
         ], "the meeting of last month is not read")
-        XCTAssertEqual(lastWeek.sentences.map(\.summaryOf), [nil, launch.id, nil, nil, nil], "the title opens the summary")
+        XCTAssertEqual(lastWeek.sentences.map(\.start), [.line, .meeting, .item, .item], "a list of one kind has no section rows")
+        XCTAssertEqual(lastWeek.sentences.map(\.summaryOf), [nil, launch.id, nil, nil], "the title opens the summary")
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.coverage, "Found none listed in 1 other summary.", "the notes go below the list")
         XCTAssertEqual(coordinator.asks.libraryAnswer?.read, [launch.id, hiring.id])
         XCTAssertEqual(event("meeting_asked")?["outcome"], .label("summary_items"))
         XCTAssertNil(event("meeting_asked")?["provider"], "no model ran")
@@ -1727,13 +1727,14 @@ final class MeetingFlowTests: XCTestCase {
         let newest = try await libraryAnswer("What did we decide?", in: coordinator)
         XCTAssertEqual(newest.sentences.map(\.text), [
             "Decisions in the summaries of your 4 newest meetings:",
-            "Launch plan, \(day(launch)):",
+            "Launch plan",
             "Ship the Android release on Thursday.",
             "Keep the old pricing.",
-            "Release sync, \(day(older)):",
+            "Release sync",
             "Move the office in March.",
-            "Found none listed in 2 other summaries.",
         ], "a question with no time reads the newest meetings")
+        XCTAssertEqual(newest.sentences.compactMap(\.summaryOf), [launch.id, older.id], "each title links the summary of its own meeting")
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.coverage, "Found none listed in 2 other summaries.")
 
         let joined = try await libraryAnswer("What did we decide yesterday and today?", in: coordinator)
         XCTAssertEqual(joined.sentences.map(\.text), ["Found no listed decisions in the summary of 1 meeting from yesterday or today."], "two joined days are one time")
@@ -1741,17 +1742,17 @@ final class MeetingFlowTests: XCTestCase {
         let mine = try await libraryAnswer("What are my action items from today's calls?", in: coordinator)
         XCTAssertEqual(mine.sentences.map(\.text), [
             "Your action items in the summary of 1 meeting from today:",
-            "Release sync, \(day(today)):",
+            "Release sync",
             "You will book the room.",
         ], "Open action items does not take a question about today's calls, and the list keeps only the user's items")
 
         let recent = try await libraryAnswer("What did I say I would do in the last 10 days?", in: coordinator)
         XCTAssertTrue(recent.sentences.first?.text.hasPrefix("Your action items in the summaries of 3 meetings from ") == true, recent.sentences.first?.text ?? "")
         XCTAssertEqual(recent.sentences.dropFirst().map(\.text), [
-            "Release sync, \(day(today)):",
+            "Release sync",
             "You will book the room.",
-            "Found none listed in 2 other summaries.",
         ], "a summary with only the items of other people is counted")
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.coverage, "Found none listed in 2 other summaries.")
         func shown(_ question: String) async -> String {
             XCTAssertTrue(coordinator.askLibrary(.question(question), in: .all))
             let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
@@ -1793,6 +1794,97 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(open.sentences.map(\.text).filter { $0.hasPrefix("Tom will send the deck") }, ["Tom will send the deck"], "a line under two sections shows once, in its first wording")
     }
 
+    func testALongListShowsTheNewestMeetingsUpToItsRowLimit() async throws {
+        clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
+        let perMeeting = MeetingReportKind.shownRows / 4 - 1
+        let decisions = { (week: Int, count: Int) in "## Decisions\n" + (1 ... count).map { "- Decision \(week).\($0) keeps the plan." }.joined(separator: "\n") }
+        var meetings: [MeetingRecord] = []
+        for week in 1 ... 6 {
+            let meeting = try await transcribedMeeting(daysAgo: 4 + week)
+            try await store.saveSummary(decisions(week, perMeeting), for: meeting.id)
+            _ = try await store.update(meeting.id) { $0.title = "Week \(week)" }
+            meetings.append(meeting)
+        }
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let list = try await libraryAnswer("What did we decide last week?", in: coordinator)
+
+        XCTAssertEqual(Array(list.sentences.prefix(2).map(\.text)), ["Decisions in the summaries of 6 meetings from last week:", "Shows the newest 4 of 6 meetings."])
+        XCTAssertEqual(list.sentences.filter { $0.start == .meeting }.map(\.text), ["Week 1", "Week 2", "Week 3", "Week 4"], "the next meeting takes the list past its limit")
+        XCTAssertEqual(list.sentences.filter { $0.start == .item }.count, 4 * perMeeting, "each meeting takes its title row and its items")
+        XCTAssertTrue(list.text { _ in "" }.hasPrefix("Decisions in the summaries of 6 meetings from last week:\nShows the newest 4 of 6 meetings.\n"), "Copy has the line of the page")
+
+        try await store.saveSummary(decisions(1, MeetingReportKind.shownRows), for: meetings[0].id)
+        let long = try await libraryAnswer("What was decided last week?", in: coordinator)
+
+        XCTAssertEqual(long.sentences.filter { $0.start == .meeting }.map(\.text), ["Week 1"], "the newest meeting shows all its items, also past the limit")
+        XCTAssertEqual(long.sentences.filter { $0.start == .item }.count, MeetingReportKind.shownRows)
+        XCTAssertEqual(long.sentences[1].text, "Shows the newest 1 of 6 meetings.")
+    }
+
+    func testAListOfTwoKindsShowsEachMeetingAsATitleWithItsKindsAndItsLink() async throws {
+        clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
+        let launch = try await transcribedMeeting(daysAgo: 7)
+        try await store.saveSummary("## Action items\n- [ ] Tom will send the phone models.\n- [x] Priya booked the room.\n\n## Open questions\n- Who signs the contract?", for: launch.id)
+        _ = try await store.update(launch.id) { $0.title = "Launch plan" }
+        let hiring = try await transcribedMeeting(daysAgo: 8)
+        try await store.saveSummary("## Action items\n- [ ] Priya will post the job.", for: hiring.id)
+        _ = try await store.update(hiring.id) { $0.title = "Ready to hire?" }
+        let app = try FlowApp(self)
+        await app.launch()
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 571, height: 680), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: MeetingLibraryAsk(meetings: coordinator, appState: app.appState, scope: .all, placeholder: "Ask").frame(width: 571, height: 680))
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        let open = try await libraryAnswer("What is still open from last week?", in: coordinator)
+        try await Task.sleep(for: .milliseconds(100))
+        window.contentView?.layoutSubtreeIfNeeded()
+
+        XCTAssertEqual(open.sentences.map(\.text), [
+            "Open questions and open action items in the summaries of 2 meetings from last week:",
+            "Launch plan", "Open questions", "Who signs the contract?", "Open action items", "Tom will send the phone models.",
+            "Ready to hire?", "Open action items", "Priya will post the job.",
+        ])
+        XCTAssertEqual(open.sentences.map(\.start), [.line, .meeting, .section, .item, .section, .item, .meeting, .section, .item], "each meeting shows the kinds of the question, also with items of one kind")
+        let answer = try XCTUnwrap(coordinator.asks.libraryAnswer)
+        let linkText = coordinator.linkText(in: answer)
+        let launchDay = MeetingDayText.text(launch.startedAt, now: clock)
+        let hiringDay = MeetingDayText.text(hiring.startedAt, now: clock)
+        XCTAssertEqual(open.text { "(\(linkText($0)))" }, """
+        Open questions and open action items in the summaries of 2 meetings from last week:
+
+        Launch plan (\(launchDay) · Summary)
+        Open questions
+        - Who signs the contract?
+        Open action items
+        - Tom will send the phone models.
+
+        Ready to hire? (\(hiringDay) · Summary)
+        Open action items
+        - Priya will post the job.
+        """, "Copy puts a blank line before each title, and a title's link does not repeat it or take its end mark")
+
+        let text = try XCTUnwrap(Self.textViews(in: window.contentView).first { $0.string.contains("Launch plan") })
+        let storage = try XCTUnwrap(text.textStorage)
+        let string = storage.string as NSString
+        let links = (text.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }
+        let spoken = links.map { $0.replacing("\u{00A0}", with: " ").replacing("\u{202F}", with: " ").split(separator: " ").joined(separator: " ") }
+        XCTAssertEqual(spoken, ["Launch plan \(launchDay) · Summary", "Ready to hire? \(hiringDay) · Summary"], "VoiceOver reads each title with its day")
+
+        let hiringTitle = string.range(of: "Ready to hire?")
+        guard hiringTitle.location != NSNotFound else { return XCTFail("the page shows the title with its question mark") }
+        let url = try XCTUnwrap(storage.attribute(.link, at: hiringTitle.location, effectiveRange: nil))
+        XCTAssertEqual(storage.attribute(.link, at: hiringTitle.location + hiringTitle.length - 1, effectiveRange: nil) as? URL, url as? URL, "a title keeps its question mark inside its link")
+        XCTAssertEqual(text.delegate?.textView?(text, clickedOnLink: url, at: hiringTitle.location), true)
+        XCTAssertEqual(coordinator.openMeetingID, hiring.id, "a click on a title opens its meeting")
+        XCTAssertEqual(coordinator.openMeetingTab, .summary)
+    }
+
     func testAskYourMeetingsListsTheItemsOfOneKindWhileASummaryRunsAndWithNoModel() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         let yesterday = try await transcribedMeeting(daysAgo: 1)
@@ -1802,25 +1894,24 @@ final class MeetingFlowTests: XCTestCase {
         await summaryModel.close()
         let coordinator = makeCoordinator()
         await coordinator.start()
-        let day = MeetingLibraryPrompt.day(yesterday.startedAt, calendar: .current)
         let today = clock.formatted(Date.VerbatimFormatStyle(format: "\(weekday: .abbreviated) \(day: .defaultDigits) \(month: .abbreviated)", locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: .current))
         let summary = Task { await coordinator.regenerate(running.id) }
         let held = await waitUntil { await self.summaryModel.waiting }
         XCTAssertTrue(held)
 
         let decided = try await libraryAnswer("What did we decide yesterday?", in: coordinator)
-        XCTAssertEqual(decided.sentences.map(\.text), ["Decisions in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "Keep the old pricing."])
+        XCTAssertEqual(decided.sentences.map(\.text), ["Decisions in the summary of 1 meeting from yesterday:", "Release sync", "Keep the old pricing."])
         let waiting = await summaryModel.waiting
         XCTAssertTrue(waiting, "the list does not wait for the summary of another meeting, and the summary goes on")
 
         summaryAvailability = .unavailable
         let others = try await libraryAnswer("What did others promise yesterday?", in: coordinator)
-        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "Tom will send you the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done; \"tomorrow\" of yesterday's meeting is today's date")
+        XCTAssertEqual(others.sentences.map(\.text), ["Action items of other people in the summary of 1 meeting from yesterday:", "Release sync", "They will send the contract \(today).", "Tom will send you the invoice (done)."], "no model is ready, and none is needed; an item that starts with \"Them will\" is not the user's; a checked task says that it is done; \"tomorrow\" of yesterday's meeting is today's date")
         let due = try await openWork("What is due today?", in: coordinator)
         XCTAssertEqual(MeetingOpenWorkText.copy(due.list.rows, done: { _ in false }, label: { _ in "Release sync" }), "- [ ] They will send the contract \(today). (Release sync)", "\"tomorrow\" of yesterday's meeting is today's date next to \"due today\", and an old label is a pronoun")
         XCTAssertEqual(due.list.rows.map(\.row.item.text), ["Them will send the contract tomorrow."], "a check and the reminders keep the item's own words")
         let all = try await libraryAnswer("Show me all tasks from yesterday", in: coordinator)
-        XCTAssertEqual(all.sentences.map(\.text), ["Action items in the summary of 1 meeting from yesterday:", "Release sync, \(day):", "They will send the contract \(today).", "You will book the room.", "Tom will send you the invoice (done)."], "\"all\" with a time of meetings asks for the done items too, not for the open work")
+        XCTAssertEqual(all.sentences.map(\.text), ["Action items in the summary of 1 meeting from yesterday:", "Release sync", "They will send the contract \(today).", "You will book the room.", "Tom will send you the invoice (done)."], "\"all\" with a time of meetings asks for the done items too, not for the open work")
         await summaryModel.open()
         await summary.value
     }
@@ -1843,10 +1934,11 @@ final class MeetingFlowTests: XCTestCase {
 
         XCTAssertEqual(answer.sentences.map(\.text), [
             "Open action items in the summaries of 2 meetings from last week:",
-            "Release sync, \(MeetingLibraryPrompt.day(planning.startedAt, calendar: .current)):",
+            "Release sync",
             "Tom will send the deck.",
-            "Found none listed in 1 other summary.",
         ], "the reply \"tasks\" lists the open action items of the time, and no model writes the answer")
+        XCTAssertEqual(answer.sentences.compactMap(\.summaryOf), [planning.id])
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.coverage, "Found none listed in 1 other summary.")
         let kinds = await summaryModel.kinds
         XCTAssertTrue(kinds.contains(.wanted))
         XCTAssertFalse(kinds.contains(.answer))

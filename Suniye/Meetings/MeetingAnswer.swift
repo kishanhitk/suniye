@@ -172,6 +172,11 @@ struct MeetingAnswer: Codable, Equatable, Sendable {
             case line
             /// A list item.
             case item
+            /// The title of a meeting above its items; its link opens the
+            /// meeting's summary.
+            case meeting
+            /// One kind of item of the meeting above: "Decisions".
+            case section
         }
 
         /// What a link of a sentence opens.
