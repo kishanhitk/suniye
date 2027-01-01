@@ -29,10 +29,12 @@ enum MeetingFollowUpEmail {
     }
 
     /// The summary's "Decisions" and the open items of its action sections,
-    /// in the words of the user, who sends the email.
-    static func body(summary: String) -> String {
-        let decisions = MeetingActionItems.openSectionItems(named: ["decisions"], in: summary).map(line)
-        let steps = MeetingActionItems.openSectionItems(named: MeetingActionItems.sectionNames, in: summary).map(line)
+    /// in the words of the user, who sends the email, with dates in place of
+    /// "tomorrow" and the like of a meeting of an earlier day.
+    static func body(summary: String, of meeting: MeetingRecord, now: Date, calendar: Calendar) -> String {
+        let dated = { MeetingTime.dated($0, startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: now, calendar: calendar) }
+        let decisions = MeetingActionItems.openSectionItems(named: ["decisions"], in: summary).map { line(dated($0)) }
+        let steps = MeetingActionItems.openSectionItems(named: MeetingActionItems.sectionNames, in: summary).map { line(dated($0)) }
         guard !decisions.isEmpty || !steps.isEmpty else {
             return "Hi all,\n\nThanks for your time."
         }

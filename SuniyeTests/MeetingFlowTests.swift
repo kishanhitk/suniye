@@ -9270,6 +9270,7 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testFollowUpEmailComesFromTheSummaryInTheWordsOfTheUser() async throws {
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
         let saved = "## Decisions\n- Ship on Thursday"
         let shown = """
         ## Overview
@@ -9323,6 +9324,8 @@ final class MeetingFlowTests: XCTestCase {
             + "- Sign the NDA by 5 p.m.\n- Tom said it went better than I thought\n- Femi, can you ping the auditors?\n"
             + "- Send the slides to all of you\n- Lena will send me all the recordings\n- Priya will do my code review\n\nThanks"
         let meeting = try await summarizedMeeting(saved, attendees: [])
+        let earlier = try await finishedMeeting(status: .done, endedDaysAgo: 2)
+        try await store.saveSummary("## Action items\n- [ ] Lena will send the contract tomorrow.", for: earlier.id)
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -9342,6 +9345,11 @@ final class MeetingFlowTests: XCTestCase {
 
         let nothing = try await openFollowUpEmail(meeting, pageSummary: "## Overview\nWe met.\n\n## Action items\n- [x] Book the room", in: coordinator)
         XCTAssertEqual(nothing.text, "Hi all,\n\nThanks for your time.", "no decision and no open item")
+        let dated = try await openFollowUpEmail(earlier, pageSummary: nil, in: coordinator)
+        XCTAssertEqual(
+            dated.text, "Hi all,\n\nThanks for your time.\n\nNext steps:\n- Lena will send the contract Thu 14 Jan\n\nThanks",
+            "the day after a meeting of an earlier day is its date"
+        )
 
         let unread = try await transcribedMeeting()
         let actions = MeetingActions()

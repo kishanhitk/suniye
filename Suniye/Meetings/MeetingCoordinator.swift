@@ -1522,6 +1522,12 @@ final class MeetingCoordinator {
         environment.copyText(text)
     }
 
+    /// The follow-up email of `record` from `summary`. The day words of a
+    /// meeting of an earlier day are dates from the day of the meeting.
+    func followUpEmailBody(of record: MeetingRecord, summary: String) -> String {
+        MeetingFollowUpEmail.body(summary: summary, of: record, now: environment.now(), calendar: .current)
+    }
+
     /// Opens a new email in the email app; false when no app opened it.
     func openEmail(to addresses: [String], subject: String, body: String) -> Bool {
         let carried = MeetingMail.carries(body)

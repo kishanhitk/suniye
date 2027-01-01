@@ -49,11 +49,6 @@ final class MeetingActions {
         /// Written once here: SwiftUI makes the sheet's editor again on each
         /// render of the list and keeps only the first one.
         let body: String
-
-        init(record: MeetingRecord, summary: String) {
-            self.record = record
-            body = MeetingFollowUpEmail.body(summary: summary)
-        }
     }
 
     /// Regenerate on a summary that the user edited, waiting for its answer.
@@ -217,7 +212,7 @@ final class MeetingActions {
                     text = try await meetings.savedSummary(of: record.id)
                 }
                 guard let current = meetings.record(record.id) else { return }
-                emailing = FollowUpEmail(record: current, summary: text)
+                emailing = FollowUpEmail(record: current, body: meetings.followUpEmailBody(of: current, summary: text))
             } catch {
                 AppLogger.shared.log(.error, "meeting summary read failed id=\(record.id.uuidString) error=\(error.localizedDescription)")
                 failure = MeetingActionFailure(title: "Couldn’t read the summary", message: error.localizedDescription)
@@ -243,7 +238,7 @@ final class MeetingActions {
         } else if record.status == .done, drafts.isUnreadable(record.id) {
             failure = MeetingActionFailure(title: "Couldn’t read the summary", message: "Open the meeting again to try again.")
         } else if record.status == .done, let summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            emailing = FollowUpEmail(record: record, summary: summary)
+            emailing = FollowUpEmail(record: record, body: meetings.followUpEmailBody(of: record, summary: summary))
             return true
         } else {
             failure = Self.emailFailure("This meeting has no summary. The email comes from the summary.")
