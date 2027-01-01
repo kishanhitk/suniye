@@ -1080,7 +1080,7 @@ final class MeetingCoordinator {
             if let result {
                 self.asks.answerSummaryItems(request, in: scope, meetings: Set(records.map(\.id)), with: result, started: started)
             } else if !self.asks.askLibrary(request, in: scope, meetings: self.libraryMeetings(in: scope), me: me, index: self.index, after: self.indexWrite) {
-                self.asks.needsModel(for: question, in: scope)
+                self.asks.showNeedsModel(in: scope, givingBack: question)
             }
         }
         return true
@@ -1105,7 +1105,7 @@ final class MeetingCoordinator {
             let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames, titled: titled)
             asks.answerOpenWork(request, in: scope, meetings: Set(records.map(\.id)), with: ask, started: started)
         } else if !listSummaryItems(request, in: scope), !asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: me, index: index, after: indexWrite) {
-            asks.needsModel(for: question, in: scope)
+            asks.showNeedsModel(in: scope, givingBack: question)
         }
     }
 

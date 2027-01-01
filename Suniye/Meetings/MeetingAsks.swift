@@ -294,14 +294,12 @@ final class MeetingAsks {
         ))
     }
 
-    /// No model can answer `question`: the field of `scope` takes it back,
-    /// and the page shows why.
-    func needsModel(for question: String, in scope: MeetingLibraryScope) {
-        libraryComposers[scope, default: MeetingLibraryComposer()].giveBack(question)
-        needsModel.insert(scope)
-    }
-
-    func showNeedsModel(in scope: MeetingLibraryScope) {
+    /// The page of `scope` shows why no model can answer. The field takes
+    /// `question` back.
+    func showNeedsModel(in scope: MeetingLibraryScope, givingBack question: String? = nil) {
+        if let question {
+            libraryComposers[scope, default: MeetingLibraryComposer()].giveBack(question)
+        }
         needsModel.insert(scope)
     }
 
