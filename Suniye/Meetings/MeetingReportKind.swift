@@ -101,7 +101,7 @@ struct MeetingReportKind {
                 summary = nil
             }
             try Task.checkCancellation()
-            guard let summary else { continue }
+            guard let summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             read.append(meeting.id)
             let found = items(in: summary, selfNames: selfNames)
             unowned += found.unowned

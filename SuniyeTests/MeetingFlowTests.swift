@@ -1768,6 +1768,12 @@ final class MeetingFlowTests: XCTestCase {
         kinds = await summaryModel.kinds
         XCTAssertTrue(kinds.contains(.answer), "a question that names its length goes to the model")
         XCTAssertNotEqual(short.sentences.first?.text, "Decisions in the summaries of 2 meetings from last week:")
+
+        try await store.saveSummary("\n", for: today.id)
+        await summaryModel.answerQuestions(with: ["You will book the room [1]."])
+        let cleared = try await libraryAnswer("What did we decide today?", in: coordinator)
+        XCTAssertNotEqual(cleared.sentences.first?.text, "Found no listed decisions in the summary of 1 meeting from today.", "a blank summary is no summary, so the model reads the transcript")
+        XCTAssertNotEqual(event("meeting_asked")?["outcome"], .label("summary_items"))
     }
 
     func testAskYourMeetingsListsTheItemsOfOneKindWhileASummaryRunsAndWithNoModel() async throws {
