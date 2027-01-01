@@ -19,6 +19,11 @@ struct MeetingForeignTime {
         let text: String
         /// The report that `text` asks for, by the English sentence forms.
         let report: MeetingReportTime?
+        /// The question in its own language without its time: "Was ist
+        /// passiert?" for "Was ist letzte Woche passiert?". Nil when the
+        /// rest asks nothing ("Und letzte Woche?") and when the question
+        /// names a part of a day ("heute Morgen"), which no interval holds.
+        let withoutTime: String?
 
         /// The words that the rules of Ask your meetings read, as for an
         /// English question: a report without its time.
@@ -28,6 +33,7 @@ struct MeetingForeignTime {
     static let outputTokens = 64
 
     let interval: DateInterval
+    private let withoutTime: String?
 
     init?(in question: String, now: Date, calendar: Calendar) {
         let whole = NSRange(question.startIndex..., in: question)
@@ -44,6 +50,9 @@ struct MeetingForeignTime {
         }
         guard let time = times.first, times.allSatisfy({ $0.range.overlaps(time.range) }),
               !times.contains(where: { Self.isPart($0.range, of: question) || Self.isAfterSince($0, in: question) }) else { return nil }
+        let rest = Self.removing(times.dropFirst().map(\.range).reduce(time.range) { min($0.lowerBound, $1.lowerBound) ..< max($0.upperBound, $1.upperBound) }, from: question)
+        let asks = rest.matches(of: /[\p{L}\p{M}]+/).contains { !Self.joining.contains($0.output.lowercased()) }
+        withoutTime = asks && Self.partOfDay.firstMatch(in: question, range: whole) == nil ? rest : nil
 
         if let dates = MeetingDateWords(in: time.english, now: now, calendar: calendar) {
             interval = dates.interval
@@ -54,6 +63,29 @@ struct MeetingForeignTime {
             return nil
         }
     }
+
+    /// `text` without `range` and the space before it, or after it at the start.
+    private static func removing(_ range: Range<String.Index>, from text: String) -> String {
+        var range = range
+        if range.lowerBound > text.startIndex, text[text.index(before: range.lowerBound)].isWhitespace {
+            range = text.index(before: range.lowerBound) ..< range.upperBound
+        } else if range.upperBound < text.endIndex, text[range.upperBound].isWhitespace {
+            range = range.lowerBound ..< text.index(after: range.upperBound)
+        }
+        return text.replacingCharacters(in: range, with: "")
+    }
+
+    /// Words that ask nothing alone: "Und im?" from "Und im letzten Monat?".
+    private static let joining: Set = [
+        "und", "in", "im", "am", "an", "aus", "von", "vom", "der", "die", "dem", "den",
+        "y", "lo", "en", "de", "del", "et", "au", "du", "d",
+        "और", "का", "की", "के", "को", "में", "से", "aur", "ka", "ki", "ke", "ko", "mein", "me", "se",
+    ]
+
+    private static let partOfDay = try! NSRegularExpression(
+        pattern: "(?<![\\p{L}\\p{M}])(?:(?:morgen|vormittag|mittag|nachmittag|abend|nacht)s?|fr[üu]h|ma[ñn]ana|mediod[ií]a|tarde|noche|matin(?:[ée]e)?|midi|soir(?:[ée]e)?|nuit|सुबह|दोपहर|शाम|रात|subah|dopahar|shaam|sham|raat|morning|afternoon|evening|night)(?![\\p{L}\\p{M}])",
+        options: .caseInsensitive
+    )
 
     /// "What did we decide about the Cinco de Mayo campaign?": a name of
     /// another language in an English question. A question in Hinglish can
@@ -166,14 +198,14 @@ struct MeetingForeignTime {
         // A model can repeat the label, or write more lines.
         let text = reply.split(whereSeparator: \.isNewline).first.map { String($0).replacing(/^\s*(?:english:\s*)?/.ignoresCase(), with: "") } ?? ""
         if let report = MeetingReportTime(in: text, now: now, calendar: calendar) {
-            return report.interval == interval ? English(text: text, report: report) : nil
+            return report.interval == interval ? English(text: text, report: report, withoutTime: withoutTime) : nil
         }
         // "What happened in December and last week?" names two times. "Jan" in "What did Jan say last week?" is a person.
         let others = MeetingTime.all(in: text, now: now, calendar: calendar).filter {
             $0.kind != .name || text[..<$0.range.lowerBound].contains(/\b(?:in|during|since|after|before|from|of) $/.ignoresCase())
         }
         guard others.isEmpty else { return nil }
-        return MeetingDateWords(in: text, now: now, calendar: calendar)?.interval == interval ? English(text: text, report: nil) : nil
+        return MeetingDateWords(in: text, now: now, calendar: calendar)?.interval == interval ? English(text: text, report: nil, withoutTime: withoutTime) : nil
     }
 
     // MARK: - Words
