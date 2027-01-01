@@ -1779,6 +1779,7 @@ final class MeetingFlowTests: XCTestCase {
     func testAskYourMeetingsListsTheItemsOfOneKindWhileASummaryRunsAndWithNoModel() async throws {
         clock = Calendar.current.startOfDay(for: clock).addingTimeInterval(12 * 3_600)
         let yesterday = try await transcribedMeeting(daysAgo: 1)
+        _ = try await store.update(yesterday.id) { $0.endedAt = $0.startedAt.addingTimeInterval(1_800) }
         try await store.saveSummary("## Decisions\n- Keep the old pricing.\n\n## Action items\n- [ ] Them will send the contract tomorrow.\n- [ ] You will book the room.\n- [x] Tom will send the invoice.", for: yesterday.id)
         let running = try await transcribedMeeting(daysAgo: 2)
         await summaryModel.close()
