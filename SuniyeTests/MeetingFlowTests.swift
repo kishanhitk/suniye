@@ -1824,6 +1824,8 @@ final class MeetingFlowTests: XCTestCase {
             ("What should I focus on first?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("Any updates?", ["Tom tests phone 1 [1]."], 0 ..< 10),
             ("Any feedback for me yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
+            ("Which tasks were due yesterday?", ["Tom tests phone 1 [1]."], 0 ..< 10),
+            ("In yesterday's call, what did we say was due yesterday?", ["Tom tests phone 1 [00:15]."], 0 ..< 1),
             ("Is anything still open from last month?", ["Tom tests phone 1 [1]."], 0 ..< 11),
             ("Did anything slip?", ["Your meetings do not say.", "The Android release 1 ships [1 00:15]."], 0 ..< 11),
             ("Did anything slip in December?", ["Tom tests phone 1 [1]."], 0 ..< 11),

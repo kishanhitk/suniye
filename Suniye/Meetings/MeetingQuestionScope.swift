@@ -263,12 +263,14 @@ struct MeetingQuestionScope {
         return listsPoints || !words.isDisjoint(with: pastWords)
     }
 
-    /// The question asks for work that is due in a time that holds now, which
-    /// a meeting of another day can have set: "What do I have to do today?"
+    /// The question asks for work of a time, which a meeting of another day
+    /// can have set: "What was due last week?", "What do I have to do today?"
     private static func asksForWork(_ question: String, by dates: MeetingDateWords) -> Bool {
+        // Not "In yesterday's call, what was due yesterday?"
+        let isOnlyDue = !question.holds("(?<!\\bdue\\s)" + dates.pattern)
         // "To finish", but not "to us" or "to this week"; "would", but not
         // "would you"; "for today", but not "a summary for today".
-        dates.holdsNow && question.holds(
+        return isOnlyDue || dates.holdsNow && question.holds(
             "\\bto\\s+(?!(?:me|us|you|him|her|them)\\b|\(dates.pattern))|\\b(?:must|should|(?:will|would|can|could)(?!\\s+you)|do\\s+(?:i|we|they))\\b|['’](?:ll|d)\\b"
                 + "|(?<!\\b(?:summary|recap|overview|highlights|takeaways|rundown|minutes|notes|tl;?dr))\\s+for\\s+\(dates.pattern)"
         )
