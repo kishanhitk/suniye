@@ -287,7 +287,7 @@ enum MeetingLibrarySource: Equatable {
     case transcripts
     /// Those with a saved summary, also with no transcript.
     case summaries
-    /// Those of both.
+    /// Those with a transcript or a saved summary.
     case transcriptsAndSummaries
 }
 

@@ -74,7 +74,8 @@ struct MeetingLibraryResult: Sendable {
     /// "Covers 20 of 22 meetings.", when the question asks for everything and
     /// the answer leaves out some of its meetings.
     var coverage: String?
-    /// The items of one kind of the saved summaries: no model ran.
+    /// The items of one kind of the saved summaries: no model wrote the
+    /// answer. A local model can have picked the kind.
     var listsSummaryItems = false
 
     var read: Set<UUID> {
