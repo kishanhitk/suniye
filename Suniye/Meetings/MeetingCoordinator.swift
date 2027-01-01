@@ -1045,7 +1045,7 @@ final class MeetingCoordinator {
                 return true
             }
         }
-        let asked = listSummaryItems(request, in: scope) || asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite)
+        let asked = listSummaryItems(request, in: scope, started: .now) || asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: Set(settings.selfAddresses), index: index, after: indexWrite)
         if !asked {
             asks.refuse(in: scope)
         }
@@ -1055,14 +1055,13 @@ final class MeetingCoordinator {
     /// Reads the sections of the saved summaries for a question for the
     /// items of one kind, also when no model is ready or another model work
     /// runs. False for another question: then a model answers.
-    private func listSummaryItems(_ request: MeetingAskRequest, in scope: MeetingLibraryScope) -> Bool {
+    private func listSummaryItems(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, started: ContinuousClock.Instant) -> Bool {
         let now = environment.now()
         guard case let .question(question) = request, !MeetingLibraryPrompt.namesLength(question),
               let kind = MeetingReportKind(in: question, now: now, calendar: .current)
         else { return false }
         let records = libraryMeetings(of: .transcriptsAndSummaries, in: scope)
         guard !records.isEmpty else { return false }
-        let started = ContinuousClock.now
         let me = Set(settings.selfAddresses)
         let meetings = records.map { MeetingLibraryMeeting($0, me: me) }
         let picked = kind.meetings(of: meetings, now: now)
@@ -1105,7 +1104,7 @@ final class MeetingCoordinator {
             let titled = work.titles.map { titles in Set(records.filter { titles.contains($0.title) }.map(\.id)) }
             let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames, titled: titled)
             asks.answerOpenWork(request, in: scope, meetings: Set(records.map(\.id)), with: ask, started: started)
-        } else if !listSummaryItems(request, in: scope), !asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: me, index: index, after: indexWrite) {
+        } else if !listSummaryItems(request, in: scope, started: started), !asks.askLibrary(request, in: scope, meetings: libraryMeetings(in: scope), me: me, index: index, after: indexWrite) {
             asks.showNeedsModel(in: scope, givingBack: question)
         }
     }
