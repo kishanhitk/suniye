@@ -157,10 +157,13 @@ struct MeetingReportKind {
                 return owners == .user ? named.contains(.user) : named.contains { $0 != .user }
             }
             // A task line under "Open questions" is also an action item, and
-            // can have another end in "Action items".
-            for item in kept where keys.insert(MeetingActionItems.key(of: item.text)).inserted {
-                // A summary of an older version can start an item with "Them will".
-                found.items.append(item.listedText.replacing(/^Them(?= \p{Ll})/, with: "They"))
+            // its line under "Action items" can end in another way. A summary
+            // of an older version can start an item with "Them will".
+            for item in kept {
+                let text = item.text.replacing(/^Them(?= \p{Ll})/, with: "They")
+                if keys.insert(MeetingActionItems.key(of: text)).inserted {
+                    found.items.append(MeetingSectionItem(text: text, isDone: item.isDone).listedText)
+                }
             }
         }
         return found
