@@ -32,8 +32,9 @@ struct MeetingReportKind {
             self.init(kinds: kinds, owners: owners, openOnly: openOnly, interval: nil, phrase: nil)
             return
         }
-        // "the December numbers" can be the numbers of December, from a later
-        // meeting. "numbers mentioned in December" are those of its meetings.
+        // "the December dates and numbers" can be those of December, from a
+        // later meeting. "dates and numbers mentioned in December" are those
+        // of its meetings.
         guard kinds != [.datesAndNumbers] || core.lowercased().contains(/\b(?:came up|mentioned|raised|discussed|given|brought up)\b/) else { return nil }
         let today = calendar.startOfDay(for: now)
         guard time.days.lowerBound <= today else { return nil }
@@ -248,7 +249,9 @@ struct MeetingReportKind {
         (.decisions, "decisions|agreements|conclusions", "decision|agreement|conclusion"),
         (.tasks, "action (?:items|points)|tasks|to[- ]?dos?|todos|follow[- ]?ups|commitments|promises|next steps|assignments", "action (?:item|point)|task|follow[- ]?up|commitment|assignment"),
         (.openQuestions, "(?:open|unanswered|unresolved|outstanding) questions|open points", "(?:open|unanswered|unresolved|outstanding) question"),
-        (.datesAndNumbers, "numbers|figures|dates and numbers|numbers and dates", nil),
+        // Only the section name: a summary writes a number that fits another
+        // section in that section.
+        (.datesAndNumbers, "dates and numbers|numbers and dates", nil),
     ].map { kind, plural, singular in
         let one = singular.map { "|\(modifiers)(?:any|every) (?:\($0))" } ?? ""
         return (kind, try! Regex("(?:\(modifiers)(?:\(plural))\(one))\(tail)"))
