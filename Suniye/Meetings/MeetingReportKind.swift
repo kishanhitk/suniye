@@ -164,14 +164,11 @@ struct MeetingReportKind {
         return found
     }
 
-    /// The items of `kind` in `summary`. Action items are also the task lines
-    /// of other sections, as in Open action items.
+    /// The items of `kind` in `summary`. Action items are the task lines of
+    /// all sections, as in Open action items.
     private static func items(of kind: Kind, in summary: String) -> [MeetingSectionItem] {
-        let listed = MeetingActionItems.sectionItems(named: kind.sections, in: summary)
-        guard kind == .tasks else { return listed }
-        let tasks = MeetingActionItems.uniqueItems(in: summary)
-        let keys = Set(tasks.map(\.key))
-        return tasks.map { MeetingSectionItem(text: $0.text, isDone: $0.isDone) } + listed.filter { !keys.contains(MeetingActionItems.key(of: $0.text)) }
+        guard kind == .tasks else { return MeetingActionItems.sectionItems(named: kind.sections, in: summary) }
+        return MeetingActionItems.uniqueItems(in: summary).map { MeetingSectionItem(text: $0.text, isDone: $0.isDone) }
     }
 
     private static let they = /(?i)(?:they|them)\b/
