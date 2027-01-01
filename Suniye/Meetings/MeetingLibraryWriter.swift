@@ -16,8 +16,6 @@ struct MeetingLibraryMeeting: Equatable, Sendable {
     /// The lowercased company names of the attendees' addresses, without
     /// the user's own companies.
     let companies: Set<String>
-    /// The lowercased first names of the user in the event.
-    let userNames: Set<String>
 
     /// `me`: the user's email addresses, lowercased.
     init(_ record: MeetingRecord, me: Set<String>) {
@@ -31,14 +29,6 @@ struct MeetingLibraryMeeting: Equatable, Sendable {
         self.attendees = others.map(\.name).filter { !$0.contains("@") }
         let own = Set((attendees.filter { MeetingPeople.isMe($0, me: me) }.compactMap(\.email) + me).compactMap { MeetingPeople.company(ofAddress: $0)?.name.lowercased() })
         companies = Set(others.compactMap(\.email).compactMap { MeetingPeople.company(ofAddress: $0)?.name.lowercased() }).subtracting(own)
-        userNames = Set(attendees.filter { MeetingPeople.isMe($0, me: me) }.compactMap { MeetingPeople.firstName(of: $0.name) })
-    }
-
-    /// The lowercased first names of the user in the events of `meetings`.
-    /// A colleague with the user's first name keeps the items with that name.
-    static func selfNames(in meetings: [MeetingLibraryMeeting]) -> Set<String> {
-        let others = meetings.flatMap { $0.attendees + [MeetingAnswerPrompt.otherPerson($0.speakerLabels)].compactMap { $0 } }
-        return Set(meetings.flatMap(\.userNames)).subtracting(others.compactMap(MeetingPeople.firstName))
     }
 
     /// The ones of `words` that are the first or the last name of an attendee,
@@ -233,7 +223,8 @@ actor MeetingLibraryWriter {
                let tasks = MeetingReportKind(wanted: wantedReply, question: rules, interval: report?.interval ?? prompt.dates?.interval, phrase: report?.phrase ?? prompt.dates?.phrase) {
                 let picked = tasks.interval == nil ? about : all
                 guard await selected(Set(picked.map(\.id))) else { throw CancellationError() }
-                if let listed = try await tasks.list(of: picked, selfNames: MeetingLibraryMeeting.selfNames(in: meetings), now: now, calendar: calendar, store: store) {
+                // The action items of all people need no owner.
+                if let listed = try await tasks.list(of: picked, selfNames: [], now: now, calendar: calendar, store: store) {
                     return listed
                 }
             }

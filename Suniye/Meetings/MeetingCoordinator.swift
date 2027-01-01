@@ -1069,10 +1069,11 @@ final class MeetingCoordinator {
             asks.answerNoMeetings(request, in: scope, meetings: Set(records.map(\.id)), of: .transcriptsAndSummaries, from: time)
             return true
         }
+        let selfNames = people(of: records).selfNames
         asks.startLibraryRead(question, in: scope, meetings: Set(records.map(\.id)), of: .transcriptsAndSummaries) { read in
             let result: MeetingLibraryResult?
             do {
-                result = try await kind.list(of: picked, selfNames: MeetingLibraryMeeting.selfNames(in: meetings), now: now, calendar: .current, store: self.store)
+                result = try await kind.list(of: picked, selfNames: selfNames, now: now, calendar: .current, store: self.store)
             } catch {
                 return
             }
@@ -1086,17 +1087,25 @@ final class MeetingCoordinator {
         return true
     }
 
+    /// The first names of the other people of `records`, and those of the
+    /// user in the events of all meetings. A colleague with the user's first
+    /// name keeps the items with that name.
+    private func people(of records: [MeetingRecord]) -> (others: Set<String>, selfNames: Set<String>) {
+        let me = Set(settings.selfAddresses)
+        let attendees = records.flatMap { $0.event?.attendees ?? [] }
+        var others = Set(attendees.filter { !MeetingPeople.isMe($0, me: me) }.compactMap { MeetingPeople.firstName(of: $0.name) })
+        others.formUnion(records.compactMap { $0.speakerLabels?.them }.compactMap(MeetingPeople.firstName))
+        let selfNames = Set(recordedMeetings.flatMap { $0.event?.attendees ?? [] }.filter { MeetingPeople.isMe($0, me: me) }.compactMap { MeetingPeople.firstName(of: $0.name) })
+        return (others, selfNames.subtracting(others))
+    }
+
     /// Answers with the open action items of `records` when the question
     /// names only people, times and meetings that they hold; else asks the
     /// model. Nothing happens when another Ask started during the read.
     private func askOpenWork(_ question: String, in scope: MeetingLibraryScope, records: [MeetingRecord], read: UUID, asked: Date, started: ContinuousClock.Instant) async {
         let groups = await summaryItemGroups(of: records)
         let me = Set(settings.selfAddresses)
-        let attendees = records.flatMap { $0.event?.attendees ?? [] }
-        var names = Set(attendees.filter { !MeetingPeople.isMe($0, me: me) }.compactMap { MeetingPeople.firstName(of: $0.name) })
-        names.formUnion(records.compactMap { $0.speakerLabels?.them }.compactMap(MeetingPeople.firstName))
-        // A colleague with the user's first name keeps the items with that name.
-        let selfNames = Set(recordedMeetings.flatMap { $0.event?.attendees ?? [] }.filter { MeetingPeople.isMe($0, me: me) }.compactMap { MeetingPeople.firstName(of: $0.name) }).subtracting(names)
+        let (names, selfNames) = people(of: records)
         let work = await MeetingOpenWork.read(question, items: groups.flatMap { $0.items.map(\.text) }, names: names, titles: records.map(\.title), selfNames: selfNames)
         guard asks.endLibraryRead(read) else { return }
         let request = MeetingAskRequest.question(question)
