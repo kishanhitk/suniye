@@ -2497,6 +2497,7 @@ final class MeetingFlowTests: XCTestCase {
         let coordinator = makeCoordinator()
         await coordinator.start()
 
+        let withoutTime = ["¿Qué decidimos el 5 de enero?": "¿Qué decidimos?", "¿Qué decidimos el martes 5 de enero?": "¿Qué decidimos?", "Was ist letzte Woche passiert?": "Was ist passiert?", "Und letzte Woche?": "Und letzte Woche?", "¿Qué decidimos el 5 de enero por la mañana?": "¿Qué decidimos el 5 de enero por la mañana?"]
         // The English text of the model, nil for no request, and the meetings read.
         for (question, english, read) in [
             ("Was haben wir im Dezember entschieden?", "What did we decide in December?", [15, 20, 40]),
@@ -2507,6 +2508,9 @@ final class MeetingFlowTests: XCTestCase {
             ("pichhle shukravar se kya decide hua?", "What did we decide since last Friday?", [1, 4]),
             ("¿Qué decidimos el 5 de enero?", "What did we decide on 5 January?", [10]),
             ("¿Qué decidimos el martes 5 de enero?", "What did we decide on Tuesday 5 January?", [10]),
+            ("Was ist letzte Woche passiert?", "What happened last week?", [10]),
+            ("Und letzte Woche?", "And last week?", [10]),
+            ("¿Qué decidimos el 5 de enero por la mañana?", "What did we decide on 5 January?", [10]),
             ("¿Qué acordamos el 5 de enero?", "What did we agree on 6 January?", all),
             ("December aur pichhle hafte kya hua?", "What happened in December and last week?", all),
             ("¿Qué decidimos el viernes 5 de enero?", nil, all),
@@ -2538,7 +2542,9 @@ final class MeetingFlowTests: XCTestCase {
             XCTAssertEqual(kinds.contains(.inEnglish), english != nil, question)
             XCTAssertTrue(kinds.contains(.answer), "a model writes the answer, not the English list of the app: \(question)")
             let input = await summaryModel.inputs.last ?? ""
-            XCTAssertTrue(input.contains(question), "the answer keeps the language of the question: \(input)")
+            // The page of the one meeting of the time reads the question without its time.
+            let asked = read.count == 1 ? "Question: \(try XCTUnwrap(withoutTime[question], question))\n" : question
+            XCTAssertTrue(input.contains(asked), "the answer keeps the language of the question: \(input)")
         }
 
         // No meeting is from 3 January or from last Friday, 8 January.
