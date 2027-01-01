@@ -65,8 +65,6 @@ struct MeetingSummaryRequest: Hashable, Sendable {
         case wanted
         /// A question in another language, in English.
         case inEnglish
-        /// A follow-up email from the summary.
-        case followUpEmail
     }
 
     let kind: Kind
@@ -95,8 +93,6 @@ struct MeetingSummaryRequest: Hashable, Sendable {
             return MeetingLibraryWriter.wantedOutputTokens
         case .inEnglish:
             return MeetingForeignTime.outputTokens
-        case .followUpEmail:
-            return MeetingFollowUpEmail.outputTokens
         }
     }
 

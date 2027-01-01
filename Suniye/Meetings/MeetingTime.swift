@@ -290,14 +290,16 @@ extension MeetingTime {
     )
 
     /// Not in a line with a quote, which can tell what was said on another
-    /// day; not in "the day after tomorrow" or "the day before yesterday"; not in a
-    /// link, an email address or a name with a dot: "today.com"; and not
-    /// "Today" in the middle of a sentence, which is a name: "the Today show".
+    /// day; not in code marks; not in "the day after tomorrow" or "the day
+    /// before yesterday"; not in a link, an email address or a name with a
+    /// dot: "today.com"; and not "Today" in the middle of a sentence, which is
+    /// a name: "the Today show".
     private static func isDayWord(at range: Range<String.Index>, in text: String) -> Bool {
         let before = text[..<range.lowerBound]
         let line = before[(before.lastIndex(of: "\n").map(before.index(after:)) ?? before.startIndex)...]
         let after = text[range.upperBound...].prefix { $0 != "\n" }
         guard !(line + after).contains(where: { "\"“”‘".contains($0) }), before.firstMatch(of: /(?i)\bday[\s*_]+(?:after|before)[\s*_]*$/) == nil else { return false }
+        guard line.count(where: { $0 == "`" }).isMultiple(of: 2) else { return false }
         let token = String(line.reversed().prefix { !$0.isWhitespace }.reversed()) + text[range] + after.prefix { !$0.isWhitespace }
         guard !token.contains(where: { "/@=".contains($0) }), !token.trimmingCharacters(in: .punctuationCharacters).contains(".") else { return false }
         return (text[range].first?.isLowercase ?? false) || line.firstMatch(of: /(?:^|[.!?:*•\]-])\s*$/) != nil
