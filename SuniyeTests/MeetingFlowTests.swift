@@ -1771,6 +1771,9 @@ final class MeetingFlowTests: XCTestCase {
             let answered = await waitUntil { coordinator.asks.libraryAnswer?.request == .question(question) && coordinator.asks.libraryWorking == nil }
             XCTAssertTrue(answered, question)
             XCTAssertNotEqual(event("meeting_asked")?["outcome"], .label("summary_items"), "a question for one item, a weekly meeting, work that is due or the numbers of a time gets no list: \(question)")
+            if case .noMeetingsFrom = coordinator.asks.libraryAnswer?.content {
+                XCTFail("the model reads it, not one day with no meetings: \(question)")
+            }
         }
 
         await summaryModel.answerQuestions(with: ["You agreed to ship the Android release on Thursday [1]."])
