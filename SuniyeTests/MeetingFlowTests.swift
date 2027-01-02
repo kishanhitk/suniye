@@ -4136,7 +4136,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(answered)
         let inputs = await summaryModel.inputs
         XCTAssertEqual(inputs.map(askedQuestion), ["What are the 5 most important points?", "What are the 5 most important points?"], "a request for each part, and no join: a small model keeps mostly the points of the first part")
-        XCTAssertFalse(inputs.contains { $0.contains("Priya") || $0.contains("It started on") }, "a small model counts the people and the day among the points")
+        XCTAssertTrue(inputs.allSatisfy { $0.contains("<meeting>\nThe meeting is called \"Release sync\".\n</meeting>") }, "a small model counts the people and the day among the points")
         let answer = coordinator.asks.answers[meeting.id]?.answer
         XCTAssertEqual(answer?.sentences.map(\.text), ["They made point 4.", "They made point 8.", "Tom sends the draft on Friday."], "only the points")
         XCTAssertEqual(answer?.sentences.map(\.cite?.seconds), [60, 120, 3300])

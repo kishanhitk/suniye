@@ -30,18 +30,13 @@ struct MeetingAskFacts: Equatable, Sendable {
     /// The names of the event's people without the user. Only a model on the
     /// Mac may read them.
     var invited: [String]
-    /// A small model counts the day and the invited people among the main
-    /// points of a meeting.
-    var isTitleOnly = false
 
     /// Sentences: a small model copies "Date: ..." lines as they are.
     var text: String {
-        let name = "The meeting is called \"\(title)\"."
-        guard !isTitleOnly else { return name }
         let date = DateFormatter()
         date.locale = Locale(identifier: "en_US_POSIX")
         date.dateFormat = "EEEE, d MMMM yyyy, 'at' h:mm a"
-        var text = "\(name) It started on \(date.string(from: startedAt))"
+        var text = "\(titleText) It started on \(date.string(from: startedAt))"
         if let length {
             text += ", and took \(MeetingDurationText.text(length))"
         }
@@ -51,6 +46,10 @@ struct MeetingAskFacts: Equatable, Sendable {
             text += " Invited: " + invited.prefix(Self.shownInvited).joined(separator: ", ") + (more > 0 ? " and \(more) more." : ".")
         }
         return text
+    }
+
+    var titleText: String {
+        "The meeting is called \"\(title)\"."
     }
 
     private static let shownInvited = 20
@@ -305,8 +304,6 @@ actor MeetingAnswerWriter {
         }
         let moment = MeetingAskMoment(question)
         if moment == .soFar {
-            var input = input
-            input.facts.isTitleOnly = true
             let soFar = input.facts.length == nil ? " so far" : ""
             return try await answerFromMeeting("What are the main points\(soFar)?", input: input, questionOfParts: "What are the 5 most important points?")
         }
@@ -741,6 +738,13 @@ struct MeetingAnswerPrompt {
         """
     }
 
+    /// A small model counts the day and the invited people among the points
+    /// of a part.
+    private func facts(about part: Part) -> String {
+        if case .section = part, questionOfParts != nil { return input.facts.titleText }
+        return input.facts.text
+    }
+
     private func question(about part: Part) -> String {
         if case .section = part, let questionOfParts { return questionOfParts }
         return user?.question ?? question
@@ -763,7 +767,7 @@ struct MeetingAnswerPrompt {
             instructions: "You answer a question about a meeting.",
             input: """
             <meeting>
-            \(input.facts.text)
+            \(facts(about: part))
             </meeting>
 
             \(text(of: part))\(notes)\(lastLines)
