@@ -624,7 +624,8 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
   - A question that names the length of its answer, as in "Last week in two sentences" or "Recap of March in 5 bullets", gets this length in place of the items. English only, or the English text of a question in another language (see below).
   - Suniye asks the model for items in the language of the question, also when the summaries are in another one. A small model does not always do so, most often not for a question in Hinglish.
   - The summaries can fill the whole room, and Suniye finds lines only for a meeting with no saved summary.
-  - Apple Intelligence writes facts of one meeting under another in a list of many meetings. So for more than eight, it gets a request for each eight of the newest 30, and the items show as one list.
+  - Apple Intelligence gives tasks to the wrong person in a list of several meetings. So for two to eight meetings, no model writes the items: the question gets the decisions and the action items of the saved summaries, but not their "Dates and numbers", as in the lists of one kind above: "Decisions and action items in the summaries of 3 meetings from last week:". English only, and only for a question that asks for everything of a time that Suniye reads ("What happened last week?") or of the newest meetings ("What did I miss?"). The model still writes the items for a question with other words ("What happened late last week?"), with another time ("What happened since yesterday?") or for other content too ("Summary and questions from last week"), and when one of the meetings has no saved summary, a summary with no decision and no action item, or one with a section that the General template does not have: the list would hide the "Updates" of a 1:1, the "Done" of a stand-up, and the "Notes" with your own lines.
+  - It also writes facts of one meeting under another in a list of many meetings. So for more than eight, it gets a request for each eight of the newest 30, and the items show as one list.
   - When the items link only some of the meetings that the question asks about, a line below the answer says so: "Covers 20 of 22 meetings."
 - A question that asks only for a report of one time, such as "What came up in October?", "Topics from three weeks ago" or "Recap of 3 December", considers only the meetings of that time, within the limits below. The model gets the question without the time: "What came up?". When no meeting is from that time, the page says so without the model: "You have no meetings from 1 – 31 October 2026." For a question in another language, see below.
   - Such a question has one of a few sentence forms: a question ("What came up …", "Was anything promised …"), a request ("Recap of …", "Show me the highlights from …", "The December highlights"), or only the time ("Catch me up on December").
@@ -785,15 +786,15 @@ Apple Intelligence:
 
 | Questions | Count | Good answers, v0.0.108 | Good answers, v0.0.109 | With a false claim, v0.0.108 | With a false claim, v0.0.109 |
 |---|---|---|---|---|---|
-| General questions in English | 100 | 37 or 38 | 37 | 31 or 32 | 36 or 38 |
-| The same 100 in English over 8 meetings | 100 | 30 or 32 | 39 or 40 | 49 | 58 or 57 |
-| Questions with a time, such as "What did we decide on 26 December?" | 30 | 4 | 18 | 6 or 7 | 11 |
-| Questions about a subject that one to seven meetings hold | 60 | 33 or 32 | 33 or 34 | 30 or 29 | 28 or 29 |
-| Questions in another language than the meeting | 56 | 26 | 26 | 31 or 30 | 35 or 34 |
-| Questions that the meetings do not answer: honest answers | 60 | 29 or 30 | 27 or 28 | 24 | 27 or 28 |
+| General questions in English | 100 | 38 | 37 or 36 | 35 or 34 | 40 or 38 |
+| The same 100 in English over 8 meetings | 100 | 30 or 29 | 37 or 38 | 50 | 54 |
+| Questions with a time, such as "What did we decide on 26 December?" | 30 | 4 or 6 | 18 or 20 | 5 or 4 | 8 |
+| Questions about a subject that one to seven meetings hold | 60 | 33 or 34 | 35 | 29 or 30 | 29 or 28 |
+| Questions in another language than the meeting | 56 | 27 | 29 or 28 | 29 | 33 or 34 |
+| Questions that the meetings do not answer: honest answers | 60 | 30 | 28 | 23 | 27 |
 
-- These tests leave out the lists that the app writes. In the app, 19 of the 100 general questions and 16 of the 56 questions with a time get such a list from the saved summaries.
-- With Apple Intelligence, v0.0.109 gives more answers with a false claim than v0.0.108: 195 or 197 of 406 against 171. The two passes agree on 54 questions with a false claim only in v0.0.109, and on 33 with one only in v0.0.108. 15 of the 54 answers tell about 4 or more meetings.
+- These tests leave out the lists that the app writes. In the app, 19 of the 100 general questions and 16 of the 56 questions with a time get such a list from the saved summaries. Only the recaps with Apple Intelligence are in the numbers: 7 of its 406 answers are such a list.
+- With Apple Intelligence, v0.0.109 gives more answers with a false claim than v0.0.108: 191 or 189 of 406 against 171 or 170. The two passes agree on 51 questions with a false claim only in v0.0.109, and on 35 with one only in v0.0.108. 15 of the 51 answers tell about 4 or more meetings.
 
 ### Not in this version
 
