@@ -699,13 +699,15 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - Broad questions about long meetings, 27 Dec 2026, the local model: 97 questions about 13 public recordings of 21 to 48 minutes. A second model graded each answer two times. With only the found lines, 36 and 38 answers are good. When a question that holds only words that frame it or ask for a report reads the whole transcript, 64 and 62 are good. Answers with a false claim: 30 and 32 before, 28 and 34 after.
 - Broad questions in a long call that still records, 27 Dec 2026, the local model: "What did I miss?", "Catch me up", "What did we decide so far?" and "What is still open?" at minute 35 to 52 of 8 public recordings, 32 questions. A second model graded each answer two times. With only the found lines, 4 and 4 answers are good. With the whole transcript, 20 and 20 are good. Answers with a false claim: 3 and 4 before, 9 and 8 after.
-- "What did I miss?" in a call that still records and that a model on the Mac reads in 2 parts, 2 Jan 2027: 37 calls, 34 of them public recordings or parts of them, each with four invited people. A second model graded each answer two times and did not know the version:
+- "What did I miss?" in a call that still records and that a model on the Mac reads in 2 parts, 2 Jan 2027: 35 calls, 32 of them public recordings or parts of them, each with four invited people. A second model graded each answer two times and did not know the version:
 
-  | Model | Calls, asked at minute | v0.0.108: good answer | v0.0.109: good answer | v0.0.108: false statements, lines of an answer | v0.0.109: false statements, lines of an answer |
+  | Model | Calls, asked at minute | v0.0.108: good answer | v0.0.109: good answer | v0.0.108: false statements, median lines | v0.0.109: false statements, median lines |
   |---|---|---|---|---|---|
-  | The local model | 14, 45 to 91 | 1 of 28 | 27 of 28 | 19, 5 | 41, 10 |
-  | Apple Intelligence | 11, 20 to 41 | 4 of 22 | 20 of 22 | 26, 5 | 48, 10 |
-  | Apple Intelligence, 4,096 tokens | 12, 10 to 18 | 8 of 24 | 20 of 24 | 32, 5 | 51, 10 |
+  | The local model | 14, 45 to 91 | 1 of 28 | 28 of 28 | 18, 5 | 31, 10 |
+  | Apple Intelligence | 10, 20 to 41 | 7 of 20 | 20 of 20 | 20, 5 | 32, 10 |
+  | Apple Intelligence, 4,096 tokens | 11, 10 to 18 | 6 of 22 | 20 of 22 | 21, 5 | 43, 10 |
+
+- The same question after the meeting, 2 Jan 2027, Apple Intelligence: 10 public recordings of 21 to 41 minutes, each with four invited people, graded in the same way. Good answers: 4 of 20 with v0.0.108, 19 of 20 with v0.0.109. False statements: 23 and 51. Median lines: 5 and 10.
 
 - More than half of the false claims name the wrong person, mostly for a task or a statement: 23 of 42 for the local model, 53 of 90 for Apple Intelligence. Example: "You will send the list", when the other person sends it.
 - Times, a sample of 204 sentences with a time for each model, graded by the second model: the line says the sentence for 178 (the local model) and 134 (Apple Intelligence), it is about it for 25 and 67, and it is about something else for 1 and 3.
