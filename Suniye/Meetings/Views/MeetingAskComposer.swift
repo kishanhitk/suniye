@@ -13,7 +13,7 @@ struct MeetingAskComposer: View {
     /// Shows why no model can answer; nil when the field takes questions.
     let showNeedsModel: (() -> Void)?
 
-    private var hasModel: Bool {
+    private var takesQuestions: Bool {
         showNeedsModel == nil
     }
 
@@ -26,7 +26,7 @@ struct MeetingAskComposer: View {
                 .textFieldStyle(.plain)
                 .truncationMode(.tail)
                 .focused(focus)
-                .disabled(!hasModel || !canAsk)
+                .disabled(!takesQuestions || !canAsk)
                 .onSubmit {
                     let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !question.isEmpty else { return }
@@ -52,7 +52,7 @@ struct MeetingAskComposer: View {
             RoundedRectangle(cornerRadius: AppMetrics.cardCornerRadius, style: .continuous)
                 .strokeBorder(focus.wrappedValue ? Color.accentColor.opacity(0.6) : MainWindowPalette.cardStroke, lineWidth: focus.wrappedValue ? 2 : 1)
         )
-        .opacity(hasModel ? 1 : 0.55)
+        .opacity(takesQuestions ? 1 : 0.55)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
     }

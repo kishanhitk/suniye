@@ -1085,7 +1085,7 @@ final class MeetingCoordinator {
             }
             guard self.asks.endLibraryRead(read) else { return }
             if let result {
-                self.asks.answerSummaryItems(request, in: scope, meetings: ids, with: result, outcome: .topicMeetings, started: started)
+                self.asks.answerLibraryList(request, in: scope, meetings: ids, with: result, outcome: .topicMeetings, started: started)
             } else if !self.asks.askLibrary(request, in: scope, meetings: self.libraryMeetings(in: scope), me: me, index: self.index, after: self.indexWrite) {
                 self.asks.showNeedsModel(in: scope, givingBack: question)
             }
@@ -1141,7 +1141,7 @@ final class MeetingCoordinator {
             }
             guard self.asks.endLibraryRead(read) else { return }
             if let result {
-                self.asks.answerSummaryItems(request, in: scope, meetings: Set(records.map(\.id)), with: result, outcome: .summaryItems, started: started)
+                self.asks.answerLibraryList(request, in: scope, meetings: Set(records.map(\.id)), with: result, outcome: .summaryItems, started: started)
             } else if !self.asks.askLibrary(request, in: scope, meetings: self.libraryMeetings(in: scope), me: me, index: self.index, after: self.indexWrite) {
                 self.asks.showNeedsModel(in: scope, givingBack: question)
             }

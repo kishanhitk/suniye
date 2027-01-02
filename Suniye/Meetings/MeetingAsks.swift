@@ -298,7 +298,7 @@ final class MeetingAsks {
     /// Shows a list that answers `request` with no model: the items of one
     /// kind of the saved summaries, or the meetings that hold a subject.
     /// `started`: when the user asked.
-    func answerSummaryItems(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with result: MeetingLibraryResult, outcome: MeetingAskOutcome, started: ContinuousClock.Instant) {
+    func answerLibraryList(_ request: MeetingAskRequest, in scope: MeetingLibraryScope, meetings: Set<UUID>, with result: MeetingLibraryResult, outcome: MeetingAskOutcome, started: ContinuousClock.Instant) {
         answerLibrary(request, in: scope, meetings: meetings, of: .transcriptsAndSummaries, with: .answer(result.result.answer), read: result.read, lines: result.lines, coverage: result.coverage)
         analytics.track(.meetingAsked(
             provider: nil,
