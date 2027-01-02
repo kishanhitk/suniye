@@ -425,7 +425,7 @@ actor MeetingAnswerWriter {
     /// With `pointsOfPart`, the points of the parts are one list and no request
     /// joins them.
     private func answerFromSections(_ sections: [MeetingAnswerPrompt.Part], prompt: MeetingAnswerPrompt, budget: Int) async throws -> MeetingAnswerResult? {
-        let check = MeetingAnswerCheck(prompt.input, question: prompt.question, searchWords: "")
+        let check = MeetingAnswerCheck(prompt.input, question: prompt.question, searchWords: "", facts: prompt.facts(about: sections[0]))
         do {
             var answers: [MeetingAnswerResult] = []
             var unreadableTimes = 0
@@ -745,7 +745,7 @@ struct MeetingAnswerPrompt {
 
     /// A small model counts the day and the invited people among the points
     /// of a part.
-    private func facts(about part: Part) -> String {
+    func facts(about part: Part) -> String {
         if case .section = part, pointsOfPart != nil { return input.facts.titleText }
         return input.facts.text
     }

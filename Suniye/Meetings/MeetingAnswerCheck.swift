@@ -410,13 +410,14 @@ struct MeetingAnswerCheck {
     private static let quoteShare = 0.8
     private static let quoteLead = 0.3
 
-    /// `searchWords`: "" when the Ask did not need them.
-    init(_ input: MeetingAskInput, question: String, searchWords: String) {
+    /// `searchWords`: "" when the Ask did not need them. `facts`: of the
+    /// requests, when they do not hold all facts of the input.
+    init(_ input: MeetingAskInput, question: String, searchWords: String, facts: String? = nil) {
         lines = input.lines
         self.question = question
         transcript = MeetingTerms(lines: input.lines.map { MeetingTime.writtenOut(input.shown($0.text)) })
         notes = MeetingTerms(lines: input.notes.map { MeetingTime.writtenOut(input.shown($0)) })
-        facts = MeetingTerms(lines: [MeetingTime.writtenOut(input.facts.text)])
+        self.facts = MeetingTerms(lines: [MeetingTime.writtenOut(facts ?? input.facts.text)])
         relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, isBroad: MeetingQuestionScope.namesNoSubject(question, tagger: tagger), tagger: tagger)
     }
 
