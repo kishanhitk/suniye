@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// A question of Ask your meetings for the meetings in which a subject came
 /// up: "When did we talk about the wedding catering?", "In which meeting did
@@ -11,6 +12,10 @@ import Foundation
 /// end asks for the newest rows, and "again", "before" or "first" at the end
 /// asks for one meeting that the rows cannot tell. "the latest design" is no
 /// subject either: `MeetingQuestionScope` reads it as the newest meeting.
+/// A part of a day, as "parking this morning", is a time that the list does
+/// not read. The index keeps no word of one letter, so "Project X" would
+/// find "Project Y": a subject with one is none, but for the article "a" at
+/// its start.
 struct MeetingTopicMeetings {
     /// The subject as the question writes it: "the wedding catering".
     let topic: String
@@ -30,16 +35,50 @@ struct MeetingTopicMeetings {
         guard let form = Self.read(text) else { return nil }
         let words = MeetingTerms.words(in: form.topic)
         guard (1 ... 8).contains(words.count), Self.frameWords.isDisjoint(with: words),
+              (try? Self.partOfDay.firstMatch(in: form.topic)) == nil,
+              (try? Self.oneLetter.firstMatch(in: form.topic.replacing(Self.apostrophe) { "\($0.output.1)\($0.output.2)" })) == nil,
               case .none = MeetingQuestionTime.find(in: form.topic, now: now, calendar: calendar),
               MeetingDateWords.found(in: form.topic).isEmpty else { return nil }
+        // "When was parking first discussed?" asks for one meeting.
+        guard (try? Self.unclearEnd.firstMatch(in: form.topic)) == nil,
+              !Self.holdsClause(form.topic, in: text, orVerb: text.firstMatch(of: #/(?i)^what (?:day|date) /#) != nil) else { return nil }
         topic = form.topic
         newestFirst = form.newestFirst || endsInLast
     }
 
     private static let lastEnd = try! Regex(#" (?:(?:for )?(?:the )?last(?: time)?|most recently|recently|lately)$"#).ignoresCase()
     private static let unclearEnd = try! Regex(#" (?:(?:for )?(?:the )?first(?: time)?|again|before|earlier|previously)$"#).ignoresCase()
-    /// Words that make the subject two subjects, or the newest meeting.
-    private static let frameWords: Set<String> = ["and", "or", "last", "latest", "newest", "previous", "recent", "recently"]
+    private static let partOfDay = try! Regex(#"\b(?:tonight|(?:this|last|yesterday|in the) (?:morning|afternoon|evening|night))\b"#).ignoresCase()
+    /// A word of one letter, but for "a" before a word at the start. "series
+    /// a funding" is no "series funding". It reads "Priya's" and "don't" as
+    /// one word, and "'X'" and "X's" as "X".
+    private static let oneLetter = try! Regex(#"(?:^(?!a \p{L})|[^\p{L}\p{N}])\p{L}(?![\p{L}\p{N}])"#)
+    private static let apostrophe = /(\p{L}{2,})'(\p{L})/
+    /// Words that make the subject two subjects or the newest meeting, and
+    /// words that the index does not keep and that change it: "not urgent" is
+    /// no "urgent", and "my laptop" is no "a laptop".
+    private static let frameWords: Set<String> = ["and", "or", "last", "latest", "newest", "previous", "recent", "recently", "not", "no", "my", "your", "his", "her", "our", "their"]
+
+    /// `topic` in `question` holds a preposition other than "of" or ends in
+    /// one: the index keeps none, so "leave with pay" can find "leave without
+    /// pay", and "What date did we discuss for the launch?" asks for the date
+    /// of the launch. With `orVerb`, a verb counts too: "What date did we
+    /// mention the launch would happen?" asks for that date, "What day did we
+    /// discuss the test phones?" for a meeting. The tagger reads the question
+    /// with its question mark: without it, "timeout" in "the webhook
+    /// timeout" is a preposition.
+    private static func holdsClause(_ topic: String, in question: String, orVerb: Bool) -> Bool {
+        let sentence = question + "?"
+        guard let range = sentence.range(of: topic) else { return true }
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = sentence
+        var words: [(word: Substring, tag: NLTag?)] = []
+        tagger.enumerateTags(in: range, unit: .word, scheme: .lexicalClass, options: [.omitPunctuation, .omitWhitespace]) { tag, word in
+            words.append((sentence[word], tag))
+            return true
+        }
+        return words.last?.tag == .preposition || words.contains { $0.tag == .preposition && $0.word.lowercased() != "of" || orVerb && $0.tag == .verb }
+    }
 
     /// The subject of the first form that `text` matches, and if the form
     /// asks for the newest meeting.

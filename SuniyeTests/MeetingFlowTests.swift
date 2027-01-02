@@ -2152,8 +2152,8 @@ final class MeetingFlowTests: XCTestCase {
         let repairCite = try XCTUnwrap(kitchenRows.sentences.last?.cite)
         XCTAssertEqual(repairCite.line, repairLines[0].id, "the first line with the most words")
 
-        let security = try await libraryAnswer("When was the security risk discussed?", in: coordinator)
-        XCTAssertEqual(security.sentences.map(\.text), ["Meetings that mention the security risk:", "Security review, \(day(risk))"], "a heading of a summary holds no subject")
+        let security = try await libraryAnswer("When was a security risk discussed?", in: coordinator)
+        XCTAssertEqual(security.sentences.map(\.text), ["Meetings that mention a security risk:", "Security review, \(day(risk))"], "a heading of a summary holds no subject")
 
         let parked = try await libraryAnswer("In which meeting did we talk about parking?", in: coordinator)
         XCTAssertEqual(parked.sentences.count, 7)
@@ -2164,6 +2164,19 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(coordinator.asks.libraryAnswer, "an edited transcript can add a row")
 
         XCTAssertFalse(coordinator.askLibrary(.question("When did we talk about pricing yesterday?"), in: .all), "a question with a time needs a model")
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we talk about parking this morning?"), in: .all), "a part of a day is a time")
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we discuss Project X?"), in: .all), "the index keeps no word of one letter, so Project Y would match")
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we talk about series a funding?"), in: .all), "only an \"a\" at the start is an article")
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we discuss Project 'X'?"), in: .all), "a quoted letter is a word of one letter")
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we discuss Project X's budget?"), in: .all), "so is a letter with \"'s\"")
+        XCTAssertFalse(coordinator.askLibrary(.question("What date did we discuss for the launch?"), in: .all), "the question asks for a date")
+        XCTAssertFalse(coordinator.askLibrary(.question("What date did we mention as the deadline?"), in: .all), "so does this one")
+        XCTAssertFalse(coordinator.askLibrary(.question("What date did we discuss moving the release to?"), in: .all), "and this one")
+        XCTAssertFalse(coordinator.askLibrary(.question("What date did we mention the launch would happen?"), in: .all), "and one with a verb in its subject")
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we discuss leave without pay?"), in: .all), "the index does not keep \"without\"")
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we discuss flights from Paris?"), in: .all), "or \"from\"")
+        XCTAssertFalse(coordinator.askLibrary(.question("When did we discuss my laptop?"), in: .all), "or \"my\"")
+        XCTAssertFalse(coordinator.askLibrary(.question("When was parking first discussed?"), in: .all), "the rows cannot tell the first meeting")
         let unknown = "When did we talk about the bathroom cabinets?"
         XCTAssertTrue(coordinator.askLibrary(.question(unknown), in: .all), "the meetings are read first")
         let refused = await waitUntil { coordinator.asks.needsModel.contains(.all) }
