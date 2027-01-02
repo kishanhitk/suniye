@@ -2155,7 +2155,7 @@ final class MeetingFlowTests: XCTestCase {
         let catering = try await meeting("Wedding catering", daysAgo: 20, ["The caterer wants the guest count for Priya's wedding by Friday."], summary: "## Decisions\n- Book the caterer for the wedding.")
         let leak = try await meeting("Kitchen leak", daysAgo: 10, ["The kitchen leak still drips under the sink."])
         let repairs = try await meeting("Home repairs", daysAgo: 2, ["Order the kitchen cabinets.", "Fix the bathroom leak.", "The kitchen floor is fine."])
-        let risk = try await meeting("Security review", daysAgo: 5, ["The security risk is the old password store."])
+        let risk = try await meeting("Security review", daysAgo: 5, ["The security risk is the old password store."], summary: "## Notes\n- Two planes landed.")
         _ = try await meeting("Security training", daysAgo: 1, ["Everyone does the security training."], summary: "  ## Security risks\n- Nothing new.\n- [Read the notes](https://example.com/kitchen-leak)")
         let family = try await linkedMeeting(daysAgo: 3, [(.them, "We need to arrange catering for Neha's wedding.")], attendees: [MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false)])
         _ = try await store.update(family.id) { $0.title = "Family dinner" }
@@ -2212,10 +2212,10 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertFalse(coordinator.askLibrary(.question("When did we discuss flights from Paris?"), in: .all), "or \"from\"")
         XCTAssertFalse(coordinator.askLibrary(.question("When did we discuss my laptop?"), in: .all), "or \"my\"")
         XCTAssertFalse(coordinator.askLibrary(.question("When was parking first discussed?"), in: .all), "the rows cannot tell the first meeting")
-        let unknown = "When did we talk about the bathroom cabinets?"
+        let unknown = "When did we talk about the plan?"
         XCTAssertTrue(coordinator.askLibrary(.question(unknown), in: .all), "the meetings are read first")
         let refused = await waitUntil { coordinator.asks.needsModel.contains(.all) }
-        XCTAssertTrue(refused, "no meeting holds the words together, and no model can find other words")
+        XCTAssertTrue(refused, "\"planes\" in a summary is no \"plan\", and no model can find other words")
         XCTAssertEqual(coordinator.asks.libraryDraft(in: .all), unknown, "the question goes back to the field")
         await coordinator.indexWrites?.value
     }

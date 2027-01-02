@@ -121,7 +121,10 @@ struct MeetingQuestionScope {
         var scores: [UUID: Double] = [:]
         var time = weight(inTime.count)
         for word in subject.words.sorted() {
-            let shares = shares(of: word, named: named, lines: lines, summaries: summaries)
+            let pattern = Self.pattern(of: word)
+            let shares = shares(of: word, named: named, lines: lines) { id in
+                summaries[id].flatMap { pattern?.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) } != nil
+            }
             guard !shares.isEmpty else { continue }
             time = min(time, weight(shares.count))
             if !subject.names.contains(word) {
@@ -155,15 +158,14 @@ struct MeetingQuestionScope {
 
     /// The share of `word` of each meeting of `all` that holds it, as
     /// `holding` weighs it. `named`: the names that each meeting holds.
-    private func shares(of word: String, named: [UUID: Set<String>], lines: [String: [UUID: Int]], summaries: [UUID: String]) -> [UUID: Double] {
-        let pattern = Self.pattern(of: word)
-        return all.reduce(into: [UUID: Double]()) { shares, meeting in
+    /// `isTold`: the saved summary of the meeting holds the word.
+    private func shares(of word: String, named: [UUID: Set<String>], lines: [String: [UUID: Int]], isTold: (UUID) -> Bool) -> [UUID: Double] {
+        all.reduce(into: [UUID: Double]()) { shares, meeting in
             if named[meeting.id]?.contains(word) == true || titles[meeting.id]?.contains(word) == true {
                 shares[meeting.id] = 1
                 return
             }
-            let isTold = summaries[meeting.id].flatMap { pattern?.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) } != nil
-            let count = Double(lines[word]?[meeting.id] ?? 0) + (isTold ? 1 : 0)
+            let count = Double(lines[word]?[meeting.id] ?? 0) + (isTold(meeting.id) ? 1 : 0)
             if count > 0 {
                 shares[meeting.id] = count / (count + 1)
             }
@@ -192,31 +194,37 @@ struct MeetingQuestionScope {
     /// first.
     /// `best`: the line of each meeting with the most of the words.
     /// `summaries` have no heading lines: "## Dates and numbers" holds no
-    /// subject.
+    /// subject. A summary line holds a word when `tagger` reads it there, as
+    /// in a title, also for the order: "planes" is no form of "plan".
     func meetings(
         holding subject: Subject,
         lines: [String: [UUID: Int]],
         best: [UUID: Set<String>],
         summaries: [UUID: String],
-        newestFirst: Bool
+        newestFirst: Bool,
+        tagger: NLTagger
     ) -> [MeetingLibraryMeeting] {
         let named = names(in: subject)
+        let patterns = subject.words.compactMap(Self.pattern)
+        // The subject words of each summary line that holds one.
+        let told = summaries.mapValues { summary in
+            summary.split(whereSeparator: \.isNewline).compactMap { line -> Set<String>? in
+                let line = String(line)
+                guard patterns.contains(where: { $0.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil }) else { return nil }
+                let words = MeetingTerms.terms(in: line, tagger: tagger).intersection(subject.words)
+                return words.isEmpty ? nil : words
+            }
+        }
         var scores: [UUID: Double] = [:]
         for word in subject.words.sorted() {
-            let shares = shares(of: word, named: named, lines: lines, summaries: summaries)
+            let shares = shares(of: word, named: named, lines: lines) { id in told[id]?.contains { $0.contains(word) } == true }
             for (id, share) in shares {
                 scores[id, default: 0] += share * weight(shares.count)
             }
         }
-        let patterns = subject.words.compactMap(Self.pattern)
         let rows = all.compactMap { meeting -> (meeting: MeetingLibraryMeeting, inTitle: Bool, score: Double)? in
-            let told = summaries[meeting.id].map { summary in
-                summary.split(whereSeparator: \.isNewline).contains { line in
-                    patterns.allSatisfy { $0.firstMatch(in: String(line), range: NSRange(line.startIndex..., in: line)) != nil }
-                }
-            } ?? false
             let inTitle = subject.words.isSubset(of: titles[meeting.id] ?? [])
-            guard inTitle || best[meeting.id].map(subject.words.isSubset) == true || told else { return nil }
+            guard inTitle || best[meeting.id].map(subject.words.isSubset) == true || told[meeting.id]?.contains(where: subject.words.isSubset) == true else { return nil }
             return (meeting: meeting, inTitle: inTitle, score: scores[meeting.id] ?? 0)
         }
         return rows.sorted { a, b in

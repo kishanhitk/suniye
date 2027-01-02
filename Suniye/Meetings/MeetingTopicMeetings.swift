@@ -133,7 +133,7 @@ struct MeetingTopicMeetings {
                 summaries[meeting.id] = text
             }
         }
-        let rows = scope.meetings(holding: subject, lines: lines, best: best.mapValues(\.terms), summaries: summaries, newestFirst: newestFirst)
+        let rows = scope.meetings(holding: subject, lines: lines, best: best.mapValues(\.terms), summaries: summaries, newestFirst: newestFirst, tagger: tagger)
         guard !rows.isEmpty else { return nil }
         let line = { (text: String) in MeetingAnswerResult.Sentence(text: text, outcome: .noLine, start: .line) }
         var sentences = [line(newestFirst ? "Meetings that mention \(topic), newest first:" : "Meetings that mention \(topic):")]
