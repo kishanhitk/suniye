@@ -101,6 +101,31 @@ enum MeetingActionItems {
         return items
     }
 
+    /// The open list items under every heading named one of `names`, as
+    /// `sectionItems`. An item under a done task is done with it.
+    static func openSectionItems(named names: Set<String>, in markdown: String) -> [String] {
+        var items: [String] = []
+        var doneIndent: Int?
+        MarkdownOutline(markdown).walkSections(named: Set(names.map { $0.lowercased() })) { _, line in
+            switch line {
+            case let .task(task), let .item(task):
+                let indent = task.prefix.prefix { $0 == " " || $0 == "\t" }.count
+                if let doneIndent, indent > doneIndent {
+                    return
+                }
+                doneIndent = task.isDone ? indent : nil
+                if !task.isDone, !task.text.isEmpty {
+                    items.append(task.text)
+                }
+            case .heading:
+                doneIndent = nil
+            case .other:
+                break
+            }
+        }
+        return items
+    }
+
     /// The summary that a model wrote, with each list item of an action
     /// section as a task line. Every task line whose key was done in
     /// `previous` is done; all others are open.
@@ -124,12 +149,6 @@ enum MeetingActionItems {
     /// as an open task line; any other summary as it is.
     static func withCheckboxes(_ summary: String) -> String {
         MarkdownOutline(summary).tasks.isEmpty ? marked(summary, keepingChecksOf: nil) : summary
-    }
-
-    /// The markdown with no task marks: a done task goes with the lines
-    /// indented under it, and an open task stays as a plain list item.
-    static func withOpenTasksOnly(_ markdown: String) -> String {
-        MarkdownOutline(markdown).withOpenTasksOnly
     }
 
     /// The markdown for a question to a model: no task marks, which a small
@@ -284,35 +303,12 @@ private struct MarkdownOutline {
         return lines
     }
 
-    var withOpenTasksOnly: String {
-        var kept = lines
-        var removed: Set<Int> = []
-        for (index, task) in tasks where !removed.contains(index) {
-            guard task.isDone else {
-                kept[index] = "\(task.prefix)\(task.rest)"
-                continue
-            }
-            removed.insert(index)
-            let indent = Self.indent(of: lines[index])
-            var next = index + 1
-            while next < lines.count, !lines[next].allSatisfy(\.isWhitespace), Self.indent(of: lines[next]) > indent {
-                removed.insert(next)
-                next += 1
-            }
-        }
-        return kept.indices.filter { !removed.contains($0) }.map { kept[$0] }.joined(separator: "\n")
-    }
-
     var withDoneInWords: String {
         var lines = lines
         for (index, task) in tasks {
             lines[index] = "\(task.prefix)\(task.isDone ? MeetingActionItems.saidDone(task.text) : String(task.rest))"
         }
         return lines.joined(separator: "\n")
-    }
-
-    private static func indent(of line: String) -> Int {
-        line.prefix { $0 == " " || $0 == "\t" }.count
     }
 
     /// Sets every task line of `key`; false when no line has it.
@@ -327,8 +323,8 @@ private struct MarkdownOutline {
         return found
     }
 
-    /// Calls `visit` for each line inside a section whose heading is named
-    /// one of `names`.
+    /// Calls `visit` for each line of a section whose heading is named one
+    /// of `names`, the heading first.
     func walkSections(named names: Set<String>, _ visit: (Int, Line) -> Void) {
         var level: Int?
         for (index, line) in parsed {
@@ -338,7 +334,6 @@ private struct MarkdownOutline {
                 }
                 if level == nil, names.contains(name) {
                     level = headingLevel
-                    continue
                 }
             }
             if level != nil {

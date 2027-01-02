@@ -369,9 +369,14 @@ struct MeetingLibraryCheck {
         guard meetings.indices.contains(number - 1) else { return nil }
         let meeting = meetings[number - 1]
         let isForeign = Self.areForeign(languages, meeting.summaryLanguages)
-        let isAbout = isAbout || Self.areForeign(questionLanguages, meeting.summaryLanguages)
-        let isLinked = meeting.summary != nil && sources(in: meeting, shown: shown, isAbout: isAbout).contains { line in
-            (isForeign || holds(line)) && numbers.isSubset(of: line) && (isAbout || relevance.isShared(by: line))
+        let isForeignQuestion = Self.areForeign(questionLanguages, meeting.summaryLanguages)
+        // The day of the meeting alone is no answer to "When are the
+        // interviews?".
+        let rest = MeetingTime.withoutDates(shown)
+        let isDay = rest.count < shown.count && !rest.contains(where: \.isLetter)
+        let sources = sources(in: meeting, shown: shown, isAbout: isAbout || isForeignQuestion && !isDay)
+        let isLinked = meeting.summary != nil && sources.contains { line in
+            (isForeign || holds(line)) && numbers.isSubset(of: line) && (isAbout || isForeignQuestion || relevance.isShared(by: line))
         }
         return isLinked ? .summary(meeting.id) : nil
     }

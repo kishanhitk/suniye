@@ -66,7 +66,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
             return ["\n" + MeetingSummaryPrompt.rulesStart, "\n" + MeetingSummaryPrompt.factRulesStart]
         case .join, .userNotes:
             return ["\n" + MeetingSummaryPrompt.rulesStart]
-        case .summary, .overview, .answer, .recap, .searchWords, .topic, .wanted, .inEnglish, .followUpEmail:
+        case .summary, .overview, .answer, .recap, .searchWords, .topic, .wanted, .inEnglish:
             return nil
         }
     }
@@ -75,7 +75,7 @@ struct LocalGemmaMeetingSummaryModel: MeetingSummaryModel {
     /// copies text from the prompt loses the spaces between words.
     private static func sampling(of kind: MeetingSummaryRequest.Kind) -> LocalGemmaSampling {
         switch kind {
-        case .answer, .recap, .searchWords, .topic, .wanted, .inEnglish, .followUpEmail:
+        case .answer, .recap, .searchWords, .topic, .wanted, .inEnglish:
             return .greedy
         case .summary, .part, .join, .userNotes, .overview:
             return .greedyWithoutRepeats

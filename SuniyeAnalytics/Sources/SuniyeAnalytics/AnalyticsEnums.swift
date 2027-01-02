@@ -410,12 +410,6 @@ public enum MeetingActionItemPlace: String, Sendable, CaseIterable {
     case ask
 }
 
-/// What wrote the follow-up email that the user opened in the email app: a
-/// model, or the summary's sections with no model.
-public enum MeetingEmailDraft: String, Sendable, CaseIterable {
-    case model, sections
-}
-
 /// The file of an import that joined the list: audio, or a transcript.
 public enum MeetingImportKind: String, Sendable, CaseIterable {
     case audio, transcript

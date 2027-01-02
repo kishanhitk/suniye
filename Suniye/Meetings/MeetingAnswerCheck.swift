@@ -347,6 +347,19 @@ struct MeetingAnswerResult: Sendable {
     /// transcript.
     var isFromPart = false
 
+    /// The first `count` points, without the line before a list, such as "Here
+    /// are the main points:". A small model can write more than it was asked
+    /// for, mostly wrong tasks.
+    func points(_ count: Int) -> MeetingAnswerResult {
+        var points = sentences[...]
+        if let first = points.first, first.start == .line, first.text.hasSuffix(":") {
+            points = points.dropFirst()
+        }
+        let starts = points.indices.filter { points[$0].start != .sameLine }
+        let end = starts.dropFirst(count).first ?? points.endIndex
+        return MeetingAnswerResult(sentences: Array(points[..<end]), unreadableTimes: unreadableTimes, isFromPart: isFromPart)
+    }
+
     var answer: MeetingAnswer {
         MeetingAnswer(
             sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, summaryOf: $0.summaryOf, start: $0.start) },
@@ -397,13 +410,14 @@ struct MeetingAnswerCheck {
     private static let quoteShare = 0.8
     private static let quoteLead = 0.3
 
-    /// `searchWords`: "" when the Ask did not need them.
-    init(_ input: MeetingAskInput, question: String, searchWords: String) {
+    /// `searchWords`: "" when the Ask did not need them. `facts`: of the
+    /// requests, when they do not hold all facts of the input.
+    init(_ input: MeetingAskInput, question: String, searchWords: String, facts: String? = nil) {
         lines = input.lines
         self.question = question
         transcript = MeetingTerms(lines: input.lines.map { MeetingTime.writtenOut(input.shown($0.text)) })
         notes = MeetingTerms(lines: input.notes.map { MeetingTime.writtenOut(input.shown($0)) })
-        facts = MeetingTerms(lines: [MeetingTime.writtenOut(input.facts.text)])
+        self.facts = MeetingTerms(lines: [MeetingTime.writtenOut(facts ?? input.facts.text)])
         relevance = MeetingAnswerRelevance(question: question, searchWords: searchWords, isBroad: MeetingQuestionScope.namesNoSubject(question, tagger: tagger), tagger: tagger)
     }
 
