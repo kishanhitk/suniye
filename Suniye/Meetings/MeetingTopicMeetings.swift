@@ -128,7 +128,7 @@ struct MeetingTopicMeetings {
                 summary = nil
             }
             try Task.checkCancellation()
-            let text = summary?.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.joined(separator: "\n")
+            let text = summary.map { MarkdownPlainText.lines(of: $0, headings: false).joined(separator: "\n") }
             if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 summaries[meeting.id] = text
             }
