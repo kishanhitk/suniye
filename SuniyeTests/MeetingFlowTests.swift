@@ -2567,6 +2567,40 @@ final class MeetingFlowTests: XCTestCase {
         }
     }
 
+    func testThePageOfTheOnlyMeetingOfADayGetsTheQuestionWithoutTheDay() async throws {
+        // A Friday.
+        clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))
+        let release = try await transcribedMeeting(daysAgo: 1)
+        _ = try await transcribedMeeting(daysAgo: 20)
+        await summaryModel.nameTopic("none")
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        for (question, asked) in [
+            ("What happened yesterday?", "What happened?"),
+            ("Summarize yesterday’s meeting", "Summarize the meeting"),
+            ("Give me a recap of this week in two sentences", "Give me a recap in two sentences"),
+        ] + ["How was yesterday?", "Tell me about yesterday", "From yesterday?", "What was the plan for yesterday?", "Was anything supposed to happen yesterday?", "What happened yesterday morning?"].map({ ($0, $0) }) {
+            await summaryModel.answerQuestions(with: ["You ship the Android release [00:15]."])
+
+            _ = try await libraryAnswer(question, in: coordinator)
+
+            XCTAssertEqual(coordinator.asks.libraryAnswer?.read, [release.id], question)
+            let input = await summaryModel.inputs.last ?? ""
+            XCTAssertEqual(askedQuestion(input), asked)
+        }
+
+        summaryModel = GatedSummaryModel(mixesUpMeetings: true)
+        await summaryModel.answerQuestions(with: ["You ship the Android release [00:15]."])
+        let relaunched = makeCoordinator()
+        await relaunched.start()
+
+        _ = try await libraryAnswer("What happened yesterday?", in: relaunched)
+
+        let input = await summaryModel.inputs.last ?? ""
+        XCTAssertEqual(askedQuestion(input), "What happened yesterday?", "a model that mixes up meetings says more wrong things without the day")
+    }
+
     func testAskYourMeetingsForAReportOfATimeReadsOnlyTheMeetingsOfThatTime() async throws {
         // A Friday.
         clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))

@@ -251,9 +251,18 @@ actor MeetingLibraryWriter {
             budget: budget,
             required: required
         )
-        // The page of the one meeting of the time needs no time words. With
-        // them, a small model can refuse "¿De qué se habló anteayer?".
-        let withoutTime = isOfTime ? english?.withoutTime : nil
+        // The page request does not say which day today is. So with the time
+        // in the question, a small model refuses "What happened yesterday?"
+        // and "¿De qué se habló anteayer?", or answers about another day.
+        let withoutTime: String? = if !isOfTime {
+            nil
+        } else if let english {
+            english.withoutTime
+        } else if model.mixesUpMeetings {
+            nil
+        } else {
+            prompt.dates?.withoutTime(scope.pageQuestion)
+        }
         let pageQuestion = withoutTime ?? (english == nil ? scope.pageQuestion : prompt.searchText)
         var answer = try await answer(from: about, orAll: all, of: meetings.count, question: pageQuestion, asking: &asking, selected: selected)
         if prompt.listsMeetings, (1 ..< all.count).contains(answer.cited.count) {
