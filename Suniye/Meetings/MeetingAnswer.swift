@@ -305,7 +305,7 @@ actor MeetingAnswerWriter {
         let moment = MeetingAskMoment(question)
         if moment == .soFar {
             let soFar = input.facts.length == nil ? " so far" : ""
-            return try await answerFromMeeting("What are the main points\(soFar)?", input: input, questionOfParts: "What are the 5 most important points?")
+            return try await answerFromMeeting("What are the main points\(soFar)?", input: input, pointsOfPart: 5)
         }
         let justNow = input.justNow
         if moment == .now, let result = try await answer(question, fromJustNow: justNow, of: input) {
@@ -324,9 +324,9 @@ actor MeetingAnswerWriter {
         return MeetingAnswerCheck.isRefusal(result) ? nil : result
     }
 
-    private func answerFromMeeting(_ question: String, input: MeetingAskInput, justNow: [Int] = [], readsParts: Bool = true, questionOfParts: String? = nil) async throws -> MeetingAnswerResult {
+    private func answerFromMeeting(_ question: String, input: MeetingAskInput, justNow: [Int] = [], readsParts: Bool = true, pointsOfPart: Int? = nil) async throws -> MeetingAnswerResult {
         let user = model.namesUser ? MeetingAskUser(question: question, input: input) : nil
-        let prompt = MeetingAnswerPrompt(question: question, questionOfParts: questionOfParts, input: input, user: user, addsToAnswers: model.addsToAnswers, justNow: justNow)
+        let prompt = MeetingAnswerPrompt(question: question, pointsOfPart: pointsOfPart, input: input, user: user, addsToAnswers: model.addsToAnswers, justNow: justNow)
         let budget = await budget()
         let selection: Selection
         switch try await select(prompt, budget: budget, readsParts: readsParts) {
@@ -422,8 +422,8 @@ actor MeetingAnswerWriter {
     /// The question about each part of the transcript, in time order, then
     /// one answer from the answers of the parts. Nil when the reply of a part
     /// or of the join holds no complete sentence, or the join does not fit.
-    /// With a `questionOfParts`, the answers of the parts are one list and no
-    /// request joins them.
+    /// With `pointsOfPart`, the points of the parts are one list and no request
+    /// joins them.
     private func answerFromSections(_ sections: [MeetingAnswerPrompt.Part], prompt: MeetingAnswerPrompt, budget: Int) async throws -> MeetingAnswerResult? {
         let check = MeetingAnswerCheck(prompt.input, question: prompt.question, searchWords: "")
         do {
@@ -432,14 +432,14 @@ actor MeetingAnswerWriter {
             for part in sections {
                 var result = try await checkedReply(to: prompt, part: part, check: check)
                 unreadableTimes += result.unreadableTimes
-                if prompt.questionOfParts != nil {
-                    result = result.withoutHeading
+                if let count = prompt.pointsOfPart {
+                    result = result.points(count)
                 }
                 if !MeetingAnswerCheck.isRefusal(result) {
                     answers.append(result)
                 }
             }
-            guard answers.count > 1, prompt.questionOfParts == nil else {
+            guard answers.count > 1, prompt.pointsOfPart == nil else {
                 return MeetingAnswerResult(sentences: answers.flatMap(\.sentences), unreadableTimes: unreadableTimes)
             }
             guard let joined = try await join(answers, prompt: prompt, check: check, budget: budget) else {
@@ -601,9 +601,9 @@ struct MeetingAnswerPrompt {
     static let notSaid = "This meeting does not say."
 
     let question: String
-    /// What each part of a transcript that does not fit one request is asked.
-    /// Nil when that is `question`.
-    let questionOfParts: String?
+    /// The number of points that each part of a transcript that does not fit
+    /// one request is asked for. Nil when each part is asked `question`.
+    let pointsOfPart: Int?
     let input: MeetingAskInput
     let user: MeetingAskUser?
     /// Of the model that answers.
@@ -613,9 +613,9 @@ struct MeetingAnswerPrompt {
     /// Each line as the model reads it.
     let lines: [String]
 
-    init(question: String, questionOfParts: String? = nil, input: MeetingAskInput, user: MeetingAskUser?, addsToAnswers: Bool, justNow: [Int] = []) {
+    init(question: String, pointsOfPart: Int? = nil, input: MeetingAskInput, user: MeetingAskUser?, addsToAnswers: Bool, justNow: [Int] = []) {
         self.question = question
-        self.questionOfParts = questionOfParts
+        self.pointsOfPart = pointsOfPart
         self.input = input
         self.user = user
         self.addsToAnswers = addsToAnswers
@@ -626,7 +626,7 @@ struct MeetingAnswerPrompt {
     var withoutNotes: MeetingAnswerPrompt {
         var input = input
         input.notes = []
-        return MeetingAnswerPrompt(question: question, questionOfParts: questionOfParts, input: input, user: user, addsToAnswers: addsToAnswers, justNow: justNow)
+        return MeetingAnswerPrompt(question: question, pointsOfPart: pointsOfPart, input: input, user: user, addsToAnswers: addsToAnswers, justNow: justNow)
     }
 
     var transcript: String {
@@ -738,16 +738,16 @@ struct MeetingAnswerPrompt {
         """
     }
 
+    private func question(about part: Part) -> String {
+        if case .section = part, let pointsOfPart { return "What are the \(pointsOfPart) most important points?" }
+        return user?.question ?? question
+    }
+
     /// A small model counts the day and the invited people among the points
     /// of a part.
     private func facts(about part: Part) -> String {
-        if case .section = part, questionOfParts != nil { return input.facts.titleText }
+        if case .section = part, pointsOfPart != nil { return input.facts.titleText }
         return input.facts.text
-    }
-
-    private func question(about part: Part) -> String {
-        if case .section = part, let questionOfParts { return questionOfParts }
-        return user?.question ?? question
     }
 
     private func request(_ part: Part, lastRules: String) -> MeetingSummaryRequest {

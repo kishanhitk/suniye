@@ -347,10 +347,17 @@ struct MeetingAnswerResult: Sendable {
     /// transcript.
     var isFromPart = false
 
-    /// Without the line before a list, such as "Here are the main points:".
-    var withoutHeading: MeetingAnswerResult {
-        guard let first = sentences.first, first.start == .line, first.text.hasSuffix(":") else { return self }
-        return MeetingAnswerResult(sentences: Array(sentences.dropFirst()), unreadableTimes: unreadableTimes, isFromPart: isFromPart)
+    /// The first `count` points, without the line before a list, such as "Here
+    /// are the main points:". A small model can write more than it was asked
+    /// for, mostly wrong tasks.
+    func points(_ count: Int) -> MeetingAnswerResult {
+        var points = sentences[...]
+        if let first = points.first, first.start == .line, first.text.hasSuffix(":") {
+            points = points.dropFirst()
+        }
+        let starts = points.indices.filter { points[$0].start != .sameLine }
+        let end = starts.dropFirst(count).first ?? points.endIndex
+        return MeetingAnswerResult(sentences: Array(points[..<end]), unreadableTimes: unreadableTimes, isFromPart: isFromPart)
     }
 
     var answer: MeetingAnswer {
