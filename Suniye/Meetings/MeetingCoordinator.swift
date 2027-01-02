@@ -906,21 +906,22 @@ final class MeetingCoordinator {
         }
     }
 
-    /// The open action items of the saved summary of `record` that answer
-    /// `question`, each with a link to the summary. Nil when the summary
+    /// The action items of the saved summary of `record` that answer
+    /// `question`, each with a link to the summary: the open ones, and all of
+    /// them for "all" or "every" action item. Nil when the summary
     /// cannot answer it: an edit of it is not saved, it cannot be read, it
     /// has no action item, or the question names a time or a title of
     /// meetings.
-    private func openWorkAnswer(_ question: String, of record: MeetingRecord, asked: Date) async -> MeetingAnswer? {
+    private func openWorkAnswer(_ question: String, of record: MeetingRecord, asked: Date) async -> MeetingSummaryAnswer? {
         guard await summaryDrafts.flush(record.id), let items = await followUpItems(of: record.id), items.isSaved, !items.items.isEmpty else { return nil }
         let (names, selfNames) = people(of: [record])
         guard let work = await MeetingOpenWork.read(question, items: items.items.map(\.text), names: names, titles: [record.title], selfNames: selfNames),
               work.meetings == nil, work.titles == nil
         else { return nil }
-        let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames, titled: nil)
+        let ask = MeetingOpenWorkAsk(work: work, asked: asked, selfNames: selfNames, titled: nil, onPage: true)
         let group = MeetingActionItemGroup(meetingID: record.id, items: items.items)
         let list = await MeetingOpenWorkList.make(ask, groups: [group], meetings: [MeetingOpenWorkList.Meeting(record)], checkedHere: [], calendar: .current)
-        return MeetingOpenWorkText.answer(work, list: list)
+        return MeetingSummaryAnswer(answer: MeetingOpenWorkText.answer(ask, list: list), digest: items.digest)
     }
 
     /// The end of the call while the call-ended card counts down to the

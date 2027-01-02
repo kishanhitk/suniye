@@ -455,6 +455,7 @@ struct MeetingPage: View {
                 record: record,
                 segments: live?.lines ?? (isFinal ? segments : []),
                 notes: notes,
+                summary: summary,
                 availability: availability,
                 showsModelPanel: $showsModelPanel,
                 showsChanges: isFinal,

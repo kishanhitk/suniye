@@ -142,7 +142,7 @@ final class MeetingAsks {
         segments: [MeetingSegment],
         notes: String,
         cutoff: Int? = nil,
-        summaryAnswer: (() async -> MeetingAnswer?)? = nil
+        summaryAnswer: (() async -> MeetingSummaryAnswer?)? = nil
     ) -> Bool {
         guard record.transcriptDeletedAt == nil, case let .ready(engine) = availability(choice(record.id)) else { return false }
         let submission = MeetingAskSubmission(
@@ -579,7 +579,7 @@ final class MeetingAsks {
     /// `summaryAnswer`, the scheduled Ask stops and `summaryAnswer` reads the
     /// saved summary: its answer shows, or with none the model gets
     /// `submission`. A read that Cancel or a new Ask stopped changes nothing.
-    private func submit(_ submission: MeetingAskSubmission, summaryAnswer: (() async -> MeetingAnswer?)? = nil) {
+    private func submit(_ submission: MeetingAskSubmission, summaryAnswer: (() async -> MeetingSummaryAnswer?)? = nil) {
         let asking = working != nil || libraryWorking != nil
         clearForAsk(submission.meetingID)
         working = submission
@@ -598,7 +598,7 @@ final class MeetingAsks {
                 self.modelWork.submit(.meeting(submission))
                 return
             }
-            self.save(MeetingSavedAnswer(submission, answer: found, date: self.now(), isFromSummary: true), for: submission.meetingID)
+            self.save(MeetingSavedAnswer(submission, answer: found.answer, date: self.now(), summaryDigest: found.digest), for: submission.meetingID)
             self.track(submission, outcome: .openItems)
         }
     }

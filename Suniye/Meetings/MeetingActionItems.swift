@@ -36,6 +36,18 @@ struct MeetingFollowUpItems: Equatable {
         questions = MeetingActionItems.sectionItems(named: ["open questions"], in: summary ?? "").filter { !$0.isDone }.map(\.text)
         isSaved = summary?.contains(where: { !$0.isWhitespace }) == true
     }
+
+    /// Changes with the text or the check of an action item.
+    var digest: String {
+        MeetingTextDigest.text(items.map { "\($0.isDone ? "x" : " ")\t\($0.text)" }.joined(separator: "\n"))
+    }
+}
+
+/// A list of the action items of a saved summary, as an Ask of the meeting
+/// gives it, and the `MeetingFollowUpItems.digest` of that summary.
+struct MeetingSummaryAnswer: Sendable {
+    let answer: MeetingAnswer
+    let digest: String
 }
 
 /// What the Last time card of an event page shows: the open action items

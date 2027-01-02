@@ -76,6 +76,9 @@ struct MeetingOpenWork: Hashable, Sendable {
     let due: Due?
     let meetings: Time?
     let titles: [String]?
+    /// "List all action items": "all" or "every" with no word such as
+    /// "open" and no due time.
+    let asksEveryItem: Bool
 
     /// Nil when the question does not ask for a list of open work, or names
     /// something that the list cannot filter by. `names`: the lowercased first
@@ -88,6 +91,7 @@ struct MeetingOpenWork: Hashable, Sendable {
             self.due = nil
             self.meetings = nil
             self.titles = nil
+            asksEveryItem = false
             return
         }
         if let deadlines = Self.deadlines(q) {
@@ -98,6 +102,7 @@ struct MeetingOpenWork: Hashable, Sendable {
             self.due = deadlines.due
             self.meetings = nil
             self.titles = nil
+            asksEveryItem = false
             return
         }
         let words = q.split(separator: " ").map(String.init)
@@ -164,7 +169,8 @@ struct MeetingOpenWork: Hashable, Sendable {
         guard !denies else { return nil }
         s = s.replacing(Self.workNoun, with: " W ")
         // "all action items from last week" asks for the done ones too.
-        guard meetings == nil || due != nil || !s.contains(Self.everyItem) || q.contains(Self.duty) || q.contains(Self.stillOpen) || q.contains(Self.openWord) || q.contains(Self.notDoneWork) else { return nil }
+        let asksEveryItem = due == nil && s.contains(Self.everyItem) && !q.contains(Self.duty) && !q.contains(Self.stillOpen) && !q.contains(Self.openWord) && !q.contains(Self.notDoneWork)
+        guard meetings == nil || !asksEveryItem else { return nil }
         // "haven't I done" keeps its owner.
         s = s.replacing(Self.notDoneWork) { match in " N " + match.output.split(separator: " ").filter { Self.userWords.contains(String($0)) || Self.groupWords.contains(String($0)) }.joined(separator: " ") + " " }
         // A name next to other words can be the receiver of the work: "What
@@ -251,6 +257,7 @@ struct MeetingOpenWork: Hashable, Sendable {
         self.due = due
         self.meetings = meetings
         self.titles = rest.isEmpty ? nil : Set(named).sorted()
+        self.asksEveryItem = asksEveryItem
     }
 
     /// The reading of `question`, off the main actor: the owners of all the
@@ -601,7 +608,6 @@ extension MeetingOpenWork {
     /// "Everyone" and an item with no name.
     static func itemOwners(of item: String, selfNames: Set<String>) -> ItemOwners {
         guard item.prefixMatch(of: theUser) == nil else { return .named([.user]) }
-        guard item.prefixMatch(of: they) == nil else { return .they }
         let first = item.prefixMatch(of: itemOwner).flatMap { startsWithName($0.output.1, beforeTo: item[$0.range.upperBound...].hasPrefix(" to ")) ? $0.output.1 : nil }
         // "Send the minutes to Alice, Bob and Carol": the names get the minutes, so they own nothing.
         let last = item.firstMatch(of: lastOwner).flatMap { $0.output.1.contains(nameSeparator) && item[..<$0.range.lowerBound].contains(receiverList) ? nil : $0.output.1 }
@@ -620,7 +626,7 @@ extension MeetingOpenWork {
     /// no owner, but "Mark will send" has.
     private static func startsWithName(_ names: Substring, beforeTo: Bool) -> Bool {
         let word = names.prefix { $0.isLetter }.lowercased()
-        guard word != "you" else { return true }
+        guard !["you", "they", "them"].contains(word) else { return true }
         // "Will: send the deck" and "Will will send it" name Will.
         guard !frame.contains(word) || word == "will" && !beforeTo, !itemLabels.contains(word) else { return false }
         guard beforeTo else { return true }
@@ -744,7 +750,6 @@ extension MeetingOpenWork {
     private static let clockHints = ["by ", "at ", "before ", "until ", "till ", "after this", "in a minute"]
     private static let nextWeek = /\bnext week\b/.wordBoundaryKind(.simple)
     private static let theUser = /\s*the user\b/.ignoresCase().wordBoundaryKind(.simple)
-    private static let they = /(?i)(?:they|them)\b/
     private static let nameSeparator = /\s*(?:,|&|\band\b)\s*/
     private static let weekdayPattern = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.wordBoundaryKind(.simple)
     private static let possessiveDay = /(?:\b(\w+) )?\b(?:today|tomorrow|tonight|this (?:morning|afternoon|evening|week)|next week|sunday|monday|tuesday|wednesday|thursday|friday|saturday)['’]s\b/.wordBoundaryKind(.simple)

@@ -8,6 +8,18 @@ struct MeetingOpenWorkAsk: Hashable, Sendable {
     /// The meetings whose title the question names, when it names one: a
     /// rename after the question does not change them.
     let titled: Set<UUID>?
+    /// The list holds the done items too: for a due time that passed, and on
+    /// the page of a meeting for "all" or "every" action item with no word
+    /// such as "open".
+    let includesDone: Bool
+
+    init(work: MeetingOpenWork, asked: Date, selfNames: Set<String>, titled: Set<UUID>?, onPage: Bool = false) {
+        self.work = work
+        self.asked = asked
+        self.selfNames = selfNames
+        self.titled = titled
+        includesDone = work.due?.includesDone == true || onPage && work.asksEveryItem
+    }
 }
 
 /// The rows, newest meeting first, or nearest due day first for upcoming
@@ -40,9 +52,11 @@ struct MeetingOpenWorkList: Equatable, Sendable {
     /// The meetings that the question picks, and those of them whose saved
     /// summary was read.
     let meetingCount: Int, summaryCount: Int
-    /// Open items with no due day or a due time that only overlaps the
-    /// question's, with no owner, and with a due day before today.
+    /// The items with no due day or a due time that only overlaps the
+    /// question's, with no owner, and with a due day before today: the open
+    /// ones, and the done ones too when the list holds them.
     let undated: Int, unnamed: Int, overdue: Int
+    let includesDone: Bool
 
     /// `groups`: the items of each summary that was read. `checkedHere`: the
     /// rows that the user checked in this list stay.
@@ -61,7 +75,8 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         for group in groups {
             guard let meeting = picks[group.meetingID] else { continue }
             summaryCount += 1
-            for row in group.rows where !row.item.isDone || work.due?.includesDone == true || checkedHere.contains(row.id) {
+            for row in group.rows where !row.item.isDone || ask.includesDone || checkedHere.contains(row.id) {
+                let counts = !row.item.isDone || ask.includesDone
                 let due = MeetingOpenWork.due(of: row.item.text, said: meeting.startedAt, calendar: calendar)
                 // "this week", said on Monday, is still to come on Wednesday.
                 let open = if case .upcoming = work.due, let due, due.end > today { DateInterval(start: max(due.start, today), end: due.end) } else { due }
@@ -71,12 +86,15 @@ struct MeetingOpenWorkList: Equatable, Sendable {
                     // An item due before a passed time is outside it, not overdue.
                     else if due.end <= min(window.start, today), work.due?.isPassed != true { .overdue }
                     else { .outside }
+                } else if let window {
+                    // An item said after the end of the time cannot be due in it.
+                    meeting.startedAt >= window.end ? .outside : .unplaced
                 } else {
-                    window == nil ? .inside : .unplaced
+                    .inside
                 }
                 if work.whose != .everyone {
                     let holds = work.whose.holds(MeetingOpenWork.itemOwners(of: row.item.text, selfNames: ask.selfNames), other: meeting.other)
-                    if holds == nil, fit != .outside, !row.item.isDone {
+                    if holds == nil, fit != .outside, counts {
                         unnamed += 1
                     }
                     guard holds == true else { continue }
@@ -85,8 +103,8 @@ struct MeetingOpenWorkList: Equatable, Sendable {
                 case .inside:
                     let text = MeetingTime.dated(MeetingPronouns.withoutLabels(row.item.text), startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: ask.asked, calendar: calendar)
                     rows.append(Row(row: row, meeting: meeting, due: due, text: text))
-                case .unplaced: undated += row.item.isDone ? 0 : 1
-                case .overdue: overdue += row.item.isDone ? 0 : 1
+                case .unplaced: undated += counts ? 1 : 0
+                case .overdue: overdue += counts ? 1 : 0
                 case .outside: break
                 }
             }
@@ -101,6 +119,7 @@ struct MeetingOpenWorkList: Equatable, Sendable {
         self.undated = undated
         self.unnamed = unnamed
         self.overdue = overdue
+        includesDone = ask.includesDone
     }
 
     /// The list, built off the main actor: a library can hold thousands of
@@ -119,9 +138,10 @@ enum MeetingOpenWorkText {
 
     /// "Your open action items due today", "Tom’s open action items from
     /// Standup", "Open action items of Tom and you from yesterday’s meetings".
-    static func heading(_ work: MeetingOpenWork) -> String {
-        let all = work.due?.includesDone == true
-        let items = all ? "action items" : "open action items", first = all ? "Action items" : "Open action items"
+    /// A list that holds the done items too has no "open".
+    static func heading(_ ask: MeetingOpenWorkAsk) -> String {
+        let work = ask.work
+        let items = ask.includesDone ? "action items" : "open action items", first = ask.includesDone ? "Action items" : "Open action items"
         var text = switch work.whose {
         case .everyone: first
         case .others: "\(first) of other people"
@@ -142,23 +162,25 @@ enum MeetingOpenWorkText {
     }
 
     /// The answer on the page of one meeting: the heading, each shown row as
-    /// a list item with a link to the summary, and the lines. A done item
-    /// ends with "(done)".
-    static func answer(_ work: MeetingOpenWork, list: MeetingOpenWorkList) -> MeetingAnswer {
-        let heading = MeetingAnswer.Sentence(text: heading(work), cite: nil, start: .line)
+    /// a list item with a link to the summary, the lines, and the day of the
+    /// question, as the answer is saved. A done item ends with "(done)".
+    static func answer(_ ask: MeetingOpenWorkAsk, list: MeetingOpenWorkList) -> MeetingAnswer {
+        let heading = MeetingAnswer.Sentence(text: heading(ask), cite: nil, start: .line)
         let rows = list.rows.prefix(shownRows).map { row in
             MeetingAnswer.Sentence(text: row.row.item.isDone ? MeetingActionItems.saidDone(row.text) : row.text, cite: nil, summaryOf: row.meeting.id, start: .item)
         }
-        let lines = lines(work, list: list, shownRows: shownRows).map { MeetingAnswer.Sentence(text: $0, cite: nil, start: .line) }
-        return MeetingAnswer(sentences: [heading] + rows + lines)
+        let lines = lines(ask.work, list: list, shownRows: shownRows, namesSource: false) + ["As of \(MeetingDayText.withWeekday(ask.asked))."]
+        return MeetingAnswer(sentences: [heading] + rows + lines.map { MeetingAnswer.Sentence(text: $0, cite: nil, start: .line) })
     }
 
-    /// The source of the rows, the meetings with no summary, and `notes`.
-    static func lines(_ work: MeetingOpenWork, list: MeetingOpenWorkList, shownRows: Int) -> [String] {
+    /// The source of the rows when `namesSource`, the meetings with no
+    /// summary, and `notes`.
+    static func lines(_ work: MeetingOpenWork, list: MeetingOpenWorkList, shownRows: Int, namesSource: Bool = true) -> [String] {
         let summaries = summaries(list.summaryCount)
+        let open = list.includesDone ? "" : "open "
         var lines: [String] = []
         if !list.rows.isEmpty {
-            if list.rows.count <= shownRows { lines.append("From the \(summaries).") }
+            if namesSource, list.rows.count <= shownRows { lines.append("From the \(summaries).") }
         } else if list.summaryCount > 0, let due = work.due {
             let owner = switch work.whose {
             case .everyone: ""
@@ -170,12 +192,12 @@ enum MeetingOpenWorkText {
             case .passed: "was due \(dueTime(due))."
             default: "is due \(dueTime(due))."
             }
-            lines.append("No \(due.includesDone ? "" : "open ")action item\(owner) in the \(summaries) says that it " + said)
+            lines.append("No \(open)action item\(owner) in the \(summaries) says that it " + said)
         } else if list.summaryCount > 0 {
             let none = switch work.whose {
-            case .everyone: "The \(summaries) \(list.summaryCount == 1 ? "has" : "have") no open action items."
-            case .others: "No open action item in the \(summaries) names another person."
-            case let .owners(owners): "No open action item in the \(summaries) names \(or(people(owners, possessive: false)))."
+            case .everyone: "The \(summaries) \(list.summaryCount == 1 ? "has" : "have") no \(open)action items."
+            case .others: "No \(open)action item in the \(summaries) names another person."
+            case let .owners(owners): "No \(open)action item in the \(summaries) names \(or(people(owners, possessive: false)))."
             }
             lines.append(none)
         }
@@ -193,7 +215,7 @@ enum MeetingOpenWorkText {
             notes.append("\(list.rows.count - shownRows) more, from the \(summaries(list.summaryCount)).")
         }
         func items(_ count: Int, _ one: String, _ many: String) -> String {
-            "\(Self.count(count, "open item")) \(count == 1 ? one : many)"
+            "\(Self.count(count, list.includesDone ? "item" : "open item")) \(count == 1 ? one : many)"
         }
         if list.overdue > 0 {
             notes.append(items(list.overdue, "gives", "give") + " a due day before today.")

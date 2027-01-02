@@ -125,11 +125,12 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable, MeetingAskReading {
     /// Nil with no cutoff, and in an answer that an older version saved: then
     /// its lines are all the lines that end by `cutoff`.
     let readCount: Int?
-    /// The answer lists the open action items of the saved summary, and no
-    /// model wrote it. Nil for a model answer.
-    let isFromSummary: Bool?
+    /// The `MeetingFollowUpItems.digest` of the saved summary that the answer
+    /// lists the action items of, when no model wrote it. Nil for a model
+    /// answer.
+    let summaryDigest: String?
 
-    init(_ submission: MeetingAskSubmission, answer: MeetingAnswer, date: Date, isFromSummary: Bool? = nil) {
+    init(_ submission: MeetingAskSubmission, answer: MeetingAnswer, date: Date, summaryDigest: String? = nil) {
         request = submission.request
         self.answer = answer
         engine = submission.engine
@@ -140,7 +141,13 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable, MeetingAskReading {
         cutoff = submission.cutoff
         readThrough = submission.readThrough
         readCount = submission.readCount
-        self.isFromSummary = isFromSummary
+        self.summaryDigest = summaryDigest
+    }
+
+    /// True when the action items of `summary` are not those that the
+    /// answer lists; false for a model answer.
+    func summaryChanged(_ summary: String) -> Bool {
+        summaryDigest.map { MeetingFollowUpItems(summary: summary).digest != $0 } ?? false
     }
 
     /// The question that "Ask All Meetings" sends: the answer says that this
