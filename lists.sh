@@ -16,11 +16,12 @@ lists() {
   list lists-days "Any decisions from yesterday and today?" "from yesterday and today"
 }
 list() { # <picture> <question> <text of the answer>
-  local before from; before=$(./ui text "$(app)" | sort)
+  local before from took; before=$(./ui text "$(app)" | sort)
   note "$(./ui click "$(app)" "Ask your meetings" 5 | tail -1)"; sleep 1
   # Command-A: a question that got no answer stays in the field.
   ./ui key 0 command; ./ui type "$2"; sleep 0.5; ./ui key 36; from=$(date +%s)
   shows "$3" 20 || note "!! \"$2\" does not show \"$3\""
-  sleep 1; note "\"$2\" took at most $(($(date +%s) - from)) s: $(comm -13 <(echo "$before") <(./ui text "$(app)" | sort) | tr '\n' '|')"
+  took=$(($(date +%s) - from)); [ $took -le 4 ] || note "!! \"$2\" is slow: $took s"
+  sleep 1; note "\"$2\" took at most $took s: $(comm -13 <(echo "$before") <(./ui text "$(app)" | sort) | tr '\n' '|')"
   shot "$1"
 }
