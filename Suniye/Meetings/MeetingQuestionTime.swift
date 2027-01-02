@@ -69,7 +69,7 @@ struct MeetingQuestionTime {
         let today = calendar.startOfDay(for: now)
         guard days.lowerBound <= today else { return nil }
         let last = relation == "since" ? today : min(days.upperBound, today)
-        let end = calendar.date(byAdding: .day, value: 1, to: last) ?? last
+        guard let end = calendar.dateInterval(of: .day, for: last)?.end else { return nil }
         return DateInterval(start: days.lowerBound, end: end)
     }
 
