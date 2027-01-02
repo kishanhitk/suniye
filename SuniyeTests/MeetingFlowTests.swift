@@ -2287,7 +2287,7 @@ final class MeetingFlowTests: XCTestCase {
         let mine = try await openWork("What are my upcoming deadlines this week?", in: coordinator)
         XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask), "Your open action items due from today to the end of this week")
         let overdue = try await openWork("What is overdue?", in: coordinator)
-        XCTAssertEqual(overdue.list.undated, 0, "the items with no due day are of today's meeting, which cannot give a due day before today")
+        XCTAssertEqual(overdue.list.undated, 1, "only last week's \"next week\", this week, can be due before today; the items of today's meeting cannot")
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [])
 
