@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The answer of Ask your meetings to a question for a list of open work:
 /// the open action items of the meetings that it picks, and for a due time
-/// that passed the done ones too, read again at each change of a summary. A row that the user checks here stays, struck
-/// through, while this view shows.
+/// that passed the done ones too, read again at each change of a summary.
+/// A row that the user checks here stays, struck through, while this view
+/// shows.
 struct MeetingOpenWorkAnswer: View {
     let meetings: MeetingCoordinator
     let ask: MeetingOpenWorkAsk
