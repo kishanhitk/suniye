@@ -426,7 +426,7 @@ struct MeetingAnswerText: NSViewRepresentable {
             case .section:
                 own = sectionRow
                 spaces.append((text.length, 3))
-            case .sameLine, .line, .item:
+            case .sameLine, .line, .item, .meetingRow:
                 own = plain
             }
             guard let link else {

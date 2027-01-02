@@ -393,7 +393,7 @@ extension MeetingAnswer.Sentence {
     func lead(first: Bool, bullet: String, beforeMeeting: String) -> String {
         switch start {
         case .sameLine: first ? "" : " "
-        case .line, .section: first ? "" : "\n"
+        case .line, .section, .meetingRow: first ? "" : "\n"
         case .item: (first ? "" : "\n") + bullet
         case .meeting: first ? "" : beforeMeeting
         }

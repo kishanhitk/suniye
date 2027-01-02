@@ -2154,7 +2154,7 @@ final class MeetingFlowTests: XCTestCase {
         }
         let catering = try await meeting("Wedding catering", daysAgo: 20, ["The caterer wants the guest count for Priya's wedding by Friday."], summary: "## Decisions\n- Book the caterer for the wedding.")
         let leak = try await meeting("Kitchen leak", daysAgo: 10, ["The kitchen leak still drips under the sink."])
-        let repairs = try await meeting("Home repairs", daysAgo: 2, ["Order the kitchen cabinets.", "Fix the bathroom leak.", "The kitchen floor is fine."])
+        let repairs = try await meeting("Repairs", daysAgo: 2, ["Order the kitchen cabinets.", "Fix the bathroom leak.", "The kitchen floor is fine."])
         let risk = try await meeting("Security review", daysAgo: 5, ["The security risk is the old password store."], summary: "## Notes\n- Two planes landed.")
         _ = try await meeting("Security training", daysAgo: 1, ["Everyone does the security training."], summary: "  ## Security risks\n- Nothing new.\n- [Read the notes](https://example.com/kitchen-leak)")
         let family = try await linkedMeeting(daysAgo: 3, [(.them, "We need to arrange catering for Neha's wedding.")], attendees: [MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false)])
@@ -2182,10 +2182,12 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.libraryAnswer?.lines[leakCite.line], "Them: The kitchen leak still drips under the sink.", "the link shows its line")
 
         let kitchenRows = try await libraryAnswer("When did we talk about the kitchen?", in: coordinator)
-        XCTAssertEqual(kitchenRows.sentences.map(\.text), ["Meetings that mention the kitchen:", "Kitchen leak, \(day(leak))", "Home repairs, \(day(repairs))"], "the title first")
+        XCTAssertEqual(kitchenRows.sentences.map(\.text), ["Meetings that mention the kitchen:", "Kitchen leak, \(day(leak))", "Repairs, \(day(repairs))"], "the title first")
         let repairLines = try await store.savedSegments(of: repairs.id)
         let repairCite = try XCTUnwrap(kitchenRows.sentences.last?.cite)
         XCTAssertEqual(repairCite.line, repairLines[0].id, "the first line with the most words")
+        let label = try XCTUnwrap(coordinator.asks.libraryAnswer.map { coordinator.linkText(in: $0) })
+        XCTAssertEqual(kitchenRows.sentences.links.compactMap { $0.map(label) }, [leakCite.time, repairCite.time], "the row names the title and the day, so its link does not")
 
         let security = try await libraryAnswer("When was a security risk discussed?", in: coordinator)
         XCTAssertEqual(security.sentences.map(\.text), ["Meetings that mention a security risk:", "Security review, \(day(risk))"], "a heading of a summary holds no subject, also with spaces before it")

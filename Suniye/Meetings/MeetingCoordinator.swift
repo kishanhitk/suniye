@@ -1225,7 +1225,8 @@ final class MeetingCoordinator {
     /// one of another meeting that the model read, and a title of one word
     /// always stays: "Design starts on Monday." A link to the meeting of the
     /// link directly before it shows only "00:47" or "Summary". The link of a
-    /// meeting's title row never repeats the title: "16 Jan · Summary".
+    /// meeting's title row never repeats the title: "16 Jan · Summary". The
+    /// link of a meeting row shows only "00:47" or "Summary".
     func linkText(in answer: MeetingLibraryAnswer) -> (MeetingAnswer.Link) -> String {
         let shown = shownRecords()
         // Built at the first link behind a sentence: the title rows of a list
@@ -1238,7 +1239,7 @@ final class MeetingCoordinator {
             if link.start == .meeting, let meeting = shown[link.target.meetingID] {
                 return "\(MeetingDayText.text(meeting.startedAt, now: today)) · \(link.target.label)"
             }
-            guard !link.repeatsMeeting, let (meeting, day) = read[link.target.meetingID] else { return link.target.label }
+            guard !link.repeatsMeeting, link.start != .meetingRow, let (meeting, day) = read[link.target.meetingID] else { return link.target.label }
             let hasTitle = meeting.title.contains(" ") && MeetingTitleSearch.holds(link.context, whole: meeting.title) && titles.titles(in: link.context).allSatisfy { $0 == meeting.title }
             let hasDay = link.context.contains(day) && !allDays.contains { $0 != day && link.context.contains($0) }
             return [

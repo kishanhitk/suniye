@@ -144,7 +144,7 @@ struct MeetingTopicMeetings {
         for meeting in rows.prefix(Self.shownRows) {
             let text = "\(meeting.title), \(MeetingLibraryPrompt.day(meeting.startedAt, calendar: calendar))"
             if summaries[meeting.id] != nil {
-                sentences.append(MeetingAnswerResult.Sentence(text: text, outcome: .summary(meeting.id), start: .line))
+                sentences.append(MeetingAnswerResult.Sentence(text: text, outcome: .summary(meeting.id), start: .meetingRow))
             } else if let found = best[meeting.id]?.line {
                 let cited = MeetingAskLine(
                     meetingID: found.meetingID,
@@ -156,9 +156,9 @@ struct MeetingTopicMeetings {
                     text: found.text
                 )
                 spoken[cited.id] = cited.spoken
-                sentences.append(MeetingAnswerResult.Sentence(text: text, outcome: .cited(MeetingAnswer.Cite(cited), moved: false), start: .line))
+                sentences.append(MeetingAnswerResult.Sentence(text: text, outcome: .cited(MeetingAnswer.Cite(cited), moved: false), start: .meetingRow))
             } else {
-                sentences.append(line(text))
+                sentences.append(MeetingAnswerResult.Sentence(text: text, outcome: .noLine, start: .meetingRow))
             }
         }
         return MeetingLibraryResult(result: MeetingAnswerResult(sentences: sentences, unreadableTimes: 0), numbered: meetings.map(\.id), lines: spoken)

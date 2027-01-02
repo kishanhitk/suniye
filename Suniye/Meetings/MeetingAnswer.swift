@@ -177,6 +177,9 @@ struct MeetingAnswer: Codable, Equatable, Sendable {
             case meeting
             /// One kind of item of the meeting above: "Decisions".
             case section
+            /// A row that names its meeting by title and day: "Parking, Sat 4
+            /// Oct 2025". Its link shows only what it opens.
+            case meetingRow
         }
 
         /// What a link of a sentence opens.
