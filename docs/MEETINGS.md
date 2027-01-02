@@ -780,15 +780,15 @@ Apple Intelligence:
 
 | Questions | Count | Good answers, v0.0.108 | Good answers, v0.0.109 | With a false claim, v0.0.108 | With a false claim, v0.0.109 |
 |---|---|---|---|---|---|
-| General questions in English | 100 | 37 or 38 | 37 | 31 or 32 | 36 or 38 |
-| The same 100 in English over 8 meetings | 100 | 30 or 32 | 39 or 40 | 49 | 58 or 57 |
-| Questions with a time, such as "What did we decide on 26 December?" | 30 | 4 | 18 | 6 or 7 | 11 |
-| Questions about a subject that one to seven meetings hold | 60 | 33 or 32 | 33 or 34 | 30 or 29 | 28 or 29 |
-| Questions in another language than the meeting | 56 | 26 | 26 | 31 or 30 | 35 or 34 |
-| Questions that the meetings do not answer: honest answers | 60 | 29 or 30 | 27 or 28 | 24 | 27 or 28 |
+| General questions in English | 100 | 38 | 37 or 36 | 35 or 34 | 40 or 38 |
+| The same 100 in English over 8 meetings | 100 | 30 or 29 | 37 or 38 | 50 | 54 |
+| Questions with a time, such as "What did we decide on 26 December?" | 30 | 4 or 6 | 18 or 20 | 5 or 4 | 8 |
+| Questions about a subject that one to seven meetings hold | 60 | 33 or 34 | 35 | 29 or 30 | 29 or 28 |
+| Questions in another language than the meeting | 56 | 27 | 29 or 28 | 29 | 33 or 34 |
+| Questions that the meetings do not answer: honest answers | 60 | 30 | 28 | 23 | 27 |
 
-- These tests leave out the lists that the app writes. In the app, 19 of the 100 general questions and 16 of the 56 questions with a time get such a list from the saved summaries.
-- With Apple Intelligence, v0.0.109 gives more answers with a false claim than v0.0.108: 195 or 197 of 406 against 171. The two passes agree on 54 questions with a false claim only in v0.0.109, and on 33 with one only in v0.0.108. 15 of the 54 answers tell about 4 or more meetings.
+- These tests leave out the lists that the app writes. In the app, 19 of the 100 general questions and 16 of the 56 questions with a time get such a list from the saved summaries. Only the recaps with Apple Intelligence are in the numbers: 8 of its 406 answers are such a list.
+- With Apple Intelligence, v0.0.109 gives more answers with a false claim than v0.0.108: 191 or 189 of 406 against 171 or 170. The two passes agree on 51 questions with a false claim only in v0.0.109, and on 35 with one only in v0.0.108. 15 of the 51 answers tell about 4 or more meetings.
 
 ### Not in this version
 
