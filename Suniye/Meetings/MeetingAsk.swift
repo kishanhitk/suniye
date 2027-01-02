@@ -144,10 +144,11 @@ struct MeetingSavedAnswer: Codable, Equatable, Sendable, MeetingAskReading {
         self.summaryDigest = summaryDigest
     }
 
-    /// True when the action items of `summary` are not those that the
-    /// answer lists; false for a model answer.
+    /// True when the action items of `summary`, as the page holds it, are
+    /// not those that the answer lists; false for a model answer. The saved
+    /// summary that the answer read has checkboxes for plain list items.
     func summaryChanged(_ summary: String) -> Bool {
-        summaryDigest.map { MeetingFollowUpItems(summary: summary).digest != $0 } ?? false
+        summaryDigest.map { MeetingFollowUpItems(summary: MeetingActionItems.withCheckboxes(summary)).digest != $0 } ?? false
     }
 
     /// The question that "Ask All Meetings" sends: the answer says that this
