@@ -5,7 +5,6 @@ import SwiftUI
 /// change of a summary. A row that the user checks here stays, struck
 /// through, while this view shows.
 struct MeetingOpenWorkAnswer: View {
-
     let meetings: MeetingCoordinator
     let ask: MeetingOpenWorkAsk
     /// The finished meetings of the scope when the user asked.
@@ -38,7 +37,7 @@ struct MeetingOpenWorkAnswer: View {
         if let noMeetings = MeetingOpenWorkText.noMeetings(ask.work, list: list) {
             Text(noMeetings)
         } else {
-            Text(MeetingOpenWorkText.heading(ask.work))
+            Text(MeetingOpenWorkText.heading(ask))
                 .font(AppTypography.bodyMedium)
             if !list.rows.isEmpty {
                 MeetingAnswerScroll {

@@ -13,6 +13,8 @@ struct MeetingAskPanel: View {
     let segments: [MeetingSegment]
     /// Nil until the notes are read, and when they cannot be read.
     let notes: String?
+    /// The summary as the page shows it; nil until it is read.
+    let summary: String?
     let availability: MeetingSummaryAvailability
     /// The page shows why no model can answer.
     @Binding var showsModelPanel: Bool
@@ -101,7 +103,11 @@ struct MeetingAskPanel: View {
                 Button("Ask All Meetings") { askAllMeetings(question) }
             }
             // The notes and the transcript are not the source of a list from the summary.
-            if showsChanges, saved.isFromSummary != true, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
+            if saved.summaryDigest != nil {
+                if let summary, saved.summaryChanged(summary) {
+                    notice("The summary changed after this answer.", action: "Ask Again") { askAgain(saved.request) }
+                }
+            } else if showsChanges, let notes, let message = saved.changes(notes: notes, segments: segments, speakerLabels: record.speakerLabels).answerMessage {
                 notice(message, action: "Ask Again") { askAgain(saved.request) }
             }
             if !saved.answer.sentences.isEmpty {
@@ -120,10 +126,6 @@ struct MeetingAskPanel: View {
                         }
                     }
                     .disabled(adding)
-                    if saved.isFromSummary == true {
-                        Button("Ask Again") { askAgain(saved.request) }
-                            .disabled(send == nil)
-                    }
                 }
                 .alert("Couldn’t add the answer to your notes", isPresented: $addFailed) {
                     Button("OK", role: .cancel) {}

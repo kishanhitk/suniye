@@ -1573,7 +1573,7 @@ final class MeetingFlowTests: XCTestCase {
         ] {
             let (ask, list) = try await openWork(question, in: coordinator)
             XCTAssertEqual(list.meetingCount, picked.count, question)
-            XCTAssertEqual(MeetingOpenWorkText.heading(ask.work), heading, question)
+            XCTAssertEqual(MeetingOpenWorkText.heading(ask), heading, question)
         }
     }
 
@@ -1614,7 +1614,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertFalse(coordinator.canCheckActionItems(of: review.id))
         XCTAssertEqual(event("meeting_asked")?["outcome"], .label("open_items"))
         XCTAssertNil(event("meeting_asked")?["provider"])
-        XCTAssertEqual(MeetingOpenWorkText.heading(toms.ask.work), "Tom’s open action items")
+        XCTAssertEqual(MeetingOpenWorkText.heading(toms.ask), "Tom’s open action items")
         XCTAssertEqual(toms.list.rows.map(\.row.item.text), ["Tom will send the phone models.", "Send the deck to Meera, Tom.", "Tom will renew the certificate."], "no done item, and no item of another person")
         XCTAssertEqual(MeetingOpenWorkText.lines(toms.ask.work, list: toms.list, shownRows: 20), [
             "From the summaries of 2 meetings.",
@@ -1623,7 +1623,7 @@ final class MeetingFlowTests: XCTestCase {
         ], "the people that get the minutes do not send them")
 
         let mine = try await openWork("What do I have to do?", in: coordinator)
-        XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask.work), "Your open action items")
+        XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask), "Your open action items")
         let ask = try XCTUnwrap(mine.list.rows.first)
         XCTAssertEqual(mine.list.rows.map(\.row.item.text), ["Kishan will ask Meera for the models."], "the user's first name is the user")
         let byName = try await openWork("What does Kishan have to do?", in: coordinator)
@@ -1690,6 +1690,8 @@ final class MeetingFlowTests: XCTestCase {
         - [ ] Tom will send the budget.
         - [x] Tom will book the room.
         - [ ] Check the SIM cards.
+        - [ ] They and you will sign and send back the lease.
+        - [ ] They asked you to send the invoice by Friday.
         """, attendees: [
             MeetingAttendee(name: "Kishan", email: "kishan@example.com", isMe: true),
             MeetingAttendee(name: "Tom Lee", email: "tom@acme.co.uk", isMe: false),
@@ -1700,20 +1702,23 @@ final class MeetingFlowTests: XCTestCase {
 
         for question in ["What did they ask me to do?", "did i forget anything"] {
             let mine = try await openWork(question, in: coordinator)
-            XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask.work), "Your open action items", question)
+            XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask), "Your open action items", question)
             XCTAssertEqual(mine.list.rows.map(\.row.item.text), ["You will send the contract."], question)
             XCTAssertEqual(MeetingOpenWorkText.lines(mine.ask.work, list: mine.list, shownRows: 20), [
                 "From the summary of 1 meeting.",
-                "1 open item does not say who does it. It can be yours.",
-            ], "the item of \"They\" is not the user's, also in a group call")
+                "3 open items do not say who does them. They can be yours.",
+            ], "the item of \"They\" is not the user's, also in a group call; \"They and you\" and \"They asked you\" name no owner")
         }
         let owed = try await openWork("Who owes me something?", in: coordinator)
-        XCTAssertEqual(MeetingOpenWorkText.heading(owed.ask.work), "Open action items of other people")
+        XCTAssertEqual(MeetingOpenWorkText.heading(owed.ask), "Open action items of other people")
         XCTAssertEqual(owed.list.rows.map(\.row.item.text), ["They will review the draft.", "Tom will send the budget."], "a summary calls the user \"You\", so \"They\" is other people")
         XCTAssertEqual(MeetingOpenWorkText.lines(owed.ask.work, list: owed.list, shownRows: 20), [
             "From the summary of 1 meeting.",
-            "1 open item does not say who does it. It can be work of other people.",
+            "3 open items do not say who does them. They can be work of other people.",
         ])
+        let every = try await openWork("List all action items.", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(every.ask), "Open action items", "Ask your meetings keeps the open items for \"all\"")
+        XCTAssertFalse(every.list.rows.contains { $0.row.item.isDone })
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "the lists need no model")
 
@@ -2157,7 +2162,7 @@ final class MeetingFlowTests: XCTestCase {
 
         let today = try await openWork("What is due today?", in: coordinator)
 
-        XCTAssertEqual(MeetingOpenWorkText.heading(today.ask.work), "Open action items due today")
+        XCTAssertEqual(MeetingOpenWorkText.heading(today.ask), "Open action items due today")
         XCTAssertEqual(today.list.rows.map(\.row.item.text), ["Arjun will add the retry test today."], "not the item due tomorrow; today's numbers, this morning's call, the day of a past act, the items with two due days, 10 units, 30, before Friday, after or from a day, a weekday with another date and two dates give no due day")
         XCTAssertEqual(today.list.rows.first?.due?.start, Calendar.current.startOfDay(for: clock))
         XCTAssertEqual(MeetingOpenWorkText.lines(today.ask.work, list: today.list, shownRows: 20), [
@@ -2169,7 +2174,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(thisWeek.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build this week.", "Tom will send Friday's report tomorrow."])
         let byFriday = try await openWork("What is due by Friday?", in: coordinator)
         let beforeFriday = try await openWork("What is due before Friday?", in: coordinator)
-        XCTAssertEqual(MeetingOpenWorkText.heading(beforeFriday.ask.work), "Open action items due before Friday")
+        XCTAssertEqual(MeetingOpenWorkText.heading(beforeFriday.ask), "Open action items due before Friday")
         XCTAssertEqual(byFriday.list.rows.map(\.row.item.text), beforeFriday.list.rows.map(\.row.item.text) + ["Priya will prepare the deck for Friday's review.", "Priya will send the deck by Friday with the notes."], "before Friday leaves out Friday")
         let assignedDue = try await openWork("What was assigned to Priya that is due on Friday?", in: coordinator)
         XCTAssertEqual(assignedDue.list.rows.map(\.row.item.text), ["Priya will prepare the deck for Friday's review.", "Priya will send the deck by Friday with the notes."], "due on Friday is a due day, not the meetings of last Friday")
@@ -2183,9 +2188,9 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(nextWeek.list.rows.map(\.row.item.text), ["Priya will send the report on Friday next week."], "not the Monday sales figures, and not a Friday with next week in another clause")
 
         let promisedToday = try await openWork("What did I promise today?", in: coordinator)
-        XCTAssertEqual(MeetingOpenWorkText.heading(promisedToday.ask.work), "Your open action items from today’s meetings", "a time after \"promise\" picks the meetings")
+        XCTAssertEqual(MeetingOpenWorkText.heading(promisedToday.ask), "Your open action items from today’s meetings", "a time after \"promise\" picks the meetings")
         let promisedByFriday = try await openWork("What did I promise to do by Friday?", in: coordinator)
-        XCTAssertEqual(MeetingOpenWorkText.heading(promisedByFriday.ask.work), "Your open action items due by Friday", "\"by\" names a due day")
+        XCTAssertEqual(MeetingOpenWorkText.heading(promisedByFriday.ask), "Your open action items due by Friday", "\"by\" names a due day")
         let lastWeek = try await openWork("What are my action items from last week?", in: coordinator)
         XCTAssertEqual(lastWeek.list.meetingCount, 0)
         XCTAssertEqual(MeetingOpenWorkText.noMeetings(lastWeek.ask.work, list: lastWeek.list), "You have no meetings from last week.")
@@ -2248,7 +2253,7 @@ final class MeetingFlowTests: XCTestCase {
 
         let coming = try await openWork("Any deadlines coming up?", in: coordinator)
 
-        XCTAssertEqual(MeetingOpenWorkText.heading(coming.ask.work), "Open action items due from today on")
+        XCTAssertEqual(MeetingOpenWorkText.heading(coming.ask), "Open action items due from today on")
         XCTAssertEqual(coming.list.rows.map(\.row.item.text), [
             "Arjun will add the retry test today.",
             "Tom will send the phone models tomorrow.",
@@ -2265,7 +2270,7 @@ final class MeetingFlowTests: XCTestCase {
         let next = try await openWork("When is the next deadline?", in: coordinator)
         XCTAssertEqual(next.list.rows, coming.list.rows)
         let tomThisWeek = try await openWork("Tom's deadlines this week?", in: coordinator)
-        XCTAssertEqual(MeetingOpenWorkText.heading(tomThisWeek.ask.work), "Tom’s open action items due from today to the end of this week")
+        XCTAssertEqual(MeetingOpenWorkText.heading(tomThisWeek.ask), "Tom’s open action items due from today to the end of this week")
         XCTAssertEqual(tomThisWeek.list.rows.map(\.row.item.text), ["Tom will send the phone models tomorrow.", "Tom will ship the build next week."], "not Monday's item, and not the items of others")
         XCTAssertEqual(tomThisWeek.list.overdue, 1)
         let across = try await openWork("What are Tom's tasks across all meetings from last week?", in: coordinator)
@@ -2277,7 +2282,9 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(allLastWeek.first, "Action items in the summary of 1 meeting from last week:")
         XCTAssertTrue(allLastWeek.contains("Lena will book the hall (done)."), "\"all\" with a time of meetings keeps the done items: \(allLastWeek)")
         let mine = try await openWork("What are my upcoming deadlines this week?", in: coordinator)
-        XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask.work), "Your open action items due from today to the end of this week")
+        XCTAssertEqual(MeetingOpenWorkText.heading(mine.ask), "Your open action items due from today to the end of this week")
+        let overdue = try await openWork("What is overdue?", in: coordinator)
+        XCTAssertEqual(overdue.list.undated, 0, "the items with no due day are of today's meeting, which cannot give a due day before today")
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [])
 
@@ -9696,10 +9703,11 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(asksModel)
         XCTAssertTrue(modelAsks)
         XCTAssertTrue(cleared, "the field clears")
-        XCTAssertEqual(mine.answer.sentences.map(\.text), ["Your open action items", "You will send the contract.", "From the summary of 1 meeting."], "no item of Priya, and no done item")
+        let asOf = "As of \(MeetingDayText.withWeekday(clock))."
+        XCTAssertEqual(mine.answer.sentences.map(\.text), ["Your open action items", "You will send the contract.", asOf], "no item of Priya, and no done item")
         XCTAssertEqual(mine.answer.sentences.map(\.summaryOf), [nil, meeting.id, nil], "the item links to the summary")
-        XCTAssertEqual(mine.answer.plainText, "Your open action items\n- You will send the contract (Summary).\nFrom the summary of 1 meeting.")
-        XCTAssertEqual(mine.isFromSummary, true)
+        XCTAssertEqual(mine.answer.plainText, "Your open action items\n- You will send the contract (Summary).\n\(asOf)")
+        XCTAssertFalse(mine.summaryChanged(saved), "no notice directly after the answer")
         XCTAssertTrue(saves, "answer.json keeps the list")
         XCTAssertEqual(coordinator.asks.answers[meeting.id], mine, "the model Ask that the list replaced never shows")
         XCTAssertNil(coordinator.asks.takeQuestionBack(meeting.id), "the new question takes the place of the one before")
@@ -9711,28 +9719,36 @@ final class MeetingFlowTests: XCTestCase {
         coordinator.summaryDrafts.open(meeting.id)
         let read = await waitUntil { coordinator.summaryDrafts.text(meeting.id) != nil }
         XCTAssertTrue(read)
+        XCTAssertFalse(mine.summaryChanged(try XCTUnwrap(coordinator.summaryDrafts.text(meeting.id))), "the page's summary is the one that the answer read")
         XCTAssertNotNil(coordinator.summaryDrafts.edit(meeting.id, markdown: saved.replacingOccurrences(of: "- [ ] You will send", with: "- [x] You will send"), base: saved, ended: false))
+        XCTAssertTrue(mine.summaryChanged(try XCTUnwrap(coordinator.summaryDrafts.text(meeting.id))), "a check in the summary shows the notice")
         let askedAgain = try await ask(mine.request)
         XCTAssertTrue(askedAgain, "Ask Again at once after a check on the Summary tab")
         let checked = try await answer("What do I have to do?")
-        XCTAssertEqual(checked.answer.sentences.map(\.text), ["Your open action items", "No open action item in the summary of 1 meeting names you."], "the check is in the summary before the read")
+        XCTAssertEqual(checked.answer.sentences.map(\.text), ["Your open action items", "No open action item in the summary of 1 meeting names you.", asOf], "the check is in the summary before the read")
+        XCTAssertFalse(checked.summaryChanged(try XCTUnwrap(coordinator.summaryDrafts.text(meeting.id))), "Ask Again reads the checked summary")
+
+        let askedEvery = try await ask(.question("List all action items."))
+        XCTAssertTrue(askedEvery)
+        let every = try await answer("List all action items.")
+        XCTAssertEqual(every.answer.sentences.map(\.text), ["Action items", "You will send the contract (done).", "They will update the pricing page by Wednesday.", "You will book the room (done).", asOf], "\"all\" on the page holds the done items")
 
         let askedOwed = try await ask(.question("Who owes me something?"))
         XCTAssertTrue(askedOwed)
         let owed = try await answer("Who owes me something?")
-        XCTAssertEqual(owed.answer.sentences.map(\.text), ["Open action items of other people", "They will update the pricing page by Wednesday.", "From the summary of 1 meeting."], "the page shows \"Them\": \"They\" is another person, never the user")
+        XCTAssertEqual(owed.answer.sentences.map(\.text), ["Open action items of other people", "They will update the pricing page by Wednesday.", asOf], "the page shows \"Them\": \"They\" is another person, never the user")
 
         try await askAndCancel(about: meeting)
 
         let askedAll = try await ask(.question("What are my tasks across all my meetings?"))
         XCTAssertTrue(askedAll)
         let all = try await answer("What are my tasks across all my meetings?")
-        XCTAssertNil(all.isFromSummary, "the page does not answer for all meetings")
+        XCTAssertNil(all.summaryDigest, "the page does not answer for all meetings")
 
         let askedOlder = try await ask(.question("What do I have to do?"), about: older)
         XCTAssertTrue(askedOlder)
         let dated = try await answer("What do I have to do?", of: older)
-        XCTAssertEqual(dated.answer.sentences.map(\.text), ["Your open action items", "You will send the deck Fri 15 Jan.", "From the summary of 1 meeting."], "a day word of an older meeting shows with its date")
+        XCTAssertEqual(dated.answer.sentences.map(\.text), ["Your open action items", "You will send the deck Fri 15 Jan.", asOf], "a day word of an older meeting shows with its date")
 
         try await askAndCancel(about: decided)
         let cancelledKinds = await summaryModel.kinds
@@ -9741,7 +9757,7 @@ final class MeetingFlowTests: XCTestCase {
         let askedDecided = try await ask(.question("What do I have to do?"), about: decided)
         XCTAssertTrue(askedDecided)
         let fromModel = try await answer("What do I have to do?", of: decided)
-        XCTAssertNil(fromModel.isFromSummary, "a summary with no action item: the model reads the transcript")
+        XCTAssertNil(fromModel.summaryDigest, "a summary with no action item: the model reads the transcript")
         let allKinds = await summaryModel.kinds
         XCTAssertEqual(allKinds, [.answer, .answer, .answer])
     }
