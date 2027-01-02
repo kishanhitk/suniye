@@ -2122,14 +2122,15 @@ final class MeetingFlowTests: XCTestCase {
         addTeardownBlock { NSTimeZone.default = zone }
         // Sun 6 Sep 2026 starts at 1:00 AM in Santiago: the clocks skip midnight.
         clock = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 7, hour: 12)))
-        func meeting(at start: DateComponents, minutes: Double) async throws -> MeetingRecord {
-            var meeting = MeetingRecord(title: "Release sync", startedAt: try XCTUnwrap(Calendar.current.date(from: start)), tracks: [.you, .them], status: .done, templateID: "general")
+        func meeting(at start: DateComponents, minutes: Double, status: MeetingStatus = .done) async throws -> MeetingRecord {
+            var meeting = MeetingRecord(title: "Release sync", startedAt: try XCTUnwrap(Calendar.current.date(from: start)), tracks: [.you, .them], status: status, templateID: "general")
             meeting.endedAt = meeting.startedAt.addingTimeInterval(minutes * 60)
             try await store.create(meeting)
             try await store.appendSegment(MeetingSegment(id: UUID(), track: .them, audioStart: 0, audioEnd: 5 * MeetingAudioFormat.sampleRate, text: "The release is on track."), to: meeting.id)
             return meeting
         }
         let sunday = try await meeting(at: DateComponents(year: 2026, month: 9, day: 6, hour: 15), minutes: 45)
+        let fewWords = try await meeting(at: DateComponents(year: 2026, month: 9, day: 6, hour: 18), minutes: 5, status: .noSpeech)
         _ = try await meeting(at: DateComponents(year: 2026, month: 9, day: 7, hour: 0, minute: 30), minutes: 15)
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -2137,7 +2138,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(coordinator.askLibrary(.question("How many meetings did I have yesterday?"), in: .all))
         let shown = try XCTUnwrap(coordinator.asks.libraryAnswer)
         guard case let .meetingFacts(facts) = shown.content else { return XCTFail("no facts answer") }
-        XCTAssertEqual(coordinator.factsAnswer(facts, of: shown).rows.map(\.meeting), [sunday.id], "the meeting at 0:30 AM today is not of yesterday")
+        XCTAssertEqual(coordinator.factsAnswer(facts, of: shown).rows.map(\.meeting), [fewWords.id, sunday.id], "a meeting with too little speech for a summary counts; the meeting at 0:30 AM today is not of yesterday")
         await coordinator.indexWrites?.value
     }
 
