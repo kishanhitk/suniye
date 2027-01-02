@@ -32,6 +32,8 @@ struct MeetingTime {
     /// next such time is further away: in February, "December" but not "April".
     /// On a Friday, "Friday" can also be today.
     let isNearest: Bool
+    /// The words name the last day too: "20 December to 5 January".
+    let hasEnd: Bool
 
     /// The times in `text`, without the ones that are a part of another: "3
     /// December 2025" holds a month and a year too.
@@ -47,7 +49,8 @@ struct MeetingTime {
                     range: range,
                     kind: names.contains(words.filter { $0 != "." }) ? .name : group["between"] == nil ? form.kind : .adverb,
                     days: days,
-                    isNearest: words != clock.weekday(of: clock.today) && (form.kind == .adverb || group["year"] != nil || days.map(clock.isNearest) ?? false)
+                    isNearest: words != clock.weekday(of: clock.today) && (form.kind == .adverb || group["year"] != nil || days.map(clock.isNearest) ?? false),
+                    hasEnd: group["to"] != nil
                 )
             }
         }

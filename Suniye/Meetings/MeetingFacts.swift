@@ -33,11 +33,14 @@ struct MeetingFacts {
         case let .one(masked, found):
             guard !found.isJoined, let match = masked.firstMatch(of: Self.timePhrase) else { return nil }
             let relation = found.isSince ? "since" : match.output.relation.map { $0.lowercased() }
-            guard !found.isUnclear(in: masked, relation: relation),
-                  let interval = found.interval(relation: relation, now: now, calendar: calendar) else { return nil }
+            let toNow = match.output.toNow.map { " " + $0.lowercased() } ?? ""
+            let runsToToday = relation == "since" || !toNow.isEmpty
+            // "since 1 until 7 January": two ends.
+            guard !(runsToToday && found.hasEnd), !found.isUnclear(in: masked, relation: relation),
+                  let interval = found.interval(relation: runsToToday ? "since" : relation, now: now, calendar: calendar) else { return nil }
             core = masked.replacingCharacters(in: match.range, with: " ")
             self.interval = interval
-            time = (relation == "since" ? "since " : "from ") + found.words
+            time = (relation == "since" ? "since " : "from ") + found.words + toNow
         }
         guard let kind = Self.kind(of: core, hasTime: interval != nil) else { return nil }
         self.kind = kind
@@ -72,9 +75,10 @@ struct MeetingFacts {
     private static let longWords = (["meetings", "meeting", "people", "longest", "shortest"] + MeetingTime.months + MeetingTime.weekdays).filter { $0.count >= 6 }
 
     /// The time with the word that ties it to the question: "in the last 30
-    /// days", "since Monday", "last week's", "this month so far". Not "by",
+    /// days", "since Monday", "last week's", "this month so far". "so far",
+    /// "until now" and "to date" run the time up to today. Not "by",
     /// "before", "after" or "until": the question then asks for another time.
-    private static let timePhrase = #/(?i)(?:,\s*)?(?:\b(?<relation>in|from|during|on|at|over|since|for|of) )?(?:the )?<time>(?:'s?)?(?: (?:so far|till now|until now|to date)\b)?\s*,?/#
+    private static let timePhrase = #/(?i)(?:,\s*)?(?:\b(?<relation>in|from|during|on|at|over|since|for|of) )?(?:the )?<time>(?:'s?)?(?: (?<toNow>so far|till now|until now|to date)\b)?\s*,?/#
 
     // MARK: - The forms
 

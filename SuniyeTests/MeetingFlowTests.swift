@@ -2073,6 +2073,12 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(longest.rows.map(\.meeting), [sync.id, design.id])
         XCTAssertEqual(try answer("shortest call in the last 30 days").rows.map(\.meeting), [older.id, design.id, sync.id])
         XCTAssertEqual(try answer("How many meetings did I have last month?").heading, "No meetings from last month.")
+        XCTAssertEqual(try answer("How many meetings did I have from Monday until now?").rows.map(\.meeting), [noEnd.id, sync.id, design.id], "\"until now\" runs the time up to today")
+        let dayFormat = DateFormatter()
+        dayFormat.locale = Locale(identifier: "en_US_POSIX")
+        dayFormat.dateFormat = "d MMMM"
+        let span = "since \(dayFormat.string(from: clock.addingTimeInterval(-9 * 86_400))) until \(dayFormat.string(from: clock.addingTimeInterval(-7 * 86_400)))"
+        XCTAssertFalse(coordinator.askLibrary(.question("How many meetings did I have \(span)?"), in: .all), "a time with its own last day does not run up to today")
 
         let people = try answer("Who did I meet this week?")
         XCTAssertEqual(people.heading, "The invitations of 2 of the 3 meetings from this week list 2 names:")

@@ -26,6 +26,8 @@ struct MeetingQuestionTime {
     let isSince: Bool
     /// Two times that make one, as "last week and this week".
     let isJoined: Bool
+    /// The words name the last day too: "1 to 7 January".
+    let hasEnd: Bool
     let kind: MeetingTime.Kind?
 
     static func find(in question: String, now: Date, calendar: Calendar) -> Found {
@@ -45,12 +47,13 @@ struct MeetingQuestionTime {
                 dateWords: isSince ? nil : words.phrase,
                 isSince: isSince,
                 isJoined: words.isJoined,
+                hasEnd: false,
                 kind: nil
             )
             return .one(masked: text.replacingCharacters(in: range, with: mark), time: time)
         }
         guard words == nil, times.count == 1, let days = times[0].days, times[0].isNearest else { return .unclear }
-        let time = MeetingQuestionTime(days: days, words: String(text[times[0].range]), dateWords: nil, isSince: false, isJoined: false, kind: times[0].kind)
+        let time = MeetingQuestionTime(days: days, words: String(text[times[0].range]), dateWords: nil, isSince: false, isJoined: false, hasEnd: times[0].hasEnd, kind: times[0].kind)
         return .one(masked: text.replacingCharacters(in: times[0].range, with: mark), time: time)
     }
 
