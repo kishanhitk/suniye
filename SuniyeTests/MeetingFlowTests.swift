@@ -1745,7 +1745,7 @@ final class MeetingFlowTests: XCTestCase {
         - [x] Tom will submit the accounts by the end of the month.
         """, for: lastFriday.id)
         let today = try await transcribedMeeting()
-        try await store.saveSummary("## Action items\n- [ ] You will book the room today.\n- [ ] Lena will check the numbers.", for: today.id)
+        try await store.saveSummary("## Action items\n- [ ] You will book the room today.\n- [ ] Lena will check the numbers.\n- [ ] Lena will send the plan this week.", for: today.id)
         let coordinator = makeCoordinator()
         await coordinator.start()
 
@@ -1759,6 +1759,12 @@ final class MeetingFlowTests: XCTestCase {
                 "1 item does not give a due day. It can have been due \(time).",
             ], "the done item with no due day counts, and today's item with none cannot have been due then: \(question)")
         }
+        let yesterday = try await openWork("Which tasks were due yesterday?", in: coordinator)
+        XCTAssertEqual(MeetingOpenWorkText.heading(yesterday.ask), "Action items due yesterday")
+        XCTAssertEqual(MeetingOpenWorkText.lines(yesterday.ask.work, list: yesterday.list, shownRows: 20), [
+            "No action item in the summaries of 2 meetings says that it was due yesterday.",
+            "1 item does not give a due day. It can have been due yesterday.",
+        ], "today's \"this week\" cannot have been due yesterday")
         let mine = try await openWork("my tasks due last week", in: coordinator)
         XCTAssertEqual(mine.list.rows, [])
         XCTAssertEqual(MeetingOpenWorkText.lines(mine.ask.work, list: mine.list, shownRows: 20), [
