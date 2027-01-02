@@ -65,9 +65,10 @@ struct MeetingTopicMeetings {
     /// The meetings of `meetings` that hold the subject, under a heading, with
     /// the title and the day of each: no model runs. A row opens the summary
     /// of its meeting, or the transcript at the line with the most subject
-    /// words when the meeting has no summary. Nil when no meeting holds each
-    /// word: a model can find other words for the subject. The result reads
-    /// all `meetings`, so a change of any transcript clears the answer.
+    /// words when the meeting has no summary. Nil when no meeting holds the
+    /// words together: a model can find other words for the subject. The
+    /// result reads all `meetings`, so a change of any transcript clears the
+    /// answer.
     @concurrent
     func list(of meetings: [MeetingLibraryMeeting], question: String, index: MeetingIndex, after indexWrite: Int, store: MeetingStore, calendar: Calendar) async throws -> MeetingLibraryResult? {
         await index.wait(through: indexWrite)
@@ -77,7 +78,7 @@ struct MeetingTopicMeetings {
         guard let subject = scope.subject(named: topic, in: question, tagger: tagger) else { return nil }
         let ids = Set(scope.all.map(\.id))
         let lines = try await index.lineCounts(of: subject.words, in: ids)
-        let best = try await index.bestLines(holding: subject.words, names: subject.names, in: ids)
+        let best = try await index.bestLines(holding: subject.words, in: ids)
         var summaries: [UUID: String] = [:]
         for meeting in scope.all {
             let summary: String?

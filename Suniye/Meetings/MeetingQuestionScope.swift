@@ -183,12 +183,11 @@ struct MeetingQuestionScope {
         return Subject(words: words.union(names), names: names)
     }
 
-    /// The meetings of `all` that hold each word of `subject` in their
-    /// title, people, companies, lines or summary, best first. When some hold
-    /// them together, in the title, in the best line or in one line of the
-    /// summary, only those: "kitchen cabinets" and "bathroom leak" in two
-    /// lines are no "kitchen leak". The people and companies of a meeting
-    /// are together with each of its texts. The title matches first, then the
+    /// The meetings of `all` that hold all words of `subject` together, in
+    /// the title, in the best line or in one line of the summary, best
+    /// first: "kitchen cabinets" and "bathroom leak" in two lines are no
+    /// "kitchen leak", and an invited Priya with a line on a wedding is no
+    /// "Priya's wedding". The title matches first, then the
     /// score of `holding`, then the newest. With `newestFirst`: the newest
     /// first.
     /// `best`: the line of each meeting with the most of the words.
@@ -202,29 +201,25 @@ struct MeetingQuestionScope {
         newestFirst: Bool
     ) -> [MeetingLibraryMeeting] {
         let named = names(in: subject)
-        var held = Dictionary(uniqueKeysWithValues: all.map { ($0.id, 0) })
         var scores: [UUID: Double] = [:]
         for word in subject.words.sorted() {
             let shares = shares(of: word, named: named, lines: lines, summaries: summaries)
             for (id, share) in shares {
-                held[id, default: 0] += 1
                 scores[id, default: 0] += share * weight(shares.count)
             }
         }
-        let rows = all.filter { held[$0.id] == subject.words.count }.map { meeting in
-            let rest = subject.words.subtracting(named[meeting.id] ?? [])
-            let patterns = rest.compactMap(Self.pattern)
+        let patterns = subject.words.compactMap(Self.pattern)
+        let rows = all.compactMap { meeting -> (meeting: MeetingLibraryMeeting, inTitle: Bool, score: Double)? in
             let told = summaries[meeting.id].map { summary in
                 summary.split(whereSeparator: \.isNewline).contains { line in
                     patterns.allSatisfy { $0.firstMatch(in: String(line), range: NSRange(line.startIndex..., in: line)) != nil }
                 }
             } ?? false
-            let inTitle = rest.isSubset(of: titles[meeting.id] ?? [])
-            let together = inTitle || best[meeting.id].map(rest.isSubset) == true || told
-            return (meeting: meeting, together: together, inTitle: inTitle, score: scores[meeting.id] ?? 0)
+            let inTitle = subject.words.isSubset(of: titles[meeting.id] ?? [])
+            guard inTitle || best[meeting.id].map(subject.words.isSubset) == true || told else { return nil }
+            return (meeting: meeting, inTitle: inTitle, score: scores[meeting.id] ?? 0)
         }
-        let shown = rows.contains(where: \.together) ? rows.filter(\.together) : rows
-        return shown.sorted { a, b in
+        return rows.sorted { a, b in
             if !newestFirst {
                 if a.inTitle != b.inTitle { return a.inTitle }
                 if a.score != b.score { return a.score > b.score }

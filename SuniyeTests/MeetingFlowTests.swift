@@ -2117,11 +2117,13 @@ final class MeetingFlowTests: XCTestCase {
             }
             return meeting
         }
-        let catering = try await meeting("Wedding catering", daysAgo: 20, ["The caterer wants the guest count by Friday."], summary: "## Decisions\n- Book the caterer for the wedding.")
+        let catering = try await meeting("Wedding catering", daysAgo: 20, ["The caterer wants the guest count for Priya's wedding by Friday."], summary: "## Decisions\n- Book the caterer for the wedding.")
         let leak = try await meeting("Kitchen leak", daysAgo: 10, ["The kitchen leak still drips under the sink."])
         let repairs = try await meeting("Home repairs", daysAgo: 2, ["Order the kitchen cabinets.", "Fix the bathroom leak.", "The kitchen floor is fine."])
         let risk = try await meeting("Security review", daysAgo: 5, ["The security risk is the old password store."])
         _ = try await meeting("Security training", daysAgo: 1, ["Everyone does the security training."], summary: "## Security risks\n- Nothing new.")
+        let family = try await linkedMeeting(daysAgo: 3, [(.them, "We need to arrange catering for Neha's wedding.")], attendees: [MeetingAttendee(name: "Priya Shah", email: "priya@example.com", isMe: false)])
+        _ = try await store.update(family.id) { $0.title = "Family dinner" }
         var parking: [MeetingRecord] = []
         for day in 11 ... 16 {
             parking.append(try await meeting("Residents \(day)", daysAgo: day, ["The parking is full again."]))
@@ -2130,10 +2132,10 @@ final class MeetingFlowTests: XCTestCase {
         await coordinator.start()
         let day = { (meeting: MeetingRecord) in MeetingLibraryPrompt.day(meeting.startedAt, calendar: .current) }
 
-        let wedding = try await libraryAnswer("When did we talk about the wedding catering?", in: coordinator)
-        XCTAssertEqual(wedding.sentences.map(\.text), ["Meetings that mention the wedding catering:", "Wedding catering, \(day(catering))"])
+        let wedding = try await libraryAnswer("When did we talk about Priya's wedding?", in: coordinator)
+        XCTAssertEqual(wedding.sentences.map(\.text), ["Meetings that mention Priya's wedding:", "Wedding catering, \(day(catering))"], "an invited Priya and a line on another wedding are no Priya's wedding")
         XCTAssertEqual(wedding.sentences.map(\.summaryOf), [nil, catering.id], "the row opens the summary")
-        XCTAssertEqual(coordinator.asks.libraryAnswer?.read.count, 11, "every meeting was read, so a change of any of them clears the answer")
+        XCTAssertEqual(coordinator.asks.libraryAnswer?.read.count, 12, "every meeting was read, so a change of any of them clears the answer")
         XCTAssertEqual(event("meeting_asked")?["outcome"], .label("topic_meetings"))
         XCTAssertNil(event("meeting_asked")?["provider"], "no model ran")
 
@@ -2144,10 +2146,11 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(leakCite.line, leakLines[0].id, "with no summary, the row opens the transcript")
         XCTAssertEqual(coordinator.asks.libraryAnswer?.lines[leakCite.line], "Them: The kitchen leak still drips under the sink.", "the link shows its line")
 
-        let cabinets = try await libraryAnswer("When did we talk about the bathroom cabinets?", in: coordinator)
-        XCTAssertEqual(cabinets.sentences.map(\.text), ["Meetings that mention the bathroom cabinets:", "Home repairs, \(day(repairs))"], "with no meeting that holds the words together, the words in two lines count")
+        let kitchenRows = try await libraryAnswer("When did we talk about the kitchen?", in: coordinator)
+        XCTAssertEqual(kitchenRows.sentences.map(\.text), ["Meetings that mention the kitchen:", "Kitchen leak, \(day(leak))", "Home repairs, \(day(repairs))"], "the title first")
         let repairLines = try await store.savedSegments(of: repairs.id)
-        XCTAssertEqual(cabinets.sentences.last?.cite?.line, repairLines[0].id, "the first line with the most words")
+        let repairCite = try XCTUnwrap(kitchenRows.sentences.last?.cite)
+        XCTAssertEqual(repairCite.line, repairLines[0].id, "the first line with the most words")
 
         let security = try await libraryAnswer("When was the security risk discussed?", in: coordinator)
         XCTAssertEqual(security.sentences.map(\.text), ["Meetings that mention the security risk:", "Security review, \(day(risk))"], "a heading of a summary holds no subject")
@@ -2161,10 +2164,10 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertNil(coordinator.asks.libraryAnswer, "an edited transcript can add a row")
 
         XCTAssertFalse(coordinator.askLibrary(.question("When did we talk about pricing yesterday?"), in: .all), "a question with a time needs a model")
-        let unknown = "When did we talk about the flux capacitor?"
+        let unknown = "When did we talk about the bathroom cabinets?"
         XCTAssertTrue(coordinator.askLibrary(.question(unknown), in: .all), "the meetings are read first")
         let refused = await waitUntil { coordinator.asks.needsModel.contains(.all) }
-        XCTAssertTrue(refused, "no meeting holds the words, and no model can find other words")
+        XCTAssertTrue(refused, "no meeting holds the words together, and no model can find other words")
         XCTAssertEqual(coordinator.asks.libraryDraft(in: .all), unknown, "the question goes back to the field")
         await coordinator.indexWrites?.value
     }

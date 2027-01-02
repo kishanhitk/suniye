@@ -285,10 +285,9 @@ actor MeetingIndex {
     }
 
     /// For each of `meetings` with a line that holds one of `terms`: its line
-    /// with the most of them that are not `names`, then with the most of
-    /// them, the first one of equals, and those it holds. A meeting whose
-    /// write failed has none.
-    func bestLines(holding terms: Set<String>, names: Set<String>, in meetings: Set<UUID>) throws -> [UUID: (line: MeetingIndexLine, terms: Set<String>)] {
+    /// with the most of them, the first one of equals, and those it holds. A
+    /// meeting whose write failed has none.
+    func bestLines(holding terms: Set<String>, in meetings: Set<UUID>) throws -> [UUID: (line: MeetingIndexLine, terms: Set<String>)] {
         let usable = meetings.subtracting(unusable)
         guard !usable.isEmpty, !terms.isEmpty else { return [:] }
         guard open() != nil else { throw SearchError() }
@@ -296,11 +295,9 @@ actor MeetingIndex {
             var best: [UUID: (line: MeetingIndexLine, terms: Set<String>)] = [:]
             for row in try rows(matching: terms, in: usable.map { "'\($0.uuidString)'" }.joined(separator: ",")) {
                 let held = row.terms.intersection(terms)
-                if let found = best[row.line.meetingID] {
-                    let rank = { (terms: Set<String>) in (terms.subtracting(names).count, terms.count) }
-                    if rank(found.terms) > rank(held) || rank(found.terms) == rank(held) && found.line.position < row.line.position {
-                        continue
-                    }
+                if let found = best[row.line.meetingID],
+                   found.terms.count > held.count || found.terms.count == held.count && found.line.position < row.line.position {
+                    continue
                 }
                 best[row.line.meetingID] = (row.line, held)
             }
