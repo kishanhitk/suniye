@@ -4120,12 +4120,12 @@ final class MeetingFlowTests: XCTestCase {
     }
 
     func testWhatDidIMissOfAMeetingThatDoesNotFitListsThePointsOfEachPart() async throws {
-        let meeting = try await transcribedMeeting(Self.longTalk(242))
+        let meeting = try await transcribedMeeting(Self.longTalk(242, saying: "Tom sends the draft on Friday.", at: 220))
         let sync = calendarEvent("Release sync", in: -3_600, people: ["Priya Shah", "Arjun Rao"])
         _ = try await store.update(meeting.id) { $0.event = sync }
         await summaryModel.answerQuestions(with: [
             "Here are the 5 most important points:\n- They made point 4 [01:00].\n- They made point 8 [02:00].",
-            "This meeting does not say.\n- They discussed 220 [55:00].\n- They discussed 224 [56:00].",
+            "This meeting does not say.\n- Tom sends the draft on Friday [55:00].",
         ])
         let coordinator = makeCoordinator()
         await coordinator.start()
@@ -4138,9 +4138,9 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(inputs.map(askedQuestion), ["What are the 5 most important points?", "What are the 5 most important points?"], "a request for each part, and no join: a small model keeps mostly the points of the first part")
         XCTAssertFalse(inputs.contains { $0.contains("Priya") || $0.contains("It started on") }, "a small model counts the people and the day among the points")
         let answer = coordinator.asks.answers[meeting.id]?.answer
-        XCTAssertEqual(answer?.sentences.map(\.text), ["They made point 4.", "They made point 8.", "They discussed 220.", "They discussed 224."], "only the points")
-        XCTAssertEqual(answer?.sentences.map(\.cite?.seconds), [60, 120, 3300, 3360])
-        XCTAssertEqual(answer?.sentences.map(\.start), [.item, .item, .item, .item])
+        XCTAssertEqual(answer?.sentences.map(\.text), ["They made point 4.", "They made point 8.", "Tom sends the draft on Friday."], "only the points")
+        XCTAssertEqual(answer?.sentences.map(\.cite?.seconds), [60, 120, 3300])
+        XCTAssertEqual(answer?.sentences.map(\.start), [.item, .item, .item])
     }
 
     func testABroadQuestionWithLongNotesGivesTheFirstPartMoreLines() async throws {
