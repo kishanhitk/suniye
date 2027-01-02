@@ -64,8 +64,8 @@ struct MeetingLibraryResult: Sendable {
     /// "Covers 20 of 22 meetings.", when the question asks for everything and
     /// the answer leaves out some of its meetings.
     var coverage: String?
-    /// The items of one kind of the saved summaries: no model wrote the
-    /// answer. A local model can have picked the kind.
+    /// The items of one or more kinds of the saved summaries: no model wrote
+    /// the answer. A model can have picked the kinds.
     var listsSummaryItems = false
 
     var read: Set<UUID> {
@@ -232,16 +232,12 @@ actor MeetingLibraryWriter {
             }
             // A model that mixes up meetings gives a task of one person to
             // another. The saved summaries name the right one, so they are the
-            // recap when each of its meetings has an item. The model answers a
-            // question with other words, "What happened yesterday morning?",
-            // or with a time that Suniye does not read, "since yesterday".
-            let isPlain = report != nil || !scope.namesSubject && (isOfTime || MeetingDateWords.found(in: rules).isEmpty)
-            if isPlain, prompt.listsMeetings, prompt.isEnglish, model.mixesUpMeetings, (2 ... Self.fewMeetings).contains(about.count) {
-                let recap = MeetingReportKind(recapOf: report?.interval ?? prompt.dates?.interval, phrase: report?.phrase ?? prompt.dates?.phrase)
-                if let listed = try await recap.list(of: about, selfNames: [], now: now, calendar: calendar, store: store), listed.cited.count == about.count {
-                    guard await selected(listed.cited) else { throw CancellationError() }
-                    return listed
-                }
+            // recap when each of its meetings has an item.
+            if isOfTime || prompt.dates == nil, prompt.listsMeetings, prompt.isEnglish, model.mixesUpMeetings, (2 ... Self.fewMeetings).contains(about.count),
+               let recap = MeetingReportKind(recapOf: otherWords, interval: report?.interval ?? prompt.dates?.interval, phrase: report?.phrase ?? prompt.dates?.phrase),
+               let listed = try await recap.list(of: about, selfNames: [], now: now, calendar: calendar, store: store), listed.cited.count == about.count {
+                guard await selected(listed.cited) else { throw CancellationError() }
+                return listed
             }
         }
 

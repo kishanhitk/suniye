@@ -133,9 +133,8 @@ protocol MeetingSummaryModel {
     var listsFactsByLine: Bool { get }
     /// In a list of several meetings, the model writes facts of one meeting
     /// under another and gives tasks to the wrong person. A plain recap of a
-    /// few meetings then comes from their saved summaries when each of them has
-    /// a decision or an action item, and that of many asks the model about a
-    /// few at a time.
+    /// few meetings then comes from their saved summaries when these hold it,
+    /// and that of many asks the model about a few at a time.
     var mixesUpMeetings: Bool { get }
     /// The model sees from example questions what a question wants. A larger
     /// model follows a rule in words better.

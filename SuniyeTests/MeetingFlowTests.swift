@@ -2526,6 +2526,7 @@ final class MeetingFlowTests: XCTestCase {
             "Release sync", "Decisions", "Hire one tester.", "Action items", "Tom and you will do the interviews.",
             "Release sync", "Action items", "Priya will send the deck (done).",
         ])
+        XCTAssertEqual(recap.sentences.compactMap(\.summaryOf), [hiring.id, launch.id])
         var kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [.wanted], "the model does not write who does what")
 
@@ -2538,26 +2539,32 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(named.sentences.first?.text.hasPrefix("Decisions and action items in the summaries of 2 meetings from ") == true, named.sentences.first?.text ?? "")
 
         await summaryModel.nameTopic("none")
-        for question in ["What happened since yesterday?", "What happened late last week?"] {
+        for question in ["What happened since yesterday?", "What happened late last week?", "Summary and updates from last week", "What topics came up last week?"] {
             await summaryModel.answerQuestions(with: ["- Meeting 1: Hire one tester [1].\n- Meeting 2: Priya will send the deck [2]."])
 
             let written = try await libraryAnswer(question, in: coordinator)
 
-            XCTAssertEqual(written.sentences.map(\.summaryOf), [hiring.id, launch.id], "only the model can find the time of \(question)")
+            XCTAssertEqual(written.sentences.map(\.summaryOf), [hiring.id, launch.id], "the saved items do not answer \(question)")
         }
 
         let painting = try await transcribedMeeting(daysAgo: 6)
-        try await store.saveSummary("## Overview\nDana paints the office.", for: painting.id)
-        await summaryModel.answerQuestions(with: ["- Meeting 1: Dana paints the office [1].\n- Meeting 2: Hire one tester [2]."])
-        let relaunched = makeCoordinator()
-        await relaunched.start()
-        let before = await summaryModel.kinds.count
+        let hidden = [
+            "a meeting with no item": "## Overview\nDana paints the office.",
+            "what a stand-up names as done": "## Done\n- Dana painted the office.\n\n## Next\n- [ ] Dana will paint the kitchen.",
+        ]
+        for (content, summary) in hidden {
+            try await store.saveSummary(summary, for: painting.id)
+            await summaryModel.answerQuestions(with: ["- Meeting 1: Dana paints the office [1].\n- Meeting 2: Hire one tester [2]."])
+            let relaunched = makeCoordinator()
+            await relaunched.start()
+            let before = await summaryModel.kinds.count
 
-        let written = try await libraryAnswer("What happened last week?", in: relaunched)
+            let written = try await libraryAnswer("What happened last week?", in: relaunched)
 
-        XCTAssertEqual(written.sentences.map(\.summaryOf), [painting.id, hiring.id], "a meeting with no decision and no action item needs the model")
-        kinds = await summaryModel.kinds
-        XCTAssertEqual(kinds.dropFirst(before), [.wanted, .recap])
+            XCTAssertEqual(written.sentences.map(\.summaryOf), [painting.id, hiring.id], "the list would hide \(content)")
+            kinds = await summaryModel.kinds
+            XCTAssertEqual(kinds.dropFirst(before), [.wanted, .recap])
+        }
     }
 
     func testAskYourMeetingsForAReportOfATimeReadsOnlyTheMeetingsOfThatTime() async throws {
