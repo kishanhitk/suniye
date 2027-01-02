@@ -7,8 +7,8 @@ struct MeetingFollowUpEmailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var typesAddress: Bool
 
-    init(meetings: MeetingCoordinator, record: MeetingRecord, summary: String) {
-        _editor = State(initialValue: MeetingFollowUpEmailEditor(meetings: meetings, record: record, summary: summary))
+    init(meetings: MeetingCoordinator, record: MeetingRecord, body: String) {
+        _editor = State(initialValue: MeetingFollowUpEmailEditor(meetings: meetings, record: record, body: body))
     }
 
     var body: some View {
@@ -43,7 +43,6 @@ struct MeetingFollowUpEmailSheet: View {
                 } label: {
                     Label("Copy", systemImage: "doc.on.doc")
                 }
-                .disabled(editor.isWriting)
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -53,9 +52,9 @@ struct MeetingFollowUpEmailSheet: View {
                     }
                 }
                 .keyboardShortcut(typesAddress && !editor.addressText.isEmpty ? nil : .defaultAction)
-                .disabled(editor.isWriting || editor.showsInvalidAddress)
+                .disabled(editor.showsInvalidAddress)
             }
-            if editor.isLong, !editor.isWriting {
+            if editor.isLong {
                 Text("This email is long. Open in Mail copies the text for you to paste into the message.")
                     .font(AppTypography.body)
                     .foregroundStyle(MainWindowPalette.secondaryText)
@@ -68,9 +67,6 @@ struct MeetingFollowUpEmailSheet: View {
         }
         .padding(20)
         .frame(width: 560)
-        .task {
-            await editor.write()
-        }
         .onChange(of: editor.meetingIsGone) { _, gone in
             if gone {
                 dismiss()
@@ -124,23 +120,11 @@ struct MeetingFollowUpEmailSheet: View {
     }
 
     private var emailBody: some View {
-        ZStack {
-            TextEditor(text: $editor.text)
-                .scrollContentBackground(.hidden)
-                .padding(Self.bodyInset)
-                .disabled(editor.isWriting)
-                .opacity(editor.isWriting ? 0 : 1)
-            if editor.isWriting {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Writing the email…")
-                        .foregroundStyle(MainWindowPalette.secondaryText)
-                }
-            }
-        }
-        .frame(height: 300)
-        .fieldBox()
+        TextEditor(text: $editor.text)
+            .scrollContentBackground(.hidden)
+            .padding(Self.bodyInset)
+            .frame(height: 300)
+            .fieldBox()
     }
 }
 

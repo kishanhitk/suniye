@@ -320,32 +320,64 @@ extension View {
 /// content above it. In the card, the text has the lowest priority: it gets
 /// the height that the other rows leave. With an equal priority it can get
 /// only an equal share, and then it scrolls although the card has room.
+///
+/// The content is always in the scroll view. `ViewThatFits` with a plain and
+/// a scrolling form builds all rows of a list again each time a view around it
+/// asks for a size, and the app stops for seconds.
 struct MeetingAnswerScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    /// The page has no room for all of the content.
+    @State private var isCut = false
 
     var body: some View {
-        let content = content()
-        ViewThatFits(in: .vertical) {
-            content
+        CappedHeight {
             ScrollView {
-                content
+                content()
+                    .padding(.horizontal, Self.rowInset)
                     .subtleEnclosingScroller()
+                    .onGeometryChange(for: Bool.self) { content in
+                        guard let room = content.bounds(of: Self.room) else { return false }
+                        // SwiftUI rounds the height of the room to pixels.
+                        return content.size.height - room.height >= 1
+                    } action: { isCut = $0 }
             }
-            .contentMargins(.bottom, Self.fade, for: .scrollContent)
+            .contentMargins(.bottom, isCut ? Self.fade : 0, for: .scrollContent)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(trigger: isCut)
+            .coordinateSpace(Self.room)
             .mask {
                 VStack(spacing: 0) {
                     Color.black
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: Self.fade)
+                        .frame(height: isCut ? Self.fade : 0)
                 }
             }
-            .scrollIndicatorsFlash(onAppear: true)
         }
+        .padding(.horizontal, -Self.rowInset)
         .layoutPriority(-1)
     }
 
     /// The last visible row fades out, so a cut answer does not look complete.
     private static var fade: CGFloat { 16 }
+    /// A row under the pointer has a background that is wider than its text on
+    /// both sides, and a scroll view clips its content.
+    private static var rowInset: CGFloat { 8 }
+    /// The bounds of the scroll view. The space `.scrollView` leaves out the
+    /// margin under the content.
+    private nonisolated static var room: NamedCoordinateSpace { .named("room") }
+}
+
+/// Lays its content out at its ideal height, but never higher than the room.
+private struct CappedHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let ideal = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: ideal.width, height: min(ideal.height, proposal.height ?? .infinity))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
 }
 
 /// The answer's sentences, with the time of each cited line, or the summary
@@ -388,7 +420,7 @@ struct MeetingAnswerText: NSViewRepresentable {
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
-        textView.linkTextAttributes = [.foregroundColor: NSColor.secondaryLabelColor, .cursor: NSCursor.pointingHand]
+        textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         textView.delegate = context.coordinator
         return textView
     }
@@ -425,16 +457,31 @@ struct MeetingAnswerText: NSViewRepresentable {
     private static func text(_ sentences: [MeetingAnswer.Sentence], links: [MeetingAnswer.Link?], label: (MeetingAnswer.Link) -> String, source: (MeetingAnswer.Cite) -> String?, meeting: (MeetingAnswer.Link) -> String?, opensSummary: Bool) -> NSAttributedString {
         let font = NSFont.preferredFont(forTextStyle: .body)
         let plain: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+        let titleRow: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: font.pointSize, weight: .medium), .foregroundColor: NSColor.labelColor]
+        let sectionRow: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: font.pointSize - 1), .foregroundColor: NSColor.secondaryLabelColor]
         let text = NSMutableAttributedString()
+        var spaces: [(location: Int, before: CGFloat)] = []
         var targetIndex = 0
         for (index, (sentence, link)) in zip(sentences, links).enumerated() {
-            text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: bullet), attributes: plain))
+            text.append(NSAttributedString(string: sentence.lead(first: index == 0, bullet: bullet, beforeMeeting: "\n"), attributes: plain))
+            let own: [NSAttributedString.Key: Any]
+            switch sentence.start {
+            case .meeting:
+                own = titleRow
+                spaces.append((text.length, 10))
+            case .section:
+                own = sectionRow
+                spaces.append((text.length, 3))
+            case .sameLine, .line, .item:
+                own = plain
+            }
             guard let link else {
-                text.append(NSAttributedString(string: sentence.text, attributes: plain))
+                text.append(NSAttributedString(string: sentence.text, attributes: own))
                 continue
             }
             let (words, end) = sentence.parts
-            text.append(NSAttributedString(string: words + "\u{00A0}", attributes: plain))
+            let titleStart = text.length
+            text.append(NSAttributedString(string: words + "\u{00A0}", attributes: own))
             var time: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: font.pointSize - 1, weight: .medium),
                 .foregroundColor: NSColor.secondaryLabelColor,
@@ -454,11 +501,22 @@ struct MeetingAnswerText: NSViewRepresentable {
                     time[.toolTip] = meeting
                 }
             }
-            text.append(NSAttributedString(string: "\u{202F}\(label(link))\u{202F}", attributes: time))
-            text.append(NSAttributedString(string: end, attributes: plain))
+            let shown = sentence.start == .meeting ? label(link).replacing(" ", with: "\u{00A0}") : label(link)
+            text.append(NSAttributedString(string: "\u{202F}\(shown)\u{202F}", attributes: time))
+            // VoiceOver reads the text of a link: the title and its day.
+            if sentence.start == .meeting {
+                text.addAttribute(.link, value: Coordinator.url(targetIndex), range: NSRange(location: titleStart, length: text.length - titleStart))
+            }
+            text.append(NSAttributedString(string: end, attributes: own))
             targetIndex += 1
         }
         hangItems(in: text, font: font)
+        let string = text.string as NSString
+        for space in spaces {
+            let style = NSMutableParagraphStyle()
+            style.paragraphSpacingBefore = space.before
+            text.addAttribute(.paragraphStyle, value: style, range: string.paragraphRange(for: NSRange(location: space.location, length: 0)))
+        }
         return text
     }
 
