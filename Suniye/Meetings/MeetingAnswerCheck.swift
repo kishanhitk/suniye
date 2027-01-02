@@ -347,6 +347,12 @@ struct MeetingAnswerResult: Sendable {
     /// transcript.
     var isFromPart = false
 
+    /// Without the line before a list, such as "Here are the main points:".
+    var withoutHeading: MeetingAnswerResult {
+        guard let first = sentences.first, first.start == .line, first.text.hasSuffix(":") else { return self }
+        return MeetingAnswerResult(sentences: Array(sentences.dropFirst()), unreadableTimes: unreadableTimes, isFromPart: isFromPart)
+    }
+
     var answer: MeetingAnswer {
         MeetingAnswer(
             sentences: sentences.map { MeetingAnswer.Sentence(text: $0.text, cite: $0.cite, summaryOf: $0.summaryOf, start: $0.start) },

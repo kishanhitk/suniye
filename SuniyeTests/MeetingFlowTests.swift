@@ -4119,6 +4119,30 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.answers[meeting.id]?.emptyText, MeetingAnswerPrompt.notSaid, "the model read the whole transcript")
     }
 
+    func testWhatDidIMissOfAMeetingThatDoesNotFitListsThePointsOfEachPart() async throws {
+        let meeting = try await transcribedMeeting(Self.longTalk(242))
+        let sync = calendarEvent("Release sync", in: -3_600, people: ["Priya Shah", "Arjun Rao"])
+        _ = try await store.update(meeting.id) { $0.event = sync }
+        await summaryModel.answerQuestions(with: [
+            "Here are the 5 most important points:\n- They made point 4 [01:00].\n- They made point 8 [02:00].",
+            "This meeting does not say.\n- They discussed 220 [55:00].\n- They discussed 224 [56:00].",
+        ])
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        try await ask("What did I miss?", about: meeting.id, in: coordinator)
+        let answered = await waitUntil { coordinator.asks.working == nil && coordinator.asks.answers[meeting.id] != nil }
+
+        XCTAssertTrue(answered)
+        let inputs = await summaryModel.inputs
+        XCTAssertEqual(inputs.map(askedQuestion), ["What are the 5 most important points?", "What are the 5 most important points?"], "a request for each part, and no join: a small model keeps mostly the points of the first part")
+        XCTAssertFalse(inputs.contains { $0.contains("Priya") || $0.contains("It started on") }, "a small model counts the people and the day among the points")
+        let answer = coordinator.asks.answers[meeting.id]?.answer
+        XCTAssertEqual(answer?.sentences.map(\.text), ["They made point 4.", "They made point 8.", "They discussed 220.", "They discussed 224."], "only the points")
+        XCTAssertEqual(answer?.sentences.map(\.cite?.seconds), [60, 120, 3300, 3360])
+        XCTAssertEqual(answer?.sentences.map(\.start), [.item, .item, .item, .item])
+    }
+
     func testABroadQuestionWithLongNotesGivesTheFirstPartMoreLines() async throws {
         let meeting = try await transcribedMeeting(Self.longTalk(242))
         try await store.saveNotes((1 ... 325).map { "Detail \($0)." }.joined(separator: " "), for: meeting.id)
