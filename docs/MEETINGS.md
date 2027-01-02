@@ -561,14 +561,14 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - A model on the Mac reads the whole transcript of about 25 minutes of talk. Apple Intelligence on macOS 26 has a smaller context and reads about 10 minutes. Of a longer one it reads the lines that share words with the question, or with search words that it writes for the question, up to about 7 minutes of talk. When no line does, it reads the end of the transcript. So an answer about a long meeting can leave something out. An English question that holds only words that frame it or ask for a report, such as "What did we decide?" or "Summarize this meeting.", is about the whole meeting: a model on the Mac reads the whole transcript for it when it fits the model's context. A hosted model reads the whole transcript when it fits the model's context.
 - When the whole transcript does not fit, a question about the whole meeting reads the transcript in 2 parts of about the same size. That holds about 1.5 hours of talk for the local model. For Apple Intelligence it holds about 40 minutes with a context of 8,192 tokens, and about 20 minutes with the 4,096 tokens of macOS 26. The model answers the question about each part, in time order. Only the last part gets your notes. When both parts answer, one more request writes one answer from the answers of the parts, with the time of each fact. The time of a fact in that answer can only be the time of a line that the answer of a part cites. When no part answers, the answer is "This meeting does not say."
 - A longer meeting reads the lines that share words with the question, as other questions do: more parts take too long. The question also reads those lines when the reply of a part or of the join holds no complete sentence, or when the answers of the parts do not fit one request together.
-- With a model on the Mac, "What did I miss?" and "Catch me up" ask for the main points of the meeting.
+- With a model on the Mac, "What did I miss?" and "Catch me up" ask for the main points of the meeting. When the transcript is read in 2 parts, three things are different from the rules above. Suniye asks for the 5 most important points of each part. The two requests hold the title of the meeting, but not the day, the length and the list of invited people: a small model counts them among the points. No request joins the two answers: a small model keeps mostly the points of the first part. The answer lists the points of the first part, then the points of the second part, at most 5 of each: after them, a small model can add wrong tasks.
 - A request for the follow-up email of the meeting, such as "Write a follow-up email.", opens the **Follow-up Email** sheet and no Ask runs. See [From the Ask field](#from-the-ask-field).
 - When a model on the Mac says that the meeting does not answer the question, Suniye asks it once more with the same lines, and the model first copies the line that comes closest to an answer. When that gives no answer about a long meeting, Suniye asks with other lines that share words with the question. A request that does not fit the model's context does not run. Suniye shows such an answer only when a transcript line or a note behind it shares a word with the question or with the search words, and holds a word that the answer adds to the question. The name of the line's speaker counts as a word of the line. Else the first answer stays. For a question about the whole meeting, such as "What did we decide?", the line or note needs no word of the question. When the model did not read the whole transcript in one request, such a question gets no second request after a refusal. A hosted model never gets one.
 - When the model writes the same sentence again directly after it, the answer shows the sentence one time.
 - When three or more lines of only a time and a label that names nobody, such as "[00:13] Others", follow the last sentence of an answer, those lines do not show: a small model lists the lines that it used. **Ask your meetings** does the same.
 - A sentence of the answer has the time of its transcript line. Sentences next to each other in one list item or paragraph with the same time show it once, after the last one. Click the time to play the audio from that line, or, without the audio, to show the line. Point to the time to read the line.
 - Suniye finds that line on the Mac, among the lines that the model read: the line at the model's time when it shares words with the sentence, else the line that shares most of the sentence's words. Such a line shares at least two words, or the only one when the sentence has one; verbs such as "is" and "will" do not count. A date has the same words in its short and its full form: "Fri 8 Jan" and "Friday, January 8th" share "Friday", "8" and "January". A line that holds nearly all the words of the sentence is its line also when the model wrote the time of another line that holds far fewer of them, such as the reply after it. When no line shares its words, such as for an English answer about talk in Hindi, it is the line at the model's time. A fact from your notes, a fact about the meeting itself, such as its date, a line that starts a list, and a sentence with no such line show with no time. When the answer and the line at the model's time are in different languages, a fact from your notes keeps that time, because the line can hold the same fact. A line that is too short to tell its language counts as the language of the talk. The line can also be about something else. A time at which no line starts never shows.
-- An answer of a model on the Mac has at most 400 tokens, also in **Ask your meetings**. An answer there to a question that asks for everything has at most 800 for each request. When this limit cuts an answer of the local model, its whole sentences stay and the cut one goes. Apple Intelligence gives no sign of the cut, so its cut sentence shows. A reply with no sentence is a failure: "The model wrote nothing."
+- An answer of a model on the Mac has at most 400 tokens for each request, also in **Ask your meetings**. An answer there to a question that asks for everything has at most 800 for each request. When this limit cuts an answer of the local model, its whole sentences stay and the cut one goes. Apple Intelligence gives no sign of the cut, so its cut sentence shows. A reply with no sentence is a failure: "The model wrote nothing."
 - One Ask runs at a time. **Cancel** or Esc stops it. A new Ask of another meeting or of **Ask your meetings** also stops it. A stopped Ask gives its question back to its field, also when you open its page later. A summary and an Ask run on different models; an Ask on the Mac waits while you dictate.
 - A long answer scrolls in its card. Some lines of the page above the card stay in view.
 - **Copy** copies the answer with its times. **Add to Notes** adds it, under its question, at the end of your notes.
@@ -628,7 +628,8 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
   - A question that names the length of its answer, as in "Last week in two sentences" or "Recap of March in 5 bullets", gets this length in place of the items. English only, or the English text of a question in another language (see below).
   - Suniye asks the model for items in the language of the question, also when the summaries are in another one. A small model does not always do so, most often not for a question in Hinglish.
   - The summaries can fill the whole room, and Suniye finds lines only for a meeting with no saved summary.
-  - Apple Intelligence writes facts of one meeting under another in a list of many meetings. So for more than eight, it gets a request for each eight of the newest 30, and the items show as one list.
+  - Apple Intelligence gives tasks to the wrong person in a list of several meetings. So for two to eight meetings, no model writes the items: the question gets the decisions and the action items of the saved summaries, but not their "Dates and numbers", as in the lists of one kind above: "Decisions and action items in the summaries of 3 meetings from last week:". English only, and only for a question that asks for everything of a time that Suniye reads ("What happened last week?") or of the newest meetings ("What did I miss?"). The model still writes the items for a question with other words ("What happened late last week?"), with another time ("What happened since yesterday?") or for other content too ("Summary and questions from last week"), and when one of the meetings has no saved summary, a summary with no decision and no action item, or one with a section that the General template does not have: the list would hide the "Updates" of a 1:1, the "Done" of a stand-up, and the "Notes" with your own lines.
+  - It also writes facts of one meeting under another in a list of many meetings. So for more than eight, it gets a request for each eight of the newest 30, and the items show as one list.
   - When the items link only some of the meetings that the question asks about, a line below the answer says so: "Covers 20 of 22 meetings."
 - A question that asks only for a report of one time, such as "What came up in October?", "Topics from three weeks ago" or "Recap of 3 December", considers only the meetings of that time, within the limits below. The model gets the question without the time: "What came up?". When no meeting is from that time, the page says so without the model: "You have no meetings from 1 – 31 October 2026." For a question in another language, see below.
   - Such a question has one of a few sentence forms: a question ("What came up …", "Was anything promised …"), a request ("Recap of …", "Show me the highlights from …", "The December highlights"), or only the time ("Catch me up on December").
@@ -676,7 +677,7 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 - While a meeting records, **Ask about this meeting so far** is under the notes and the live transcript. ⌘J puts the cursor in it.
 - An Ask reads the lines that the live transcript shows when you ask, and your notes. Its times are the times of the live transcript.
 - Before the first line of the transcript, and with no notes, the answer is "Nothing is transcribed yet. Ask again in a moment."
-- With a model on the Mac, "What did I miss?" and "Catch me up" ask for the main points so far. They read the whole transcript so far when it fits, and the last lines only one time.
+- With a model on the Mac, "What did I miss?" and "Catch me up" ask for the main points so far. They read the whole transcript so far when it fits, and the last lines only one time. When the transcript so far is read in 2 parts, Suniye asks for the 5 most important points of each part, as after the meeting.
 - With a model on the Mac, a question about this moment, such as "What did they just say?", "What did I just miss?" or "What are we talking about?", reads only the last lines, without your notes: the last line, the lines that start at most 30 seconds before it, and the last line of the others. Suniye knows such a question by its words, in English only.
 - For each other question, and when the last lines do not answer it, a model on the Mac reads the transcript so far of up to about 25 minutes of talk, and the last lines a second time, next to the question, when both fit its context. Of a longer meeting it reads the last lines with the lines that share words with the question. A question about the whole meeting, such as "What did we decide so far?", reads the whole transcript so far when it fits, and the last lines a second time when they also fit. When the transcript so far does not fit, it reads it in parts, as after the meeting, with no second time for the last lines. A question about what is said now, such as "What are we talking about?", reads no parts: it reads the last lines with the lines that share words with the question.
 - A hosted model gets each question as you wrote it, and no line a second time.
@@ -709,6 +710,15 @@ After a plan limit, Suniye sends no new ChatGPT request until you click Try Agai
 
 - Broad questions about long meetings, 27 Dec 2026, the local model: 97 questions about 13 public recordings of 21 to 48 minutes. A second model graded each answer two times. With only the found lines, 36 and 38 answers are good. When a question that holds only words that frame it or ask for a report reads the whole transcript, 64 and 62 are good. Answers with a false claim: 30 and 32 before, 28 and 34 after.
 - Broad questions in a long call that still records, 27 Dec 2026, the local model: "What did I miss?", "Catch me up", "What did we decide so far?" and "What is still open?" at minute 35 to 52 of 8 public recordings, 32 questions. A second model graded each answer two times. With only the found lines, 4 and 4 answers are good. With the whole transcript, 20 and 20 are good. Answers with a false claim: 3 and 4 before, 9 and 8 after.
+- "What did I miss?" in a call that still records and that a model on the Mac reads in 2 parts, 2 Jan 2027: 35 calls, 32 of them public recordings or parts of them, each with four invited people. A second model graded each answer two times and did not know the version:
+
+  | Model | Calls, asked at minute | v0.0.108: good answer | v0.0.109: good answer | v0.0.108: false statements, median lines | v0.0.109: false statements, median lines |
+  |---|---|---|---|---|---|
+  | The local model | 14, 45 to 91 | 1 of 28 | 28 of 28 | 18, 5 | 31, 10 |
+  | Apple Intelligence | 10, 20 to 41 | 7 of 20 | 20 of 20 | 20, 5 | 32, 10 |
+  | Apple Intelligence, 4,096 tokens | 11, 10 to 18 | 6 of 22 | 20 of 22 | 21, 5 | 43, 10 |
+
+- The same question after the meeting, 2 Jan 2027, Apple Intelligence: 10 public recordings of 21 to 41 minutes, each with four invited people, graded in the same way. Good answers: 4 of 20 with v0.0.108, 19 of 20 with v0.0.109. False statements: 23 and 51. Median lines: 5 and 10.
 
 - More than half of the false claims name the wrong person, mostly for a task or a statement: 23 of 42 for the local model, 53 of 90 for Apple Intelligence. Example: "You will send the list", when the other person sends it.
 - Times, a sample of 204 sentences with a time for each model, graded by the second model: the line says the sentence for 178 (the local model) and 134 (Apple Intelligence), it is about it for 25 and 67, and it is about something else for 1 and 3.
@@ -748,20 +758,47 @@ Ask your meetings, v0.0.106, on A-45 and B-45 with two short meetings, one this 
 - The check on the Mac keeps such a sentence, because it shares the words of its line.
 - Hosted models are not measured.
 
-Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their saved summaries: 13 broad questions, 21 fact questions and 8 questions that the calls do not answer. Each version asked them with its own Ask code: the local model on Linux, Apple Intelligence on a Mac. A blind judge (Claude Opus 5.6) graded the answers of v0.0.107 and this version together, against the transcripts, in 2 passes. A good answer is right and gives the main points; a false claim is a sentence that the calls do not support. Where a cell has two numbers, the two passes differ.
+Ask your meetings, 27 Dec 2026, on 8 calls of one team over 9 days, with their saved summaries: 13 broad questions, 21 fact questions and 8 questions that the calls do not answer. Each version asked them with its own Ask code: the local model on Linux, Apple Intelligence on a Mac. A blind judge (Claude Opus 5.6) graded the answers of v0.0.107 and of a development version before v0.0.108 together, against the transcripts, in 2 passes. A good answer has a score of 2 or 3 of 3: it is right, but it can miss a part. A false claim is a sentence that the calls do not support. Where a cell has two numbers, the two passes differ.
 
 | Model | Version | Good broad answers | Good fact answers | Right answers when the calls do not say | Answers with a false claim | "Your meetings do not say" when they do |
 |---|---|---|---|---|---|---|
 | The local model | v0.0.107 | 0 of 13 | 16 of 21 | 5 of 8 | 7 of 42 | 6 of 34 |
-| The local model | This | 7 of 13 | 16 of 21 | 6 of 8 | 11 of 42 | 0 of 34 |
+| The local model | Before v0.0.108 | 7 of 13 | 16 of 21 | 6 of 8 | 11 of 42 | 0 of 34 |
 | Apple Intelligence | v0.0.107 | 1 of 13 | 14 or 13 of 21 | 4 of 8 | 12 or 13 of 42 | 11 of 34 |
-| Apple Intelligence | This | 3 or 2 of 13 | 17 of 21 | 6 of 8 | 20 of 42 | 0 of 34 |
+| Apple Intelligence | Before v0.0.108 | 3 or 2 of 13 | 17 of 21 | 6 of 8 | 20 of 42 | 0 of 34 |
 
-- This version gives more answers with a false claim than v0.0.107: the local model 11 against 7, Apple 20 against 12 or 13.
+- The development version gives more answers with a false claim than v0.0.107: the local model 11 against 7, Apple 20 against 12 or 13.
 - Most of the new false claims are one wrong detail in a longer answer that is right in its other parts: 7 of 8 with the local model, 11 of 13 or 10 of 12 with Apple. The most frequent wrong detail gives a task or a sentence of one person to another.
 - Of the answers with a new false claim, v0.0.107 said "Your meetings do not say." to 3 of 8 with the local model and to 7 of 13 or 7 of 12 with Apple.
-- A line can hold a relative date. The local model in both versions and Apple in this version answered "When did the sync hotfix ship?" with "yesterday" from a line of 19 Dec.
-- A sentence in English that cites a summary in Hindi shares no word with it, so the check drops it. The local model lost the date of the QA interviews this way.
+
+Ask your meetings, 2 Jan 2027, on 36 meetings of 7 weeks with their saved summaries: 26 calls and talks that we wrote, and 10 public recordings. Each version asked the questions with its own Ask code: the local model on Linux, Apple Intelligence on a Mac. A blind judge (GPT-6.3 Astra) graded the answers of v0.0.108 and v0.0.109 together, in 2 passes. For the general questions, the questions with a time and the recaps it read the saved summaries. For the other questions it also read the transcripts of the meetings that hold the answer, or that come closest to it. A good answer has a score of 2 or 3 of 3: it is right, but it can miss a part. Where a cell has two numbers, the two passes differ.
+
+The local model:
+
+| Questions | Count | Good answers, v0.0.108 | Good answers, v0.0.109 | With a false claim, v0.0.108 | With a false claim, v0.0.109 |
+|---|---|---|---|---|---|
+| General questions, 100 in English and 32 in Hinglish, Hindi, Spanish and German | 132 | 57 or 60 | 67 or 68 | 38 | 24 or 25 |
+| The same 100 in English over 8 meetings | 100 | 53 or 56 | 63 or 60 | 27 or 26 | 25 or 19 |
+| Questions with a time, such as "What did we decide on 26 December?" | 56 | 10 or 11 | 33 or 35 | 24 or 20 | 10 |
+| Questions about a subject that one to seven meetings hold | 60 | 39 | 38 | 27 or 28 | 26 or 25 |
+| Questions in another language than the meeting | 56 | 29 or 31 | 30 or 31 | 20 or 18 | 20 or 18 |
+| Questions that the meetings do not answer: honest answers | 60 | 31 | 32 | 14 or 13 | 15 |
+| Recaps of a time, such as "What did we discuss in the week of 15 December?" | 20 | 0 | 20 | 4 | 2 |
+| Questions about 8 calls, asked over 8 meetings and twice over 36 meetings | 147 | 114 or 111 | 109 or 107 | 44 of 171 | 48 or 47 of 171 |
+
+Apple Intelligence:
+
+| Questions | Count | Good answers, v0.0.108 | Good answers, v0.0.109 | With a false claim, v0.0.108 | With a false claim, v0.0.109 |
+|---|---|---|---|---|---|
+| General questions in English | 100 | 38 | 37 or 36 | 35 or 34 | 40 or 38 |
+| The same 100 in English over 8 meetings | 100 | 30 or 29 | 37 or 38 | 50 | 54 |
+| Questions with a time, such as "What did we decide on 26 December?" | 30 | 4 or 6 | 18 or 20 | 5 or 4 | 8 |
+| Questions about a subject that one to seven meetings hold | 60 | 33 or 34 | 35 | 29 or 30 | 29 or 28 |
+| Questions in another language than the meeting | 56 | 27 | 29 or 28 | 29 | 33 or 34 |
+| Questions that the meetings do not answer: honest answers | 60 | 30 | 28 | 23 | 27 |
+
+- These tests leave out the lists that the app writes. In the app, 19 of the 100 general questions and 16 of the 56 questions with a time get such a list from the saved summaries. Only the recaps with Apple Intelligence are in the numbers: 7 of its 406 answers are such a list.
+- With Apple Intelligence, v0.0.109 gives more answers with a false claim than v0.0.108: 191 or 189 of 406 against 171 or 170. The two passes agree on 51 questions with a false claim only in v0.0.109, and on 35 with one only in v0.0.108. 15 of the 51 answers tell about 4 or more meetings.
 
 ### Not in this version
 
