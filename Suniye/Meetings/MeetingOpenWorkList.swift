@@ -1,0 +1,242 @@
+import Foundation
+
+struct MeetingOpenWorkAsk: Hashable, Sendable {
+    let work: MeetingOpenWork
+    let asked: Date
+    /// The lowercased first names of the user in the events of the meetings.
+    let selfNames: Set<String>
+    /// The meetings whose title the question names, when it names one: a
+    /// rename after the question does not change them.
+    let titled: Set<UUID>?
+}
+
+/// The rows, newest meeting first, or nearest due day first for upcoming
+/// work, and counts of the items it cannot place.
+struct MeetingOpenWorkList: Equatable, Sendable {
+    struct Row: Equatable, Identifiable, Sendable {
+        let row: MeetingActionItemRow
+        let meeting: Meeting
+        let due: DateInterval?
+        /// The item as the list shows it: "tomorrow" of yesterday's meeting
+        /// is today's date, and a label of an older summary is a pronoun.
+        /// The row keeps the item's own words for its key.
+        let text: String
+        var id: String { row.id }
+    }
+
+    /// `other`: the one other person of a call, who owns its items that
+    /// "They" or "Them" start.
+    struct Meeting: Equatable, Sendable {
+        let id: UUID
+        let title: String
+        let startedAt: Date
+        let endedAt: Date?
+        let other: String?
+    }
+
+    private enum Fit { case inside, outside, overdue, unplaced }
+
+    let rows: [Row]
+    /// The meetings that the question picks, and those of them whose saved
+    /// summary was read.
+    let meetingCount: Int, summaryCount: Int
+    /// Open items with no due day or a due time that only overlaps the
+    /// question's, with no owner, and with a due day before today.
+    let undated: Int, unnamed: Int, overdue: Int
+
+    /// `groups`: the items of each summary that was read. `checkedHere`: the
+    /// rows that the user checked in this list stay.
+    init(_ ask: MeetingOpenWorkAsk, groups: [MeetingActionItemGroup], meetings: [Meeting], checkedHere: Set<String>, calendar: Calendar) {
+        let work = ask.work
+        let started = work.meetings.flatMap { MeetingOpenWork.days(of: $0, now: ask.asked, calendar: calendar, back: true) }
+        let picked = meetings.filter { meeting in
+            let inTime = work.meetings == nil || started.map { $0.start <= meeting.startedAt && meeting.startedAt < $0.end } == true
+            return inTime && ask.titled?.contains(meeting.id) ?? true
+        }
+        let picks = Dictionary(picked.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let window = work.due.flatMap { MeetingOpenWork.dueWindow(of: $0, now: ask.asked, calendar: calendar) }
+        let today = calendar.startOfDay(for: ask.asked)
+        var rows: [Row] = []
+        var summaryCount = 0, undated = 0, unnamed = 0, overdue = 0
+        for group in groups {
+            guard let meeting = picks[group.meetingID] else { continue }
+            summaryCount += 1
+            for row in group.rows where !row.item.isDone || checkedHere.contains(row.id) {
+                let due = MeetingOpenWork.due(of: row.item.text, said: meeting.startedAt, calendar: calendar)
+                // "this week", said on Monday, is still to come on Wednesday.
+                let open = if case .upcoming = work.due, let due, due.end > today { DateInterval(start: max(due.start, today), end: due.end) } else { due }
+                let fit: Fit = if let window, let due = open {
+                    if due.start >= window.start && due.end <= window.end { .inside }
+                    else if due.start < window.end && window.start < due.end { .unplaced }
+                    else if due.end <= min(window.start, today) { .overdue }
+                    else { .outside }
+                } else {
+                    window == nil ? .inside : .unplaced
+                }
+                if !work.owners.isEmpty {
+                    let owners = MeetingOpenWork.owners(of: row.item.text, selfNames: ask.selfNames, other: meeting.other)
+                    if owners.isEmpty, fit != .outside, !row.item.isDone {
+                        unnamed += 1
+                    }
+                    guard !owners.isDisjoint(with: work.owners) else { continue }
+                }
+                switch fit {
+                case .inside:
+                    let text = MeetingTime.dated(MeetingPronouns.withoutLabels(row.item.text), startedAt: meeting.startedAt, endedAt: meeting.endedAt, now: ask.asked, calendar: calendar)
+                    rows.append(Row(row: row, meeting: meeting, due: due, text: text))
+                case .unplaced: undated += row.item.isDone ? 0 : 1
+                case .overdue: overdue += row.item.isDone ? 0 : 1
+                case .outside: break
+                }
+            }
+        }
+        self.rows = if case .upcoming = work.due {
+            rows.enumerated().sorted { ($0.element.due?.end ?? .distantFuture, $0.offset) < ($1.element.due?.end ?? .distantFuture, $1.offset) }.map(\.element)
+        } else {
+            rows
+        }
+        meetingCount = picked.count
+        self.summaryCount = summaryCount
+        self.undated = undated
+        self.unnamed = unnamed
+        self.overdue = overdue
+    }
+
+    /// The list, built off the main actor: a library can hold thousands of
+    /// items.
+    @concurrent
+    static func make(_ ask: MeetingOpenWorkAsk, groups: [MeetingActionItemGroup], meetings: [Meeting], checkedHere: Set<String>, calendar: Calendar) async -> MeetingOpenWorkList {
+        MeetingOpenWorkList(ask, groups: groups, meetings: meetings, checkedHere: checkedHere, calendar: calendar)
+    }
+}
+
+/// The text of an open work answer. It tells what the summaries hold, never
+/// that the user has nothing to do.
+enum MeetingOpenWorkText {
+    /// "Your open action items due today", "Tom’s open action items from
+    /// Standup", "Open action items of Tom and you from yesterday’s meetings".
+    static func heading(_ work: MeetingOpenWork) -> String {
+        let names = people(work.owners, possessive: false)
+        var text = switch names.count {
+        case 0: "Open action items"
+        case 1 where names[0] == "you": "Your open action items"
+        case 1: "\(names[0])’s open action items"
+        default: "Open action items of \(names.dropLast().joined(separator: ", ")) and \(names[names.count - 1])"
+        }
+        text += work.due.map { $0 == .overdue ? " that are overdue" : " due " + dueTime($0) } ?? ""
+        if let titles = work.titles {
+            text += " from " + titles.joined(separator: " and ") + (work.meetingTime.map { " (\($0))" } ?? "")
+        } else if let time = work.meetingTime {
+            text += " from \(time)’s meetings"
+        }
+        return text
+    }
+
+    /// The source of the rows, the meetings with no summary, and `notes`.
+    static func lines(_ work: MeetingOpenWork, list: MeetingOpenWorkList, shownRows: Int) -> [String] {
+        let summaries = summaries(list.summaryCount)
+        var lines: [String] = []
+        if !list.rows.isEmpty {
+            if list.rows.count <= shownRows { lines.append("From the \(summaries).") }
+        } else if list.summaryCount > 0, let due = work.due {
+            let owner = work.owners.isEmpty ? "" : " of " + or(people(work.owners, possessive: true))
+            lines.append("No open action item\(owner) in the \(summaries) says that it " + (due == .overdue ? "was due before today." : "is due \(dueTime(due))."))
+        } else if list.summaryCount > 0 {
+            lines.append(work.owners.isEmpty ? "The \(summaries) \(list.summaryCount == 1 ? "has" : "have") no open action items." : "No open action item in the \(summaries) names \(or(people(work.owners, possessive: false))).")
+        }
+        let unread = list.meetingCount - list.summaryCount
+        if unread > 0 {
+            lines.append("No summary was read for \(count(unread, "meeting")).")
+        }
+        return lines + notes(work, list: list, shownRows: shownRows)
+    }
+
+    /// The open items that the rows do not show; Open action items lists them.
+    static func notes(_ work: MeetingOpenWork, list: MeetingOpenWorkList, shownRows: Int) -> [String] {
+        var notes: [String] = []
+        if list.rows.count > shownRows {
+            notes.append("\(list.rows.count - shownRows) more, from the \(summaries(list.summaryCount)).")
+        }
+        func items(_ count: Int, _ one: String, _ many: String) -> String {
+            "\(Self.count(count, "open item")) \(count == 1 ? one : many)"
+        }
+        if list.overdue > 0 {
+            notes.append(items(list.overdue, "gives", "give") + " a due day before today.")
+        }
+        if list.undated > 0, let due = work.due {
+            notes.append(items(list.undated, "does not give a due day. It", "do not give a due day. They") + " can be \(due == .overdue ? "overdue" : "due " + dueTime(due)).")
+        }
+        if list.unnamed > 0, !work.owners.isEmpty {
+            notes.append(items(list.unnamed, "does not say who does it. It", "do not say who does them. They") + " can be \(or(people(work.owners, possessive: true))).")
+        }
+        return notes
+    }
+
+    /// "You have no meetings from yesterday.", when no meeting is picked.
+    static func noMeetings(_ work: MeetingOpenWork, list: MeetingOpenWorkList) -> String? {
+        guard list.meetingCount == 0, let time = work.meetingTime else { return nil }
+        return work.titles.map { "You have no meetings named \($0.joined(separator: " or ")) from \(time)." } ?? MeetingLibraryPrompt.noMeetings(from: time)
+    }
+
+    /// "Due Wed 17 Dec", or "Due by Sun 21 Dec" for a week.
+    static func due(_ interval: DateInterval) -> String {
+        let format = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        return interval.duration > 86_400 * 1.5 ? "Due by \(interval.end.addingTimeInterval(-1).formatted(format))" : "Due \(interval.start.formatted(format))"
+    }
+
+    /// One task line per row: "- [ ] text (Standup · Today)".
+    static func copy(_ rows: [MeetingOpenWorkList.Row], done: (MeetingOpenWorkList.Row) -> Bool, label: (MeetingOpenWorkList.Row) -> String) -> String {
+        rows.map { "- \(done($0) ? "[x]" : "[ ]") \($0.text) (\(label($0)))" }.joined(separator: "\n")
+    }
+
+    private static func dueTime(_ due: MeetingOpenWork.Due) -> String {
+        switch due {
+        case let .within(time): MeetingOpenWork.phrase(of: time)
+        case let .by(time): "by " + MeetingOpenWork.phrase(of: time)
+        case let .before(time): "before " + MeetingOpenWork.phrase(of: time)
+        case .overdue: "before today"
+        // The list of "this week" starts today.
+        case .upcoming(MeetingOpenWork.Time(kind: .week, offset: 0)): "from today to the end of this week"
+        case let .upcoming(time): time.map(MeetingOpenWork.phrase(of:)) ?? "from today on"
+        }
+    }
+
+    private static func summaries(_ count: Int) -> String {
+        count == 1 ? "summary of 1 meeting" : "summaries of \(count) meetings"
+    }
+
+    private static func count(_ count: Int, _ noun: String) -> String {
+        "\(count) \(noun)\(count == 1 ? "" : "s")"
+    }
+
+    /// The names, sorted, then "you": "Anne-Marie", "Tom’s", "yours".
+    private static func people(_ owners: Set<MeetingOpenWork.Owner>, possessive: Bool) -> [String] {
+        let names = owners.compactMap { owner -> String? in
+            guard case let .person(name) = owner else { return nil }
+            return name.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: "-") + (possessive ? "’s" : "")
+        }
+        return names.sorted() + (owners.contains(.user) ? [possessive ? "yours" : "you"] : [])
+    }
+
+    private static func or(_ names: [String]) -> String {
+        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " or " + names[names.count - 1]
+    }
+}
+
+extension MeetingOpenWork {
+    var meetingTime: String? { meetings.map(Self.phrase) }
+
+    static func phrase(of time: Time) -> String {
+        switch time.kind {
+        case .day: ["yesterday", "today", "tomorrow"][time.offset + 1]
+        case .week: ["last week", "this week", "next week"][time.offset + 1]
+        case .weekday: weekdayNames[time.offset - 1].capitalized
+        }
+    }
+}
+
+extension MeetingOpenWorkList.Meeting {
+    init(_ record: MeetingRecord) {
+        self.init(id: record.id, title: record.title, startedAt: record.startedAt, endedAt: record.endedAt, other: MeetingAnswerPrompt.otherPerson(record.speakerLabels)?.lowercased())
+    }
+}

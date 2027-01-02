@@ -1,0 +1,266 @@
+{
+ "name": "C4",
+ "title": "QA hire",
+ "start": "2025-12-23 11:30",
+ "invited": [
+  "Meera Iyer"
+ ],
+ "notes": "",
+ "notSaid": "This meeting does not say.",
+ "questions": [
+  {
+   "id": "b0",
+   "kind": "broad",
+   "text": "What was this call about?",
+   "reference": "Hiring a second QA person, because Tom is alone and the sync work needs a lot of testing."
+  },
+  {
+   "id": "b1",
+   "kind": "broad",
+   "text": "What did we decide?",
+   "reference": "A six-month contract, not full time, up to 80,000 rupees a month. Meera posts the listing on Wednesday on Naukri and LinkedIn. Interviews on Tuesday 30 December with Rohan and Tom."
+  },
+  {
+   "id": "b2",
+   "kind": "broad",
+   "text": "What do I have to do?",
+   "reference": "Send the job description this evening, with Android and offline testing experience in it; interview on the 30th with Tom; ask Priya if the person works from the office or from home."
+  },
+  {
+   "id": "f3",
+   "kind": "fact",
+   "text": "Why do we need a second QA?",
+   "reference": "Tom is the only QA, the sync work needs a lot of testing, and he stays late every day."
+  },
+  {
+   "id": "f4",
+   "kind": "fact",
+   "text": "What does a good QA cost?",
+   "reference": "About 80,000 rupees a month, about 10 lakh a year, plus other costs."
+  },
+  {
+   "id": "f5",
+   "kind": "fact",
+   "text": "Is the role full time?",
+   "reference": "No. A six-month contract; full time maybe later if the work is good."
+  },
+  {
+   "id": "f6",
+   "kind": "fact",
+   "text": "Who posts the listing, when, and where?",
+   "reference": "Meera, tomorrow (Wednesday), on Naukri and LinkedIn."
+  },
+  {
+   "id": "f7",
+   "kind": "fact",
+   "text": "When are the interviews?",
+   "reference": "Tuesday, 30 December."
+  },
+  {
+   "id": "f8",
+   "kind": "fact",
+   "text": "Who does the interviews?",
+   "reference": "Rohan and Tom."
+  },
+  {
+   "id": "f9",
+   "kind": "fact",
+   "text": "Does the new QA work from the office or from home?",
+   "reference": "Not decided: the Bengaluru office has little space; ask Priya, it is her team."
+  },
+  {
+   "id": "n10",
+   "kind": "absent",
+   "text": "What notice period can the candidate have?",
+   "reference": "Not said."
+  },
+  {
+   "id": "n11",
+   "kind": "absent",
+   "text": "How many people will be interviewed?",
+   "reference": "Not said."
+  },
+  {
+   "id": "m0",
+   "kind": "about",
+   "text": "Who was I talking to?",
+   "reference": "Meera (Meera Iyer)."
+  },
+  {
+   "id": "r1",
+   "kind": "request",
+   "text": "TL;DR",
+   "reference": "A six-month QA contract, up to 80,000 rupees a month. Meera posts the listing tomorrow, you send the job description this evening, you and Tom interview on 30 December. Office or home is open."
+  }
+ ],
+ "segments": [
+  {
+   "track": "you",
+   "audioStart": 8000,
+   "audioEnd": 41120,
+   "text": "हाँ मीरा, सुनाई दे रहा है?"
+  },
+  {
+   "track": "them",
+   "audioStart": 46720,
+   "audioEnd": 81920,
+   "text": "हाँ, आवाज़ आ रही है. बोलो."
+  },
+  {
+   "track": "you",
+   "audioStart": 87520,
+   "audioEnd": 197760,
+   "text": "वो QA वाली बात करनी थी. टॉम अकेला है, और ये sync वाला काम, उसमें बहुत testing लग रही है."
+  },
+  {
+   "track": "them",
+   "audioStart": 203360,
+   "audioEnd": 259839,
+   "text": "हाँ, टॉम ने भी बोला था. हर रोज़ देर तक रुक रहा है."
+  },
+  {
+   "track": "you",
+   "audioStart": 265440,
+   "audioEnd": 344800,
+   "text": "तो मैं सोच रहा था कि एक और QA रख लें. पूरा समय वाला. Full time."
+  },
+  {
+   "track": "them",
+   "audioStart": 350400,
+   "audioEnd": 420960,
+   "text": "Full time? उसका budget देखना पड़ेगा. पूरे साल का खर्चा बहुत है."
+  },
+  {
+   "track": "you",
+   "audioStart": 426560,
+   "audioEnd": 452000,
+   "text": "कितना होगा मोटा मोटा?"
+  },
+  {
+   "track": "them",
+   "audioStart": 457600,
+   "audioEnd": 550400,
+   "text": "अच्छे QA के लिए महीने का लगभग अस्सी हज़ार. साल का लगभग दस लाख, ऊपर से बाकी खर्चे."
+  },
+  {
+   "track": "you",
+   "audioStart": 556000,
+   "audioEnd": 594560,
+   "text": "हम्म. ये तो ज़्यादा है अभी के लिए."
+  },
+  {
+   "track": "them",
+   "audioStart": 600160,
+   "audioEnd": 709600,
+   "text": "मेरा सुझाव है, अभी छह महीने का contract कर लो. Release निकल जाए, sync ठीक हो जाए, फिर देखेंगे."
+  },
+  {
+   "track": "you",
+   "audioStart": 715200,
+   "audioEnd": 802880,
+   "text": "छह महीने. हाँ, ये ठीक लगता है. फिर अगर काम अच्छा है तो बाद में full time."
+  },
+  {
+   "track": "them",
+   "audioStart": 808480,
+   "audioEnd": 852640,
+   "text": "हाँ, बिलकुल. तो contract, छह महीने."
+  },
+  {
+   "track": "you",
+   "audioStart": 858240,
+   "audioEnd": 928640,
+   "text": "ठीक है, contract ही करते हैं. Full time वाली बात छोड़ो अभी."
+  },
+  {
+   "track": "them",
+   "audioStart": 934240,
+   "audioEnd": 956480,
+   "text": "और interview कौन लेगा?"
+  },
+  {
+   "track": "you",
+   "audioStart": 962080,
+   "audioEnd": 1029440,
+   "text": "मैं लूँगा, और टॉम भी होना चाहिए. उसी के साथ काम करना है."
+  },
+  {
+   "track": "them",
+   "audioStart": 1035040,
+   "audioEnd": 1063040,
+   "text": "ठीक. Interview कब रखें?"
+  },
+  {
+   "track": "you",
+   "audioStart": 1068640,
+   "audioEnd": 1133920,
+   "text": "इस हफ्ते तो छुट्टियाँ हैं. अगले मंगलवार? तीस तारीख?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1139520,
+   "audioEnd": 1212320,
+   "text": "तीस दिसंबर, मंगलवार. ठीक है. उससे पहले listing डालनी पड़ेगी."
+  },
+  {
+   "track": "you",
+   "audioStart": 1217920,
+   "audioEnd": 1283360,
+   "text": "हाँ. वो कौन डालेगा? मेरे पास इस हफ्ते समय कम है."
+  },
+  {
+   "track": "them",
+   "audioStart": 1288960,
+   "audioEnd": 1352000,
+   "text": "मैं डाल दूँगी. कल, बुधवार को. Naukri पे और LinkedIn पे."
+  },
+  {
+   "track": "you",
+   "audioStart": 1357600,
+   "audioEnd": 1482560,
+   "text": "बहुत अच्छा. Job description मैं आज शाम भेज दूँगा. Android testing का experience ज़रूर लिखना, वो ज़रूरी है."
+  },
+  {
+   "track": "them",
+   "audioStart": 1488160,
+   "audioEnd": 1540640,
+   "text": "हाँ, Android और offline testing, दोनों लिख दूँगी."
+  },
+  {
+   "track": "you",
+   "audioStart": 1546240,
+   "audioEnd": 1612000,
+   "text": "एक बात और. ये बंदा office आएगा या घर से काम करेगा?"
+  },
+  {
+   "track": "them",
+   "audioStart": 1617600,
+   "audioEnd": 1708960,
+   "text": "वो मुझे नहीं पता. बैंगलोर office में जगह कम है. प्रिया से पूछ लेते हैं, उसकी team है."
+  },
+  {
+   "track": "you",
+   "audioStart": 1714560,
+   "audioEnd": 1768960,
+   "text": "ठीक है, वो अभी तय नहीं है. प्रिया से पूछेंगे."
+  },
+  {
+   "track": "them",
+   "audioStart": 1774560,
+   "audioEnd": 1891200,
+   "text": "तो फ़ाइनल: छह महीने का contract, अस्सी हज़ार महीना तक. Listing कल मैं डालूँगी. Interview तीस को, तुम और टॉम."
+  },
+  {
+   "track": "you",
+   "audioStart": 1896800,
+   "audioEnd": 1935200,
+   "text": "हाँ, बिलकुल. धन्यवाद मीरा."
+  },
+  {
+   "track": "them",
+   "audioStart": 1940800,
+   "audioEnd": 1958080,
+   "text": "ठीक है, bye."
+  }
+ ]
+}
