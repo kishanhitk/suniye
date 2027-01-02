@@ -59,6 +59,11 @@ struct MeetingReportKind {
         self.phrase = phrase
     }
 
+    /// The decisions and the action items of all people, for a recap.
+    init(recapOf interval: DateInterval?, phrase: String?) {
+        self.init(kinds: [.decisions, .tasks], owners: .everyone, openOnly: false, interval: interval, phrase: phrase)
+    }
+
     /// The action items for a question to which the short request `wanted`
     /// replies "tasks". A word of openness keeps only the open items. Nil
     /// when the question also asks for another kind of content: "my tasks

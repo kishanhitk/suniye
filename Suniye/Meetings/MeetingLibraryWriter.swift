@@ -230,6 +230,19 @@ actor MeetingLibraryWriter {
                     return listed
                 }
             }
+            // A model that mixes up meetings gives a task of one person to
+            // another. The saved summaries name the right one, so they are the
+            // recap when each of its meetings has an item. The model answers a
+            // question with other words, "What happened yesterday morning?",
+            // or with a time that Suniye does not read, "since yesterday".
+            let isPlain = report != nil || !scope.namesSubject && (isOfTime || MeetingDateWords.found(in: rules).isEmpty)
+            if isPlain, prompt.listsMeetings, prompt.isEnglish, model.mixesUpMeetings, (2 ... Self.fewMeetings).contains(about.count) {
+                let recap = MeetingReportKind(recapOf: report?.interval ?? prompt.dates?.interval, phrase: report?.phrase ?? prompt.dates?.phrase)
+                if let listed = try await recap.list(of: about, selfNames: [], now: now, calendar: calendar, store: store), listed.cited.count == about.count {
+                    guard await selected(listed.cited) else { throw CancellationError() }
+                    return listed
+                }
+            }
         }
 
         var asking = Asking(
