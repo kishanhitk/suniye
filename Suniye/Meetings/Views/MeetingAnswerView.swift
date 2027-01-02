@@ -308,32 +308,64 @@ extension View {
 /// content above it. In the card, the text has the lowest priority: it gets
 /// the height that the other rows leave. With an equal priority it can get
 /// only an equal share, and then it scrolls although the card has room.
+///
+/// The content is always in the scroll view. `ViewThatFits` with a plain and
+/// a scrolling form builds all rows of a list again each time a view around it
+/// asks for a size, and the app stops for seconds.
 struct MeetingAnswerScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    /// The page has no room for all of the content.
+    @State private var isCut = false
 
     var body: some View {
-        let content = content()
-        ViewThatFits(in: .vertical) {
-            content
+        CappedHeight {
             ScrollView {
-                content
+                content()
+                    .padding(.horizontal, Self.rowInset)
                     .subtleEnclosingScroller()
+                    .onGeometryChange(for: Bool.self) { content in
+                        guard let room = content.bounds(of: Self.room) else { return false }
+                        // SwiftUI rounds the height of the room to pixels.
+                        return content.size.height - room.height >= 1
+                    } action: { isCut = $0 }
             }
-            .contentMargins(.bottom, Self.fade, for: .scrollContent)
+            .contentMargins(.bottom, isCut ? Self.fade : 0, for: .scrollContent)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(trigger: isCut)
+            .coordinateSpace(Self.room)
             .mask {
                 VStack(spacing: 0) {
                     Color.black
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: Self.fade)
+                        .frame(height: isCut ? Self.fade : 0)
                 }
             }
-            .scrollIndicatorsFlash(onAppear: true)
         }
+        .padding(.horizontal, -Self.rowInset)
         .layoutPriority(-1)
     }
 
     /// The last visible row fades out, so a cut answer does not look complete.
     private static var fade: CGFloat { 16 }
+    /// A row under the pointer has a background that is wider than its text on
+    /// both sides, and a scroll view clips its content.
+    private static var rowInset: CGFloat { 8 }
+    /// The bounds of the scroll view. The space `.scrollView` leaves out the
+    /// margin under the content.
+    private nonisolated static var room: NamedCoordinateSpace { .named("room") }
+}
+
+/// Lays its content out at its ideal height, but never higher than the room.
+private struct CappedHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let ideal = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: ideal.width, height: min(ideal.height, proposal.height ?? .infinity))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
 }
 
 /// The answer's sentences, with the time of each cited line, or the summary
