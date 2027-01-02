@@ -83,6 +83,11 @@ enum MeetingActionItems {
         }
     }
 
+    /// The names of all headings, in lowercase.
+    static func headings(in markdown: String) -> Set<String> {
+        MarkdownOutline(markdown).headings
+    }
+
     /// The list items under every heading named one of `names` (case
     /// ignored), in summary order. A section runs until a heading of the
     /// same or a higher level.
@@ -285,6 +290,12 @@ private struct MarkdownOutline {
 
     var markdown: String {
         lines.joined(separator: "\n")
+    }
+
+    var headings: Set<String> {
+        Set(parsed.compactMap { _, line in
+            if case let .heading(_, name) = line { name } else { nil }
+        })
     }
 
     var tasks: [(index: Int, task: TaskLine)] {

@@ -131,8 +131,10 @@ protocol MeetingSummaryModel {
     /// a long meeting. Apple's model repeats items and gives more tasks to
     /// the wrong person with it.
     var listsFactsByLine: Bool { get }
-    /// In a list of many meetings, the model writes facts of one meeting under
-    /// another. A recap then asks it about a few meetings at a time.
+    /// In a list of several meetings, the model writes facts of one meeting
+    /// under another and gives tasks to the wrong person. A plain recap of a
+    /// few meetings then comes from their saved summaries when these hold it,
+    /// and that of many asks the model about a few at a time.
     var mixesUpMeetings: Bool { get }
     /// The model sees from example questions what a question wants. A larger
     /// model follows a rule in words better.

@@ -2499,6 +2499,74 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertEqual(coordinator.asks.libraryAnswer?.read, Set(meetings.map(\.id)), "also when each part refuses")
     }
 
+    func testARecapOfAFewMeetingsIsTheItemsOfTheirSummariesForAModelThatMixesUpMeetings() async throws {
+        summaryModel = GatedSummaryModel(mixesUpMeetings: true)
+        clock = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: clock)).start.addingTimeInterval(3.5 * 86_400)
+        let hiring = try await transcribedMeeting(daysAgo: 7)
+        try await store.saveSummary("""
+        ## Overview
+        You talked about the new team.
+
+        ## Decisions
+        - Hire one tester.
+
+        ## Action items
+        - [ ] Tom and you will do the interviews.
+        """, for: hiring.id)
+        let launch = try await transcribedMeeting(daysAgo: 8)
+        try await store.saveSummary("## Action items\n- [x] Priya will send the deck.", for: launch.id)
+        await summaryModel.nameWanted("Answer: Yes.")
+        let coordinator = makeCoordinator()
+        await coordinator.start()
+
+        let recap = try await libraryAnswer("What happened last week?", in: coordinator)
+
+        XCTAssertEqual(recap.sentences.map(\.text), [
+            "Decisions and action items in the summaries of 2 meetings from last week:",
+            "Release sync", "Decisions", "Hire one tester.", "Action items", "Tom and you will do the interviews.",
+            "Release sync", "Action items", "Priya will send the deck (done).",
+        ])
+        XCTAssertEqual(recap.sentences.compactMap(\.summaryOf), [hiring.id, launch.id])
+        var kinds = await summaryModel.kinds
+        XCTAssertEqual(kinds, [.wanted], "the model does not write who does what")
+
+        let newest = try await libraryAnswer("What did I miss?", in: coordinator)
+
+        XCTAssertEqual(newest.sentences.first?.text, "Decisions and action items in the summaries of your 2 newest meetings:")
+
+        let named = try await libraryAnswer("What happened in the last 10 days?", in: coordinator)
+
+        XCTAssertTrue(named.sentences.first?.text.hasPrefix("Decisions and action items in the summaries of 2 meetings from ") == true, named.sentences.first?.text ?? "")
+
+        await summaryModel.nameTopic("none")
+        for question in ["What happened since yesterday?", "What happened late last week?", "Summary and updates from last week", "What topics came up last week?"] {
+            await summaryModel.answerQuestions(with: ["- Meeting 1: Hire one tester [1].\n- Meeting 2: Priya will send the deck [2]."])
+
+            let written = try await libraryAnswer(question, in: coordinator)
+
+            XCTAssertEqual(written.sentences.map(\.summaryOf), [hiring.id, launch.id], "the saved items do not answer \(question)")
+        }
+
+        let painting = try await transcribedMeeting(daysAgo: 6)
+        let hidden = [
+            "a meeting with no item": "## Overview\nDana paints the office.",
+            "what a stand-up names as done": "## Done\n- Dana painted the office.\n\n## Next\n- [ ] Dana will paint the kitchen.",
+        ]
+        for (content, summary) in hidden {
+            try await store.saveSummary(summary, for: painting.id)
+            await summaryModel.answerQuestions(with: ["- Meeting 1: Dana paints the office [1].\n- Meeting 2: Hire one tester [2]."])
+            let relaunched = makeCoordinator()
+            await relaunched.start()
+            let before = await summaryModel.kinds.count
+
+            let written = try await libraryAnswer("What happened last week?", in: relaunched)
+
+            XCTAssertEqual(written.sentences.map(\.summaryOf), [painting.id, hiring.id], "the list would hide \(content)")
+            kinds = await summaryModel.kinds
+            XCTAssertEqual(kinds.dropFirst(before), [.wanted, .recap])
+        }
+    }
+
     func testAskYourMeetingsForAReportOfATimeReadsOnlyTheMeetingsOfThatTime() async throws {
         // A Friday.
         clock = try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 15, hour: 12)))

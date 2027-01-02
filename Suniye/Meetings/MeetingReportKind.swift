@@ -1,11 +1,11 @@
 import Foundation
 
-/// A question of Ask your meetings that asks for all items of one kind, of
-/// one time or of the newest meetings: "What did we decide last week?",
-/// "action items from January", "What is still open?". The sections of that
-/// kind in the saved summaries answer it, and no model runs. A question for a
-/// part of a kind, as "money amounts" or "the deadlines", is not one: only a
-/// model can choose those items. English only.
+/// A question of Ask your meetings that asks for all items of one or more
+/// kinds, of one time or of the newest meetings: "What did we decide last
+/// week?", "action items from January", "What is still open?". The sections of
+/// these kinds in the saved summaries are the answer, and no model writes it.
+/// A question for a part of a kind, as "money amounts" or "the deadlines", is
+/// not one: only a model can choose those items. English only.
 struct MeetingReportKind {
     enum Kind: Equatable {
         case decisions, tasks, openQuestions, datesAndNumbers
@@ -22,6 +22,8 @@ struct MeetingReportKind {
     let interval: DateInterval?
     /// "last week", "1 – 31 December 2025".
     let phrase: String?
+    /// The list stands for the whole summaries: "What happened last week?"
+    private let isRecap: Bool
 
     init?(in question: String, now: Date, calendar: Calendar) {
         guard question.count <= 200 else { return nil }
@@ -51,12 +53,23 @@ struct MeetingReportKind {
         self.init(kinds: kinds, owners: owners, openOnly: openOnly, interval: DateInterval(start: time.days.lowerBound, end: end), phrase: time.phrase ?? (time.days.lowerBound ..< last).formatted(style))
     }
 
-    private init(kinds: [Kind], owners: Owners, openOnly: Bool, interval: DateInterval?, phrase: String?) {
+    private init(kinds: [Kind], owners: Owners, openOnly: Bool, interval: DateInterval?, phrase: String?, isRecap: Bool = false) {
         self.kinds = kinds
         self.owners = owners
         self.openOnly = openOnly
         self.interval = interval
         self.phrase = phrase
+        self.isRecap = isRecap
+    }
+
+    /// The decisions and the action items of all people, for a question that
+    /// asks for a recap. Nil when `question`, without its time, holds any
+    /// other word than those of a plain recap: "summary and questions",
+    /// "summary of my tasks", "what happened late".
+    init?(recapOf question: String, interval: DateInterval?, phrase: String?) {
+        let words = MeetingReportTime.corrected(question).lowercased().matches(of: /[\p{L}\p{N}']+/).map { String($0.output) }
+        guard words.allSatisfy(Self.recapWords.contains) else { return nil }
+        self.init(kinds: [.decisions, .tasks], owners: .everyone, openOnly: false, interval: interval, phrase: phrase, isRecap: true)
     }
 
     /// The action items for a question to which the short request `wanted`
@@ -71,6 +84,17 @@ struct MeetingReportKind {
               !question.contains(Self.otherContent) else { return nil }
         self.init(kinds: [.tasks], owners: .everyone, openOnly: question.contains(Self.openness), interval: interval, phrase: phrase)
     }
+
+    private static let recapWords: Set<String> = [
+        "what", "what's", "whats", "waht", "wat", "wht", "did", "do", "has", "have", "had", "is", "are", "was", "were", "been", "can", "could", "would", "like",
+        "i", "i'd", "we", "they", "you", "me", "us", "my", "our", "it", "that", "there", "a", "an", "the", "all", "any", "'s",
+        "of", "in", "on", "at", "from", "for", "to", "up", "about", "over", "through", "out", "during", "so", "far", "please", "kindly",
+        "happen", "happened", "go", "went", "gone", "going", "come", "came", "miss", "missed",
+        "discuss", "discussed", "discussing", "discussions", "talk", "talked", "talking", "cover", "covered",
+        "summary", "summaries", "summarize", "summarise", "sum", "recap", "overview", "brief", "report", "rundown", "minutes", "notes", "tldr", "tl", "dr",
+        "highlights", "takeaways", "points", "key", "main", "new", "important", "anything", "everything", "things", "quick", "short",
+        "give", "show", "get", "tell", "remind", "send", "share", "catch", "fill", "walk", "run", "bring", "take", "meetings", "calls",
+    ]
 
     private static let otherContent = /(?i)\b(?:decisions?|decided?|agreements?|conclusions?|questions?|open points|numbers|figures|dates|risks?|problems?|issues?|blockers?|concerns?|ideas?|takeaways?|(?:and|plus|as well as) (?:(?:the|my|our|any|all|key|main|latest|recent|status) )*updates?|updates? (?:and|plus)|highlights?|topics?|outcomes?)\b/
 
@@ -95,7 +119,10 @@ struct MeetingReportKind {
     /// meeting has the date in place of a day word (`MeetingTime.dated`). The
     /// list stops before the meeting that takes it past `shownRows`, and a
     /// line under the heading says so. The notes go below the list. Nil when
-    /// no summary was read: the model reads the transcripts.
+    /// no summary was read: the model reads the transcripts. A recap is nil
+    /// also when a summary has a section that the General template does not
+    /// have: the list would hide the "Updates" of a 1:1, the "Done" of a
+    /// stand-up, and the "Notes" with the user's own lines.
     @concurrent
     func list(of picked: [MeetingLibraryMeeting], selfNames: Set<String>, now: Date, calendar: Calendar, store: MeetingStore) async throws -> MeetingLibraryResult? {
         try Task.checkCancellation()
@@ -114,6 +141,7 @@ struct MeetingReportKind {
             }
             try Task.checkCancellation()
             guard let summary, !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            guard !isRecap || MeetingActionItems.headings(in: summary).isSubset(of: Self.generalSections) else { return nil }
             read.append(meeting.id)
             let found = items(in: summary, selfNames: selfNames)
             unowned += found.unowned
@@ -152,6 +180,8 @@ struct MeetingReportKind {
         }
         return result
     }
+
+    private static let generalSections = Set(MeetingSummaryLayout(template: .general)?.sections.map { $0.lowercased() } ?? [])
 
     /// The rows of titles, kind names and items that a list takes: it stops
     /// before the meeting that would pass them, but the newest meeting always
