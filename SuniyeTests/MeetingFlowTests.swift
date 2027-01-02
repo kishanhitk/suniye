@@ -1718,7 +1718,10 @@ final class MeetingFlowTests: XCTestCase {
         ])
         let every = try await openWork("List all action items.", in: coordinator)
         XCTAssertEqual(MeetingOpenWorkText.heading(every.ask), "Open action items", "Ask your meetings keeps the open items for \"all\"")
-        XCTAssertFalse(every.list.rows.contains { $0.row.item.isDone })
+        XCTAssertEqual(every.list.rows.map(\.row.item.text), [
+            "You will send the contract.", "They will review the draft.", "Tom will send the budget.", "Check the SIM cards.",
+            "They and you will sign and send back the lease.", "They asked you to send the invoice by Friday.",
+        ], "no done item")
         let kinds = await summaryModel.kinds
         XCTAssertEqual(kinds, [], "the lists need no model")
 
@@ -9749,6 +9752,7 @@ final class MeetingFlowTests: XCTestCase {
         XCTAssertTrue(askedOlder)
         let dated = try await answer("What do I have to do?", of: older)
         XCTAssertEqual(dated.answer.sentences.map(\.text), ["Your open action items", "You will send the deck Fri 15 Jan.", asOf], "a day word of an older meeting shows with its date")
+        XCTAssertFalse(dated.summaryChanged("## Action items\n- You will send the deck tomorrow."), "a plain list item is an open item, as the saved summary reads it")
 
         try await askAndCancel(about: decided)
         let cancelledKinds = await summaryModel.kinds

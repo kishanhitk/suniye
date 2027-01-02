@@ -79,16 +79,16 @@ struct MeetingOpenWorkList: Equatable, Sendable {
                 let due = MeetingOpenWork.due(of: row.item.text, said: meeting.startedAt, calendar: calendar)
                 // "this week", said on Monday, is still to come on Wednesday.
                 let open = if case .upcoming = work.due, let due, due.end > today { DateInterval(start: max(due.start, today), end: due.end) } else { due }
-                let fit: Fit = if let window, let due = open {
+                // An item said after the end of the time cannot be due in it.
+                let fit: Fit = if let window, meeting.startedAt >= window.end {
+                    .outside
+                } else if let window, let due = open {
                     if due.start >= window.start && due.end <= window.end { .inside }
                     else if due.start < window.end && window.start < due.end { .unplaced }
                     else if due.end <= min(window.start, today) { .overdue }
                     else { .outside }
-                } else if let window {
-                    // An item said after the end of the time cannot be due in it.
-                    meeting.startedAt >= window.end ? .outside : .unplaced
                 } else {
-                    .inside
+                    window == nil ? .inside : .unplaced
                 }
                 if work.whose != .everyone {
                     let holds = work.whose.holds(MeetingOpenWork.itemOwners(of: row.item.text, selfNames: ask.selfNames), other: meeting.other)
@@ -139,7 +139,7 @@ enum MeetingOpenWorkText {
     /// A list that holds the done items too has no "open".
     static func heading(_ ask: MeetingOpenWorkAsk) -> String {
         let work = ask.work
-        let items = ask.includesDone ? "action items" : "open action items", first = ask.includesDone ? "Action items" : "Open action items"
+        let items = ask.includesDone ? "action items" : "open action items", first = items.prefix(1).uppercased() + items.dropFirst()
         var text = switch work.whose {
         case .everyone: first
         case .others: "\(first) of other people"
