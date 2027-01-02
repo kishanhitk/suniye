@@ -36,7 +36,9 @@ struct MeetingFacts {
             let toNow = match.output.toNow.map { " " + $0.lowercased() } ?? ""
             let runsToToday = relation == "since" || !toNow.isEmpty
             // "since 1 until 7 January": two ends.
+            // "the Monday call" can be a weekly call, as "the Monday calls".
             guard !(runsToToday && found.hasEnd), !found.isUnclear(in: masked, relation: relation),
+                  found.kind != .weekday || masked.firstMatch(of: /(?i)<time> (?:meeting|call)\b/) == nil,
                   let interval = found.interval(relation: runsToToday ? "since" : relation, now: now, calendar: calendar) else { return nil }
             core = masked.replacingCharacters(in: match.range, with: " ")
             self.interval = interval
@@ -85,6 +87,9 @@ struct MeetingFacts {
     // A core is lowercased, with single spaces and no end mark.
 
     private static let noun = "(?:meetings?|calls?)"
+    /// A time of one meeting or call can be the one that records now: "How
+    /// long have I been on the call?"
+    private static let nouns = "(?:meetings|calls)"
     private static let mine = "(?:(?:(?:all (?:of )?)?(?:my|our|the)|all|every) )?"
     /// Past and perfect forms only: "What meetings do I have today?" asks for the calendar.
     private static let had = "(?: (?:did (?:i|we) (?:have|attend|join|take)|have (?:i|we) (?:had|attended|joined|taken)|(?:i|we) (?:had|attended|joined|took)|(?:were|was)(?: there)?|did i go to|have i been in|was i in))?"
@@ -102,12 +107,12 @@ struct MeetingFacts {
         (.list, "\(which) \(noun)\(had)"),
         (.list, "(?:what|which) were \(mine)\(noun)"),
         (.list, "\(show)\(mine)\(noun)\(had)"),
-        (.time, "\(how) (?:much time|many hours|many minutes|long)(?: (?:(?:did|have) (?:i|we) (?:spend|spent|been|sit|sat)|(?:i|we) spent))? (?:in|on) \(mine)\(noun)"),
+        (.time, "\(how) (?:much time|many hours|many minutes|long)(?: (?:(?:did|have) (?:i|we) (?:spend|spent|been|sit|sat)|(?:i|we) spent))? (?:in|on) \(mine)\(nouns)"),
         (.time, "\(how) long (?:were|was) (?:(?:all )?(?:my|our) |all )(?:meetings|calls)"),
-        (.time, "\(how) many hours of \(noun)\(had)"),
+        (.time, "\(how) many hours of \(nouns)\(had)"),
         (.time, "\(how) much (?:meeting|call) time(?: did (?:i|we) have| have (?:i|we) had)?"),
-        (.time, "(?:the |my |our )?total (?:(?:meeting|call) time|(?:time|hours|length) (?:in|of|on) \(mine)\(noun))"),
-        (.time, "(?:time|hours) (?:spent )?(?:in|on) \(mine)\(noun)"),
+        (.time, "(?:the |my |our )?total (?:(?:meeting|call) time|(?:time|hours|length) (?:in|of|on) \(mine)\(nouns))"),
+        (.time, "(?:time|hours) (?:spent )?(?:in|on) \(mine)\(nouns)"),
         // "meeting time" alone can ask when a meeting starts.
         (.time, "(?:(?:my|our|the) )?(?:meeting|call) hours|(?:my|our) (?:meeting|call) time"),
         (.longest, "(?:(?:what|which|wich) (?:was|were) )?(?:(?:my|the|our) )?longest \(noun)(?: (?:i|we) had)?"),

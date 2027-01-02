@@ -2079,6 +2079,8 @@ final class MeetingFlowTests: XCTestCase {
         dayFormat.dateFormat = "d MMMM"
         let span = "since \(dayFormat.string(from: clock.addingTimeInterval(-9 * 86_400))) until \(dayFormat.string(from: clock.addingTimeInterval(-7 * 86_400)))"
         XCTAssertFalse(coordinator.askLibrary(.question("How many meetings did I have \(span)?"), in: .all), "a time with its own last day does not run up to today")
+        XCTAssertFalse(coordinator.askLibrary(.question("How long have I been on the call?"), in: .all), "the call can be the one that records")
+        XCTAssertFalse(coordinator.askLibrary(.question("Which Monday call was the longest?"), in: .all), "the Monday call can be a weekly call")
 
         let people = try answer("Who did I meet this week?")
         XCTAssertEqual(people.heading, "The invitations of 2 of the 3 meetings from this week list 2 names:")
