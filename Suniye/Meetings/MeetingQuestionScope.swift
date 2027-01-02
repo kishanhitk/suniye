@@ -356,6 +356,19 @@ struct MeetingDateWords {
     /// Finds "last week's" in a question.
     var possessive: String { Self.pattern(words, ending: "['’]?s") }
 
+    /// `question` without this time: "What happened?", or "Summarize the
+    /// meeting" for "Summarize yesterday's meeting". Nil when the rest would
+    /// ask nothing ("How was yesterday?", "Tell me about last week"), and when
+    /// the question asks about a plan, which can be for this time, or about a
+    /// part of a day ("yesterday morning").
+    func withoutTime(_ question: String) -> String? {
+        let time = "(?:\\b(?:from|of|for|in|on|during)\\s+)?" + pattern
+        let text = question.replacingOccurrences(of: possessive + "(?=\\s+\\w)", with: "the", options: [.regularExpression, .caseInsensitive])
+        guard !text.holds("(?:^\\W*|\\b(?:and|(?:what|how|me|us)\\s+about|was|is|did)\\s+)" + time),
+              !text.holds("\\b(?:plan(?:s|ned|ning)?|supposed|scheduled)\\b|" + pattern + "\\s+(?:morning|afternoon|evening|night)\\b") else { return nil }
+        return text.replacingOccurrences(of: "\\s*" + time, with: "", options: [.regularExpression, .caseInsensitive])
+    }
+
     /// The time holds `date`: it starts in the time, not at its end.
     func holds(_ date: Date) -> Bool {
         interval.start <= date && date < interval.end

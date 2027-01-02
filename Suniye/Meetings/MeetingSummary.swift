@@ -134,7 +134,10 @@ protocol MeetingSummaryModel {
     /// In a list of several meetings, the model writes facts of one meeting
     /// under another and gives tasks to the wrong person. A plain recap of a
     /// few meetings then comes from their saved summaries when these hold it,
-    /// and that of many asks the model about a few at a time.
+    /// and that of many asks the model about a few at a time. An English
+    /// question with "yesterday" or "last week" about the only meeting of this
+    /// time keeps these words: without them, the answer is longer, and more of
+    /// it is wrong.
     var mixesUpMeetings: Bool { get }
     /// The model sees from example questions what a question wants. A larger
     /// model follows a rule in words better.
